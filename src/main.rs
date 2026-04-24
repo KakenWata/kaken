@@ -1,5 +1,6 @@
 use avian3d::prelude::*;
 use bevy::app::AppExit;
+use bevy::gltf::GltfAssetLabel;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 use bevy::window::CursorGrabMode;
@@ -57,8 +58,11 @@ struct PauseMenuRoot;
 #[derive(Component)]
 struct QuitButton;
 
+const TENT_GLTF: &str = "3d/tent-blockbench/source/model.gltf";
+
 fn setup(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -87,6 +91,12 @@ fn setup(
         Transform::from_xyz(0.0, 0.0, 5.0),
         RigidBody::Dynamic, // movable
         Collider::cuboid(0.5, 1.0, 0.5),
+    ));
+
+    // glTF tent: to the right of the cube (+X); cube center (0, 0, 5), edge length 1
+    commands.spawn((
+        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(TENT_GLTF))),
+        Transform::from_xyz(1.2, 0.0, 5.0),
     ));
 
     // Light
