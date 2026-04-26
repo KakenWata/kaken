@@ -1,7 +1,6 @@
 use bevy::app::AppExit;
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
-use std::path::Path;
 
 use crate::AppState;
 
@@ -42,15 +41,8 @@ struct SettingsPanel;
 #[derive(Component)]
 struct SettingsBackButton;
 
-const MENU_CLOCK_MODEL: &str = "3d/clock/CLOCK.glb";
-const MENU_FALLBACK_MODEL: &str = "3d/tent-blockbench/source/model.gltf";
+const MENU_CLOCK_MODEL: &str = "3d/clock/clock.glb";
 fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let menu_model_path = if Path::new("assets").join(MENU_CLOCK_MODEL).exists() {
-        MENU_CLOCK_MODEL
-    } else {
-        MENU_FALLBACK_MODEL
-    };
-
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.75, 0.8, 0.9),
         brightness: 120.0,
@@ -98,7 +90,7 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         StartMenuRoot,
         StartMenuWorld,
-        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(menu_model_path))),
+        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MENU_CLOCK_MODEL))),
         Transform {
             translation: Vec3::new(4.0, 2.0, 0.0),
             rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
