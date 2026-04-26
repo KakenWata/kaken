@@ -9,6 +9,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use crate::AppState;
 
 const MOVE_SPEED: f32 = 8.0;
+const DASH_SPEED: f32 = 14.0;
 const JUMP_SPEED: f32 = 6.0;
 const MOUSE_SENSITIVITY: f32 = 0.002;
 const PLAYER_HEIGHT: f32 = 1.0;
@@ -414,8 +415,13 @@ fn player_move(
         let forward = transform.forward();
         let right = transform.right();
         let move_dir = (forward * -input.z + right * input.x).normalize_or_zero();
-        velocity.x = move_dir.x * MOVE_SPEED;
-        velocity.z = move_dir.z * MOVE_SPEED;
+        let speed = if keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) {
+            DASH_SPEED
+        } else {
+            MOVE_SPEED
+        };
+        velocity.x = move_dir.x * speed;
+        velocity.z = move_dir.z * speed;
 
         let ray_origin = transform.translation + Vec3::Y * 0.2;
         let ground_check_distance = PLAYER_HEIGHT * 0.6 + 0.4;
