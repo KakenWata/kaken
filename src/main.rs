@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::window::CursorGrabMode;
 use bevy::window::CursorOptions;
 use bevy::window::PrimaryWindow;
+use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 
 const MOVE_SPEED: f32 = 8.0;
 const JUMP_SPEED: f32 = 6.0;
@@ -16,7 +17,12 @@ const TPS_CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 2.2, 6.0);
 
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins)
+        .add_plugins((
+            EmbeddedAssetPlugin {
+                mode: PluginMode::ReplaceDefault,
+            },
+            DefaultPlugins,
+        ))
         .add_plugins(PhysicsPlugins::default())
         .insert_resource(PauseMenuState::default())
         .add_systems(
@@ -93,7 +99,7 @@ fn setup(
         Collider::cuboid(0.5, 1.0, 0.5),
     ));
 
-    // glTF tent: to the right of the cube (+X); cube center (0, 0, 5), edge length 1
+    // glTF Tent
     commands.spawn((
         SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(TENT_GLTF))),
         Transform::from_xyz(1.2, 0.0, 5.0),
