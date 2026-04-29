@@ -1,4 +1,4 @@
-use bevy::app::AppExit;
+﻿use bevy::app::AppExit;
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 
@@ -17,6 +17,7 @@ impl Plugin for StartMenuPlugin {
     }
 }
 
+// StartMenu / Settings の UI を識別するための Marker コンポーネント群
 #[derive(Component)]
 struct StartMenuRoot;
 
@@ -42,6 +43,8 @@ struct SettingsPanel;
 struct SettingsBackButton;
 
 const MENU_CLOCK_MODEL: &str = "3d/clock/clock.glb";
+
+// StartMenu（ワールド生成 + UI生成）をまとめて行う
 fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.75, 0.8, 0.9),
@@ -182,6 +185,7 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
         .with_child(menu_button::<SettingsBackButton>("Home"));
 }
 
+// 汎用メニュー用ボタン生成（引数は表示ラベル）
 fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     (
         T::default_marker(),
@@ -205,6 +209,7 @@ fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     )
 }
 
+// StartMenu の主要ボタン操作（Start / Settings / Close）
 fn menu_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
@@ -246,6 +251,7 @@ fn menu_buttons(
     }
 }
 
+// Settings パネルの戻るボタン（Home）
 fn settings_back_button(
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
@@ -273,6 +279,7 @@ fn settings_back_button(
     }
 }
 
+// StartMenu の表示物を片付ける
 fn cleanup_start_menu(mut commands: Commands, roots: Query<Entity, With<StartMenuRoot>>) {
     for entity in &roots {
         commands.entity(entity).despawn();
