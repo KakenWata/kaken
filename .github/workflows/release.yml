@@ -3,21 +3,21 @@ name: Release
 on:
   push:
     tags:
-      - "*"
+      - "v*"
+
+permissions:
+  contents: write
 
 env:
   binary: kaken
   add_binaries_to_github_release: true
   use_git_lfs: false
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  # Build for Windows
   release-windows:
     runs-on: windows-latest
     steps:
-      - uses: olegtarasov/get-tag@v2.1.2
-        id: get_version
-
       - uses: actions/checkout@v4
         with:
           lfs: ${{ env.use_git_lfs }}
@@ -30,81 +30,28 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Build
-        run: |
-          cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --release --target x86_64-pc-windows-msvc
         env:
           RUSTFLAGS: -C link-arg=-fuse-ld=lld
 
       - name: Prepare package
+        shell: pwsh
         run: |
-          mkdir windows
-          cp target/x86_64-pc-windows-msvc/release/${{ env.binary }}.exe windows/
-          if (Test-Path assets) { cp -r assets windows/ }
+          mkdir -p dist
+          cp target/x86_64-pc-windows-msvc/release/${{ env.binary }}.exe dist/
+          if (Test-Path assets) { cp -r assets dist/ }
 
       - name: Package as a zip
+        shell: pwsh
         run: |
-          Compress-Archive -Path windows/* -DestinationPath ${{ env.binary }}.zip
+          Compress-Archive -Path dist/* -DestinationPath ${{ env.binary }}.zip
 
-      - name: Upload binaries to artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          path: ${{ env.binary }}.zip
-          name: windows
-          retention-days: 1
-
-      - name: Upload binaries to release
+      - name: Upload to GitHub Release
         if: ${{ env.add_binaries_to_github_release == 'true' }}
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: ${{ env.binary }}.zip
-          asset_name: ${{ env.binary }}-windows-${{ steps.get_version.outputs.tag }}.zip
+          asset_name: ${{ env.binary }}-windows-${{ github.ref_name }}.zip
           tag: ${{ github.ref }}
           overwrite: true
-
-  check-if-upload-to-itch-is-configured:
-    runs-on: ubuntu-latest
-    outputs:
-      should-upload: ${{ steps.check-env.outputs.has-itch-target }}
-    steps:
-      - id: check-env
-        run: |
-          if [[ -z "${{ env.itch_target }}" ]]; then
-            echo "has-itch-target=no" >> $GITHUB_OUTPUT
-          else
-            echo "has-itch-target=yes" >> $GITHUB_OUTPUT
-          fi
-
-  upload-to-itch:
-    runs-on: ubuntu-latest
-    needs:
-      - check-if-upload-to-itch-is-configured
-      - release-windows
-    if: ${{ needs.check-if-upload-to-itch-is-configured.outputs.should-upload == 'yes' }}
-
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: ./builds
-
-      - name: Install butler
-        run: |
-          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip butler.zip
-          chmod +x butler
-
-      - uses: olegtarasov/get-tag@v2.1.2
-        id: get_version
-
-      - name: Upload to itch.io
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_CREDENTIALS }}
-        run: |
-          for channel in $(ls builds); do
-            ./butler push \
-                --fix-permissions \
-                --userversion="${{ steps.get_version.outputs.tag }}" \
-                builds/$channel/* \
-                ${{ env.itch_target }}:$channel
-          done
