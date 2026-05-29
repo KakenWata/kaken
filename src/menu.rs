@@ -1,5 +1,4 @@
 ﻿use bevy::app::AppExit;
-use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 
 use crate::AppState;
@@ -11,18 +10,24 @@ impl Plugin for StartMenuPlugin {
         app.add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
             .add_systems(
                 Update,
-                (menu_buttons, settings_back_button).run_if(in_state(AppState::StartMenu)),
+                (menu_buttons, settings_back_button, animate_bg_video)
+                    .run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
 }
 
-// StartMenu / Settings の UI を識別するための Marker コンポーネント群
+// 連番アニメーションを制御するためのコンポーネント
+#[derive(Component)]
+struct BgVideoPlayer {
+    timer: Timer,
+    frames: Vec<Handle<Image>>,
+    current_frame: usize,
+}
+
+// StartMenu の UI を識別するための Marker コンポーネント群
 #[derive(Component)]
 struct StartMenuRoot;
-
-#[derive(Component)]
-struct StartMenuWorld;
 
 #[derive(Component)]
 struct MainMenuPanel;
@@ -42,150 +47,148 @@ struct SettingsPanel;
 #[derive(Component)]
 struct SettingsBackButton;
 
-const MENU_CLOCK_MODEL: &str = "3d/clock/clock.glb";
+// ⚠️ フォルダ内に出力された実際の最大フレーム数を指定してください（例: 60枚なら 60）
+const TOTAL_VIDEO_FRAMES: usize = 60;
 
-// StartMenu（ワールド生成 + UI生成）をまとめて行う
+// StartMenu（連番画像背景 + UI生成）を行う
 fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.75, 0.8, 0.9),
-        brightness: 120.0,
-        ..default()
-    });
+    // 3D関連（Camera3d, Light, GlobalAmbientLight）はすべて削除し、UI用の2Dカメラを配置
+    commands.spawn((StartMenuRoot, Camera2d::default()));
 
-    commands.spawn((
-        StartMenuRoot,
-        StartMenuWorld,
-        Camera3d::default(),
-        Transform::from_xyz(0.0, 2.0, 7.0).looking_at(Vec3::new(0.0, 1.0, 0.0), Vec3::Y),
-    ));
-    commands.spawn((
-        StartMenuRoot,
-        StartMenuWorld,
-        DirectionalLight {
-            illuminance: 12000.0,
-            shadows_enabled: true,
-            ..default()
-        },
-        Transform::from_xyz(2.8, 4.5, 3.2).looking_at(Vec3::new(0.0, 0.9, 0.0), Vec3::Y),
-    ));
-    commands.spawn((
-        StartMenuRoot,
-        StartMenuWorld,
-        PointLight {
-            intensity: 18000.0,
-            range: 14.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(-2.2, 1.8, 2.8),
-    ));
-    commands.spawn((
-        StartMenuRoot,
-        StartMenuWorld,
-        PointLight {
-            intensity: 9000.0,
-            range: 12.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(2.0, 1.2, -2.4),
-    ));
-    commands.spawn((
-        StartMenuRoot,
-        StartMenuWorld,
-        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MENU_CLOCK_MODEL))),
-        Transform {
-            translation: Vec3::new(4.0, 2.0, 0.0),
-            rotation: Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
-            scale: Vec3::splat(8.5),
-            ..default()
-        },
-    ));
+    // 1. 連番画像を配列（Vec）にまとめてロード
+    let mut video_frames = Vec::new();
+    for i in 1..=TOTAL_VIDEO_FRAMES {
+        let path = format!("videos/frames/frame_{:04}.png", i);
+        video_frames.push(asset_server.load(path));
+    }
 
+    // 画面全体を覆うベースコンテナ
     commands
         .spawn((
             StartMenuRoot,
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(24.0)),
+                position_type: PositionType::Absolute,
                 ..default()
             },
         ))
-        .with_children(|root| {
-            root.spawn((
-                MainMenuPanel,
-                Node {
-                    width: Val::Px(420.0),
-                    height: Val::Px(320.0),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(16.0),
-                    border: UiRect::all(Val::Px(2.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgb(0.4, 0.4, 0.5)),
-                BackgroundColor(Color::srgba(0.08, 0.08, 0.12, 0.88)),
-                children![
-                    (
-                        Text::new("Physics Test"),
-                        TextFont {
-                            font_size: 42.0,
+        .with_children(|parent| {
+            // 2. 【最背面】連番画像を表示する背景ノード
+            if !video_frames.is_empty() {
+                parent.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                    ImageNode::new(video_frames[0].clone()), // 最初のフレーム
+                    BgVideoPlayer {
+                        timer: Timer::from_seconds(1.0 / 30.0, TimerMode::Repeating), // 30 FPS でループ
+                        frames: video_frames,
+                        current_frame: 0,
+                    },
+                ));
+            }
+
+            // 3. 【前面】メインメニューパネル
+            parent
+                .spawn((
+                    MainMenuPanel,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::all(Val::Px(24.0)),
+                        ..default()
+                    },
+                ))
+                .with_children(|root| {
+                    root.spawn((
+                        Node {
+                            width: Val::Px(420.0),
+                            height: Val::Px(320.0),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(16.0),
+                            border: UiRect::all(Val::Px(2.0)),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
-                    ),
-                    menu_button::<StartButton>("Start"),
-                    menu_button::<SettingsButton>("Settings"),
-                    menu_button::<CloseButton>("Close"),
-                ],
-            ));
-        });
+                        BorderColor::all(Color::srgb(0.4, 0.4, 0.5)),
+                        BackgroundColor(Color::srgba(0.08, 0.08, 0.12, 0.88)),
+                        children![
+                            (
+                                Text::new("Physics Test"),
+                                TextFont {
+                                    font_size: 42.0,
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                            ),
+                            menu_button::<StartButton>("Start"),
+                            menu_button::<SettingsButton>("Settings"),
+                            menu_button::<CloseButton>("Close"),
+                        ],
+                    ));
+                });
 
-    commands
-        .spawn((
-            StartMenuRoot,
-            SettingsPanel,
-            Visibility::Hidden,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Px(420.0),
-                height: Val::Px(240.0),
-                left: Val::Percent(50.0),
-                top: Val::Percent(50.0),
-                margin: UiRect::all(Val::Px(-210.0)),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceEvenly,
-                align_items: AlignItems::Center,
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
-            BackgroundColor(Color::srgba(0.06, 0.06, 0.1, 0.95)),
-        ))
-        .with_child((
-            Text::new("Settings (WIP)"),
-            TextFont {
-                font_size: 32.0,
-                ..default()
-            },
-            TextColor(Color::WHITE),
-        ))
-        .with_child((
-            Text::new("Add settings items here"),
-            TextFont {
-                font_size: 20.0,
-                ..default()
-            },
-            TextColor(Color::srgb(0.8, 0.8, 0.9)),
-        ))
-        .with_child(menu_button::<SettingsBackButton>("Home"));
+            // 4. 【前面】設定パネル（初期状態は非表示）
+            parent
+                .spawn((
+                    SettingsPanel,
+                    Visibility::Hidden,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Px(420.0),
+                        height: Val::Px(240.0),
+                        left: Val::Percent(50.0),
+                        top: Val::Percent(50.0),
+                        margin: UiRect::all(Val::Px(-210.0)),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceEvenly,
+                        align_items: AlignItems::Center,
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
+                    BackgroundColor(Color::srgba(0.06, 0.06, 0.1, 0.95)),
+                ))
+                .with_child((
+                    Text::new("Settings (WIP)"),
+                    TextFont {
+                        font_size: 32.0,
+                        ..default()
+                    },
+                    TextColor(Color::WHITE),
+                ))
+                .with_child((
+                    Text::new("Add settings items here"),
+                    TextFont {
+                        font_size: 20.0,
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.8, 0.8, 0.9)),
+                ))
+                .with_child(menu_button::<SettingsBackButton>("Home"));
+        });
 }
 
-// 汎用メニュー用ボタン生成（引数は表示ラベル）
+// 毎フレーム、タイマーの進捗に応じて ImageNode のテクスチャを切り替える
+fn animate_bg_video(time: Res<Time>, mut query: Query<(&mut BgVideoPlayer, &mut ImageNode)>) {
+    for (mut player, mut image_node) in &mut query {
+        player.timer.tick(time.delta());
+        if player.timer.just_finished() && !player.frames.is_empty() {
+            player.current_frame = (player.current_frame + 1) % player.frames.len();
+            image_node.image = player.frames[player.current_frame].clone();
+        }
+    }
+}
+
+// 汎用メニュー用ボタン生成
 fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     (
         T::default_marker(),
@@ -209,7 +212,7 @@ fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     )
 }
 
-// StartMenu の主要ボタン操作（Start / Settings / Close）
+// StartMenu の主要ボタン操作
 fn menu_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
@@ -251,7 +254,7 @@ fn menu_buttons(
     }
 }
 
-// Settings パネルの戻るボタン（Home）
+// Settings パネルの戻るボタン
 fn settings_back_button(
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
@@ -279,7 +282,7 @@ fn settings_back_button(
     }
 }
 
-// StartMenu の表示物を片付ける
+// 表示物のクリーンアップ（StartMenuRootマーカーがついたものを一括デスポーン）
 fn cleanup_start_menu(mut commands: Commands, roots: Query<Entity, With<StartMenuRoot>>) {
     for entity in &roots {
         commands.entity(entity).despawn();

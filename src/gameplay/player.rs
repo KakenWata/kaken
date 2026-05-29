@@ -4,7 +4,6 @@ use bevy::prelude::*;
 
 use super::*;
 
-// プレイヤー操作（視点回転/移動）
 pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
     pause_menu: Res<PauseMenuState>,
@@ -83,4 +82,3 @@ pub(super) fn player_move(
         }
     }
 }
-

@@ -1,0 +1,1 @@
+C:\Rust\kaken\target\debug\kaken.exe: C:\Rust\kaken\src\gameplay\camera.rs C:\Rust\kaken\src\gameplay\dragon_animation.rs C:\Rust\kaken\src\gameplay\pause_menu.rs C:\Rust\kaken\src\gameplay\player.rs C:\Rust\kaken\src\gameplay\scene_setup.rs C:\Rust\kaken\src\gameplay.rs C:\Rust\kaken\src\main.rs C:\Rust\kaken\src\menu.rs
