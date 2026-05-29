@@ -1,0 +1,1 @@
+gh release create v0.1.4 target/debug/kaken.exe

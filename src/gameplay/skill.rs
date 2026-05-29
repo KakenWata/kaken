@@ -1,7 +1,7 @@
-use super::character::*;
+use crate::gameplay::character::*;
 use bevy::prelude::*;
 
-fn example_skill(transform: &mut Transform, character: &mut Character) {
-    character.mp -= 10;
-    transform.translation += Vec3(0.0, 1.0, 0.0);
+pub fn example_skill(transform: Mut<'_, Transform>) {
+    //character.mp -= 10;
+    transform.translation += Vec3::new(0.0, 1.0, 0.0);
 }

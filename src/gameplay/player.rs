@@ -2,6 +2,8 @@ use avian3d::prelude::*;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 
+pub mod player_skill;
+
 use super::*;
 
 pub(super) fn player_look(

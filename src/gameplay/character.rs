@@ -1,3 +1,4 @@
+use bevy::prelude::*;
 #[derive(Component)]
 pub struct Character {
     hp: i32,

@@ -3,16 +3,19 @@ use bevy::prelude::*;
 
 use crate::AppState;
 
-#[path = "gameplay/scene_setup.rs"]
-mod scene_setup;
-#[path = "gameplay/pause_menu.rs"]
-mod pause_menu;
-#[path = "gameplay/player.rs"]
-mod player;
 #[path = "gameplay/camera.rs"]
 mod camera;
 #[path = "gameplay/dragon_animation.rs"]
 mod dragon_animation;
+#[path = "gameplay/pause_menu.rs"]
+mod pause_menu;
+#[path = "gameplay/player.rs"]
+mod player;
+#[path = "gameplay/scene_setup.rs"]
+mod scene_setup;
+
+mod character;
+mod skill;
 
 const MOVE_SPEED: f32 = 8.0;
 const DASH_SPEED: f32 = 14.0;
@@ -47,7 +50,12 @@ impl Plugin for GameplayPlugin {
                     pause_menu::pause_menu_buttons,
                     pause_menu::grab_cursor_on_start,
                     dragon_animation::start_dragon_animation,
-                    (player::player_look, player::player_move, camera::update_third_person_camera)
+                    (
+                        player::player_look,
+                        player::player_move,
+                        camera::update_third_person_camera,
+                        player::player_skill::act_player_skill,
+                    )
                         .chain(),
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -93,4 +101,3 @@ struct PauseQuitButton;
 
 #[derive(Component)]
 struct PauseHomeButton;
-
