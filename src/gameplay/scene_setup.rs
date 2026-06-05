@@ -1,11 +1,74 @@
+use super::*;
 use avian3d::prelude::*;
+use bevy::ecs::relationship::Relationship;
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
+use bevy_mesh::Indices;
+use bevy_mesh::Mesh;
+use bevy_mesh::VertexAttributeValues;
+#[derive(Component)]
+pub struct MapSceneRoot;
 
-use super::*;
+#[derive(Component)]
+pub struct MapCollisionGenerated;
 
-// ワールド（地面・背景・ドラゴン/プレイヤー生成）をまとめて行う
+fn is_descendant_of_map_scene(
+    entity: Entity,
+    parent_query: &Query<&ChildOf>,
+    root_query: &Query<&MapSceneRoot>,
+) -> bool {
+    let mut current_entity = Some(entity);
+    while let Some(entity) = current_entity {
+        if root_query.contains(entity) {
+            return true;
+        }
+        current_entity = parent_query.get(entity).ok().map(|parent| parent.parent());
+    }
+    false
+}
+
+fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>)> {
+    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
+    let positions = match positions {
+        VertexAttributeValues::Float32x3(positions) => positions
+            .iter()
+            .map(|[x, y, z]| Vec3::new(*x, *y, *z))
+            .collect::<Vec<_>>(),
+        _ => return None,
+    };
+
+    let indices = mesh.indices()?;
+    let indices = match indices {
+        Indices::U16(indices) => indices
+            .chunks(3)
+            .filter_map(|chunk| {
+                if chunk.len() == 3 {
+                    Some([chunk[0] as u32, chunk[1] as u32, chunk[2] as u32])
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>(),
+        Indices::U32(indices) => indices
+            .chunks(3)
+            .filter_map(|chunk| {
+                if chunk.len() == 3 {
+                    Some([chunk[0], chunk[1], chunk[2]])
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>(),
+    };
+
+    if positions.is_empty() || indices.is_empty() {
+        return None;
+    }
+
+    Some((positions, indices))
+}
+
 pub(super) fn setup_game(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -45,11 +108,12 @@ pub(super) fn setup_game(
         Collider::cuboid(0.5, 1.0, 0.5),
     ));
 
-    // Tent
+    // Map
     commands.spawn((
         GameplayEntity,
-        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(TENT_GLTF))),
-        Transform::from_xyz(1.2, 0.0, 5.0),
+        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
+        Transform::from_xyz(1.2, 15.0, 5.0),
+        MapSceneRoot,
     ));
 
     // Dragon animation setup
@@ -138,6 +202,7 @@ pub(super) fn setup_game(
         LinearVelocity::ZERO,
         AngularVelocity::ZERO,
         Visibility::Visible,
+        super::character::Character::new(100, 100, 100, 100, 1),
     ));
 
     // Third person camera
@@ -149,3 +214,24 @@ pub(super) fn setup_game(
     ));
 }
 
+pub(super) fn add_map_trimesh_colliders(
+    mut commands: Commands,
+    meshes: Res<Assets<Mesh>>,
+    mesh_query: Query<(Entity, &Mesh3d), Without<MapCollisionGenerated>>,
+    parent_query: Query<&ChildOf>,
+    root_query: Query<&MapSceneRoot>,
+) {
+    for (entity, mesh3d) in mesh_query.iter() {
+        if !is_descendant_of_map_scene(entity, &parent_query, &root_query) {
+            continue;
+        }
+
+        if let Some(mesh) = meshes.get(&mesh3d.0) {
+            if let Some((vertices, indices)) = mesh_to_trimesh(mesh) {
+                commands
+                    .entity(entity)
+                    .insert((Collider::trimesh(vertices, indices), MapCollisionGenerated));
+            }
+        }
+    }
+}

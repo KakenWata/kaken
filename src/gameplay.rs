@@ -3,18 +3,12 @@ use bevy::prelude::*;
 
 use crate::AppState;
 
-#[path = "gameplay/camera.rs"]
 mod camera;
-#[path = "gameplay/dragon_animation.rs"]
-mod dragon_animation;
-#[path = "gameplay/pause_menu.rs"]
-mod pause_menu;
-#[path = "gameplay/player.rs"]
-mod player;
-#[path = "gameplay/scene_setup.rs"]
-mod scene_setup;
-
 mod character;
+mod dragon_animation;
+mod pause_menu;
+mod player;
+mod scene_setup;
 mod skill;
 
 const MOVE_SPEED: f32 = 8.0;
@@ -30,7 +24,8 @@ const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,
     -std::f32::consts::FRAC_PI_3,
 );
-const TENT_GLTF: &str = "3d/tent-blockbench/source/model.gltf";
+// const TENT_GLTF: &str = "3d/tent-blockbench/source/model.gltf";
+const MAP_GLB: &str = "3d/map/mainMap.glb";
 const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
 
 pub struct GameplayPlugin;
@@ -60,6 +55,11 @@ impl Plugin for GameplayPlugin {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
+            .add_systems(
+                Update,
+                scene_setup::add_map_trimesh_colliders.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(Update, skill::decrease_cooldowns)
             .add_systems(OnExit(AppState::InGame), pause_menu::cleanup_gameplay);
     }
 }
