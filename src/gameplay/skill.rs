@@ -3,7 +3,7 @@ use bevy::prelude::*;
 
 pub fn example_skill(mut transform: Mut<'_, Transform>, mut character_data: Mut<'_, Character>) {
     character_data.mp -= 10;
-    character_data.skill_cooltimes_sec[0] = 1.0;
+    character_data.skill_cooltimes_sec[0] = 0.0; // Set the cooldown for the first skill to 0 seconds (ready to use)
     transform.translation += Vec3::new(0.0, 1.0, 0.0);
 }
 

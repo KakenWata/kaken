@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-avian3d = "0.5.0"
+avian3d = { version = "0.5.0", features = ["debug-plugin"] }
 bevy = { version = "0.18.1", features = ["exr"] }
 bevy-inspector-egui = "0.36.0"
 bevy_embedded_assets = "0.15.0"

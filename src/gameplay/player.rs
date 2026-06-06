@@ -29,7 +29,6 @@ pub(super) fn player_look(
         player_transform.rotation = Quat::from_rotation_y(look.yaw);
     }
 }
-
 pub(super) fn player_move(
     keys: Res<ButtonInput<KeyCode>>,
     pause_menu: Res<PauseMenuState>,
@@ -58,14 +57,29 @@ pub(super) fn player_move(
         let forward = transform.forward();
         let right = transform.right();
         let move_dir = (forward * -input.z + right * input.x).normalize_or_zero();
+
         let speed = if keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) {
             DASH_SPEED
         } else {
             MOVE_SPEED
         };
-        velocity.x = move_dir.x * speed;
-        velocity.z = move_dir.z * speed;
 
+        // ✨ 修正ポイント: 重力による Y 軸の速度を「完全に維持」する
+        let current_y_velocity = velocity.y;
+
+        // 水平方向の移動速度を計算
+        let target_x = move_dir.x * speed;
+        let target_z = move_dir.z * speed;
+
+        // 慣性を少し効かせる（すり抜け防止に極めて有効）
+        // 急に速度を 100% 固定にするのではなく、物理エンジンの押し戻しを許容する
+        velocity.x = velocity.x * 0.2 + target_x * 0.8;
+        velocity.z = velocity.z * 0.2 + target_z * 0.8;
+
+        // 元々持っていた重力の速度をしっかりと戻す
+        velocity.y = current_y_velocity;
+
+        // --- 接地判定とジャンプ処理 ---
         let ray_origin = transform.translation + Vec3::Y * 0.2;
         let ground_check_distance = PLAYER_HEIGHT * 0.6 + 0.4;
         let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);

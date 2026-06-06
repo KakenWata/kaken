@@ -15,7 +15,7 @@ const MOVE_SPEED: f32 = 8.0;
 const DASH_SPEED: f32 = 14.0;
 const JUMP_SPEED: f32 = 6.0;
 const MOUSE_SENSITIVITY: f32 = 0.002;
-const PLAYER_HEIGHT: f32 = 1.0;
+const PLAYER_HEIGHT: f32 = 10.0;
 const INITIAL_PITCH: f32 = -0.25;
 const TPS_CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 15.0, 6.0);
 const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";
@@ -24,7 +24,7 @@ const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,
     -std::f32::consts::FRAC_PI_3,
 );
-// const TENT_GLTF: &str = "3d/tent-blockbench/source/model.gltf";
+// const MAP_GLB: &str = "3d/tent-blockbench/source/model.gltf";
 const MAP_GLB: &str = "3d/map/mainMap.glb";
 const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
 

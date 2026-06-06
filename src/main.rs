@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
-
+use avian3d::prelude::*;
 mod gameplay;
 mod menu;
 
@@ -25,6 +25,7 @@ fn main() {
         .init_state::<AppState>()
         .add_plugins((menu::StartMenuPlugin, gameplay::GameplayPlugin))
         .add_systems(Startup, maximize_window_on_startup)
+        .add_plugins(PhysicsDebugPlugin::default())
         .run();
 }
 

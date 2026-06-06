@@ -1,8 +1,6 @@
 use super::*;
-use avian3d::prelude::*;
 use bevy::ecs::relationship::Relationship;
 use bevy::gltf::GltfAssetLabel;
-use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use bevy_mesh::Indices;
 use bevy_mesh::Mesh;
@@ -13,20 +11,20 @@ pub struct MapSceneRoot;
 #[derive(Component)]
 pub struct MapCollisionGenerated;
 
-fn is_descendant_of_map_scene(
-    entity: Entity,
-    parent_query: &Query<&ChildOf>,
-    root_query: &Query<&MapSceneRoot>,
-) -> bool {
-    let mut current_entity = Some(entity);
-    while let Some(entity) = current_entity {
-        if root_query.contains(entity) {
-            return true;
-        }
-        current_entity = parent_query.get(entity).ok().map(|parent| parent.parent());
-    }
-    false
-}
+// fn is_descendant_of_map_scene(
+//     entity: Entity,
+//     parent_query: &Query<&ChildOf>,
+//     root_query: &Query<&MapSceneRoot>,
+// ) -> bool {
+//     let mut current_entity = Some(entity);
+//     while let Some(entity) = current_entity {
+//         if root_query.contains(entity) {
+//             return true;
+//         }
+//         current_entity = parent_query.get(entity).ok().map(|parent| parent.parent());
+//     }
+//     false
+// }
 
 fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>)> {
     let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
@@ -112,7 +110,7 @@ pub(super) fn setup_game(
     commands.spawn((
         GameplayEntity,
         SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
-        Transform::from_xyz(1.2, 15.0, 5.0),
+        Transform::from_xyz(1.2, 0.0, 5.0),
         MapSceneRoot,
     ));
 
@@ -214,23 +212,43 @@ pub(super) fn setup_game(
     ));
 }
 
+fn is_part_of_map(
+    entity: Entity,
+    parent_query: &Query<&ChildOf>,
+    root_query: &Query<&MapSceneRoot>,
+) -> bool {
+    let mut current = entity;
+    while let Ok(parent) = parent_query.get(current) {
+        let parent_entity = parent.parent();
+        if root_query.contains(parent_entity) {
+            return true;
+        }
+        current = parent_entity;
+    }
+    false
+}
+
 pub(super) fn add_map_trimesh_colliders(
     mut commands: Commands,
     meshes: Res<Assets<Mesh>>,
-    mesh_query: Query<(Entity, &Mesh3d), Without<MapCollisionGenerated>>,
+    mesh_query: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<MapCollisionGenerated>)>,
     parent_query: Query<&ChildOf>,
     root_query: Query<&MapSceneRoot>,
 ) {
     for (entity, mesh3d) in mesh_query.iter() {
-        if !is_descendant_of_map_scene(entity, &parent_query, &root_query) {
+        if !is_part_of_map(entity, &parent_query, &root_query) {
             continue;
         }
 
         if let Some(mesh) = meshes.get(&mesh3d.0) {
             if let Some((vertices, indices)) = mesh_to_trimesh(mesh) {
+                let collider = Collider::trimesh(vertices, indices);
+
                 commands
                     .entity(entity)
-                    .insert((Collider::trimesh(vertices, indices), MapCollisionGenerated));
+                    .insert(collider)
+                    .insert(RigidBody::Static)
+                    .insert(MapCollisionGenerated);
             }
         }
     }
