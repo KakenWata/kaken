@@ -34,15 +34,9 @@ impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(PhysicsPlugins::default())
             .init_resource::<PauseMenuState>()
-            // ? 1. App�r���h���Ƀ��\�[�X�̌^�����炩���ߓo�^����ECS�̌��؂��p�X������
             .add_systems(
                 OnEnter(AppState::InGame),
-                (
-                    // ? 2. setup_mesh_pool ���ŏ��ɓ���A.chain() �Ŋm���ɏ��Ԃ����
-                    scene_setup::setup_game,
-                    pause_menu::setup_pause_menu,
-                )
-                    .chain(),
+                (scene_setup::setup_game, pause_menu::setup_pause_menu).chain(),
             )
             .add_systems(
                 Update,
@@ -61,12 +55,13 @@ impl Plugin for GameplayPlugin {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
-            // ? manage_map_proximity_colliders ���Q�[�����̂ݑ���悤�ɐ������Ă����Ƃ����S�ł�
             .add_systems(
                 PostUpdate,
-                manage_map_proximity_colliders.run_if(in_state(AppState::InGame)),
+                manage_map_proximity_colliders
+                    .run_if(in_state(AppState::InGame))
+                    .before(PhysicsSystems::StepSimulation),
             )
-            .add_systems(Update, skill::decrease_cooldowns)
+            .add_systems(Update, skill::decrease_cooltimes)
             .add_systems(OnExit(AppState::InGame), pause_menu::cleanup_gameplay);
     }
 }

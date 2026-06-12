@@ -5,21 +5,18 @@ use bevy_mesh::Indices;
 use bevy_mesh::Mesh;
 use bevy_mesh::VertexAttributeValues;
 
-// 🚀 Avianのインポート
-use avian3d::prelude::*;
-
 #[derive(Component)]
 pub struct MapSceneRoot;
 
-// ✨ カリング状態と、最初につくった本物のコライダー（トリメッシュ）を安全にバックアップしておく
 #[derive(Component)]
 pub struct MapChunkCulling {
     pub local_center: Vec3,
+    pub local_half_extents: Vec3,
     pub saved_collider: Collider, // 本物のトリメッシュをここに保管
     pub is_active: bool,
 }
 
-fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3)> {
+fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)> {
     let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
     let positions = match positions {
         VertexAttributeValues::Float32x3(positions) => positions
@@ -36,6 +33,7 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3)> {
         max = max.max(*pos);
     }
     let center = (min + max) * 0.5;
+    let half_extents = (max - min) * 0.5;
 
     let indices = mesh.indices()?;
     let indices = match indices {
@@ -60,12 +58,11 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3)> {
             })
             .collect::<Vec<_>>(),
     };
-
     if positions.is_empty() || indices.is_empty() {
         return None;
     }
 
-    Some((positions, indices, center))
+    Some((positions, indices, center, half_extents))
 }
 
 pub(super) fn setup_game(
@@ -97,7 +94,7 @@ pub(super) fn setup_game(
     commands.spawn((
         GameplayEntity,
         SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
-        Transform::from_xyz(1.2, 3.0, 5.0),
+        Transform::from_xyz(1.2, 3.0, 5.0).with_scale(Vec3::splat(1.0)),
         MapSceneRoot,
     ));
 
@@ -182,7 +179,7 @@ pub(super) fn setup_game(
         LinearVelocity::ZERO,
         AngularVelocity::ZERO,
         Visibility::Visible,
-        super::character::Character::new(100, 100, 100, 100, 1),
+        super::character::Character::new(100, 100, 100, 100, 2),
     ));
 
     // Camera
@@ -209,24 +206,54 @@ fn is_part_of_map(
     }
     false
 }
+// 名前による除外判定を含めたチェック関数
+fn is_excluded_by_name(
+    entity: Entity,
+    parent_query: &Query<&ChildOf>,
+    name_query: &Query<&Name>,
+) -> bool {
+    let mut current = entity;
+    // 自身からルートに向かって親を辿る
+    while let Ok(parent) = parent_query.get(current) {
+        let parent_entity = parent.parent();
 
+        // 親に名前があればチェック
+        if let Ok(name) = name_query.get(parent_entity) {
+            let n = name.as_str();
+            if n.contains("koroseosita1") || n.contains("koroseosita2") {
+                return true;
+            }
+        }
+        current = parent_entity;
+    }
+    false
+}
 pub(super) fn manage_map_proximity_colliders(
     mut commands: Commands,
     meshes: Res<Assets<Mesh>>,
-    untracked_mesh_query: Query<(Entity, &Mesh3d), (Added<Mesh3d>, Without<MapChunkCulling>)>,
+    untracked_mesh_query: Query<
+        (Entity, &Mesh3d, Option<&Name>),
+        (Added<Mesh3d>, Without<MapChunkCulling>),
+    >,
+    name_query: Query<&Name>,
     mut map_mesh_query: Query<(Entity, &GlobalTransform, &mut MapChunkCulling)>,
     player_query: Query<&GlobalTransform, With<Player>>,
     parent_query: Query<&ChildOf>,
     root_query: Query<&MapSceneRoot>,
 ) {
     // 💡 1. 初期フレーム：コライダーを生成して登録
-    for (entity, mesh3d) in untracked_mesh_query.iter() {
+    for (entity, mesh3d, name) in untracked_mesh_query.iter() {
+        if is_excluded_by_name(entity, &parent_query, &name_query) {
+            continue; // 除外！
+        }
         if !is_part_of_map(entity, &parent_query, &root_query) {
             continue;
         }
 
         if let Some(mesh) = meshes.get(&mesh3d.0) {
-            if let Some((vertices, indices, local_center)) = mesh_to_trimesh(mesh) {
+            if let Some((vertices, indices, local_center, local_half_extents)) =
+                mesh_to_trimesh(mesh)
+            {
                 let collider = Collider::trimesh(vertices, indices);
 
                 commands
@@ -235,9 +262,11 @@ pub(super) fn manage_map_proximity_colliders(
                     .insert(RigidBody::Static)
                     .insert(MapChunkCulling {
                         local_center,
+                        local_half_extents,
                         saved_collider: collider,
                         is_active: true,
-                    });
+                    })
+                    .insert(CollisionLayers::new(0, 0));
             }
         }
     }
@@ -247,32 +276,80 @@ pub(super) fn manage_map_proximity_colliders(
         return;
     };
     let player_pos = player_transform.translation();
-    let activation_distance = 35.0;
+
+    // 🚀 マップの拡大に合わせてカリングの有効化距離も広げる
+    let activation_distance = 100.0; // 元の 35.0 * 3.0
 
     // 💡 3. カリング判定ループ
     for (entity, global_transform, mut culling) in map_mesh_query.iter_mut() {
+        // Transformが自動適用されるため、中心点も元のGlobalTransformを使って正しくワールド座標に変換されます
         let actual_mesh_world_pos = global_transform.transform_point(culling.local_center);
+        let world_half_extents = global_transform
+            .to_matrix()
+            .transform_vector3(culling.local_half_extents)
+            .abs();
         let distance = player_pos.distance(actual_mesh_world_pos);
-
-        // 🚀【超重要】プレイヤーの足元（真下）にあるチャンクかどうかを大まかに判定
-        // XZ平面での距離が極めて近い（自分の真上・真下付近にある）場合はカリングを強制スキップ
-        let is_standing_on_it = (player_pos.x - actual_mesh_world_pos.x).abs() < 15.0
-            && (player_pos.z - actual_mesh_world_pos.z).abs() < 15.0;
-
-        if distance <= activation_distance || is_standing_on_it {
-            if !culling.is_active {
-                // 🟩 近づいた、または足元にある：本物のコライダーを再挿入
+        let effective_activation_distance = activation_distance + world_half_extents.length();
+        let is_standing_on_it = (player_pos.x - actual_mesh_world_pos.x).abs()
+            <= world_half_extents.x + 45.0
+            && (player_pos.z - actual_mesh_world_pos.z).abs() <= world_half_extents.z + 45.0;
+        let should_be_active = distance <= effective_activation_distance || is_standing_on_it;
+        if should_be_active != culling.is_active {
+            if should_be_active {
+                // 🟩 近くに来た：Colliderを復活させて有効化
                 commands
                     .entity(entity)
-                    .insert(culling.saved_collider.clone());
-                culling.is_active = true;
+                    .insert(culling.saved_collider.clone()) // ここで saved_collider を使う！
+                    .insert(RigidBody::Static)
+                    .insert(CollisionLayers::new(0, 0));
+            } else {
+                // 🟥 遠ざかった：Colliderを削除して物理演算から完全に除外
+                commands
+                    .entity(entity)
+                    .remove::<Collider>()
+                    .remove::<RigidBody>();
             }
-        } else {
-            if culling.is_active {
-                // 🟥 遠ざかった：半径0.0の超極小球体にすり替える
-                commands.entity(entity).insert(Collider::sphere(0.0));
-                culling.is_active = false;
-            }
+            culling.is_active = should_be_active;
         }
+        // // 状態が切り替わる時だけコマンドを発行する（重要）
+        // if should_be_active != culling.is_active {
+        //     if should_be_active {
+        //         // 🟩 有効化
+        //         commands.entity(entity).insert(CollisionLayers::new(0, 0));
+        //     } else {
+        //         // 🟥 無効化
+        //         commands.entity(entity).insert(CollisionLayers::new(1, 1));
+        //     }
+        //     culling.is_active = should_be_active;
+        // }
+        // // カリング判定ループ内：
+        // if distance <= effective_activation_distance || is_standing_on_it {
+        //     // 🟩 有効化：グループ 0 に戻す
+        //     commands.entity(entity).insert(CollisionLayers::new(0, 0));
+        // } else {
+        //     // 🟥 無効化：グループを「何も衝突しないレイヤー」に変更する
+        //     // 削除しないので、物理エンジンはパニックになりません
+        //     commands.entity(entity).insert(CollisionLayers::new(1, 1));
+        // }
+        // if distance <= effective_activation_distance || is_standing_on_it {
+        //     if !culling.is_active {
+        //         // 🟩 近づいた、または足元にある：本物のコライダーを再挿入
+        //         commands
+        //             .entity(entity)
+        //             .insert(culling.saved_collider.clone())
+        //             .insert(RigidBody::Static);
+        //         culling.is_active = true;
+        //     }
+        // } else {
+        //     if culling.is_active {
+        //         // 🟥 遠ざかった：コライダーを削除して当たり判定を無効化
+        //         commands
+        //             .entity(entity)
+        //             .remove::<Collider>()
+        //             .remove::<RigidBody>();
+
+        //         culling.is_active = false;
+        //     }
+        // }
     }
 }

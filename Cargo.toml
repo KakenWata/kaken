@@ -9,6 +9,7 @@ bevy = { version = "0.18.1", features = ["exr"] }
 bevy-inspector-egui = "0.36.0"
 bevy_embedded_assets = "0.15.0"
 bevy_mesh = "0.18.1"
+diagnostic = "0.6.4"
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]
 opt-level = 1

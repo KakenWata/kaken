@@ -1,8 +1,10 @@
+use avian3d::prelude::*;
+use bevy::diagnostic::{FrameTimeDiagnosticsPlugin, LogDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
-use avian3d::prelude::*;
+
 mod gameplay;
 mod menu;
 
@@ -20,11 +22,14 @@ fn main() {
                 mode: PluginMode::ReplaceDefault,
             },
             DefaultPlugins,
+            FrameTimeDiagnosticsPlugin::default(),
+            LogDiagnosticsPlugin::default(),
         ))
         .add_plugins((EguiPlugin::default(), WorldInspectorPlugin::new()))
         .init_state::<AppState>()
         .add_plugins((menu::StartMenuPlugin, gameplay::GameplayPlugin))
         .add_systems(Startup, maximize_window_on_startup)
+        // Wireframe
         .add_plugins(PhysicsDebugPlugin::default())
         .run();
 }
