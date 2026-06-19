@@ -1,6 +1,5 @@
 use crate::gameplay::character::*;
 use crate::gameplay::*;
-use bevy::prelude::*;
 
 pub fn example_skill(mut query: Query<(&mut Transform, &mut Character), With<Player>>) {
     for (mut transform, mut character_data) in &mut query {
@@ -10,12 +9,6 @@ pub fn example_skill(mut query: Query<(&mut Transform, &mut Character), With<Pla
         character_data.skill_cooltimes_sec[0] = 0.0; // Set the cooldown for the first skill to 0 seconds (ready to use)
         transform.translation += Vec3::new(0.0, 1.0, 0.0);
     }
-}
-
-pub fn example_skill2(mut transform: Mut<'_, Transform>, mut character_data: Mut<'_, Character>) {
-    character_data.mp -= 10;
-    character_data.skill_cooltimes_sec[1] = 3.0;
-    transform.translation += Vec3::new(0.0, 10.0, 0.0);
 }
 
 pub fn decrease_cooltimes(

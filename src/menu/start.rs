@@ -1,4 +1,5 @@
-﻿use bevy::app::AppExit;
+use super::settings::*;
+use bevy::app::AppExit;
 use bevy::prelude::*;
 
 use crate::AppState;
@@ -7,17 +8,22 @@ pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
+        app.init_resource::<SettingsTab>()
+            .add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
             .add_systems(
                 Update,
-                (menu_buttons, settings_back_button, animate_bg_video)
+                (
+                    menu_buttons,
+                    settings_back_button,
+                    settings_tab_buttons,
+                    update_settings_content,
+                    animate_bg_video,
+                )
                     .run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
 }
-
-// 連番アニメーションを制御するためのコンポーネント
 #[derive(Component)]
 struct BgVideoPlayer {
     timer: Timer,
@@ -25,7 +31,6 @@ struct BgVideoPlayer {
     current_frame: usize,
 }
 
-// StartMenu の UI を識別するための Marker コンポーネント群
 #[derive(Component)]
 struct StartMenuRoot;
 
@@ -47,34 +52,30 @@ struct SettingsPanel;
 #[derive(Component)]
 struct SettingsBackButton;
 
-// ⚠️ フォルダ内に出力された実際の最大フレーム数を指定してください（例: 60枚なら 60）
 const TOTAL_VIDEO_FRAMES: usize = 60;
 
-// StartMenu（連番画像背景 + UI生成）を行う
 fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
-    // 3D関連（Camera3d, Light, GlobalAmbientLight）はすべて削除し、UI用の2Dカメラを配置
     commands.spawn((StartMenuRoot, Camera2d::default()));
-
-    // 1. 連番画像を配列（Vec）にまとめてロード
     let mut video_frames = Vec::new();
     for i in 1..=TOTAL_VIDEO_FRAMES {
         let path = format!("videos/frames/frame_{:04}.png", i);
         video_frames.push(asset_server.load(path));
     }
 
-    // 画面全体を覆うベースコンテナ
     commands
         .spawn((
             StartMenuRoot,
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                position_type: PositionType::Absolute,
+                // position_type: PositionType::Absolute
+                display: Display::Flex,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
         ))
         .with_children(|parent| {
-            // 2. 【最背面】連番画像を表示する背景ノード
             if !video_frames.is_empty() {
                 parent.spawn((
                     Node {
@@ -83,16 +84,15 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                         position_type: PositionType::Absolute,
                         ..default()
                     },
-                    ImageNode::new(video_frames[0].clone()), // 最初のフレーム
+                    ImageNode::new(video_frames[0].clone()),
                     BgVideoPlayer {
-                        timer: Timer::from_seconds(1.0 / 30.0, TimerMode::Repeating), // 30 FPS でループ
+                        timer: Timer::from_seconds(1.0 / 30.0, TimerMode::Repeating),
                         frames: video_frames,
                         current_frame: 0,
                     },
                 ));
             }
 
-            // 3. 【前面】メインメニューパネル
             parent
                 .spawn((
                     MainMenuPanel,
@@ -122,7 +122,7 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                         BackgroundColor(Color::srgba(0.08, 0.08, 0.12, 0.88)),
                         children![
                             (
-                                Text::new("Physics Test"),
+                                Text::new("Cold Colosseum"),
                                 TextFont {
                                     font_size: 42.0,
                                     ..default()
@@ -136,48 +136,28 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                     ));
                 });
 
-            // 4. 【前面】設定パネル（初期状態は非表示）
-            parent
-                .spawn((
-                    SettingsPanel,
-                    Visibility::Hidden,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Px(420.0),
-                        height: Val::Px(240.0),
-                        left: Val::Percent(50.0),
-                        top: Val::Percent(50.0),
-                        margin: UiRect::all(Val::Px(-210.0)),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceEvenly,
-                        align_items: AlignItems::Center,
-                        border: UiRect::all(Val::Px(2.0)),
-                        ..default()
-                    },
-                    BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
-                    BackgroundColor(Color::srgba(0.06, 0.06, 0.1, 0.95)),
-                ))
-                .with_child((
-                    Text::new("Settings (WIP)"),
-                    TextFont {
-                        font_size: 32.0,
-                        ..default()
-                    },
-                    TextColor(Color::WHITE),
-                ))
-                .with_child((
-                    Text::new("Add settings items here"),
-                    TextFont {
-                        font_size: 20.0,
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.8, 0.8, 0.9)),
-                ))
-                .with_child(menu_button::<SettingsBackButton>("Home"));
+            parent.spawn((
+                Visibility::Hidden,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(420.0),
+                    height: Val::Px(240.0),
+                    left: Val::Percent(50.0),
+                    top: Val::Percent(50.0),
+                    margin: UiRect::all(Val::Px(-210.0)),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceEvenly,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(Val::Px(2.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
+                BackgroundColor(Color::srgba(0.06, 0.06, 0.1, 0.95)),
+            ));
+            create_settings_panel(parent);
         });
 }
 
-// 毎フレーム、タイマーの進捗に応じて ImageNode のテクスチャを切り替える
 fn animate_bg_video(time: Res<Time>, mut query: Query<(&mut BgVideoPlayer, &mut ImageNode)>) {
     for (mut player, mut image_node) in &mut query {
         player.timer.tick(time.delta());
@@ -188,7 +168,6 @@ fn animate_bg_video(time: Res<Time>, mut query: Query<(&mut BgVideoPlayer, &mut 
     }
 }
 
-// 汎用メニュー用ボタン生成
 fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     (
         T::default_marker(),
@@ -212,7 +191,6 @@ fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
     )
 }
 
-// StartMenu の主要ボタン操作
 fn menu_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
@@ -238,8 +216,9 @@ fn menu_buttons(
                 if start.is_some() {
                     next_state.set(AppState::InGame);
                 } else if settings.is_some() {
-                    if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
-                        *visibility = Visibility::Inherited;
+                    // p0,p1����Ȃ�����
+                    if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
+                        *visibility = Visibility::Visible;
                     }
                     if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
                         *visibility = Visibility::Hidden;
@@ -254,7 +233,6 @@ fn menu_buttons(
     }
 }
 
-// Settings パネルの戻るボタン
 fn settings_back_button(
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
@@ -282,7 +260,6 @@ fn settings_back_button(
     }
 }
 
-// 表示物のクリーンアップ（StartMenuRootマーカーがついたものを一括デスポーン）
 fn cleanup_start_menu(mut commands: Commands, roots: Query<Entity, With<StartMenuRoot>>) {
     for entity in &roots {
         commands.entity(entity).despawn();

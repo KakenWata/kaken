@@ -1,10 +1,11 @@
+use crate::menu::start::StartMenuPlugin;
 use avian3d::prelude::*;
 use bevy::diagnostic::{FrameTimeDiagnosticsPlugin, LogDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
-
+use std::time::Duration;
 mod gameplay;
 mod menu;
 
@@ -14,7 +15,8 @@ pub enum AppState {
     StartMenu,
     InGame,
 }
-
+#[derive(Resource)]
+pub struct CullingTimer(pub Timer);
 fn main() {
     App::new()
         .add_plugins((
@@ -25,9 +27,13 @@ fn main() {
             FrameTimeDiagnosticsPlugin::default(),
             LogDiagnosticsPlugin::default(),
         ))
+        .insert_resource(CullingTimer(Timer::new(
+            Duration::from_millis(200),
+            TimerMode::Repeating,
+        )))
         .add_plugins((EguiPlugin::default(), WorldInspectorPlugin::new()))
         .init_state::<AppState>()
-        .add_plugins((menu::StartMenuPlugin, gameplay::GameplayPlugin))
+        .add_plugins((StartMenuPlugin, gameplay::GameplayPlugin))
         .add_systems(Startup, maximize_window_on_startup)
         // Wireframe
         .add_plugins(PhysicsDebugPlugin::default())

@@ -1,0 +1,898 @@
+// pub async fn example_skill2(mut query: Query<(&mut Transform, &mut Character), With<Player>>) {
+//     for (mut transform, mut character_data) in &mut query {
+//         if character_data.skill_cooltimes_sec[0] > 0.0 {
+//             break;
+//         };
+//         character_data.skill_cooltimes_sec[0] = 0.0; // Set the cooldown for the first skill to 0 seconds (ready to use)
+//         transform.translation += Vec3::new(0.0, 1.0, 0.0);
+//     }
+// }
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:19:25.294272Z  INFO bevy_diagnostic: fps               :    9.433375   (avg 13.261161)
+2026-06-19T04:19:25.294367Z  INFO bevy_diagnostic: frame_time        :  106.006600ms (avg 104.199613ms)
+2026-06-19T04:19:25.294413Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 173.866667)
+2026-06-19T04:19:25.294451Z  INFO bevy_diagnostic: frame_count       : 1038.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+PS C:\Rust\kaken> ^C
+PS C:\Rust\kaken> cargo run --release
+   Compiling kaken v0.1.0 (C:\Rust\kaken)
+    Building [=======================> ] 560/561: kaken(bin)                                                                                                    warning: type `gameplay::Player` is more private than the item `update_lod_system`
+  --> src\gameplay.rs:37:1
+   |
+37 | / pub fn update_lod_system(
+38 | |     player_query: Query<&GlobalTransform, With<Player>>,
+39 | |     mut query: Query<(&GlobalTransform, &mut Mesh3d, &LodMeshes)>,
+40 | | ) {
+   | |_^ function `update_lod_system` is reachable at visibility `pub(crate)`
+   |
+note: but type `gameplay::Player` is only usable at visibility `pub(self)`
+  --> src\gameplay.rs:96:1
+   |
+96 | struct Player;
+   | ^^^^^^^^^^^^^
+   = note: `#[warn(private_interfaces)]` on by default
+
+    Building [=======================> ] 560/561: kaken(bin)                                                                                                    warning: struct `LodMeshes` is never constructed
+  --> src\gameplay.rs:33:12
+   |
+33 | pub struct LodMeshes {
+   |            ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `update_lod_system` is never used
+  --> src\gameplay.rs:37:8
+   |
+37 | pub fn update_lod_system(
+   |        ^^^^^^^^^^^^^^^^^
+
+warning: fields `hp`, `max_hp`, `mp`, `max_mp`, and `is_binded_by_skill` are never read
+ --> src\gameplay\character.rs:5:9
+  |
+4 | pub struct Character {
+  |            --------- fields in this struct
+5 |     pub hp: i32,
+  |         ^^
+6 |     pub max_hp: i32,
+  |         ^^^^^^
+7 |     pub mp: i32,
+  |         ^^
+8 |     pub max_mp: i32,
+  |         ^^^^^^
+9 |     pub is_binded_by_skill: bool,
+  |         ^^^^^^^^^^^^^^^^^^
+
+    Building [=======================> ] 560/561: kaken(bin)                                                                                                    warning: `kaken` (bin "kaken") generated 4 warnings
+    Finished `release` profile [optimized] target(s) in 10.03s
+     Running `target\release\kaken.exe`
+2026-06-19T04:20:35.159503Z  INFO bevy_diagnostic::system_information_diagnostics_plugin::internal: SystemInfo { os: "Windows 11 Home", kernel: "26200", cpu: "11th Gen Intel(R) Core(TM) i5-11400 @ 2.60GHz", core_count: "6", memory: "31.8 GiB" }
+2026-06-19T04:20:35.571852Z  INFO bevy_render::renderer: AdapterInfo { name: "NVIDIA GeForce RTX 3060 Ti", vendor: 4318, device: 9353, device_type: DiscreteGpu, driver: "NVIDIA", driver_info: "610.47", backend: Vulkan }
+2026-06-19T04:20:35.727189Z  INFO bevy_render::batching::gpu_preprocessing: GPU preprocessing is fully supported on this device.
+2026-06-19T04:20:35.728945Z  INFO bevy_egui::render: Using bindless_mode_array_size 16 (Device maximum 1048576)
+2026-06-19T04:20:35.729328Z  INFO bevy_winit::system: Creating new window kaken (0v0)
+2026-06-19T04:20:36.807633Z  INFO bevy_diagnostic: fps               :   59.177901   (avg 87.238455)
+2026-06-19T04:20:36.807747Z  INFO bevy_diagnostic: frame_time        :   16.898200ms (avg 22.013609ms)
+2026-06-19T04:20:36.807777Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 169.361702)
+2026-06-19T04:20:36.807831Z  INFO bevy_diagnostic: frame_count       : 46.000000
+2026-06-19T04:20:37.808812Z  INFO bevy_diagnostic: fps               :   60.450721   (avg 71.802020)
+2026-06-19T04:20:37.808971Z  INFO bevy_diagnostic: frame_time        :   16.542400ms (avg 18.993781ms)
+2026-06-19T04:20:37.809059Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 169.719626)
+2026-06-19T04:20:37.809155Z  INFO bevy_diagnostic: frame_count       : 106.000000
+2026-06-19T04:20:38.809314Z  INFO bevy_diagnostic: fps               :   60.023236   (avg 59.970671)
+2026-06-19T04:20:38.809576Z  INFO bevy_diagnostic: frame_time        :   16.660236ms (avg 16.677291ms)
+2026-06-19T04:20:38.809710Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:38.809847Z  INFO bevy_diagnostic: frame_count       : 166.000000
+2026-06-19T04:20:39.810252Z  INFO bevy_diagnostic: fps               :   59.718963   (avg 59.970271)
+2026-06-19T04:20:39.810408Z  INFO bevy_diagnostic: frame_time        :   16.745100ms (avg 16.677753ms)
+2026-06-19T04:20:39.810517Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:39.810596Z  INFO bevy_diagnostic: frame_count       : 226.000000
+2026-06-19T04:20:40.810372Z  INFO bevy_diagnostic: fps               :   60.083877   (avg 59.981206)
+2026-06-19T04:20:40.810518Z  INFO bevy_diagnostic: frame_time        :   16.643400ms (avg 16.674121ms)
+2026-06-19T04:20:40.810619Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:40.810813Z  INFO bevy_diagnostic: frame_count       : 286.000000
+2026-06-19T04:20:41.811220Z  INFO bevy_diagnostic: fps               :   56.860181   (avg 59.984175)
+2026-06-19T04:20:41.811381Z  INFO bevy_diagnostic: frame_time        :   17.587000ms (avg 16.675489ms)
+2026-06-19T04:20:41.811500Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:41.811601Z  INFO bevy_diagnostic: frame_count       : 346.000000
+2026-06-19T04:20:42.809400Z  INFO bevy_diagnostic: fps               :   59.876654   (avg 60.057439)
+2026-06-19T04:20:42.809608Z  INFO bevy_diagnostic: frame_time        :   16.701000ms (avg 16.659156ms)
+2026-06-19T04:20:42.809708Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:42.809812Z  INFO bevy_diagnostic: frame_count       : 406.000000
+2026-06-19T04:20:43.809689Z  INFO bevy_diagnostic: fps               :   59.323240   (avg 60.069886)
+2026-06-19T04:20:43.809860Z  INFO bevy_diagnostic: frame_time        :   16.856800ms (avg 16.652283ms)
+2026-06-19T04:20:43.809993Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:43.810126Z  INFO bevy_diagnostic: frame_count       : 466.000000
+2026-06-19T04:20:44.810264Z  INFO bevy_diagnostic: fps               :   59.946288   (avg 59.979049)
+2026-06-19T04:20:44.810450Z  INFO bevy_diagnostic: frame_time        :   16.681600ms (avg 16.673833ms)
+2026-06-19T04:20:44.810570Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:44.810695Z  INFO bevy_diagnostic: frame_count       : 526.000000
+2026-06-19T04:20:45.810477Z  INFO bevy_diagnostic: fps               :   59.665515   (avg 59.982152)
+2026-06-19T04:20:45.810653Z  INFO bevy_diagnostic: frame_time        :   16.760100ms (avg 16.673392ms)
+2026-06-19T04:20:45.810761Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:45.810843Z  INFO bevy_diagnostic: frame_count       : 586.000000
+2026-06-19T04:20:46.808927Z  INFO bevy_diagnostic: fps               :   60.488228   (avg 60.577380)
+2026-06-19T04:20:46.809080Z  INFO bevy_diagnostic: frame_time        :   16.532151ms (avg 16.647718ms)
+2026-06-19T04:20:46.809127Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:46.809188Z  INFO bevy_diagnostic: frame_count       : 646.000000
+2026-06-19T04:20:47.808915Z  INFO bevy_diagnostic: fps               :   59.851960   (avg 60.568304)
+2026-06-19T04:20:47.809001Z  INFO bevy_diagnostic: frame_time        :   16.707891ms (avg 16.650145ms)
+2026-06-19T04:20:47.809038Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:47.809099Z  INFO bevy_diagnostic: frame_count       : 706.000000
+2026-06-19T04:20:48.809024Z  INFO bevy_diagnostic: fps               :   59.040100   (avg 59.998249)
+2026-06-19T04:20:48.809166Z  INFO bevy_diagnostic: frame_time        :   16.937704ms (avg 16.668842ms)
+2026-06-19T04:20:48.809261Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:48.809335Z  INFO bevy_diagnostic: frame_count       : 766.000000
+2026-06-19T04:20:49.808493Z  INFO bevy_diagnostic: fps               :   59.153397   (avg 59.990789)
+2026-06-19T04:20:49.808606Z  INFO bevy_diagnostic: frame_time        :   16.905200ms (avg 16.671208ms)
+2026-06-19T04:20:49.808631Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:49.808697Z  INFO bevy_diagnostic: frame_count       : 826.000000
+2026-06-19T04:20:50.808809Z  INFO bevy_diagnostic: fps               :   59.128563   (avg 59.980019)
+2026-06-19T04:20:50.808940Z  INFO bevy_diagnostic: frame_time        :   16.912300ms (avg 16.673842ms)
+2026-06-19T04:20:50.808968Z  INFO bevy_diagnostic: started_load_count:  170.000000   (avg 170.000000)
+2026-06-19T04:20:50.809006Z  INFO bevy_diagnostic: frame_count       : 886.000000
+new meshes: 3
+new meshes: 0
+new meshes: 0
+new meshes: 3
+new meshes: 727
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:51.993820Z  INFO bevy_diagnostic: fps               :    9.945835   (avg 58.235424)
+2026-06-19T04:20:51.993918Z  INFO bevy_diagnostic: frame_time        :  100.544600ms (avg 21.525623ms)
+2026-06-19T04:20:51.993952Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 170.300000)
+2026-06-19T04:20:51.993981Z  INFO bevy_diagnostic: frame_count       : 916.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:52.965262Z  INFO bevy_diagnostic: fps               :    9.192883   (avg 54.427656)
+2026-06-19T04:20:52.965385Z  INFO bevy_diagnostic: frame_time        :  108.779800ms (avg 28.374727ms)
+2026-06-19T04:20:52.965443Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 170.600000)
+2026-06-19T04:20:52.965495Z  INFO bevy_diagnostic: frame_count       : 925.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:53.956090Z  INFO bevy_diagnostic: fps               :    9.443959   (avg 50.615613)
+2026-06-19T04:20:53.956207Z  INFO bevy_diagnostic: frame_time        :  105.887800ms (avg 35.386339ms)
+2026-06-19T04:20:53.956259Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 170.900000)
+2026-06-19T04:20:53.956302Z  INFO bevy_diagnostic: frame_count       : 934.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:54.920346Z  INFO bevy_diagnostic: fps               :    9.533052   (avg 46.818606)
+2026-06-19T04:20:54.920488Z  INFO bevy_diagnostic: frame_time        :  104.898200ms (avg 42.148092ms)
+2026-06-19T04:20:54.920543Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 171.200000)
+2026-06-19T04:20:54.920585Z  INFO bevy_diagnostic: frame_count       : 943.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:55.992674Z  INFO bevy_diagnostic: fps               :    9.470352   (avg 42.593562)
+2026-06-19T04:20:55.992755Z  INFO bevy_diagnostic: frame_time        :  105.592700ms (avg 49.712749ms)
+2026-06-19T04:20:55.992783Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 171.533333)
+2026-06-19T04:20:55.992810Z  INFO bevy_diagnostic: frame_count       : 953.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:56.961947Z  INFO bevy_diagnostic: fps               :    9.117732   (avg 38.789303)
+2026-06-19T04:20:56.962031Z  INFO bevy_diagnostic: frame_time        :  109.676400ms (avg 56.547264ms)
+2026-06-19T04:20:56.962075Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 171.833333)
+2026-06-19T04:20:56.962115Z  INFO bevy_diagnostic: frame_count       : 962.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:57.928559Z  INFO bevy_diagnostic: fps               :    9.338141   (avg 34.991954)
+2026-06-19T04:20:57.928663Z  INFO bevy_diagnostic: frame_time        :  107.087700ms (avg 63.348874ms)
+2026-06-19T04:20:57.928696Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 172.133333)
+2026-06-19T04:20:57.928742Z  INFO bevy_diagnostic: frame_count       : 971.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:58.900242Z  INFO bevy_diagnostic: fps               :    8.815590   (avg 31.186256)
+2026-06-19T04:20:58.900377Z  INFO bevy_diagnostic: frame_time        :  113.435400ms (avg 70.202157ms)
+2026-06-19T04:20:58.900426Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 172.433333)
+2026-06-19T04:20:58.900454Z  INFO bevy_diagnostic: frame_count       : 980.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:20:59.963474Z  INFO bevy_diagnostic: fps               :    9.474506   (avg 26.969558)
+2026-06-19T04:20:59.963580Z  INFO bevy_diagnostic: frame_time        :  105.546400ms (avg 77.682832ms)
+2026-06-19T04:20:59.963642Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 172.766667)
+2026-06-19T04:20:59.963704Z  INFO bevy_diagnostic: frame_count       : 990.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:21:00.943157Z  INFO bevy_diagnostic: fps               :    9.470065   (avg 23.163693)
+2026-06-19T04:21:00.943219Z  INFO bevy_diagnostic: frame_time        :  105.595900ms (avg 84.557743ms)
+2026-06-19T04:21:00.943248Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 173.066667)
+2026-06-19T04:21:00.943291Z  INFO bevy_diagnostic: frame_count       : 999.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+2026-06-19T04:21:01.906467Z  INFO bevy_diagnostic: fps               :    9.400122   (avg 19.357209)
+2026-06-19T04:21:01.906603Z  INFO bevy_diagnostic: frame_time        :  106.381600ms (avg 91.380732ms)
+2026-06-19T04:21:01.906665Z  INFO bevy_diagnostic: started_load_count:  174.000000   (avg 173.366667)
+2026-06-19T04:21:01.906706Z  INFO bevy_diagnostic: frame_count       : 1008.000000
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0
+new meshes: 0

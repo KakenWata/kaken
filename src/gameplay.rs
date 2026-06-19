@@ -26,10 +26,34 @@ const SKY_DOME_ROTATION: Vec3 = Vec3::new(
 );
 // const MAP_GLB: &str = "3d/tent-blockbench/source/model.gltf";
 const MAP_GLB: &str = "3d/map/mainMap.glb";
+const MAP_COL_GLB: &str = "3d/map/mainMap_col.glb";
 const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
 
 pub struct GameplayPlugin;
+#[derive(Component)]
+pub struct LodMeshes {
+    pub high: Handle<Mesh>,
+    pub low: Handle<Mesh>,
+}
+pub fn update_lod_system(
+    player_query: Query<&GlobalTransform, With<Player>>,
+    mut query: Query<(&GlobalTransform, &mut Mesh3d, &LodMeshes)>,
+) {
+    let Ok(player_tx) = player_query.single() else {
+        return;
+    };
+    let player_pos = player_tx.translation();
 
+    for (transform, mut mesh3d, lods) in query.iter_mut() {
+        let dist = player_pos.distance_squared(transform.translation());
+        // 50m�̓��i2500.0�j�Ŕ���
+        let new_handle = if dist < 2500.0 { &lods.high } else { &lods.low };
+
+        if mesh3d.0 != *new_handle {
+            mesh3d.0 = new_handle.clone();
+        }
+    }
+}
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(PhysicsPlugins::default())
@@ -56,8 +80,8 @@ impl Plugin for GameplayPlugin {
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
-                PostUpdate,
-                manage_map_proximity_colliders
+                FixedUpdate,
+                (manage_map_proximity_colliders)
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
             )
