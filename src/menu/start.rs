@@ -2,14 +2,13 @@ use super::settings::*;
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
-use crate::AppState;
+use crate::{AppState, UiFont};
 
 pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SettingsTab>()
-            .add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
+        app.add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
             .add_systems(
                 Update,
                 (
@@ -17,6 +16,8 @@ impl Plugin for StartMenuPlugin {
                     settings_back_button,
                     settings_tab_buttons,
                     update_settings_content,
+                    fps_toggle_button,
+                    sync_fps_toggle_label,
                     animate_bg_video,
                 )
                     .run_if(in_state(AppState::StartMenu)),
@@ -24,6 +25,17 @@ impl Plugin for StartMenuPlugin {
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
 }
+
+const TOTAL_VIDEO_FRAMES: usize = 60;
+
+const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
+const PANEL_BG: Color = Color::srgba(0.04, 0.05, 0.09, 0.82);
+const BTN_IDLE: Color = Color::srgba(0.12, 0.14, 0.2, 0.92);
+const BTN_HOVER: Color = Color::srgba(0.18, 0.22, 0.32, 0.95);
+const BTN_PRESS: Color = Color::srgba(0.1, 0.45, 0.65, 0.98);
+const BTN_PRIMARY_IDLE: Color = Color::srgba(0.15, 0.35, 0.55, 0.95);
+const BTN_PRIMARY_HOVER: Color = Color::srgba(0.2, 0.48, 0.72, 0.98);
+
 #[derive(Component)]
 struct BgVideoPlayer {
     timer: Timer,
@@ -38,7 +50,7 @@ struct StartMenuRoot;
 struct MainMenuPanel;
 
 #[derive(Component)]
-struct StartButton;
+struct SoloButton;
 
 #[derive(Component)]
 struct SettingsButton;
@@ -46,20 +58,13 @@ struct SettingsButton;
 #[derive(Component)]
 struct CloseButton;
 
-#[derive(Component)]
-struct SettingsPanel;
-
-#[derive(Component)]
-struct SettingsBackButton;
-
-const TOTAL_VIDEO_FRAMES: usize = 60;
-
-fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
+fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>, ui_font: Res<UiFont>) {
     commands.spawn((StartMenuRoot, Camera2d::default()));
+
     let mut video_frames = Vec::new();
     for i in 1..=TOTAL_VIDEO_FRAMES {
         let path = format!("videos/frames/frame_{:04}.png", i);
-        video_frames.push(asset_server.load(path));
+        video_frames.push(asset_server.load::<Image>(path));
     }
 
     commands
@@ -68,7 +73,6 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                // position_type: PositionType::Absolute
                 display: Display::Flex,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -93,6 +97,16 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                 ));
             }
 
+            parent.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    position_type: PositionType::Absolute,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.55)),
+            ));
+
             parent
                 .spawn((
                     MainMenuPanel,
@@ -102,59 +116,78 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
                         height: Val::Percent(100.0),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        padding: UiRect::all(Val::Px(24.0)),
+                        padding: UiRect::all(Val::Px(32.0)),
                         ..default()
                     },
                 ))
                 .with_children(|root| {
                     root.spawn((
                         Node {
-                            width: Val::Px(420.0),
-                            height: Val::Px(320.0),
+                            width: Val::Px(480.0),
                             flex_direction: FlexDirection::Column,
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(16.0),
-                            border: UiRect::all(Val::Px(2.0)),
+                            align_items: AlignItems::Stretch,
+                            row_gap: Val::Px(28.0),
+                            padding: UiRect::all(Val::Px(36.0)),
+                            border: UiRect::all(Val::Px(1.0)),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.4, 0.4, 0.5)),
-                        BackgroundColor(Color::srgba(0.08, 0.08, 0.12, 0.88)),
-                        children![
-                            (
-                                Text::new("Cold Colosseum"),
+                        BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
+                        BackgroundColor(PANEL_BG),
+                    ))
+                    .with_children(|panel| {
+                        panel.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::FlexStart,
+                                row_gap: Val::Px(6.0),
+                                margin: UiRect::bottom(Val::Px(8.0)),
+                                ..default()
+                            },
+                            children![(
+                                Text::new("COLD COLOSSEUM"),
                                 TextFont {
-                                    font_size: 42.0,
+                                    font_size: FontSize::Px(38.0),
                                     ..default()
                                 },
-                                TextColor(Color::WHITE),
-                            ),
-                            menu_button::<StartButton>("Start"),
-                            menu_button::<SettingsButton>("Settings"),
-                            menu_button::<CloseButton>("Close"),
-                        ],
-                    ));
+                                TextColor(ACCENT),
+                            ),],
+                        ));
+
+                        panel.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                height: Val::Px(1.0),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.35, 0.72, 0.95, 0.25)),
+                        ));
+
+                        panel.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(10.0),
+                                ..default()
+                            },
+                            children![menu_button::<SoloButton>("Play Solo", true, &ui_font),],
+                        ));
+
+                        panel.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::SpaceBetween,
+                                column_gap: Val::Px(10.0),
+                                margin: UiRect::top(Val::Px(4.0)),
+                                ..default()
+                            },
+                            children![
+                                menu_button_row::<SettingsButton>("Settings", &ui_font),
+                                menu_button_row::<CloseButton>("Quit", &ui_font),
+                            ],
+                        ));
+                    });
                 });
 
-            parent.spawn((
-                Visibility::Hidden,
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: Val::Px(420.0),
-                    height: Val::Px(240.0),
-                    left: Val::Percent(50.0),
-                    top: Val::Percent(50.0),
-                    margin: UiRect::all(Val::Px(-210.0)),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceEvenly,
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(Val::Px(2.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
-                BackgroundColor(Color::srgba(0.06, 0.06, 0.1, 0.95)),
-            ));
-            create_settings_panel(parent);
+            create_settings_panel(parent, &ui_font);
         });
 }
 
@@ -168,27 +201,57 @@ fn animate_bg_video(time: Res<Time>, mut query: Query<(&mut BgVideoPlayer, &mut 
     }
 }
 
-fn menu_button<T: DefaultMarker>(label: &str) -> impl Bundle {
+fn menu_button<T: DefaultMarker>(label: &str, primary: bool, ui_font: &UiFont) -> impl Bundle {
+    let (idle, hover, press) = if primary {
+        (BTN_PRIMARY_IDLE, BTN_PRIMARY_HOVER, BTN_PRESS)
+    } else {
+        (BTN_IDLE, BTN_HOVER, BTN_PRESS)
+    };
+
     (
         T::default_marker(),
         Button,
         Node {
-            width: Val::Px(220.0),
-            height: Val::Px(52.0),
+            width: Val::Percent(100.0),
+            height: Val::Px(48.0),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
             ..default()
         },
-        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        BorderColor::all(Color::srgba(
+            0.35,
+            0.72,
+            0.95,
+            if primary { 0.45 } else { 0.25 },
+        )),
+        BackgroundColor(idle),
+        MenuButtonColors { idle, hover, press },
         children![(
             Text::new(label),
             TextFont {
-                font_size: 26.0,
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: if primary {
+                    FontSize::Px(20.0)
+                } else {
+                    FontSize::Px(17.0)
+                },
                 ..default()
             },
             TextColor(Color::WHITE),
         )],
     )
+}
+
+fn menu_button_row<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
+    menu_button::<T>(label, false, ui_font)
+}
+
+#[derive(Component, Clone, Copy)]
+struct MenuButtonColors {
+    idle: Color,
+    hover: Color,
+    press: Color,
 }
 
 fn menu_buttons(
@@ -202,23 +265,23 @@ fn menu_buttons(
         (
             &Interaction,
             &mut BackgroundColor,
-            Option<&StartButton>,
+            &MenuButtonColors,
+            Option<&SoloButton>,
             Option<&SettingsButton>,
             Option<&CloseButton>,
         ),
         (With<Button>, Changed<Interaction>),
     >,
 ) {
-    for (interaction, mut color, start, settings, close) in &mut buttons {
+    for (interaction, mut color, colors, solo, settings, close) in &mut buttons {
         match *interaction {
             Interaction::Pressed => {
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
-                if start.is_some() {
+                *color = BackgroundColor(colors.press);
+                if solo.is_some() {
                     next_state.set(AppState::InGame);
                 } else if settings.is_some() {
-                    // p0,p1‚¶‚á‚È‚¢‚©‚à
-                    if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
-                        *visibility = Visibility::Visible;
+                    if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
+                        *visibility = Visibility::Inherited;
                     }
                     if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
                         *visibility = Visibility::Hidden;
@@ -227,8 +290,8 @@ fn menu_buttons(
                     app_exit.write(AppExit::Success);
                 }
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+            Interaction::Hovered => *color = BackgroundColor(colors.hover),
+            Interaction::None => *color = BackgroundColor(colors.idle),
         }
     }
 }
@@ -246,7 +309,7 @@ fn settings_back_button(
     for (interaction, mut color) in &mut back_button {
         match *interaction {
             Interaction::Pressed => {
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(BTN_PRESS);
                 if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
                     *visibility = Visibility::Hidden;
                 }
@@ -254,8 +317,8 @@ fn settings_back_button(
                     *visibility = Visibility::Inherited;
                 }
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+            Interaction::Hovered => *color = BackgroundColor(BTN_HOVER),
+            Interaction::None => *color = BackgroundColor(BTN_IDLE),
         }
     }
 }
@@ -270,7 +333,7 @@ trait DefaultMarker: Component {
     fn default_marker() -> Self;
 }
 
-impl DefaultMarker for StartButton {
+impl DefaultMarker for SoloButton {
     fn default_marker() -> Self {
         Self
     }
@@ -281,11 +344,6 @@ impl DefaultMarker for SettingsButton {
     }
 }
 impl DefaultMarker for CloseButton {
-    fn default_marker() -> Self {
-        Self
-    }
-}
-impl DefaultMarker for SettingsBackButton {
     fn default_marker() -> Self {
         Self
     }

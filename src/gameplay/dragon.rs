@@ -16,4 +16,3 @@ pub(super) fn start_dragon_animation(
         }
     }
 }
-

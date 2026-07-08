@@ -4,13 +4,23 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-avian3d = { version = "0.5.0", features = ["debug-plugin"] }
-bevy = { version = "0.18.1", features = ["exr"] }
-bevy-inspector-egui = "0.36.0"
-bevy_embedded_assets = "0.15.0"
-bevy_mesh = "0.18.1"
-diagnostic = "0.6.4"
-# Enable a small amount of optimization in the dev profile.
+avian3d = { version = "0.7.0", features = ["debug-plugin"] }
+bevy = { version = "0.19", features = ["exr", "bevy_scene"] }
+bevy-inspector-egui = "0.37.0"
+bevy_embedded_assets = "0.16.0"
+image = "0.25.10"
+raw-window-handle = "0.6.2"
+serde = "1.0.228"
+windows = { version = "0.62.2", features = [
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi"
+    ] }
+winit = "0.30.13"
+winres = "0.1.12"
+
+[build-dependencies]
+embed-resource = "3.0.11"
+
 [profile.dev]
 opt-level = 1
 

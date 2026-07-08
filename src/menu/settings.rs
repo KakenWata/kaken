@@ -1,4 +1,16 @@
+use crate::UiFont;
 use bevy::prelude::*;
+
+#[derive(Resource, Clone)]
+pub struct GameSettings {
+    pub show_fps: bool,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self { show_fps: false }
+    }
+}
 
 #[derive(Resource, Default, PartialEq, Eq, Clone, Copy)]
 pub enum SettingsTab {
@@ -9,15 +21,23 @@ pub enum SettingsTab {
     Credit,
 }
 
-// ========================
-// Components
-// ========================
+pub struct GameSettingsPlugin;
+
+impl Plugin for GameSettingsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<GameSettings>()
+            .init_resource::<SettingsTab>();
+    }
+}
 
 #[derive(Component)]
 pub struct SettingsPanel;
 
 #[derive(Component)]
-pub struct SettingsContentText;
+pub struct SettingsBackButton;
+
+#[derive(Component)]
+pub struct SettingsTabContent(pub SettingsTab);
 
 #[derive(Component)]
 pub struct VideoTab;
@@ -30,9 +50,17 @@ pub struct DeveloperTab;
 
 #[derive(Component)]
 pub struct CreditTab;
+
+#[derive(Component)]
+pub struct FpsToggleButton;
+
+#[derive(Component)]
+pub struct FpsToggleValueText;
+
 pub trait DefaultMarker: Component {
     fn default_marker() -> Self;
 }
+
 impl DefaultMarker for VideoTab {
     fn default_marker() -> Self {
         Self
@@ -56,61 +84,270 @@ impl DefaultMarker for CreditTab {
         Self
     }
 }
-// ========================
-// UI_Create
-// ========================
 
-pub fn create_settings_panel(parent: &mut ChildSpawnerCommands) {
+impl DefaultMarker for SettingsBackButton {
+    fn default_marker() -> Self {
+        Self
+    }
+}
+
+/// UiFontを使ってテキストを作成するヘルパー
+fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
+    TextFont {
+        font: FontSource::Handle(ui_font.0.clone()),
+        font_size: FontSize::Px(font_size),
+        ..default()
+    }
+}
+
+pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
     parent
         .spawn((
             SettingsPanel,
             Visibility::Hidden,
             Node {
-                width: Val::Px(600.0),
-                height: Val::Px(400.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::FlexStart,
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(16.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.95)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
         ))
-        .with_children(|panel| {
-            // ===== Tabs =====
-            panel
-                .spawn(Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(60.0),
-                    justify_content: JustifyContent::SpaceEvenly,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn(tab_button::<VideoTab>("Video"));
-                    row.spawn(tab_button::<KeybindTab>("Keybind"));
-                    row.spawn(tab_button::<DeveloperTab>("Dev"));
-                    row.spawn(tab_button::<CreditTab>("Credit"));
-                });
+        .with_children(|overlay| {
+            overlay
+                .spawn((
+                    Node {
+                        width: Val::Px(600.0),
+                        height: Val::Px(440.0),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::FlexStart,
+                        align_items: AlignItems::Stretch,
+                        padding: UiRect::all(Val::Px(16.0)),
+                        row_gap: Val::Px(12.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
+                    BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.95)),
+                ))
+                .with_children(|panel| {
+                    panel.spawn((
+                        Text::new("Settings"),
+                        f(32.0),
+                        TextColor(Color::WHITE),
+                        Node {
+                            align_self: AlignSelf::Center,
+                            margin: UiRect::bottom(Val::Px(4.0)),
+                            ..default()
+                        },
+                    ));
 
-            // ===== Content =====
-            panel.spawn((
-                SettingsContentText,
-                Text::new("Video Settings\nTest Content"),
-                TextFont {
-                    font_size: 28.0,
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-            ));
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::SpaceEvenly,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(tab_button::<VideoTab>("Video", ui_font));
+                            row.spawn(tab_button::<KeybindTab>("Keybind", ui_font));
+                            row.spawn(tab_button::<DeveloperTab>("Dev", ui_font));
+                            row.spawn(tab_button::<CreditTab>("Credit", ui_font));
+                        });
+
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_grow: 1.0,
+                            position_type: PositionType::Relative,
+                            ..default()
+                        })
+                        .with_children(|content_area| {
+                            spawn_tab_content(
+                                content_area,
+                                SettingsTab::VideoSettings,
+                                &[
+                                    ("Screen Resolution", "1920 x 1080"),
+                                    ("Fullscreen", "Off"),
+                                    ("V-Sync", "On"),
+                                    ("Quality", "High"),
+                                ],
+                                ui_font,
+                            );
+                            spawn_tab_content(
+                                content_area,
+                                SettingsTab::Keybind,
+                                &[
+                                    ("Forward", "W"),
+                                    ("Backward", "S"),
+                                    ("Move Left", "A"),
+                                    ("Move Right", "D"),
+                                    ("Jump", "Space"),
+                                ],
+                                ui_font,
+                            );
+                            spawn_developer_tab(content_area, ui_font);
+                            spawn_tab_content(
+                                content_area,
+                                SettingsTab::Credit,
+                                &[
+                                    ("Game", "Cold Colosseum"),
+                                    ("Engine", "Bevy"),
+                                    ("Author", "kaken_I3"),
+                                ],
+                                ui_font,
+                            );
+                        });
+
+                    panel.spawn(menu_button::<SettingsBackButton>("Back", ui_font));
+                });
         });
 }
 
-// ========================
-// Button builder
-// ========================
+fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
+    parent
+        .spawn((
+            SettingsTabContent(SettingsTab::Developer),
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            content.spawn((
+                FpsToggleButton,
+                Button,
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(36.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+                children![
+                    (
+                        Text::new("FPS Indicates"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
+                    ),
+                    (
+                        FpsToggleValueText,
+                        Text::new("Off"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                    ),
+                ],
+            ));
+            content.spawn(setting_row("DebugLog", "Off", ui_font));
+            content.spawn(setting_row("LogLevel", "Info", ui_font));
+        });
+}
 
-fn tab_button<T: Component + DefaultMarker>(label: &str) -> impl Bundle {
+fn spawn_tab_content(
+    parent: &mut ChildSpawnerCommands,
+    tab: SettingsTab,
+    rows: &[(&str, &str)],
+    ui_font: &UiFont,
+) {
+    let visible = if tab == SettingsTab::default() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+
+    parent
+        .spawn((
+            SettingsTabContent(tab),
+            visible,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            for (label, value) in rows {
+                content.spawn(setting_row(label, value, ui_font));
+            }
+        });
+}
+
+fn setting_row(label: &str, value: &str, ui_font: &UiFont) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                Text::new(value),
+                f(20.0),
+                TextColor(Color::srgb(0.65, 0.75, 0.95)),
+            ),
+        ],
+    )
+}
+
+fn menu_button<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
+    (
+        T::default_marker(),
+        Button,
+        Node {
+            width: Val::Px(160.0),
+            height: Val::Px(44.0),
+            align_self: AlignSelf::Center,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            margin: UiRect::top(Val::Px(4.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        children![(
+            Text::new(label),
+            text_font(22.0, ui_font),
+            TextColor(Color::WHITE),
+        )],
+    )
+}
+
+fn tab_button<T: Component + DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
     (
         T::default_marker(),
         Button,
@@ -124,18 +361,11 @@ fn tab_button<T: Component + DefaultMarker>(label: &str) -> impl Bundle {
         BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
         children![(
             Text::new(label),
-            TextFont {
-                font_size: 18.0,
-                ..default()
-            },
+            text_font(18.0, ui_font),
             TextColor(Color::WHITE),
         )],
     )
 }
-
-// ========================
-// Tab switching
-// ========================
 
 pub fn settings_tab_buttons(
     mut tab: ResMut<SettingsTab>,
@@ -167,26 +397,51 @@ pub fn settings_tab_buttons(
     }
 }
 
-// ========================
-// Content update
-// ========================
-
 pub fn update_settings_content(
     tab: Res<SettingsTab>,
-    mut text_q: Query<&mut Text, With<SettingsContentText>>,
+    mut content_query: Query<(&SettingsTabContent, &mut Visibility)>,
 ) {
     if !tab.is_changed() {
         return;
     }
 
-    let Ok(mut text) = text_q.single_mut() else {
-        return;
-    };
+    for (content_tab, mut visibility) in &mut content_query {
+        *visibility = if content_tab.0 == *tab {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
 
-    *text = Text::new(match *tab {
-        SettingsTab::VideoSettings => "Video Settings\nResolution\nFullscreen\nVSync",
-        SettingsTab::Keybind => "Keybind Settings\nWASD / Jump",
-        SettingsTab::Developer => "Developer Settings\nFPS / Debug",
-        SettingsTab::Credit => "Credits\nCold Colosseum",
-    });
+pub fn fps_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<FpsToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_fps = !settings.show_fps;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn sync_fps_toggle_label(
+    settings: Res<GameSettings>,
+    mut value_text: Query<&mut Text, With<FpsToggleValueText>>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    let label = if settings.show_fps { "On" } else { "Off" };
+    for mut text in &mut value_text {
+        **text = label.to_string();
+    }
 }

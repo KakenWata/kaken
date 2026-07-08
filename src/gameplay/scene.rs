@@ -1,11 +1,9 @@
 use super::*;
 use crate::CullingTimer;
-use bevy::camera::visibility::Visibility::Visible;
 use bevy::gltf::GltfAssetLabel;
+use bevy::prelude::*;
 use bevy::render::render_resource::Face;
-use bevy_mesh::Indices;
-use bevy_mesh::Mesh;
-use bevy_mesh::VertexAttributeValues;
+
 #[derive(Component)]
 pub struct MapSceneRoot;
 #[derive(Resource)]
@@ -26,7 +24,7 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
     println!("INDEX {:?}", mesh.indices().is_some());
     let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
     let positions = match positions {
-        VertexAttributeValues::Float32x3(positions) => positions
+        bevy::render::mesh::VertexAttributeValues::Float32x3(positions) => positions
             .iter()
             .map(|[x, y, z]| Vec3::new(*x, *y, *z))
             .collect::<Vec<_>>(),
@@ -42,31 +40,8 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
     let center = (min + max) * 0.5;
     let half_extents = (max - min) * 0.5;
 
-    // let indices = mesh.indices()?;
-    // let indices = match indices {
-    //     Indices::U16(indices) => indices
-    //         .chunks(3)
-    //         .filter_map(|chunk| {
-    //             if chunk.len() == 3 {
-    //                 Some([chunk[0] as u32, chunk[1] as u32, chunk[2] as u32])
-    //             } else {
-    //                 None
-    //             }
-    //         })
-    //         .collect::<Vec<_>>(),
-    //     Indices::U32(indices) => indices
-    //         .chunks(3)
-    //         .filter_map(|chunk| {
-    //             if chunk.len() == 3 {
-    //                 Some([chunk[0], chunk[1], chunk[2]])
-    //             } else {
-    //                 None
-    //             }
-    //         })
-    //         .collect::<Vec<_>>(),
-    // };
     let indices = match mesh.indices() {
-        Some(Indices::U16(indices)) => indices
+        Some(bevy::render::mesh::Indices::U16(indices)) => indices
             .chunks(3)
             .filter_map(|chunk| {
                 if chunk.len() == 3 {
@@ -77,7 +52,7 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
             })
             .collect::<Vec<_>>(),
 
-        Some(Indices::U32(indices)) => indices
+        Some(bevy::render::mesh::Indices::U32(indices)) => indices
             .chunks(3)
             .filter_map(|chunk| {
                 if chunk.len() == 3 {
@@ -89,7 +64,7 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
             .collect::<Vec<_>>(),
 
         None => {
-            println!("INDEXなし → 頂点順から生成");
+            println!("INDEX");
 
             (0..positions.len())
                 .step_by(3)
@@ -110,7 +85,7 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
     Some((positions, indices, center, half_extents))
 }
 
-pub(super) fn setup_game(
+pub fn setup_game(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -136,20 +111,18 @@ pub(super) fn setup_game(
     ));
 
     // Map
-    let bundle = (
+    commands.spawn((
         GameplayEntity,
-        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
-        // Transform::from_xyz(1.2, 3.0, 5.0).with_scale(Vec3::splat(1.0)),
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
         Transform::IDENTITY,
-        MapSceneRoot,
-    );
-    commands.spawn(bundle);
+        // MapSceneRoot,
+    ));
 
     // MapCollider
     let collider_entity = commands
         .spawn((
             GameplayEntity,
-            SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_COL_GLB))),
+            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_COL_GLB))),
             Visibility::Hidden,
             Transform::IDENTITY,
             MapColliderRoot,
@@ -172,7 +145,7 @@ pub(super) fn setup_game(
     commands.spawn((
         GameplayEntity,
         Dragon,
-        SceneRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
         Transform::from_xyz(-3.0, 0.5, 5.0).with_scale(Vec3::splat(0.5)),
         RigidBody::Dynamic,
         Collider::cuboid(2.0, 2.0, 2.0),
@@ -209,79 +182,48 @@ pub(super) fn setup_game(
         GameplayEntity,
         DirectionalLight {
             illuminance: 10000.0,
-            shadows_enabled: false,
             ..default()
         },
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Player
-    commands.spawn((
-        GameplayEntity,
-        Player,
-        LookAngles {
-            yaw: 0.0,
-            pitch: INITIAL_PITCH,
-        },
-        Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
-            .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
-        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.2, 0.6, 1.0),
-            ..default()
-        })),
-        RigidBody::Dynamic,
-        Collider::cuboid(0.5, 1.0, 0.5),
-        SweptCcd::default(),
-        LockedAxes::ROTATION_LOCKED,
-        LinearVelocity::ZERO,
-        AngularVelocity::ZERO,
-        Visibility::Visible,
-        super::character::Character::new(100, 100, 100, 100, 2),
-    ));
+    // Player (solo only)
+    let player_entity = commands
+        .spawn((
+            GameplayEntity,
+            Player,
+            LocalPlayer,
+            LookAngles {
+                yaw: 0.0,
+                pitch: INITIAL_PITCH,
+            },
+            Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
+                .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+            Mesh3d(meshes.add(Cuboid::new(0.3, 0.6, 0.3))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.2, 0.6, 1.0),
+                ..default()
+            })),
+            RigidBody::Dynamic,
+            Collider::cuboid(0.3, 0.6, 0.3),
+            SweptCcd::default(),
+            LockedAxes::ROTATION_LOCKED,
+            LinearVelocity::ZERO,
+            AngularVelocity::ZERO,
+            super::character::Character::new(100, 100, 100, 100, 2),
+        ))
+        .id();
 
-    // Camera
-    commands.spawn((
-        GameplayEntity,
-        ThirdPersonCamera,
-        Camera3d::default(),
-        Transform::from_xyz(0.0, PLAYER_HEIGHT + 2.2, 8.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-}
+    let camera_entity = commands
+        .spawn((
+            GameplayEntity,
+            ThirdPersonCamera,
+            Camera3d::default(),
+            Transform::from_translation(CAMERA_LOCAL_OFFSET), // Offset from player
+        ))
+        .id();
 
-fn is_part_of_map(
-    entity: Entity,
-    parent_query: &Query<&ChildOf>,
-    root_query: &Query<&MapColliderRoot>,
-) -> bool {
-    let mut current = entity;
-    while let Ok(parent) = parent_query.get(current) {
-        let parent_entity = parent.parent();
-        if root_query.contains(parent_entity) {
-            return true;
-        }
-        current = parent_entity;
-    }
-    false
-}
-
-fn is_excluded_by_name(
-    entity: Entity,
-    parent_query: &Query<&ChildOf>,
-    name_query: &Query<&Name>,
-) -> bool {
-    let mut current = entity;
-    while let Ok(parent) = parent_query.get(current) {
-        let parent_entity = parent.parent();
-        if let Ok(name) = name_query.get(parent_entity) {
-            let n = name.as_str();
-            if n.contains("koroseosita1") || n.contains("koroseosita2") {
-                return true;
-            }
-        }
-        current = parent_entity;
-    }
-    false
+    commands.entity(player_entity).add_child(camera_entity);
 }
 fn is_floor(name: &Name) -> bool {
     let n = name.as_str();
@@ -290,8 +232,8 @@ fn is_floor(name: &Name) -> bool {
 }
 pub(super) fn manage_map_proximity_colliders(
     mut commands: Commands,
-    time: Res<Time>,
-    mut culling_timer: ResMut<CullingTimer>,
+    _time: Res<Time>,
+    _culling_timer: ResMut<CullingTimer>,
     meshes: Res<Assets<Mesh>>,
 
     untracked_mesh_query: Query<
@@ -305,20 +247,15 @@ pub(super) fn manage_map_proximity_colliders(
         (Added<Mesh3d>, Without<MapChunkCulling>),
     >,
 
-    name_query: Query<&Name>,
-    parent_query: Query<&ChildOf>,
-    root_query: Query<&MapColliderRoot>,
+    _name_query: Query<&Name>,
+    _parent_query: Query<&ChildOf>,
+    _root_query: Query<&MapColliderRoot>,
 
-    mut map_mesh_query: Query<(Entity, &GlobalTransform, &mut MapChunkCulling)>,
+    _map_mesh_query: Query<(Entity, &GlobalTransform, &mut MapChunkCulling)>,
 
-    player_query: Query<&GlobalTransform, With<Player>>,
+    _player_query: Query<&GlobalTransform, With<Player>>,
 ) {
-    // ============================
-    // Collider生成
-    // ============================
-
     for (entity, mesh3d, transform, name, _child) in untracked_mesh_query.iter() {
-        // MAP_COLの子じゃないものは無視
         let Some(name) = name else {
             continue;
         };

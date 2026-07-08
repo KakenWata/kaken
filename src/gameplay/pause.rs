@@ -3,9 +3,10 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use super::*;
+use crate::UiFont;
 
 // パーズUI（表示切り替え/入力処理）と、ゲーム終了時の後始末
-pub(super) fn setup_pause_menu(mut commands: Commands) {
+pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
     commands
         .spawn((
             GameplayEntity,
@@ -44,7 +45,8 @@ pub(super) fn setup_pause_menu(mut commands: Commands) {
                     children![(
                         Text::new("Home"),
                         TextFont {
-                            font_size: 26.0,
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(26.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -64,7 +66,8 @@ pub(super) fn setup_pause_menu(mut commands: Commands) {
                     children![(
                         Text::new("Quit"),
                         TextFont {
-                            font_size: 26.0,
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(26.0),
                             ..default()
                         },
                         TextColor(Color::WHITE),
@@ -187,4 +190,3 @@ pub(super) fn pause_menu_buttons(
         }
     }
 }
-

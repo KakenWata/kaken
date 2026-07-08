@@ -1,14 +1,11 @@
 use crate::menu::start::StartMenuPlugin;
-use avian3d::prelude::*;
-use bevy::diagnostic::{FrameTimeDiagnosticsPlugin, LogDiagnosticsPlugin};
+use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
-use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
 use std::time::Duration;
 mod gameplay;
 mod menu;
-
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum AppState {
     #[default]
@@ -16,7 +13,17 @@ pub enum AppState {
     InGame,
 }
 #[derive(Resource)]
+pub struct UiFont(pub Handle<Font>);
+
+impl FromWorld for UiFont {
+    fn from_world(world: &mut World) -> Self {
+        let asset_server = world.resource::<AssetServer>();
+        UiFont(asset_server.load("fonts/Orbitron-VariableFont_wght.ttf"))
+    }
+}
+#[derive(Resource)]
 pub struct CullingTimer(pub Timer);
+
 fn main() {
     App::new()
         .add_plugins((
@@ -24,19 +31,29 @@ fn main() {
                 mode: PluginMode::ReplaceDefault,
             },
             DefaultPlugins,
-            FrameTimeDiagnosticsPlugin::default(),
-            LogDiagnosticsPlugin::default(),
         ))
+        .init_resource::<UiFont>()
         .insert_resource(CullingTimer(Timer::new(
             Duration::from_millis(200),
             TimerMode::Repeating,
         )))
-        .add_plugins((EguiPlugin::default(), WorldInspectorPlugin::new()))
         .init_state::<AppState>()
-        .add_plugins((StartMenuPlugin, gameplay::GameplayPlugin))
-        .add_systems(Startup, maximize_window_on_startup)
-        // Wireframe
-        .add_plugins(PhysicsDebugPlugin::default())
+        .add_plugins((
+            GameSettingsPlugin,
+            HudPlugin,
+            StartMenuPlugin,
+            gameplay::GameplayPlugin,
+        ))
+        .add_systems(
+            Startup,
+            (
+                maximize_window_on_startup,
+                |mut commands: Commands, asset_server: Res<AssetServer>| {
+                    let font = asset_server.load("fonts/NotoSansJP-VariableFont_wght.ttf");
+                    commands.insert_resource(UiFont(font));
+                },
+            ),
+        )
         .run();
 }
 
