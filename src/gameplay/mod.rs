@@ -53,7 +53,6 @@ impl Plugin for GameplayPlugin {
                 (
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
-                    pause::grab_cursor_on_start,
                     dragon::start_dragon_animation,
                     player::player_look.run_if(in_state(AppState::InGame)),
                     player::player_move

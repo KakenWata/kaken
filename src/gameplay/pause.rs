@@ -5,7 +5,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use super::*;
 use crate::UiFont;
 
-// パーズUI（表示切り替え/入力処理）と、ゲーム終了時の後始末
+// パ�?�ズUI?��表示�?り替�?/入力�?��??��と、ゲー�?終�?時�?�後始末
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
     commands
         .spawn((
@@ -93,21 +93,6 @@ pub(super) fn cleanup_gameplay(
     }
 }
 
-pub(super) fn grab_cursor_on_start(
-    mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>,
-    pause_menu: Res<PauseMenuState>,
-    mut done: Local<bool>,
-) {
-    if *done || pause_menu.open {
-        return;
-    }
-    if let Ok(mut cursor_options) = windows.single_mut() {
-        cursor_options.visible = false;
-        cursor_options.grab_mode = CursorGrabMode::Locked;
-        *done = true;
-    }
-}
-
 pub(super) fn toggle_pause_menu(
     keys: Res<ButtonInput<KeyCode>>,
     mut pause_menu: ResMut<PauseMenuState>,
@@ -157,7 +142,7 @@ pub(super) fn pause_menu_buttons(
     mut app_exit: MessageWriter<AppExit>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
-    // パーズ中のみ操作を受け付ける
+    // パ�?�ズ中のみ操作を受け付け�?
     if !pause_menu.open {
         return;
     }

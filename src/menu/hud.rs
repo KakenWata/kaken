@@ -116,30 +116,49 @@ fn update_fps_overlay(
 /// 将来的に `SkillState` リソースと連動する際のキーとして使用
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Component)]
 pub enum SkillType {
+    /// 左クリック: 攻撃
+    Attack,
     /// Qキー: 魔法A
     MagicA,
     /// Eキー: 魔法B
     MagicB,
     /// 右クリック: ガード
     Guard,
+    /// Shiftキー: ダッシュ
+    Sprint,
 }
 
 impl SkillType {
     /// 各スキルに対応するキーバインドのラベル
     fn key_label(&self) -> &'static str {
         match self {
+            SkillType::Attack => "L-Click",
             SkillType::MagicA => "Q",
             SkillType::MagicB => "E",
             SkillType::Guard => "R-Click",
+            SkillType::Sprint => "Shift",
         }
     }
 
-    /// 各スキルに対応するアイコン文字（後で画像に差し替え可能）
-    fn icon_label(&self) -> &'static str {
+    /// 通常状態のアイコン画像パス（assets/ からの相対パス）
+    fn icon_path(&self) -> &'static str {
         match self {
-            SkillType::MagicA => "a",
-            SkillType::MagicB => "B",
-            SkillType::Guard => "G",
+            SkillType::Attack => "hud/buttons/CLICK_LEFT.png",
+            SkillType::MagicA => "hud/buttons/Q.png",
+            SkillType::MagicB => "hud/buttons/E.png",
+            SkillType::Guard => "hud/buttons/CLICK_RIGHT.png",
+            SkillType::Sprint => "hud/buttons/SHIFT.png",
+        }
+    }
+
+    /// 押下中（アクティブ）状態のアイコン画像パス
+    fn icon_path_on(&self) -> &'static str {
+        match self {
+            SkillType::Attack => "hud/buttons/CLICK_LEFT_ON.png",
+            SkillType::MagicA => "hud/buttons/Q_ON.png",
+            SkillType::MagicB => "hud/buttons/E_ON.png",
+            SkillType::Guard => "hud/buttons/CLICK_RIGHT_ON.png",
+            SkillType::Sprint => "hud/buttons/SHIFT_ON.png",
         }
     }
 }
@@ -159,16 +178,20 @@ struct SkillHudRoot;
 #[derive(Component)]
 struct SkillHudCamera;
 
-/// スキルボタンの色状態を保持するコンポーネント
-#[derive(Component, Clone, Copy)]
-struct SkillButtonColors {
-    normal: Color,
-    active: Color,
+/// スキルボタンの通常/押下中それぞれの画像ハンドルを保持するコンポーネント
+#[derive(Component, Clone)]
+struct SkillButtonIcons {
+    normal: Handle<Image>,
+    active: Handle<Image>,
 }
+
+/// アイコン画像要素に付けるマーカー（子エンティティを特定するために使用）
+#[derive(Component)]
+struct SkillButtonIcon;
 
 /// スキルHUDをセットアップするシステム
 /// `OnEnter(AppState::InGame)` で実行される
-fn setup_skill_hud(mut commands: Commands) {
+fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     // HUD専用の2Dカメラ（FPSオーバーレイより手前、ゲームシーンより後ろ）
     commands.spawn((
         SkillHudCamera,
@@ -180,7 +203,7 @@ fn setup_skill_hud(mut commands: Commands) {
         },
     ));
 
-    // HUDルートノード: 画面下部に3つのボタンをFlexboxで横並び
+    // HUDルートノード: 画面右下にスキルボタンをflexboxで横並び
     commands
         .spawn((
             SkillHudRoot,
@@ -191,103 +214,128 @@ fn setup_skill_hud(mut commands: Commands) {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::FlexEnd,
-                align_items: AlignItems::Center,
-                padding: UiRect::bottom(Val::Px(24.0)),
+                align_items: AlignItems::FlexEnd,
+                padding: UiRect::new(Val::Px(0.0), Val::Px(20.0), Val::Px(0.0), Val::Px(24.0)),
                 ..default()
             },
             // 背景はクリック透過（子要素のボタンのみインタラクションを受け付ける）
         ))
         .with_children(|root| {
-            // ボタンコンテナ: 3つのボタンを横並び
+            // ボタンコンテナ: スキルボタンを横並び（右端寄せ + 下部寄せ）
             root.spawn((
                 Node {
                     display: Display::Flex,
                     flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::Center,
+                    justify_content: JustifyContent::FlexEnd,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(16.0),
+                    column_gap: Val::Px(12.0),
                     ..default()
                 },
                 // ボタン領域のみクリック受付
             ))
             .with_children(|container| {
-                // 3つのスキルボタンを生成
-                for skill_type in &[SkillType::MagicA, SkillType::MagicB, SkillType::Guard] {
-                    spawn_skill_button(container, *skill_type);
+                // スキルボタンを生成（左から: 攻撃, Q, E, ガード, ダッシュ）
+                for skill_type in &[
+                    SkillType::Attack,
+                    SkillType::MagicA,
+                    SkillType::MagicB,
+                    SkillType::Guard,
+                    SkillType::Sprint,
+                ] {
+                    spawn_skill_button(container, &asset_server, *skill_type);
                 }
             });
         });
 }
 
 /// 個別のスキルボタンを生成するヘルパー関数
-fn spawn_skill_button(parent: &mut ChildSpawnerCommands, skill_type: SkillType) {
-    let normal_color = Color::srgb(0.25, 0.25, 0.28); // 灰色(Normal)
-    let active_color = Color::srgb(0.2, 0.7, 0.3); // 緑色(Active)
+fn spawn_skill_button(
+    parent: &mut ChildSpawnerCommands,
+    asset_server: &AssetServer,
+    skill_type: SkillType,
+) {
+    let normal_handle: Handle<Image> = asset_server.load(skill_type.icon_path());
+    let active_handle: Handle<Image> = asset_server.load(skill_type.icon_path_on());
 
     parent
         .spawn((
             SkillButton { skill_type },
             Button,
             Node {
-                width: Val::Px(80.0),
-                height: Val::Px(80.0),
+                position_type: PositionType::Relative,
+                width: Val::Px(128.0),
+                height: Val::Px(128.0),
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
+                justify_content: JustifyContent::FlexEnd,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
-                border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
-            BorderColor::all(Color::srgba(0.5, 0.5, 0.6, 0.6)),
-            BackgroundColor(normal_color),
-            SkillButtonColors {
-                normal: normal_color,
-                active: active_color,
+            SkillButtonIcons {
+                normal: normal_handle.clone(),
+                active: active_handle,
             },
         ))
         .with_children(|btn| {
-            // アイコン文字
+            // アイコン画像（ボタン全体を覆う）
             btn.spawn((
-                Text::new(skill_type.icon_label()),
-                TextFont {
-                    font_size: FontSize::Px(28.0),
+                SkillButtonIcon,
+                ImageNode::new(normal_handle),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
                     ..default()
                 },
-                TextColor(Color::srgb(0.9, 0.9, 0.95)),
             ));
-            // キーバインドラベル
+            // キーバインドラベル（アイコン下部に重ねて表示）
             btn.spawn((
                 Text::new(skill_type.key_label()),
                 TextFont {
-                    font_size: FontSize::Px(12.0),
+                    font_size: FontSize::Px(11.0),
                     ..default()
                 },
-                TextColor(Color::srgba(0.7, 0.7, 0.8, 0.8)),
+                TextColor(Color::srgba(0.95, 0.95, 1.0, 0.9)),
+                Node {
+                    margin: UiRect::bottom(Val::Px(2.0)),
+                    ..default()
+                },
             ));
         });
 }
 
-/// スキルボタンの色をキー/マウス入力に応じて更新するシステム
-/// カーソルロック中でも正しく動作するよう、Interactionではなくキー入力を監視する
+/// スキルボタンの画像をキー/マウス入力に応じて切り替えるシステム
+/// 押している間のみ `_ON` 画像を表示する。カーソルロック中でも正しく動作するよう、
+/// Interactionではなくキー/マウス入力を直接監視する
 fn skill_button_interaction(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    mut buttons: Query<(&SkillButton, &SkillButtonColors, &mut BackgroundColor)>,
+    buttons: Query<(&SkillButton, &SkillButtonIcons, &Children)>,
+    mut icons: Query<&mut ImageNode, With<SkillButtonIcon>>,
 ) {
-    for (skill_button, colors, mut background_color) in &mut buttons {
+    for (skill_button, button_icons, children) in &buttons {
         let is_pressed = match skill_button.skill_type {
+            SkillType::Attack => mouse.pressed(MouseButton::Left),
             SkillType::MagicA => keys.pressed(KeyCode::KeyQ),
             SkillType::MagicB => keys.pressed(KeyCode::KeyE),
             SkillType::Guard => mouse.pressed(MouseButton::Right),
+            SkillType::Sprint => {
+                keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight)
+            }
         };
 
-        if is_pressed {
-            // 押下中 → 緑色 (Active)
-            *background_color = BackgroundColor(colors.active);
+        let target = if is_pressed {
+            &button_icons.active
         } else {
-            // 通常状態 → 灰色 (Normal)
-            *background_color = BackgroundColor(colors.normal);
+            &button_icons.normal
+        };
+
+        for child in children.iter() {
+            if let Ok(mut image_node) = icons.get_mut(child) {
+                if image_node.image != *target {
+                    image_node.image = target.clone();
+                }
+            }
         }
     }
 }

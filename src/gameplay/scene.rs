@@ -98,7 +98,7 @@ pub fn setup_game(
     // Cube
     commands.spawn((
         GameplayEntity,
-        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
+        Mesh3d(meshes.add(Sphere::new(0.7))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.8, 0.8, 0.8),
             metallic: 0.2,
@@ -146,8 +146,8 @@ pub fn setup_game(
         GameplayEntity,
         Dragon,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
-        Transform::from_xyz(-3.0, 0.5, 5.0).with_scale(Vec3::splat(0.5)),
-        RigidBody::Dynamic,
+        Transform::from_xyz(-3.0, 10.0, 5.0).with_scale(Vec3::splat(0.5)),
+        RigidBody::Static,
         Collider::cuboid(2.0, 2.0, 2.0),
     ));
 
@@ -210,7 +210,16 @@ pub fn setup_game(
             LockedAxes::ROTATION_LOCKED,
             LinearVelocity::ZERO,
             AngularVelocity::ZERO,
-            super::character::Character::new(100, 100, 100, 100, 2),
+            super::character::Character::new(
+                100,
+                100,
+                100,
+                100,
+                2,
+                Vec3::new(0.0, 0.0, 0.0),
+                character::damage::DamageDetectionShape::Cuboid,
+                character::damage::Team::Player,
+            ),
         ))
         .id();
 
