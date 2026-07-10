@@ -91,7 +91,7 @@ impl DefaultMarker for SettingsBackButton {
     }
 }
 
-/// UiFontを使ってテキストを作成するヘルパー
+/// UiFontを使って�?キストを作�?�する�?�ルパ�?�
 fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
     TextFont {
         font: FontSource::Handle(ui_font.0.clone()),
