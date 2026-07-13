@@ -1,9 +1,11 @@
 use super::*;
 use crate::CullingTimer;
+use crate::gameplay::camera::PITCH_MIN;
+use crate::gameplay::camera::PITCH_MAX;
+use crate::gameplay::camera::CAMERA_LOCAL_OFFSET;
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
-
 #[derive(Component)]
 pub struct MapSceneRoot;
 #[derive(Resource)]
@@ -95,21 +97,6 @@ pub fn setup_game(
 ) {
     pause_menu.open = false;
 
-    // Cube
-    commands.spawn((
-        GameplayEntity,
-        Mesh3d(meshes.add(Sphere::new(0.7))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.8, 0.8, 0.8),
-            metallic: 0.2,
-            perceptual_roughness: 0.4,
-            ..default()
-        })),
-        Transform::from_xyz(0.0, 0.0, 5.0),
-        RigidBody::Dynamic,
-        Collider::cuboid(0.5, 1.0, 0.5),
-    ));
-
     // Map
     commands.spawn((
         GameplayEntity,
@@ -187,6 +174,19 @@ pub fn setup_game(
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
+    // Player animation graph (walk)
+    let mut player_graph = AnimationGraph::new();
+    let player_walk_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_graph_handle = AnimationGraphHandle(graphs.add(player_graph));
+    commands.insert_resource(PlayerAnimations {
+        graph: player_graph_handle.clone(),
+        node: player_walk_node,
+    });
+
     // Player (solo only)
     let player_entity = commands
         .spawn((
@@ -199,11 +199,6 @@ pub fn setup_game(
             },
             Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
                 .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
-            Mesh3d(meshes.add(Cuboid::new(0.3, 0.6, 0.3))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::srgb(0.2, 0.6, 1.0),
-                ..default()
-            })),
             RigidBody::Dynamic,
             Collider::cuboid(0.3, 0.6, 0.3),
             SweptCcd::default(),
@@ -223,12 +218,21 @@ pub fn setup_game(
         ))
         .id();
 
+    // Wrap the player model in a child entity with 180-degree Y rotation.
+    // This compensates for glTF models facing -Z instead of +Z.
+    commands.entity(player_entity).with_child((
+        GameplayEntity,
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_GLB))),
+        player_graph_handle,
+        Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+    ));
+
     let camera_entity = commands
         .spawn((
             GameplayEntity,
             ThirdPersonCamera,
             Camera3d::default(),
-            Transform::from_translation(CAMERA_LOCAL_OFFSET), // Offset from player
+            Transform::from_translation(CAMERA_LOCAL_OFFSET),
         ))
         .id();
 

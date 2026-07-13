@@ -1,7 +1,7 @@
 use crate::menu::start::StartMenuPlugin;
 use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 use std::time::Duration;
 mod gameplay;

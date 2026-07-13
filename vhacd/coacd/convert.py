@@ -7,7 +7,7 @@ import coacd
 
 
 def process_all():
-    input_file = "mainMap.glb"
+    input_file = "../../assets/3d/map/mainMap.glb"
     output_file = input_file.replace(".glb", "_col.glb")
 
     if not os.path.exists(input_file):
@@ -50,7 +50,7 @@ def process_all():
 
             parts = coacd.run_coacd(
                 coacd_mesh,
-                threshold=0.08,
+                threshold=0.03,
                 max_convex_hull=32,
                 resolution=3000,
                 mcts_iterations=20,

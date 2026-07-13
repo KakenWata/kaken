@@ -1,0 +1,535 @@
+use bevy::prelude::*;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+pub const SETTINGS_FILE_NAME: &str = "settings.dat";
+const MAGIC: &[u8; 4] = b"KAKN";
+const FORMAT_VERSION: u32 = 1;
+
+pub const FOV_MIN: f32 = 30.0;
+pub const FOV_MAX: f32 = 120.0;
+pub const DEFAULT_FOV_DEGREES: f32 = 75.0;
+pub const DEFAULT_MOUSE_SENSITIVITY: f32 = 0.002;
+pub const MOUSE_SENSITIVITY_MIN: f32 = 0.0001;
+pub const VOLUME_MIN: f32 = 0.0;
+pub const VOLUME_MAX: f32 = 1.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyBindings {
+    pub forward: KeyCode,
+    pub backward: KeyCode,
+    pub left: KeyCode,
+    pub right: KeyCode,
+    pub jump: KeyCode,
+    pub dash: KeyCode,
+    pub skill_primary: KeyCode,
+    pub skill_secondary: KeyCode,
+}
+
+impl Default for KeyBindings {
+    fn default() -> Self {
+        Self {
+            forward: KeyCode::KeyW,
+            backward: KeyCode::KeyS,
+            left: KeyCode::KeyA,
+            right: KeyCode::KeyD,
+            jump: KeyCode::Space,
+            dash: KeyCode::ShiftLeft,
+            skill_primary: KeyCode::KeyG,
+            skill_secondary: KeyCode::KeyB,
+        }
+    }
+}
+
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct GameSettings {
+    pub show_fps: bool,
+    pub fov_degrees: f32,
+    pub fullscreen: bool,
+    pub mouse_sensitivity: f32,
+    pub master_volume: f32,
+    pub bgm_volume: f32,
+    pub sfx_volume: f32,
+    pub key_bindings: KeyBindings,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self {
+            show_fps: false,
+            fov_degrees: DEFAULT_FOV_DEGREES,
+            fullscreen: false,
+            mouse_sensitivity: DEFAULT_MOUSE_SENSITIVITY,
+            master_volume: 1.0,
+            bgm_volume: 1.0,
+            sfx_volume: 1.0,
+            key_bindings: KeyBindings::default(),
+        }
+    }
+}
+
+impl GameSettings {
+    pub fn reset_to_defaults(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn sanitized_mouse_sensitivity(&self) -> f32 {
+        sanitize_mouse_sensitivity(self.mouse_sensitivity)
+    }
+
+    pub fn sanitized_fov_radians(&self) -> f32 {
+        sanitize_fov_degrees(self.fov_degrees).to_radians()
+    }
+}
+
+pub fn sanitize_mouse_sensitivity(value: f32) -> f32 {
+    if value.is_finite() && value >= MOUSE_SENSITIVITY_MIN {
+        value
+    } else {
+        DEFAULT_MOUSE_SENSITIVITY
+    }
+}
+
+pub fn sanitize_fov_degrees(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(FOV_MIN, FOV_MAX)
+    } else {
+        DEFAULT_FOV_DEGREES
+    }
+}
+
+pub fn sanitize_volume(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(VOLUME_MIN, VOLUME_MAX)
+    } else {
+        1.0
+    }
+}
+
+pub fn settings_file_path() -> PathBuf {
+    PathBuf::from(SETTINGS_FILE_NAME)
+}
+
+pub fn load_settings_from_path(path: &Path) -> GameSettings {
+    match fs::File::open(path) {
+        Ok(mut file) => {
+            let mut bytes = Vec::new();
+            if file.read_to_end(&mut bytes).is_err() {
+                return GameSettings::default();
+            }
+            deserialize_settings(&bytes).unwrap_or_default()
+        }
+        Err(_) => GameSettings::default(),
+    }
+}
+
+pub fn load_settings() -> GameSettings {
+    load_settings_from_path(&settings_file_path())
+}
+
+pub fn save_settings(settings: &GameSettings) -> io::Result<()> {
+    let bytes = serialize_settings(settings);
+    let path = settings_file_path();
+    let mut file = fs::File::create(path)?;
+    file.write_all(&bytes)?;
+    Ok(())
+}
+
+pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(MAGIC);
+    write_u32(&mut bytes, FORMAT_VERSION);
+    bytes.push(u8::from(settings.show_fps));
+    write_f32(&mut bytes, sanitize_fov_degrees(settings.fov_degrees));
+    bytes.push(u8::from(settings.fullscreen));
+    write_f32(&mut bytes, sanitize_mouse_sensitivity(settings.mouse_sensitivity));
+    write_f32(&mut bytes, sanitize_volume(settings.master_volume));
+    write_f32(&mut bytes, sanitize_volume(settings.bgm_volume));
+    write_f32(&mut bytes, sanitize_volume(settings.sfx_volume));
+    write_key_binding(&mut bytes, settings.key_bindings.forward);
+    write_key_binding(&mut bytes, settings.key_bindings.backward);
+    write_key_binding(&mut bytes, settings.key_bindings.left);
+    write_key_binding(&mut bytes, settings.key_bindings.right);
+    write_key_binding(&mut bytes, settings.key_bindings.jump);
+    write_key_binding(&mut bytes, settings.key_bindings.dash);
+    write_key_binding(&mut bytes, settings.key_bindings.skill_primary);
+    write_key_binding(&mut bytes, settings.key_bindings.skill_secondary);
+    bytes
+}
+
+pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
+    let mut cursor = 0usize;
+    let magic = read_exact(bytes, &mut cursor, 4)?;
+    if magic != MAGIC {
+        return None;
+    }
+
+    let version = read_u32(bytes, &mut cursor)?;
+    if version != FORMAT_VERSION {
+        return None;
+    }
+
+    let defaults = GameSettings::default();
+    let show_fps = read_u8(bytes, &mut cursor).map(|v| v != 0)?;
+    let fov_degrees = read_f32(bytes, &mut cursor)
+        .map(sanitize_fov_degrees)
+        .unwrap_or(defaults.fov_degrees);
+    let fullscreen = read_u8(bytes, &mut cursor).map(|v| v != 0)?;
+    let mouse_sensitivity = read_f32(bytes, &mut cursor)
+        .map(sanitize_mouse_sensitivity)
+        .unwrap_or(defaults.mouse_sensitivity);
+    let master_volume = read_f32(bytes, &mut cursor)
+        .map(sanitize_volume)
+        .unwrap_or(defaults.master_volume);
+    let bgm_volume = read_f32(bytes, &mut cursor)
+        .map(sanitize_volume)
+        .unwrap_or(defaults.bgm_volume);
+    let sfx_volume = read_f32(bytes, &mut cursor)
+        .map(sanitize_volume)
+        .unwrap_or(defaults.sfx_volume);
+
+    Some(GameSettings {
+        show_fps,
+        fov_degrees,
+        fullscreen,
+        mouse_sensitivity,
+        master_volume,
+        bgm_volume,
+        sfx_volume,
+        key_bindings: KeyBindings {
+            forward: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.forward),
+            backward: read_key_binding(bytes, &mut cursor)
+                .unwrap_or(defaults.key_bindings.backward),
+            left: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.left),
+            right: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.right),
+            jump: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.jump),
+            dash: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.dash),
+            skill_primary: read_key_binding(bytes, &mut cursor)
+                .unwrap_or(defaults.key_bindings.skill_primary),
+            skill_secondary: read_key_binding(bytes, &mut cursor)
+                .unwrap_or(defaults.key_bindings.skill_secondary),
+        },
+    })
+}
+
+pub fn key_code_to_name(key: KeyCode) -> &'static str {
+    match key {
+        KeyCode::KeyA => "KeyA",
+        KeyCode::KeyB => "KeyB",
+        KeyCode::KeyC => "KeyC",
+        KeyCode::KeyD => "KeyD",
+        KeyCode::KeyE => "KeyE",
+        KeyCode::KeyF => "KeyF",
+        KeyCode::KeyG => "KeyG",
+        KeyCode::KeyH => "KeyH",
+        KeyCode::KeyI => "KeyI",
+        KeyCode::KeyJ => "KeyJ",
+        KeyCode::KeyK => "KeyK",
+        KeyCode::KeyL => "KeyL",
+        KeyCode::KeyM => "KeyM",
+        KeyCode::KeyN => "KeyN",
+        KeyCode::KeyO => "KeyO",
+        KeyCode::KeyP => "KeyP",
+        KeyCode::KeyQ => "KeyQ",
+        KeyCode::KeyR => "KeyR",
+        KeyCode::KeyS => "KeyS",
+        KeyCode::KeyT => "KeyT",
+        KeyCode::KeyU => "KeyU",
+        KeyCode::KeyV => "KeyV",
+        KeyCode::KeyW => "KeyW",
+        KeyCode::KeyX => "KeyX",
+        KeyCode::KeyY => "KeyY",
+        KeyCode::KeyZ => "KeyZ",
+        KeyCode::Digit0 => "Digit0",
+        KeyCode::Digit1 => "Digit1",
+        KeyCode::Digit2 => "Digit2",
+        KeyCode::Digit3 => "Digit3",
+        KeyCode::Digit4 => "Digit4",
+        KeyCode::Digit5 => "Digit5",
+        KeyCode::Digit6 => "Digit6",
+        KeyCode::Digit7 => "Digit7",
+        KeyCode::Digit8 => "Digit8",
+        KeyCode::Digit9 => "Digit9",
+        KeyCode::Space => "Space",
+        KeyCode::ShiftLeft => "ShiftLeft",
+        KeyCode::ShiftRight => "ShiftRight",
+        KeyCode::ControlLeft => "ControlLeft",
+        KeyCode::ControlRight => "ControlRight",
+        KeyCode::AltLeft => "AltLeft",
+        KeyCode::AltRight => "AltRight",
+        KeyCode::Tab => "Tab",
+        KeyCode::Enter => "Enter",
+        KeyCode::Escape => "Escape",
+        _ => "Unknown",
+    }
+}
+
+pub fn key_code_display_name(key: KeyCode) -> String {
+    match key {
+        KeyCode::KeyA
+        | KeyCode::KeyB
+        | KeyCode::KeyC
+        | KeyCode::KeyD
+        | KeyCode::KeyE
+        | KeyCode::KeyF
+        | KeyCode::KeyG
+        | KeyCode::KeyH
+        | KeyCode::KeyI
+        | KeyCode::KeyJ
+        | KeyCode::KeyK
+        | KeyCode::KeyL
+        | KeyCode::KeyM
+        | KeyCode::KeyN
+        | KeyCode::KeyO
+        | KeyCode::KeyP
+        | KeyCode::KeyQ
+        | KeyCode::KeyR
+        | KeyCode::KeyS
+        | KeyCode::KeyT
+        | KeyCode::KeyU
+        | KeyCode::KeyV
+        | KeyCode::KeyW
+        | KeyCode::KeyX
+        | KeyCode::KeyY
+        | KeyCode::KeyZ => key_code_to_name(key)[3..].to_string(),
+        KeyCode::Digit0
+        | KeyCode::Digit1
+        | KeyCode::Digit2
+        | KeyCode::Digit3
+        | KeyCode::Digit4
+        | KeyCode::Digit5
+        | KeyCode::Digit6
+        | KeyCode::Digit7
+        | KeyCode::Digit8
+        | KeyCode::Digit9 => key_code_to_name(key)[5..].to_string(),
+        KeyCode::Space => "Space".to_string(),
+        KeyCode::ShiftLeft | KeyCode::ShiftRight => "Shift".to_string(),
+        KeyCode::ControlLeft | KeyCode::ControlRight => "Ctrl".to_string(),
+        KeyCode::AltLeft | KeyCode::AltRight => "Alt".to_string(),
+        KeyCode::Tab => "Tab".to_string(),
+        KeyCode::Enter => "Enter".to_string(),
+        KeyCode::Escape => "Esc".to_string(),
+        _ => key_code_to_name(key).to_string(),
+    }
+}
+
+pub fn name_to_key_code(name: &str) -> Option<KeyCode> {
+    match name {
+        "KeyA" => Some(KeyCode::KeyA),
+        "KeyB" => Some(KeyCode::KeyB),
+        "KeyC" => Some(KeyCode::KeyC),
+        "KeyD" => Some(KeyCode::KeyD),
+        "KeyE" => Some(KeyCode::KeyE),
+        "KeyF" => Some(KeyCode::KeyF),
+        "KeyG" => Some(KeyCode::KeyG),
+        "KeyH" => Some(KeyCode::KeyH),
+        "KeyI" => Some(KeyCode::KeyI),
+        "KeyJ" => Some(KeyCode::KeyJ),
+        "KeyK" => Some(KeyCode::KeyK),
+        "KeyL" => Some(KeyCode::KeyL),
+        "KeyM" => Some(KeyCode::KeyM),
+        "KeyN" => Some(KeyCode::KeyN),
+        "KeyO" => Some(KeyCode::KeyO),
+        "KeyP" => Some(KeyCode::KeyP),
+        "KeyQ" => Some(KeyCode::KeyQ),
+        "KeyR" => Some(KeyCode::KeyR),
+        "KeyS" => Some(KeyCode::KeyS),
+        "KeyT" => Some(KeyCode::KeyT),
+        "KeyU" => Some(KeyCode::KeyU),
+        "KeyV" => Some(KeyCode::KeyV),
+        "KeyW" => Some(KeyCode::KeyW),
+        "KeyX" => Some(KeyCode::KeyX),
+        "KeyY" => Some(KeyCode::KeyY),
+        "KeyZ" => Some(KeyCode::KeyZ),
+        "Digit0" => Some(KeyCode::Digit0),
+        "Digit1" => Some(KeyCode::Digit1),
+        "Digit2" => Some(KeyCode::Digit2),
+        "Digit3" => Some(KeyCode::Digit3),
+        "Digit4" => Some(KeyCode::Digit4),
+        "Digit5" => Some(KeyCode::Digit5),
+        "Digit6" => Some(KeyCode::Digit6),
+        "Digit7" => Some(KeyCode::Digit7),
+        "Digit8" => Some(KeyCode::Digit8),
+        "Digit9" => Some(KeyCode::Digit9),
+        "Space" => Some(KeyCode::Space),
+        "ShiftLeft" => Some(KeyCode::ShiftLeft),
+        "ShiftRight" => Some(KeyCode::ShiftRight),
+        "ControlLeft" => Some(KeyCode::ControlLeft),
+        "ControlRight" => Some(KeyCode::ControlRight),
+        "AltLeft" => Some(KeyCode::AltLeft),
+        "AltRight" => Some(KeyCode::AltRight),
+        "Tab" => Some(KeyCode::Tab),
+        "Enter" => Some(KeyCode::Enter),
+        "Escape" => Some(KeyCode::Escape),
+        _ => None,
+    }
+}
+
+pub fn is_rebindable_key(key: KeyCode) -> bool {
+    name_to_key_code(key_code_to_name(key)).is_some()
+}
+
+fn write_u32(bytes: &mut Vec<u8>, value: u32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn write_f32(bytes: &mut Vec<u8>, value: f32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn write_key_binding(bytes: &mut Vec<u8>, key: KeyCode) {
+    let name = key_code_to_name(key);
+    let name_bytes = name.as_bytes();
+    bytes.push(name_bytes.len() as u8);
+    bytes.extend_from_slice(name_bytes);
+}
+
+fn read_exact<'a>(bytes: &'a [u8], cursor: &mut usize, len: usize) -> Option<&'a [u8]> {
+    if *cursor + len > bytes.len() {
+        return None;
+    }
+    let slice = &bytes[*cursor..*cursor + len];
+    *cursor += len;
+    Some(slice)
+}
+
+fn read_u8(bytes: &[u8], cursor: &mut usize) -> Option<u8> {
+    let slice = read_exact(bytes, cursor, 1)?;
+    Some(slice[0])
+}
+
+fn read_u32(bytes: &[u8], cursor: &mut usize) -> Option<u32> {
+    let slice = read_exact(bytes, cursor, 4)?;
+    Some(u32::from_le_bytes(slice.try_into().ok()?))
+}
+
+fn read_f32(bytes: &[u8], cursor: &mut usize) -> Option<f32> {
+    let slice = read_exact(bytes, cursor, 4)?;
+    Some(f32::from_le_bytes(slice.try_into().ok()?))
+}
+
+fn read_key_binding(bytes: &[u8], cursor: &mut usize) -> Option<KeyCode> {
+    let len = read_u8(bytes, cursor)? as usize;
+    if len == 0 || len > 32 {
+        return None;
+    }
+    let name_bytes = read_exact(bytes, cursor, len)?;
+    let name = std::str::from_utf8(name_bytes).ok()?;
+    name_to_key_code(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn roundtrip_preserves_settings() {
+        let settings = GameSettings {
+            show_fps: true,
+            fov_degrees: 90.0,
+            fullscreen: true,
+            mouse_sensitivity: 0.004,
+            master_volume: 0.5,
+            bgm_volume: 0.25,
+            sfx_volume: 0.75,
+            key_bindings: KeyBindings {
+                forward: KeyCode::KeyT,
+                backward: KeyCode::KeyG,
+                left: KeyCode::KeyF,
+                right: KeyCode::KeyH,
+                jump: KeyCode::Space,
+                dash: KeyCode::ShiftRight,
+                skill_primary: KeyCode::KeyQ,
+                skill_secondary: KeyCode::KeyE,
+            },
+        };
+
+        let bytes = serialize_settings(&settings);
+        let loaded = deserialize_settings(&bytes).expect("valid settings blob");
+        assert_eq!(loaded, settings);
+    }
+
+    #[test]
+    fn corrupted_magic_returns_none() {
+        let mut bytes = serialize_settings(&GameSettings::default());
+        bytes[0] = b'X';
+        assert!(deserialize_settings(&bytes).is_none());
+    }
+
+    #[test]
+    fn truncated_file_returns_none() {
+        let bytes = serialize_settings(&GameSettings::default());
+        assert!(deserialize_settings(&bytes[..8]).is_none());
+    }
+
+    #[test]
+    fn invalid_fov_is_clamped_on_load() {
+        let mut settings = GameSettings::default();
+        settings.fov_degrees = 999.0;
+        let loaded = deserialize_settings(&serialize_settings(&settings)).unwrap();
+        assert_eq!(loaded.fov_degrees, FOV_MAX);
+    }
+
+    #[test]
+    fn invalid_mouse_sensitivity_falls_back_to_default() {
+        for value in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(
+                sanitize_mouse_sensitivity(value),
+                DEFAULT_MOUSE_SENSITIVITY,
+                "value={value}"
+            );
+        }
+    }
+
+    #[test]
+    fn zero_mouse_sensitivity_uses_default_at_runtime() {
+        let settings = GameSettings {
+            mouse_sensitivity: 0.0,
+            ..GameSettings::default()
+        };
+        assert_eq!(
+            settings.sanitized_mouse_sensitivity(),
+            DEFAULT_MOUSE_SENSITIVITY
+        );
+    }
+
+    #[test]
+    fn invalid_key_name_falls_back_to_default_binding() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(MAGIC);
+        write_u32(&mut bytes, FORMAT_VERSION);
+        bytes.push(0);
+        write_f32(&mut bytes, DEFAULT_FOV_DEGREES);
+        bytes.push(0);
+        write_f32(&mut bytes, DEFAULT_MOUSE_SENSITIVITY);
+        write_f32(&mut bytes, 1.0);
+        write_f32(&mut bytes, 1.0);
+        write_f32(&mut bytes, 1.0);
+        bytes.push(9);
+        bytes.extend_from_slice(b"NotARealK");
+
+        let loaded = deserialize_settings(&bytes).unwrap();
+        assert_eq!(loaded.key_bindings.forward, KeyBindings::default().forward);
+    }
+
+    #[test]
+    fn load_from_missing_file_uses_defaults() {
+        let path = PathBuf::from("definitely_missing_settings_file.dat");
+        let loaded = load_settings_from_path(&path);
+        assert_eq!(loaded, GameSettings::default());
+    }
+
+    #[test]
+    fn load_from_corrupted_file_on_disk_uses_defaults() {
+        let path = std::env::temp_dir().join(format!(
+            "kaken_settings_corrupt_test_{}.dat",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"corrupted data").expect("write temp settings");
+        let loaded = load_settings_from_path(&path);
+        assert_eq!(loaded, GameSettings::default());
+        let _ = std::fs::remove_file(path);
+    }
+}

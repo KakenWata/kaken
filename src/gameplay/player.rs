@@ -1,14 +1,18 @@
 use avian3d::prelude::*;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
-
+use crate::gameplay::camera::PITCH_MIN;
+use crate::gameplay::camera::PITCH_MAX;
 pub mod skill;
+
+use crate::menu::settings::GameSettings;
 
 use super::*;
 
 pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
     pause_menu: Res<PauseMenuState>,
+    settings: Res<GameSettings>,
     mut player_query: Query<(&mut Transform, &mut LookAngles), With<LocalPlayer>>,
 ) {
     if pause_menu.open {
@@ -24,13 +28,19 @@ pub(super) fn player_look(
     }
 
     if let Ok((mut player_transform, mut look)) = player_query.single_mut() {
-        apply_player_look(delta, &mut player_transform, &mut look);
+        apply_player_look(
+            delta,
+            &mut player_transform,
+            &mut look,
+            settings.sanitized_mouse_sensitivity(),
+        );
         player_transform.rotation = Quat::from_rotation_y(look.yaw);
     }
 }
 
 pub(super) fn player_move(
     keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<GameSettings>,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
     mut query: Query<(Entity, &mut Transform, &mut LinearVelocity, &mut LookAngles), With<Player>>,
@@ -39,15 +49,17 @@ pub(super) fn player_move(
         return;
     }
 
+    let bindings = &settings.key_bindings;
+
     for (player_entity, mut transform, mut velocity, mut look) in &mut query {
         let input = PlayerNetworkInput {
-            forward: keys.pressed(KeyCode::KeyW),
-            backward: keys.pressed(KeyCode::KeyS),
-            left: keys.pressed(KeyCode::KeyA),
-            right: keys.pressed(KeyCode::KeyD),
-            dash: keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight),
-            jump: keys.just_pressed(KeyCode::Space),
-            skill: keys.just_pressed(KeyCode::KeyG),
+            forward: keys.pressed(bindings.forward),
+            backward: keys.pressed(bindings.backward),
+            left: keys.pressed(bindings.left),
+            right: keys.pressed(bindings.right),
+            dash: keys.pressed(bindings.dash),
+            jump: keys.just_pressed(bindings.jump),
+            skill: keys.just_pressed(bindings.skill_primary),
             look_yaw_delta: 0.0,
             look_pitch_delta: 0.0,
         };
@@ -64,9 +76,14 @@ pub(super) fn player_move(
     }
 }
 
-pub fn apply_player_look(delta: Vec2, _player_transform: &mut Transform, look: &mut LookAngles) {
-    look.yaw -= delta.x * MOUSE_SENSITIVITY;
-    look.pitch = (look.pitch - delta.y * MOUSE_SENSITIVITY).clamp(-1.54, 1.54);
+pub fn apply_player_look(
+    delta: Vec2,
+    _player_transform: &mut Transform,
+    look: &mut LookAngles,
+    mouse_sensitivity: f32,
+) {
+    look.yaw -= delta.x * mouse_sensitivity;
+    look.pitch = (look.pitch - delta.y * mouse_sensitivity).clamp(PITCH_MIN, PITCH_MAX);
 }
 
 pub fn apply_network_input(
@@ -79,7 +96,7 @@ pub fn apply_network_input(
 ) {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
         look.yaw -= input.look_yaw_delta;
-        look.pitch = (look.pitch - input.look_pitch_delta).clamp(-1.54, 1.54);
+        look.pitch = (look.pitch - input.look_pitch_delta).clamp(PITCH_MIN, PITCH_MAX);
     }
 
     let mut move_input = Vec3::ZERO;
@@ -125,6 +142,50 @@ pub fn apply_network_input(
 
     if grounded && input.jump {
         velocity.y = JUMP_SPEED;
+    }
+}
+
+// アニメーション再生システム
+pub(super) fn player_walk_animation(
+    mut commands: Commands,
+    animations: Res<PlayerAnimations>, 
+    player_query: Query<&Children, With<Player>>,
+    children_query: Query<&Children>,
+    mut animation_players: Query<&mut AnimationPlayer>,
+    graph_query: Query<&AnimationGraphHandle>,
+) {
+    for children in &player_query {
+        // 再帰的にすべての子孫を走査してAnimationPlayerを探す
+        let mut descendants = Vec::new();
+        collect_descendants(children, &children_query, &mut descendants);
+
+        for entity in descendants {
+            // そのエンティティにアニメーショングラフが割り当てられているか確認し、なければ割り当てる
+            if graph_query.get(entity).is_err() {
+                commands.entity(entity).insert(animations.graph.clone());
+            }
+
+            if let Ok(mut player) = animation_players.get_mut(entity) {
+                // すでに同じアニメーションが再生中ならスキップする
+                if !player.is_playing_animation(animations.node) {
+                    player.play(animations.node).repeat();
+                }
+            }
+        }
+    }
+}
+fn collect_descendants(
+    children: &Children,
+    children_query: &Query<&Children>,
+    result: &mut Vec<Entity>,
+) {
+    for child in children.iter() {
+        // * を削除
+        result.push(child);
+        // こちらも * を削除
+        if let Ok(grandchildren) = children_query.get(child) {
+            collect_descendants(grandchildren, children_query, result);
+        }
     }
 }
 
