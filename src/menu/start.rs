@@ -2,8 +2,8 @@ use super::settings::*;
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
+use crate::gameplay::player::attack::{update_homing_swords, update_sword_attacks};
 use crate::{AppState, UiFont};
-
 pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
@@ -27,6 +27,8 @@ impl Plugin for StartMenuPlugin {
                     settings_save_button,
                     sync_settings_ui_labels,
                     animate_bg_video,
+                    update_homing_swords,
+                    update_sword_attacks,
                 )
                     .run_if(in_state(AppState::StartMenu)),
             )

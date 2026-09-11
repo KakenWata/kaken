@@ -1,10 +1,10 @@
 use avian3d::prelude::*;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
-use crate::gameplay::camera::PITCH_MIN;
-use crate::gameplay::camera::PITCH_MAX;
+pub mod attack;
 pub mod skill;
 
+use crate::gameplay::character::{Character, CombatState};
 use crate::menu::settings::GameSettings;
 
 use super::*;
@@ -43,7 +43,16 @@ pub(super) fn player_move(
     settings: Res<GameSettings>,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
-    mut query: Query<(Entity, &mut Transform, &mut LinearVelocity, &mut LookAngles), With<Player>>,
+    mut query: Query<
+        (
+            Entity,
+            &mut Transform,
+            &mut LinearVelocity,
+            &mut LookAngles,
+            &mut Character,
+        ),
+        With<Player>,
+    >,
 ) {
     if pause_menu.open {
         return;
@@ -51,7 +60,7 @@ pub(super) fn player_move(
 
     let bindings = &settings.key_bindings;
 
-    for (player_entity, mut transform, mut velocity, mut look) in &mut query {
+    for (player_entity, mut transform, mut velocity, mut look, mut character) in &mut query {
         let input = PlayerNetworkInput {
             forward: keys.pressed(bindings.forward),
             backward: keys.pressed(bindings.backward),
@@ -63,6 +72,41 @@ pub(super) fn player_move(
             look_yaw_delta: 0.0,
             look_pitch_delta: 0.0,
         };
+
+        // Handle dodge (Jump + movement direction)
+        if input.jump && (input.forward || input.backward || input.left || input.right) {
+            if character.combat_state == CombatState::Idle && character.dodge_cooldown <= 0.0 {
+                character.combat_state = CombatState::Dodging;
+                character.dodge_cooldown = 1.0; // 1 second cooldown
+
+                // Set dodge direction
+                let forward = transform.forward();
+                let right = transform.right();
+                let mut dodge_dir = Vec3::ZERO;
+
+                if input.forward {
+                    dodge_dir += *forward;
+                }
+                if input.backward {
+                    dodge_dir -= *forward;
+                }
+                if input.left {
+                    dodge_dir -= *right;
+                }
+                if input.right {
+                    dodge_dir += *right;
+                }
+
+                character.dodge_direction = Some(dodge_dir.normalize_or_zero());
+
+                // Apply dodge velocity
+                if let Some(dir) = character.dodge_direction {
+                    velocity.x = dir.x * DASH_SPEED * 1.5; // Faster than normal dash
+                    velocity.z = dir.z * DASH_SPEED * 1.5;
+                    velocity.y = JUMP_SPEED * 0.5; // Small jump during dodge
+                }
+            }
+        }
 
         apply_network_input(
             player_entity,
@@ -145,28 +189,24 @@ pub fn apply_network_input(
     }
 }
 
-// アニメーション再生システム
 pub(super) fn player_walk_animation(
     mut commands: Commands,
-    animations: Res<PlayerAnimations>, 
+    animations: Res<PlayerAnimations>,
     player_query: Query<&Children, With<Player>>,
     children_query: Query<&Children>,
     mut animation_players: Query<&mut AnimationPlayer>,
     graph_query: Query<&AnimationGraphHandle>,
 ) {
     for children in &player_query {
-        // 再帰的にすべての子孫を走査してAnimationPlayerを探す
         let mut descendants = Vec::new();
         collect_descendants(children, &children_query, &mut descendants);
 
         for entity in descendants {
-            // そのエンティティにアニメーショングラフが割り当てられているか確認し、なければ割り当てる
             if graph_query.get(entity).is_err() {
                 commands.entity(entity).insert(animations.graph.clone());
             }
 
             if let Ok(mut player) = animation_players.get_mut(entity) {
-                // すでに同じアニメーションが再生中ならスキップする
                 if !player.is_playing_animation(animations.node) {
                     player.play(animations.node).repeat();
                 }
@@ -180,9 +220,7 @@ fn collect_descendants(
     result: &mut Vec<Entity>,
 ) {
     for child in children.iter() {
-        // * を削除
         result.push(child);
-        // こちらも * を削除
         if let Ok(grandchildren) = children_query.get(child) {
             collect_descendants(grandchildren, children_query, result);
         }

@@ -19,7 +19,7 @@ impl Plugin for HudPlugin {
 }
 
 // ============================================================================
-// FPS Overlay (existing)
+// FPS Overlay
 // ============================================================================
 
 #[derive(Component)]
@@ -109,27 +109,19 @@ fn update_fps_overlay(
 }
 
 // ============================================================================
-// Skill HUD (new)
+// Skill HUD
 // ============================================================================
 
-/// スキルの種類を識別する列挙型
-/// 将来的に `SkillState` リソースと連動する際のキーとして使用
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Component)]
 pub enum SkillType {
-    /// 左クリック: 攻撃
     Attack,
-    /// Qキー: 魔法A
     MagicA,
-    /// Eキー: 魔法B
     MagicB,
-    /// 右クリック: ガード
     Guard,
-    /// Shiftキー: ダッシュ
     Sprint,
 }
 
 impl SkillType {
-    /// 各スキルに対応するキーバインドのラベル
     fn key_label(&self) -> &'static str {
         match self {
             SkillType::Attack => "L-Click",
@@ -140,7 +132,6 @@ impl SkillType {
         }
     }
 
-    /// 通常状態のアイコン画像パス（assets/ からの相対パス）
     fn icon_path(&self) -> &'static str {
         match self {
             SkillType::Attack => "hud/buttons/CLICK_LEFT.png",
@@ -151,7 +142,6 @@ impl SkillType {
         }
     }
 
-    /// 押下中（アクティブ）状態のアイコン画像パス
     fn icon_path_on(&self) -> &'static str {
         match self {
             SkillType::Attack => "hud/buttons/CLICK_LEFT_ON.png",
@@ -163,36 +153,27 @@ impl SkillType {
     }
 }
 
-/// スキルボタンにタグ付けするマーカーコンポーネント
-/// これにより、特定のスキルボタンのEntityをクエリで識別可能
 #[derive(Component)]
 pub struct SkillButton {
     pub skill_type: SkillType,
 }
 
-/// スキルHUDのルートノードに付与するマーカー
 #[derive(Component)]
 struct SkillHudRoot;
 
-/// スキルHUD用のカメラ（FPSオーバーレイとは別のレイヤー）
 #[derive(Component)]
 struct SkillHudCamera;
 
-/// スキルボタンの通常/押下中それぞれの画像ハンドルを保持するコンポーネント
 #[derive(Component, Clone)]
 struct SkillButtonIcons {
     normal: Handle<Image>,
     active: Handle<Image>,
 }
 
-/// アイコン画像要素に付けるマーカー（子エンティティを特定するために使用）
 #[derive(Component)]
 struct SkillButtonIcon;
 
-/// スキルHUDをセットアップするシステム
-/// `OnEnter(AppState::InGame)` で実行される
 fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
-    // HUD専用の2Dカメラ（FPSオーバーレイより手前、ゲームシーンより後ろ）
     commands.spawn((
         SkillHudCamera,
         Camera2d,
@@ -203,7 +184,6 @@ fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
         },
     ));
 
-    // HUDルートノード: 画面右下にスキルボタンをflexboxで横並び
     commands
         .spawn((
             SkillHudRoot,
@@ -218,37 +198,30 @@ fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
                 padding: UiRect::new(Val::Px(0.0), Val::Px(20.0), Val::Px(0.0), Val::Px(24.0)),
                 ..default()
             },
-            // 背景はクリック透過（子要素のボタンのみインタラクションを受け付ける）
         ))
         .with_children(|root| {
-            // ボタンコンテナ: スキルボタンを横並び（右端寄せ + 下部寄せ）
-            root.spawn((
-                Node {
-                    display: Display::Flex,
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::FlexEnd,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(12.0),
-                    ..default()
-                },
-                // ボタン領域のみクリック受付
-            ))
-            .with_children(|container| {
-                // スキルボタンを生成（左から: 攻撃, Q, E, ガード, ダッシュ）
-                for skill_type in &[
-                    SkillType::Attack,
-                    SkillType::MagicA,
-                    SkillType::MagicB,
-                    SkillType::Guard,
-                    SkillType::Sprint,
-                ] {
-                    spawn_skill_button(container, &asset_server, *skill_type);
-                }
-            });
+            root.spawn((Node {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::FlexEnd,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                ..default()
+            },))
+                .with_children(|container| {
+                    for skill_type in &[
+                        SkillType::Attack,
+                        SkillType::MagicA,
+                        SkillType::MagicB,
+                        SkillType::Guard,
+                        SkillType::Sprint,
+                    ] {
+                        spawn_skill_button(container, &asset_server, *skill_type);
+                    }
+                });
         });
 }
 
-/// 個別のスキルボタンを生成するヘルパー関数
 fn spawn_skill_button(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
@@ -277,7 +250,6 @@ fn spawn_skill_button(
             },
         ))
         .with_children(|btn| {
-            // アイコン画像（ボタン全体を覆う）
             btn.spawn((
                 SkillButtonIcon,
                 ImageNode::new(normal_handle),
@@ -288,7 +260,6 @@ fn spawn_skill_button(
                     ..default()
                 },
             ));
-            // キーバインドラベル（アイコン下部に重ねて表示）
             btn.spawn((
                 Text::new(skill_type.key_label()),
                 TextFont {
@@ -304,14 +275,14 @@ fn spawn_skill_button(
         });
 }
 
-/// スキルボタンの画像をキー/マウス入力に応じて切り替えるシステム
-/// 押している間のみ `_ON` 画像を表示する。カーソルロック中でも正しく動作するよう、
-/// Interactionではなくキー/マウス入力を直接監視する
 fn skill_button_interaction(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     buttons: Query<(&SkillButton, &SkillButtonIcons, &Children)>,
     mut icons: Query<&mut ImageNode, With<SkillButtonIcon>>,
+    mut _commands: Commands,
+    _asset_server: Res<AssetServer>,
+    _player_query: Query<Entity, With<super::super::gameplay::Character>>,
 ) {
     for (skill_button, button_icons, children) in &buttons {
         let is_pressed = match skill_button.skill_type {
@@ -323,6 +294,25 @@ fn skill_button_interaction(
                 keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight)
             }
         };
+
+        let is_just_pressed = match skill_button.skill_type {
+            SkillType::Attack => mouse.just_pressed(MouseButton::Left),
+            SkillType::MagicA => keys.just_pressed(KeyCode::KeyQ),
+            SkillType::MagicB => keys.just_pressed(KeyCode::KeyE),
+            SkillType::Guard => mouse.just_pressed(MouseButton::Right),
+            SkillType::Sprint => {
+                keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight)
+            }
+        };
+
+        if is_just_pressed {
+            if matches!(
+                skill_button.skill_type,
+                SkillType::MagicA | SkillType::MagicB
+            ) {
+                // TODO: Spawn homing sword action here if needed
+            }
+        }
 
         let target = if is_pressed {
             &button_icons.active
@@ -340,8 +330,6 @@ fn skill_button_interaction(
     }
 }
 
-/// スキルHUDのクリーンアップ
-/// `OnExit(AppState::InGame)` で実行される
 fn cleanup_skill_hud(
     mut commands: Commands,
     roots: Query<Entity, Or<(With<SkillHudRoot>, With<SkillHudCamera>)>>,

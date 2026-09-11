@@ -1,4 +1,5 @@
-use crate::gameplay::character::Character;
+use crate::gameplay::character::{Character, CombatState};
+use crate::gameplay::player::attack;
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
 
@@ -9,42 +10,104 @@ pub enum PlayerSkillBind {
     NotBinding,
 }
 
+// Skill A cooldown: 3 seconds
+const SKILL_A_COOLDOWN: f32 = 3.0;
+// Skill B cooldown: 5 seconds
+const SKILL_B_COOLDOWN: f32 = 5.0;
+
 pub fn act_player_skill(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
     time: Res<Time>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
-    mut query: Query<(&mut Transform, &mut Character), With<Player>>,
+    mut query: Query<(Entity, &mut Transform, &mut Character), With<Player>>,
+    dragon_query: Query<Entity, With<crate::gameplay::Dragon>>,
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
 ) {
     let bindings = &settings.key_bindings;
 
-    for (mut transform, mut character_data) in &mut query {
-        if keys.just_pressed(bindings.skill_primary) && character_data.skill_cooltimes_sec[0] <= 0.0
+    for (player_entity, mut transform, mut character_data) in &mut query {
+        if keys.just_pressed(bindings.skill_primary)
+            && character_data.skill_cooltimes_sec[0] <= 0.0
+            && character_data.combat_state == CombatState::Idle
         {
-            character_data.skill_cooltimes_sec[0] = 0.0;
-            transform.translation += Vec3::new(0.0, 1.0, 0.0);
-            continue;
-        }
-        if keys.just_pressed(bindings.skill_secondary) && character_data.skill_cooltimes_sec[1] <= 0.0
-        {
+            character_data.skill_cooltimes_sec[0] = SKILL_A_COOLDOWN;
+            character_data.combat_state = CombatState::CastingSkillA;
+
+            // DragonTarget
+            let target_entity = dragon_query.single().unwrap_or(player_entity);
+
+            for _ in 0..3 {
+                attack::spawn_homing_sword(&mut commands, &asset_server, target_entity);
+            }
+
             character_data.skill_condition.skill_index = Some(1);
             character_data.skill_condition.time = 0.0;
-            character_data.skill_cooltimes_sec[1] = 3.0;
+            next_state.set(PlayerSkillBind::Binding);
+            continue;
+        }
+        // Skill B (E key): Ice Range Attack - stab sword into ground
+        if keys.just_pressed(bindings.skill_secondary)
+            && character_data.skill_cooltimes_sec[1] <= 0.0
+            && character_data.combat_state == CombatState::Idle
+        {
+            character_data.skill_cooltimes_sec[1] = SKILL_B_COOLDOWN;
+            character_data.combat_state = CombatState::CastingSkillB;
+
+            // Create ice range attack effect around player
+            // This would spawn ice particles/area damage
+            // For now, just create a visual effect
+            let ice_effect = commands
+                .spawn((
+                    Transform::from_translation(transform.translation),
+                    GlobalTransform::default(),
+                ))
+                .id();
+
+            // Return to idle after skill duration
+            character_data.skill_condition.skill_index = Some(2);
+            character_data.skill_condition.time = 0.0;
             next_state.set(PlayerSkillBind::Binding);
             continue;
         }
 
+        // Handle skill states
         match character_data.skill_condition.skill_index {
             Some(1) => {
+                // Skill A (Ice Swords) active
                 let delta_time = time.delta_secs_f64();
-                transform.translation += Vec3::new(0.0, 100.0 * delta_time as f32, 0.0);
                 character_data.skill_condition.time += delta_time;
-                if character_data.skill_condition.time > 3.0 {
+                if character_data.skill_condition.time > 1.0 {
                     character_data.skill_condition.skill_index = None;
+                    character_data.combat_state = CombatState::Idle;
+                    next_state.set(PlayerSkillBind::NotBinding);
+                }
+            }
+            Some(2) => {
+                // Skill B (Ice Range) active
+                let delta_time = time.delta_secs_f64();
+                character_data.skill_condition.time += delta_time;
+                if character_data.skill_condition.time > 2.0 {
+                    character_data.skill_condition.skill_index = None;
+                    character_data.combat_state = CombatState::Idle;
                     next_state.set(PlayerSkillBind::NotBinding);
                 }
             }
             _ => {}
         }
+    }
+}
+
+pub fn decrease_cooltimes(time: Res<Time>, mut query: Query<&mut Character, With<Player>>) {
+    let delta_time = time.delta_secs_f64() as f32;
+    for mut character_data in &mut query {
+        for cooldown in &mut character_data.skill_cooltimes_sec {
+            *cooldown = (*cooldown - delta_time).max(0.0);
+        }
+
+        // Decrease other combat cooldowns
+        character_data.attack_cooldown = (character_data.attack_cooldown - delta_time).max(0.0);
+        character_data.dodge_cooldown = (character_data.dodge_cooldown - delta_time).max(0.0);
     }
 }

@@ -1,11 +1,10 @@
 use bevy::app::AppExit;
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bevy_third_person_camera::ThirdPersonCamera;
 
 use super::*;
 use crate::UiFont;
 
-// パ�?�ズUI?��表示�?り替�?/入力�?��??��と、ゲー�?終�?時�?�後始末
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
     commands
         .spawn((
@@ -81,13 +80,8 @@ pub(super) fn cleanup_gameplay(
     mut commands: Commands,
     entities: Query<Entity, With<GameplayEntity>>,
     mut pause_menu: ResMut<PauseMenuState>,
-    mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
     pause_menu.open = false;
-    if let Ok(mut cursor) = windows.single_mut() {
-        cursor.visible = true;
-        cursor.grab_mode = CursorGrabMode::None;
-    }
     for entity in &entities {
         commands.entity(entity).despawn();
     }
@@ -97,7 +91,7 @@ pub(super) fn toggle_pause_menu(
     keys: Res<ButtonInput<KeyCode>>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
-    mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
+    mut camera_query: Query<&mut ThirdPersonCamera>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
@@ -113,14 +107,9 @@ pub(super) fn toggle_pause_menu(
         };
     }
 
-    if let Ok(mut cursor_options) = cursor_query.single_mut() {
-        if pause_menu.open {
-            cursor_options.visible = true;
-            cursor_options.grab_mode = CursorGrabMode::None;
-        } else {
-            cursor_options.visible = false;
-            cursor_options.grab_mode = CursorGrabMode::Locked;
-        }
+    // Update ThirdPersonCamera cursor lock state - this will handle cursor visibility and locking
+    if let Ok(mut camera) = camera_query.single_mut() {
+        camera.cursor_lock_active = !pause_menu.open;
     }
 }
 
@@ -142,7 +131,6 @@ pub(super) fn pause_menu_buttons(
     mut app_exit: MessageWriter<AppExit>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
-    // パ�?�ズ中のみ操作を受け付け�?
     if !pause_menu.open {
         return;
     }

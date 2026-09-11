@@ -1,15 +1,16 @@
-use bevy::prelude::*;
+use super::*;
+use crate::gameplay::player::attack::*;
+use avian3d::collision::*;
+
 #[derive(Component)]
 pub struct DamageArea {
-    damage: i32,
-    shape: DamageDetectionShape,
-    team: Team,
+    pub damage: i32,
+    pub team: Team,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum DamageDetectionShape {
-    Ellipsoid,
-    Cuboid,
+#[derive(Component)]
+pub struct DamageDetectionArea {
+    pub team: Team,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -18,29 +19,58 @@ pub enum Team {
     Enemy,
 }
 
-pub fn damage_detection(
-    mut characters: Query<(&mut super::Character, &Transform)>,
-    mut damage_areas: Query<&mut DamageArea>,
+pub fn damage_detection_collision_start(
+    event: On<collision_events::CollisionStart>,
+    mut characters: Query<&mut Character>,
+    damage_areas: Query<&DamageArea>,
 ) {
-    for (character_data, transform) in &mut characters {
-        for damage_area in &mut damage_areas {
-            if character_data.team == damage_area.team {
-                continue;
-            }
-            if match (character_data.damage_detection_shape, damage_area.shape) {
-                (DamageDetectionShape::Cuboid, DamageDetectionShape::Cuboid) => {
-                    todo!()
-                }
-                (DamageDetectionShape::Cuboid, DamageDetectionShape::Ellipsoid) => {
-                    todo!()
-                }
-                (DamageDetectionShape::Ellipsoid, DamageDetectionShape::Cuboid) => {
-                    todo!()
-                }
-                (DamageDetectionShape::Ellipsoid, DamageDetectionShape::Ellipsoid) => {
-                    todo!()
-                }
-            } {}
+    let entity1 = event.collider1;
+    let entity2 = event.collider2;
+
+    if let Ok(mut character) = characters.get_mut(entity1) {
+        if let Ok(damage_area) = damage_areas.get(entity2) {
+            character.damage_detection_total += damage_area.damage;
         }
+    }
+    if let Ok(mut character) = characters.get_mut(entity2) {
+        if let Ok(damage_area) = damage_areas.get(entity1) {
+            character.damage_detection_total += damage_area.damage;
+        }
+    }
+}
+
+pub fn damage_detection_collision_end(
+    event: On<collision_events::CollisionEnd>,
+    mut characters: Query<&mut Character>,
+    damage_areas: Query<&DamageArea>,
+) {
+    let entity1 = event.collider1;
+    let entity2 = event.collider2;
+
+    if let Ok(mut character) = characters.get_mut(entity1) {
+        if let Ok(damage_area) = damage_areas.get(entity2) {
+            character.damage_detection_total -= damage_area.damage;
+        }
+    }
+    if let Ok(mut character) = characters.get_mut(entity2) {
+        if let Ok(damage_area) = damage_areas.get(entity1) {
+            character.damage_detection_total -= damage_area.damage;
+        }
+    }
+}
+
+pub fn damage_detection(mut characters: Query<&mut Character>) {
+    for mut character in &mut characters {
+        if character.invincibility_timer.remaining_secs() > 0.0
+            || character.damage_detection_total == 0
+        {
+            continue;
+        }
+        character.hp -= ((character.damage_detection_total as f32)
+            * (1.0 - calculate_guard_damage_reduction(character.guard_level)))
+        .floor() as i32;
+        let _ = character
+            .invincibility_timer
+            .set(Box::new(INVINCIBILITY_TIME));
     }
 }

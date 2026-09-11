@@ -4,28 +4,22 @@ use bevy::prelude::*;
 use crate::AppState;
 use crate::gameplay::scene::manage_map_proximity_colliders;
 mod camera;
-mod character;
+pub mod character;
+pub use character::Character;
 mod dragon;
 mod pause;
-mod player;
+pub mod player;
 mod scene;
-mod skill;
+
+use camera::GameCameraPlugin;
 
 pub const MOVE_SPEED: f32 = 8.0;
 pub const DASH_SPEED: f32 = 14.0;
 pub const JUMP_SPEED: f32 = 6.0;
-pub const MOUSE_SENSITIVITY: f32 = 0.002;
 pub const PLAYER_HEIGHT: f32 = 10.0;
-pub(crate) const INITIAL_PITCH: f32 = -0.25;
-pub const CAMERA_LOCAL_OFFSET: Vec3 = Vec3::new(0.0, 4.0, 10.0);
-/// Horizontal orbit distance derived from the default camera offset.
-pub const CAMERA_HORIZONTAL_DIST: f32 = CAMERA_LOCAL_OFFSET.z;
-/// Base camera height above the player pivot at neutral pitch.
-pub const CAMERA_HEIGHT_BASE: f32 = CAMERA_LOCAL_OFFSET.y;
-/// Minimum allowed pitch (radians) - looking down limit.
 pub const PITCH_MIN: f32 = -0.9;
-/// Maximum allowed pitch (radians) - looking up limit.
 pub const PITCH_MAX: f32 = 0.9;
+
 const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";
 const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,
@@ -57,6 +51,7 @@ pub struct PlayerAnimPlayer(pub Entity);
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(PhysicsPlugins::default())
+            .add_plugins(GameCameraPlugin)
             .init_resource::<PauseMenuState>()
             .init_state::<player::skill::PlayerSkillBind>()
             .add_systems(
@@ -91,8 +86,14 @@ impl Plugin for GameplayPlugin {
                 ),
             )
             .add_systems(
-                PostUpdate,
-                camera::update_camera_pitch.run_if(in_state(AppState::InGame)),
+                Update,
+                (
+                    player::attack::update_homing_swords,
+                    player::attack::update_sword_attacks,
+                    player::attack::handle_normal_attack,
+                    player::attack::handle_guard,
+                )
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 FixedUpdate,
@@ -100,7 +101,7 @@ impl Plugin for GameplayPlugin {
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
             )
-            .add_systems(Update, skill::decrease_cooltimes)
+            .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay);
     }
 }

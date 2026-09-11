@@ -1,23 +1,20 @@
 use super::*;
 use crate::CullingTimer;
-use crate::gameplay::camera::PITCH_MIN;
-use crate::gameplay::camera::PITCH_MAX;
-use crate::gameplay::camera::CAMERA_LOCAL_OFFSET;
 use bevy::gltf::GltfAssetLabel;
-use bevy::prelude::*;
 use bevy::render::render_resource::Face;
+use bevy_third_person_camera::ThirdPersonCameraTarget;
 #[derive(Component)]
 pub struct MapSceneRoot;
+
 #[derive(Resource)]
 pub struct MapColliderScene(Entity);
+
 #[derive(Component)]
-pub struct MapChunkCulling {
-    pub local_center: Vec3,
-    pub local_half_extents: Vec3,
-    pub is_active: bool,
-}
+pub struct MapChunkCulling;
+
 #[derive(Component)]
 pub struct MapColliderRoot;
+
 fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)> {
     println!(
         "POSITION {:?}",
@@ -102,7 +99,6 @@ pub fn setup_game(
         GameplayEntity,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
         Transform::IDENTITY,
-        // MapSceneRoot,
     ));
 
     // MapCollider
@@ -116,6 +112,7 @@ pub fn setup_game(
         ))
         .id();
     commands.insert_resource(MapColliderScene(collider_entity));
+
     // Dragon
     let mut graph = AnimationGraph::new();
     let node = graph.add_clip(
@@ -186,21 +183,25 @@ pub fn setup_game(
         graph: player_graph_handle.clone(),
         node: player_walk_node,
     });
+    // ---------------------------------------------------------------------------
+    // Player Spawn (Solo)
+    // ---------------------------------------------------------------------------
 
-    // Player (solo only)
     let player_entity = commands
         .spawn((
             GameplayEntity,
             Player,
             LocalPlayer,
+            ThirdPersonCameraTarget,
             LookAngles {
                 yaw: 0.0,
-                pitch: INITIAL_PITCH,
+                pitch: 0.0,
             },
-            Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
-                .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+            Transform::from_xyz(0.0, 5.5, 5.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
             RigidBody::Dynamic,
             Collider::cuboid(0.3, 0.6, 0.3),
+        ))
+        .insert((
             SweptCcd::default(),
             LockedAxes::ROTATION_LOCKED,
             LinearVelocity::ZERO,
@@ -212,14 +213,41 @@ pub fn setup_game(
                 100,
                 2,
                 Vec3::new(0.0, 0.0, 0.0),
-                character::damage::DamageDetectionShape::Cuboid,
-                character::damage::Team::Player,
+                super::character::damage::Team::Player,
             ),
         ))
         .id();
+    // // Player (solo only)
+    // let player_entity = commands
+    //     .spawn((
+    //         GameplayEntity,
+    //         Player,
+    //         LocalPlayer,
+    //         LookAngles {
+    //             yaw: 0.0,
+    //             pitch: INITIAL_PITCH,
+    //         },
+    //         Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
+    //             .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+    //         RigidBody::Dynamic,
+    //         Collider::cuboid(0.3, 0.6, 0.3),
+    //         SweptCcd::default(),
+    //         LockedAxes::ROTATION_LOCKED,
+    //         LinearVelocity::ZERO,
+    //         AngularVelocity::ZERO,
+    //         super::character::Character::new(
+    //             100,
+    //             100,
+    //             100,
+    //             100,
+    //             2,
+    //             Vec3::new(0.0, 0.0, 0.0),
+    //             super::character::damage::Team::Player,
+    //         ),
+    //     ))
+    //     .id();
 
     // Wrap the player model in a child entity with 180-degree Y rotation.
-    // This compensates for glTF models facing -Z instead of +Z.
     commands.entity(player_entity).with_child((
         GameplayEntity,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_GLB))),
@@ -227,28 +255,19 @@ pub fn setup_game(
         Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
     ));
 
-    let camera_entity = commands
-        .spawn((
-            GameplayEntity,
-            ThirdPersonCamera,
-            Camera3d::default(),
-            Transform::from_translation(CAMERA_LOCAL_OFFSET),
-        ))
-        .id();
-
-    commands.entity(player_entity).add_child(camera_entity);
+    // Camera is spawned by GameCameraPlugin
 }
+
 fn is_floor(name: &Name) -> bool {
     let n = name.as_str();
-
     n.contains("geometry_520") || n.contains("geometry_521")
 }
+
 pub(super) fn manage_map_proximity_colliders(
     mut commands: Commands,
     _time: Res<Time>,
     _culling_timer: ResMut<CullingTimer>,
     meshes: Res<Assets<Mesh>>,
-
     untracked_mesh_query: Query<
         (
             Entity,
@@ -259,13 +278,10 @@ pub(super) fn manage_map_proximity_colliders(
         ),
         (Added<Mesh3d>, Without<MapChunkCulling>),
     >,
-
     _name_query: Query<&Name>,
     _parent_query: Query<&ChildOf>,
     _root_query: Query<&MapColliderRoot>,
-
     _map_mesh_query: Query<(Entity, &GlobalTransform, &mut MapChunkCulling)>,
-
     _player_query: Query<&GlobalTransform, With<Player>>,
 ) {
     for (entity, mesh3d, transform, name, _child) in untracked_mesh_query.iter() {
@@ -297,11 +313,9 @@ pub(super) fn manage_map_proximity_colliders(
             .collect::<Vec<_>>();
         let collider = if is_floor(name) {
             println!("FLOOR {:?}", name);
-
             Collider::trimesh(vertices, indices)
         } else {
             println!("CONVEX {:?}", name);
-
             match Collider::convex_hull(vertices) {
                 Some(c) => c,
                 None => {

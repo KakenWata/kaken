@@ -4,14 +4,17 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 use std::time::Duration;
+
 mod gameplay;
 mod menu;
+
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum AppState {
     #[default]
     StartMenu,
     InGame,
 }
+
 #[derive(Resource)]
 pub struct UiFont(pub Handle<Font>);
 
@@ -21,6 +24,7 @@ impl FromWorld for UiFont {
         UiFont(asset_server.load("fonts/Orbitron-VariableFont_wght.ttf"))
     }
 }
+
 #[derive(Resource)]
 pub struct CullingTimer(pub Timer);
 

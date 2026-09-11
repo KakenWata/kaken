@@ -17,7 +17,7 @@ windows = { version = "0.62.2", features = [
     ] }
 winit = "0.30.13"
 winres = "0.1.12"
-
+bevy_third_person_camera = { git = "https://github.com/olekspickle/bevy_third_person_camera", branch = "main" }
 [build-dependencies]
 embed-resource = "3.0.11"
 

@@ -1,8 +1,6 @@
+use super::*;
 use bevy::prelude::*;
 
-use super::*;
-
-// ドラゴン用の AnimationPlayer にグラフを注入して再生を開始する
 pub(super) fn start_dragon_animation(
     mut commands: Commands,
     animations: Option<Res<DragonAnimations>>,
