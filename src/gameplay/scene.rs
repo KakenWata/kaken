@@ -16,11 +16,6 @@ pub struct MapChunkCulling;
 pub struct MapColliderRoot;
 
 fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)> {
-    println!(
-        "POSITION {:?}",
-        mesh.attribute(Mesh::ATTRIBUTE_POSITION).is_some()
-    );
-    println!("INDEX {:?}", mesh.indices().is_some());
     let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
     let positions = match positions {
         bevy::render::mesh::VertexAttributeValues::Float32x3(positions) => positions
@@ -62,20 +57,16 @@ fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)
             })
             .collect::<Vec<_>>(),
 
-        None => {
-            println!("INDEX");
-
-            (0..positions.len())
-                .step_by(3)
-                .filter_map(|i| {
-                    if i + 2 < positions.len() {
-                        Some([i as u32, (i + 1) as u32, (i + 2) as u32])
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>()
-        }
+        None => (0..positions.len())
+            .step_by(3)
+            .filter_map(|i| {
+                if i + 2 < positions.len() {
+                    Some([i as u32, (i + 1) as u32, (i + 2) as u32])
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>(),
     };
     if positions.is_empty() || indices.is_empty() {
         return None;
@@ -292,40 +283,26 @@ pub(super) fn manage_map_proximity_colliders(
         if !name.as_str().starts_with("geometry") {
             continue;
         }
-        println!("FOUND {:?}", name);
-        println!("{} pos={:?}", name.as_str(), transform.translation());
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
         };
-        println!("aaa");
         let Some((vertices, indices, _, _)) = mesh_to_trimesh(mesh) else {
             continue;
         };
-        println!(
-            "{} vertices={} triangles={}",
-            name.as_str(),
-            vertices.len(),
-            indices.len()
-        );
         let vertices = vertices
             .iter()
             .map(|v| transform.transform_point(*v))
             .collect::<Vec<_>>();
         let collider = if is_floor(name) {
-            println!("FLOOR {:?}", name);
             Collider::trimesh(vertices, indices)
         } else {
-            println!("CONVEX {:?}", name);
             match Collider::convex_hull(vertices) {
                 Some(c) => c,
                 None => {
-                    println!("FAILED CONVEX {:?}", name);
                     continue;
                 }
             }
         };
-
-        println!("CREATE COLLIDER {:?}", name);
         commands
             .entity(entity)
             .insert(collider)

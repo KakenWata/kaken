@@ -1,5 +1,4 @@
 use super::*;
-use bevy::prelude::*;
 
 pub(super) fn start_dragon_animation(
     mut commands: Commands,

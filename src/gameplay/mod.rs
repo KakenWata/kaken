@@ -32,21 +32,11 @@ const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
 const PLAYER_GLB: &str = "player/player.glb";
 
 pub struct GameplayPlugin;
-
-#[derive(Component)]
-pub struct LodMeshes {
-    pub high: Handle<Mesh>,
-    pub low: Handle<Mesh>,
-}
-
 #[derive(Resource, Clone)]
 pub struct PlayerAnimations {
     pub graph: AnimationGraphHandle,
     pub node: AnimationNodeIndex,
 }
-
-#[derive(Component)]
-pub struct PlayerAnimPlayer(pub Entity);
 
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
@@ -92,6 +82,7 @@ impl Plugin for GameplayPlugin {
                     player::attack::update_sword_attacks,
                     player::attack::handle_normal_attack,
                     player::attack::handle_guard,
+                    character::damage::damage_detection.run_if(in_state(AppState::InGame)),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -102,7 +93,9 @@ impl Plugin for GameplayPlugin {
                     .before(PhysicsSystems::StepSimulation),
             )
             .add_systems(Update, player::skill::decrease_cooltimes)
-            .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay);
+            .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay)
+            .add_observer(character::damage::damage_detection_collision_start)
+            .add_observer(character::damage::damage_detection_collision_end);
     }
 }
 
@@ -119,7 +112,7 @@ pub struct LocalPlayer;
 pub struct ThirdPersonCamera;
 
 #[derive(Component)]
-struct Dragon;
+pub struct Dragon;
 
 #[derive(Component)]
 pub struct LookAngles {

@@ -71,6 +71,6 @@ pub fn damage_detection(mut characters: Query<&mut Character>) {
         .floor() as i32;
         let _ = character
             .invincibility_timer
-            .set(Box::new(INVINCIBILITY_TIME));
+            .set(Box::new(std::time::Duration::new(0, 300_000_000)));
     }
 }

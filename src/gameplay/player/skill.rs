@@ -27,7 +27,7 @@ pub fn act_player_skill(
 ) {
     let bindings = &settings.key_bindings;
 
-    for (player_entity, mut transform, mut character_data) in &mut query {
+    for (player_entity, transform, mut character_data) in &mut query {
         if keys.just_pressed(bindings.skill_primary)
             && character_data.skill_cooltimes_sec[0] <= 0.0
             && character_data.combat_state == CombatState::Idle
@@ -58,7 +58,7 @@ pub fn act_player_skill(
             // Create ice range attack effect around player
             // This would spawn ice particles/area damage
             // For now, just create a visual effect
-            let ice_effect = commands
+            let _ice_effect = commands
                 .spawn((
                     Transform::from_translation(transform.translation),
                     GlobalTransform::default(),

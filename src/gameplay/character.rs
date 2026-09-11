@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 pub mod damage;
 
-const INVINCIBILITY_TIME: std::time::Duration = std::time::Duration::new(0, 300_000_000);
+// const INVINCIBILITY_TIME: std::time::Duration = std::time::Duration::new(0, 300_000_000);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
@@ -34,7 +34,7 @@ pub struct Character {
     pub team: damage::Team,
     pub invincibility_timer: Timer,
     pub damage_detection_total: i32, // Total damage of hitting damage detections.
-    
+
     // Combat system fields
     pub combat_state: CombatState,
     pub guard_level: GuardLevel,
@@ -70,7 +70,7 @@ impl Character {
             team,
             invincibility_timer: Timer::new(std::time::Duration::new(0, 0), TimerMode::Once),
             damage_detection_total: 0,
-            
+
             // Combat system initialization
             combat_state: CombatState::Idle,
             guard_level: GuardLevel::None,
