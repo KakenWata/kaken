@@ -1,4 +1,6 @@
+use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::{Character, CombatState, GuardLevel};
+use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
 use bevy::prelude::*;
 
 #[derive(Component)]
@@ -21,9 +23,9 @@ pub fn spawn_homing_sword(
     asset_server: &Res<AssetServer>,
     target_entity: Entity, // player_entity -> target_entity
 ) {
-    println!("spawn_homing_sword");
     let sword_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
     commands.spawn((
+        GameplayEntity,
         WorldAssetRoot(sword_scene),
         Transform::default(),
         GlobalTransform::default(),
@@ -42,7 +44,6 @@ pub fn update_homing_swords(
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
 ) {
-    // println!("update_homing_swords")
     for (entity, mut transform, mut homing) in &mut sword_query {
         homing.timer.tick(time.delta());
 
@@ -80,8 +81,10 @@ pub fn handle_normal_attack(
     mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
+    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
 ) {
-    println!("handle_normal_attack");
     for (mut character, transform) in &mut query {
         // Only allow attack if idle and cooldown is ready
         if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
@@ -92,10 +95,14 @@ pub fn handle_normal_attack(
             character.combat_state = CombatState::Attacking;
             character.attack_cooldown = 0.5; // 0.5 second cooldown
 
+            // Play sword swing sound
+            play_sword_swing(&sound_assets, &sound_settings, &audio);
+
             // Spawn sword attack effect
             let sword_scene =
                 asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
             commands.spawn((
+                GameplayEntity,
                 WorldAssetRoot(sword_scene),
                 Transform::from_translation(transform.translation + transform.forward() * 1.0),
                 GlobalTransform::default(),
@@ -113,8 +120,10 @@ pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
     mut query: Query<&mut Character, With<crate::gameplay::Player>>,
+    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
+    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
 ) {
-    println!("handle_guard");
     for mut character in &mut query {
         // Only allow guard if idle
         if character.combat_state != CombatState::Idle
@@ -145,6 +154,9 @@ pub fn handle_guard(
                 character.combat_state = CombatState::Idle;
                 character.guard_charge_time = 0.0;
                 character.guard_level = GuardLevel::None;
+                
+                // Play guard sound when releasing
+                play_sword_guard(&sound_assets, &sound_settings, &audio);
             }
         }
     }
@@ -155,7 +167,6 @@ pub fn update_sword_attacks(
     time: Res<Time>,
     mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack)>,
 ) {
-    println!("update_sword_attacks");
     for (entity, _transform, mut attack) in &mut attack_query {
         attack.timer.tick(time.delta());
 
@@ -166,7 +177,6 @@ pub fn update_sword_attacks(
 }
 
 pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
-    println!("calculate_guard_damage_reduction");
     match guard_level {
         GuardLevel::None => 0.0,
         GuardLevel::Level1 => 0.2, // 20% reduction

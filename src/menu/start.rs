@@ -2,7 +2,7 @@ use super::settings::*;
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
-use crate::gameplay::player::attack::{update_homing_swords, update_sword_attacks};
+use crate::gameplay::sound::play_ui_menu_decide;
 use crate::{AppState, UiFont};
 pub struct StartMenuPlugin;
 
@@ -27,8 +27,6 @@ impl Plugin for StartMenuPlugin {
                     settings_save_button,
                     sync_settings_ui_labels,
                     animate_bg_video,
-                    update_homing_swords,
-                    update_sword_attacks,
                 )
                     .run_if(in_state(AppState::StartMenu)),
             )
@@ -282,11 +280,16 @@ fn menu_buttons(
         ),
         (With<Button>, Changed<Interaction>),
     >,
+    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
+    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
 ) {
     for (interaction, mut color, colors, solo, settings, close) in &mut buttons {
         match *interaction {
             Interaction::Pressed => {
                 *color = BackgroundColor(colors.press);
+                play_ui_menu_decide(&sound_assets, &sound_settings, &audio);
+
                 if solo.is_some() {
                     next_state.set(AppState::InGame);
                 } else if settings.is_some() {

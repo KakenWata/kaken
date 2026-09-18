@@ -10,8 +10,10 @@ mod dragon;
 mod pause;
 pub mod player;
 mod scene;
+pub mod sound;
 
 use camera::GameCameraPlugin;
+use sound::SoundPlugin;
 
 pub const MOVE_SPEED: f32 = 8.0;
 pub const DASH_SPEED: f32 = 14.0;
@@ -42,6 +44,7 @@ impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(PhysicsPlugins::default())
             .add_plugins(GameCameraPlugin)
+            .add_plugins(SoundPlugin)
             .init_resource::<PauseMenuState>()
             .init_state::<player::skill::PlayerSkillBind>()
             .add_systems(

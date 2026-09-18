@@ -370,7 +370,6 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
 }
 
 fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
-    let f = |s| text_font(s, ui_font);
     parent
         .spawn((
             SettingsTabContent(SettingsTab::AudioSettings),
@@ -388,11 +387,6 @@ fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
             },
         ))
         .with_children(|content| {
-            content.spawn((
-                Text::new("Not yet implemented"),
-                f(16.0),
-                TextColor(Color::srgb(0.75, 0.55, 0.45)),
-            ));
             content.spawn(stepper_row::<
                 MasterVolumeDecreaseButton,
                 MasterVolumeIncreaseButton,

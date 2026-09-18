@@ -51,6 +51,7 @@ pub struct GameSettings {
     pub master_volume: f32,
     pub bgm_volume: f32,
     pub sfx_volume: f32,
+    pub sound_enabled: bool,
     pub key_bindings: KeyBindings,
 }
 
@@ -64,6 +65,7 @@ impl Default for GameSettings {
             master_volume: 1.0,
             bgm_volume: 1.0,
             sfx_volume: 1.0,
+            sound_enabled: true,
             key_bindings: KeyBindings::default(),
         }
     }
@@ -143,10 +145,14 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_fps));
     write_f32(&mut bytes, sanitize_fov_degrees(settings.fov_degrees));
     bytes.push(u8::from(settings.fullscreen));
-    write_f32(&mut bytes, sanitize_mouse_sensitivity(settings.mouse_sensitivity));
+    write_f32(
+        &mut bytes,
+        sanitize_mouse_sensitivity(settings.mouse_sensitivity),
+    );
     write_f32(&mut bytes, sanitize_volume(settings.master_volume));
     write_f32(&mut bytes, sanitize_volume(settings.bgm_volume));
     write_f32(&mut bytes, sanitize_volume(settings.sfx_volume));
+    bytes.push(u8::from(settings.sound_enabled));
     write_key_binding(&mut bytes, settings.key_bindings.forward);
     write_key_binding(&mut bytes, settings.key_bindings.backward);
     write_key_binding(&mut bytes, settings.key_bindings.left);
@@ -188,6 +194,9 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     let sfx_volume = read_f32(bytes, &mut cursor)
         .map(sanitize_volume)
         .unwrap_or(defaults.sfx_volume);
+    let sound_enabled = read_u8(bytes, &mut cursor)
+        .map(|v| v != 0)
+        .unwrap_or(defaults.sound_enabled);
 
     Some(GameSettings {
         show_fps,
@@ -197,6 +206,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         master_volume,
         bgm_volume,
         sfx_volume,
+        sound_enabled,
         key_bindings: KeyBindings {
             forward: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.forward),
             backward: read_key_binding(bytes, &mut cursor)
@@ -212,7 +222,6 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         },
     })
 }
-
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
     match key {
         KeyCode::KeyA => "KeyA",
@@ -434,6 +443,7 @@ mod tests {
             master_volume: 0.5,
             bgm_volume: 0.25,
             sfx_volume: 0.75,
+            sound_enabled: true,
             key_bindings: KeyBindings {
                 forward: KeyCode::KeyT,
                 backward: KeyCode::KeyG,

@@ -1,6 +1,7 @@
 use crate::gameplay::character::{Character, CombatState};
 use crate::gameplay::player::attack;
 use crate::gameplay::*;
+use crate::gameplay::sound::{play_combat_ice, play_sword_summon};
 use crate::menu::settings::GameSettings;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
@@ -24,6 +25,9 @@ pub fn act_player_skill(
     dragon_query: Query<Entity, With<crate::gameplay::Dragon>>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
+    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
 ) {
     let bindings = &settings.key_bindings;
 
@@ -34,6 +38,9 @@ pub fn act_player_skill(
         {
             character_data.skill_cooltimes_sec[0] = SKILL_A_COOLDOWN;
             character_data.combat_state = CombatState::CastingSkillA;
+
+            // Play sword summon sound
+            play_sword_summon(&sound_assets, &sound_settings, &audio);
 
             // DragonTarget
             let target_entity = dragon_query.single().unwrap_or(player_entity);
@@ -54,6 +61,9 @@ pub fn act_player_skill(
         {
             character_data.skill_cooltimes_sec[1] = SKILL_B_COOLDOWN;
             character_data.combat_state = CombatState::CastingSkillB;
+
+            // Play ice sound
+            play_combat_ice(&sound_assets, &sound_settings, &audio);
 
             // Create ice range attack effect around player
             // This would spawn ice particles/area damage
