@@ -6,9 +6,24 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub struct HomingSword {
     pub target: Entity,
+
+    /// Animation timer
     pub timer: Timer,
+
+    /// Total flight duration
     pub duration: f32,
+
+    /// Height of the arc
     pub arc_radius: f32,
+
+    /// Position where the sword was spawned
+    pub start_position: Vec3,
+
+    /// Control point used for the Bezier curve
+    pub control_position: Vec3,
+
+    /// Side offset (-1 / 0 / +1)
+    pub side_offset: f32,
 }
 
 #[derive(Component)]
@@ -18,64 +33,191 @@ pub struct SwordAttack {
     pub damage: i32,
 }
 
+/// Spawn a homing ice sword.
+///
+/// The sword:
+/// 1. Appears behind the player.
+/// 2. Is slightly offset to the left/right depending on index.
+/// 3. Moves along a curved Bezier trajectory.
+/// 4. Ends at the target.
+///
 pub fn spawn_homing_sword(
     commands: &mut Commands,
     asset_server: &Res<AssetServer>,
-    target_entity: Entity, // player_entity -> target_entity
+    player_transform: &Transform,
+    target_entity: Entity,
+    sword_index: usize,
 ) {
+    println!("spawn_homing_sword {}", sword_index);
+
     let sword_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
+
+    // ------------------------------------------------------------
+    // Sword position around the player
+    // ------------------------------------------------------------
+
+    let side_offset = match sword_index {
+        0 => -0.8,
+        1 => 0.0,
+        2 => 0.8,
+        _ => 0.0,
+    };
+
+    // Spawn behind player
+    let spawn_position = player_transform.translation
+        + player_transform.back() * 1.5
+        + player_transform.right() * side_offset
+        + player_transform.up() * 0.6;
+
     commands.spawn((
-        GameplayEntity,
+        // IMPORTANT:
+        // Without this the GLTF scene is loaded but not actually
+        // attached to the spawned entity.
         WorldAssetRoot(sword_scene),
-        Transform::default(),
+        GameplayEntity,
+        Transform::from_translation(spawn_position),
         GlobalTransform::default(),
         HomingSword {
             target: target_entity,
-            timer: Timer::from_seconds(0.6, TimerMode::Once),
-            duration: 0.6,
+
+            timer: Timer::from_seconds(1.2, TimerMode::Once),
+
+            duration: 1.2,
+
+            // Height of the arc
             arc_radius: 2.5,
+
+            start_position: spawn_position,
+
+            // Temporary control position.
+            //
+            // The actual target position is calculated during update.
+            control_position: spawn_position,
+
+            side_offset,
         },
     ));
 }
 
+/// Update all homing ice swords.
+///
+/// Uses a quadratic Bezier curve:
+///
+/// P0 = start position
+/// P1 = control position
+/// P2 = target position
+///
+/// This creates a visible arc instead of simply moving
+/// directly toward the target.
 pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
 ) {
-    for (entity, mut transform, mut homing) in &mut sword_query {
+    for (entity, mut transform, mut homing) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
+
+        // --------------------------------------------------------
+        // Get target transform
+        // --------------------------------------------------------
 
         let Ok(target_transform) = transform_query.get(homing.target) else {
             commands.entity(entity).despawn();
             continue;
         };
 
+        let target_position = target_transform.translation;
+
+        // --------------------------------------------------------
+        // Progress: 0.0 -> 1.0
+        // --------------------------------------------------------
+
         let progress = homing.timer.fraction();
 
-        if homing.timer.is_finished() {
-            transform.translation = target_transform.translation + target_transform.back() * 1.0;
-            transform.rotation = target_transform.rotation;
-            continue;
+        // --------------------------------------------------------
+        // Build Bezier control point
+        // --------------------------------------------------------
+
+        //
+        // Direction from sword start to target.
+        //
+        let travel_direction = (target_position - homing.start_position).normalize_or_zero();
+
+        // Up direction
+        let up = Vec3::Y;
+
+        // Side direction.
+        //
+        // This is used to make the 3 swords have slightly
+        // different trajectories.
+        let side = if travel_direction.length_squared() > 0.001 {
+            travel_direction.cross(up).normalize_or_zero()
+        } else {
+            Vec3::X
+        };
+
+        // Middle point between start and target
+        let middle = homing.start_position + (target_position - homing.start_position) * 0.5;
+
+        // Create an arc.
+        //
+        // The center sword goes mostly upward.
+        // The side swords also get a sideways offset.
+        homing.control_position = middle + up * homing.arc_radius + side * homing.side_offset * 1.5;
+
+        // --------------------------------------------------------
+        // Quadratic Bezier
+        // --------------------------------------------------------
+
+        let p0 = homing.start_position;
+        let p1 = homing.control_position;
+        let p2 = target_position;
+
+        let one_minus_t = 1.0 - progress;
+
+        let position = one_minus_t * one_minus_t * p0
+            + 2.0 * one_minus_t * progress * p1
+            + progress * progress * p2;
+
+        transform.translation = position;
+
+        // --------------------------------------------------------
+        // Sword rotation
+        // --------------------------------------------------------
+
+        // Calculate the next point on the curve.
+        //
+        // This allows the sword to rotate in the direction
+        // in which it is actually flying.
+        let next_progress = (progress + 0.01).min(1.0);
+
+        let next_one_minus_t = 1.0 - next_progress;
+
+        let next_position = next_one_minus_t * next_one_minus_t * p0
+            + 2.0 * next_one_minus_t * next_progress * p1
+            + next_progress * next_progress * p2;
+
+        let direction = (next_position - position).normalize_or_zero();
+
+        if direction.length_squared() > 0.001 {
+            transform.look_to(direction, Vec3::Y);
         }
 
-        let target_pos = target_transform.translation;
-        let forward = target_transform.forward();
-        let back = target_transform.back();
-        let up = target_transform.up();
+        // --------------------------------------------------------
+        // Finished
+        // --------------------------------------------------------
 
-        let expand_factor = (progress * std::f32::consts::PI).sin();
-        let base_offset = back * (1.0 - progress * 2.0) + forward * (progress * 1.5);
-        let arc_offset = up * (expand_factor * homing.arc_radius);
+        if homing.timer.is_finished() {
+            // Make sure the sword reaches the target exactly.
+            transform.translation = target_position;
 
-        transform.translation = target_pos + base_offset + arc_offset;
-
-        let look_target = target_pos + forward * 1.0;
-        transform.look_at(look_target, Vec3::Y);
+            commands.entity(entity).despawn();
+        }
     }
 }
 
+/// Normal sword attack.
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
@@ -93,7 +235,8 @@ pub fn handle_normal_attack(
 
         if mouse_buttons.just_pressed(MouseButton::Left) {
             character.combat_state = CombatState::Attacking;
-            character.attack_cooldown = 0.5; // 0.5 second cooldown
+
+            character.attack_cooldown = 0.5;
 
             // Play sword swing sound
             play_sword_swing(&sound_assets, &sound_settings, &audio);
@@ -101,9 +244,10 @@ pub fn handle_normal_attack(
             // Spawn sword attack effect
             let sword_scene =
                 asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
+
             commands.spawn((
-                GameplayEntity,
                 WorldAssetRoot(sword_scene),
+                GameplayEntity,
                 Transform::from_translation(transform.translation + transform.forward() * 1.0),
                 GlobalTransform::default(),
                 SwordAttack {
@@ -116,6 +260,35 @@ pub fn handle_normal_attack(
     }
 }
 
+/// Update normal sword attacks.
+pub fn update_sword_attacks(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack)>,
+) {
+    for (entity, mut _transform, mut attack) in attack_query.iter_mut() {
+        attack.timer.tick(time.delta());
+
+        if attack.timer.is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Calculate guard damage reduction.
+pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
+    match guard_level {
+        GuardLevel::None => 0.0,
+
+        GuardLevel::Level1 => 0.2,
+
+        GuardLevel::Level2 => 0.5,
+
+        GuardLevel::Level3 => 1.0,
+    }
+}
+
+/// Handle player guard.
 pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
@@ -125,7 +298,7 @@ pub fn handle_guard(
     audio: Res<bevy_kira_audio::Audio>,
 ) {
     for mut character in &mut query {
-        // Only allow guard if idle
+        // Only allow guard if idle or already guarding
         if character.combat_state != CombatState::Idle
             && character.combat_state != CombatState::Guarding
         {
@@ -138,49 +311,27 @@ pub fn handle_guard(
             // Charge guard over time
             character.guard_charge_time += time.delta_secs();
 
-            // Update guard level based on charge time
+            // Update guard level
             character.guard_level = if character.guard_charge_time < 0.5 {
                 GuardLevel::None
             } else if character.guard_charge_time < 1.0 {
-                GuardLevel::Level1 // 20% reduction
+                GuardLevel::Level1
             } else if character.guard_charge_time < 2.0 {
-                GuardLevel::Level2 // 50% reduction
+                GuardLevel::Level2
             } else {
-                GuardLevel::Level3 // 100% reduction
+                GuardLevel::Level3
             };
         } else {
             // Release guard
             if character.combat_state == CombatState::Guarding {
                 character.combat_state = CombatState::Idle;
+
                 character.guard_charge_time = 0.0;
+
                 character.guard_level = GuardLevel::None;
-                
-                // Play guard sound when releasing
+
                 play_sword_guard(&sound_assets, &sound_settings, &audio);
             }
         }
-    }
-}
-
-pub fn update_sword_attacks(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack)>,
-) {
-    for (entity, _transform, mut attack) in &mut attack_query {
-        attack.timer.tick(time.delta());
-
-        if attack.timer.is_finished() {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
-    match guard_level {
-        GuardLevel::None => 0.0,
-        GuardLevel::Level1 => 0.2, // 20% reduction
-        GuardLevel::Level2 => 0.5, // 50% reduction
-        GuardLevel::Level3 => 1.0, // 100% reduction
     }
 }

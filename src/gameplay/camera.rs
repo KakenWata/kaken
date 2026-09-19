@@ -1,4 +1,62 @@
 use crate::AppState;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 use bevy::prelude::*;
 use bevy_third_person_camera::*;
 
@@ -11,7 +69,10 @@ pub struct GameCameraPlugin;
 impl Plugin for GameCameraPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(ThirdPersonCameraPlugin)
-            .add_systems(OnEnter(AppState::InGame), spawn_camera)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                spawn_camera.after(super::scene::setup_game),
+            )
             .add_systems(OnExit(AppState::InGame), despawn_camera);
     }
 }
