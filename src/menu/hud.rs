@@ -12,7 +12,10 @@ impl Plugin for HudPlugin {
             .add_systems(OnEnter(AppState::InGame), setup_skill_hud)
             .add_systems(
                 Update,
-                skill_button_interaction.run_if(in_state(AppState::InGame)),
+                (
+                    skill_button_interaction.run_if(in_state(AppState::InGame)),
+                    update_skill_cooldown_display.run_if(in_state(AppState::InGame)),
+                ),
             )
             .add_systems(OnExit(AppState::InGame), cleanup_skill_hud);
     }
@@ -173,6 +176,9 @@ struct SkillButtonIcons {
 #[derive(Component)]
 struct SkillButtonIcon;
 
+#[derive(Component)]
+struct SkillCooldownText;
+
 fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         SkillHudCamera,
@@ -261,6 +267,22 @@ fn spawn_skill_button(
                 },
             ));
             btn.spawn((
+                SkillCooldownText,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(14.0),
+                    ..default()
+                },
+                TextColor(Color::srgba(1.0, 0.3, 0.3, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(4.0),
+                    left: Val::Px(4.0),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ));
+            btn.spawn((
                 Text::new(skill_type.key_label()),
                 TextFont {
                     font_size: FontSize::Px(11.0),
@@ -275,15 +297,92 @@ fn spawn_skill_button(
         });
 }
 
+// fn skill_button_interaction(
+//     keys: Res<ButtonInput<KeyCode>>,
+//     mouse: Res<ButtonInput<MouseButton>>,
+//     buttons: Query<(&SkillButton, &SkillButtonIcons, &Children)>,
+//     mut icons: Query<(&mut ImageNode, &mut Color), With<SkillButtonIcon>>,
+//     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
+// ) {
+//     let Ok(character) = player_query.single() else {
+//         return;
+//     };
+
+//     for (skill_button, button_icons, children) in &buttons {
+//         let is_pressed = match skill_button.skill_type {
+//             SkillType::Attack => mouse.pressed(MouseButton::Left),
+//             SkillType::MagicA => keys.pressed(KeyCode::KeyQ),
+//             SkillType::MagicB => keys.pressed(KeyCode::KeyE),
+//             SkillType::Guard => mouse.pressed(MouseButton::Right),
+//             SkillType::Sprint => {
+//                 keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight)
+//             }
+//         };
+
+//         let is_just_pressed = match skill_button.skill_type {
+//             SkillType::Attack => mouse.just_pressed(MouseButton::Left),
+//             SkillType::MagicA => keys.just_pressed(KeyCode::KeyQ),
+//             SkillType::MagicB => keys.just_pressed(KeyCode::KeyE),
+//             SkillType::Guard => mouse.just_pressed(MouseButton::Right),
+//             SkillType::Sprint => {
+//                 keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight)
+//             }
+//         };
+
+//         if is_just_pressed {
+//             if matches!(
+//                 skill_button.skill_type,
+//                 SkillType::MagicA | SkillType::MagicB
+//             ) {
+//                 // TODO: Spawn homing sword action here if needed
+//             }
+//         }
+
+//         // Check if skill is on cooldown
+//         let is_on_cooldown = match skill_button.skill_type {
+//             SkillType::Attack => character.attack_cooldown > 0.0,
+//             SkillType::MagicA => character.magic_a_cooldown > 0.0,
+//             SkillType::MagicB => character.magic_b_cooldown > 0.0,
+//             SkillType::Guard => character.guard_cooldown > 0.0,
+//             SkillType::Sprint => character.sprint_cooldown > 0.0,
+//         };
+
+// let show_active = is_pressed && !is_on_cooldown;
+
+// let target = if show_active {
+//     &button_icons.active
+// } else {
+//     &button_icons.normal
+// };
+
+// let target_color = if is_on_cooldown {
+//     Color::srgba(0.3, 0.3, 0.3, 0.5)
+// } else {
+//     Color::WHITE
+// };
+
+//         for child in children.iter() {
+//             if let Ok((mut image_node, mut color)) = icons.get_mut(child) {
+//                 if image_node.image != *target {
+//                     image_node.image = target.clone();
+//                 }
+//                 *color = target_color;
+//             }
+//         }
+//     }
+// }
+
 fn skill_button_interaction(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     buttons: Query<(&SkillButton, &SkillButtonIcons, &Children)>,
     mut icons: Query<&mut ImageNode, With<SkillButtonIcon>>,
-    mut _commands: Commands,
-    _asset_server: Res<AssetServer>,
-    _player_query: Query<Entity, With<super::super::gameplay::Character>>,
+    player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
 ) {
+    let Ok(character) = player_query.single() else {
+        return;
+    };
+
     for (skill_button, button_icons, children) in &buttons {
         let is_pressed = match skill_button.skill_type {
             SkillType::Attack => mouse.pressed(MouseButton::Left),
@@ -314,7 +413,18 @@ fn skill_button_interaction(
             }
         }
 
-        let target = if is_pressed {
+        // Check if skill is on cooldown
+        let is_on_cooldown = match skill_button.skill_type {
+            SkillType::Attack => character.attack_cooldown > 0.0,
+            SkillType::MagicA => character.magic_a_cooldown > 0.0,
+            SkillType::MagicB => character.magic_b_cooldown > 0.0,
+            SkillType::Guard => character.guard_cooldown > 0.0,
+            SkillType::Sprint => character.sprint_cooldown > 0.0,
+        };
+
+        let show_active = is_pressed && !is_on_cooldown;
+
+        let target = if show_active {
             &button_icons.active
         } else {
             &button_icons.normal
@@ -325,6 +435,12 @@ fn skill_button_interaction(
                 if image_node.image != *target {
                     image_node.image = target.clone();
                 }
+
+                image_node.color = if is_on_cooldown {
+                    Color::srgba(0.3, 0.3, 0.3, 0.5)
+                } else {
+                    Color::WHITE
+                };
             }
         }
     }
@@ -336,5 +452,38 @@ fn cleanup_skill_hud(
 ) {
     for entity in &roots {
         commands.entity(entity).despawn();
+    }
+}
+
+fn update_skill_cooldown_display(
+    settings: Res<GameSettings>,
+    player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
+    buttons: Query<(&SkillButton, &Children)>,
+    mut cooldown_texts: Query<(&mut Text, &mut Visibility), With<SkillCooldownText>>,
+) {
+    let Ok(character) = player_query.single() else {
+        return;
+    };
+
+    for (skill_button, children) in &buttons {
+        let cooldown_value = match skill_button.skill_type {
+            SkillType::Attack => character.attack_cooldown,
+            SkillType::MagicA => character.magic_a_cooldown,
+            SkillType::MagicB => character.magic_b_cooldown,
+            SkillType::Guard => character.guard_cooldown,
+            SkillType::Sprint => character.sprint_cooldown,
+        };
+
+        for child in children.iter() {
+            if let Ok((mut text, mut visibility)) = cooldown_texts.get_mut(child) {
+                if settings.show_cooldown_debug && cooldown_value > 0.0 {
+                    **text = format!("{:.1}", cooldown_value);
+                    *visibility = Visibility::Inherited;
+                } else {
+                    **text = String::new();
+                    *visibility = Visibility::Hidden;
+                }
+            }
+        }
     }
 }

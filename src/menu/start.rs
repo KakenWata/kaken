@@ -17,6 +17,7 @@ impl Plugin for StartMenuPlugin {
                     settings_tab_buttons,
                     update_settings_content,
                     fps_toggle_button,
+                    cooldown_debug_toggle_button,
                     fullscreen_toggle_button,
                     fov_stepper_buttons,
                     mouse_sensitivity_stepper_buttons,

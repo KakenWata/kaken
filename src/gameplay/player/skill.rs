@@ -12,12 +12,6 @@ pub enum PlayerSkillBind {
     NotBinding,
 }
 
-// Skill A cooldown: 3 seconds
-const SKILL_A_COOLDOWN: f32 = 3.0;
-
-// Skill B cooldown: 5 seconds
-const SKILL_B_COOLDOWN: f32 = 5.0;
-
 pub fn act_player_skill(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
@@ -38,10 +32,10 @@ pub fn act_player_skill(
         // Skill A - Homing Ice Swords
         // ============================================================
         if keys.just_pressed(bindings.skill_primary)
-            && character_data.skill_cooltimes_sec[0] <= 0.0
+            && character_data.magic_a_cooldown <= 0.0
             && character_data.combat_state == CombatState::Idle
         {
-            character_data.skill_cooltimes_sec[0] = SKILL_A_COOLDOWN;
+            character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillA;
 
             // Play sword summon sound
@@ -77,10 +71,10 @@ pub fn act_player_skill(
         // Skill B - Ice Range Attack
         // ============================================================
         if keys.just_pressed(bindings.skill_secondary)
-            && character_data.skill_cooltimes_sec[1] <= 0.0
+            && character_data.magic_b_cooldown <= 0.0
             && character_data.combat_state == CombatState::Idle
         {
-            character_data.skill_cooltimes_sec[1] = SKILL_B_COOLDOWN;
+            character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillB;
 
             // Play ice sound
@@ -145,14 +139,17 @@ pub fn decrease_cooltimes(time: Res<Time>, mut query: Query<&mut Character, With
     let delta_time = time.delta_secs_f64() as f32;
 
     for mut character_data in &mut query {
-        // Skill cooldowns
+        // Skill cooldowns (legacy, keeping for compatibility)
         for cooldown in &mut character_data.skill_cooltimes_sec {
             *cooldown = (*cooldown - delta_time).max(0.0);
         }
 
-        // Other combat cooldowns
+        // Individual combat cooldowns
         character_data.attack_cooldown = (character_data.attack_cooldown - delta_time).max(0.0);
-
+        character_data.magic_a_cooldown = (character_data.magic_a_cooldown - delta_time).max(0.0);
+        character_data.magic_b_cooldown = (character_data.magic_b_cooldown - delta_time).max(0.0);
+        character_data.guard_cooldown = (character_data.guard_cooldown - delta_time).max(0.0);
+        character_data.sprint_cooldown = (character_data.sprint_cooldown - delta_time).max(0.0);
         character_data.dodge_cooldown = (character_data.dodge_cooldown - delta_time).max(0.0);
     }
 }

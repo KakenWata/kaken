@@ -85,6 +85,12 @@ pub struct FpsToggleButton;
 pub struct FpsToggleValueText;
 
 #[derive(Component)]
+pub struct CooldownDebugToggleButton;
+
+#[derive(Component)]
+pub struct CooldownDebugToggleValueText;
+
+#[derive(Component)]
 pub struct FullscreenToggleButton;
 
 #[derive(Component)]
@@ -188,6 +194,18 @@ impl DefaultMarker for SettingsResetButton {
 }
 
 impl DefaultMarker for SettingsSaveButton {
+    fn default_marker() -> Self {
+        Self
+    }
+}
+
+impl DefaultMarker for CooldownDebugToggleButton {
+    fn default_marker() -> Self {
+        Self
+    }
+}
+
+impl DefaultMarker for CooldownDebugToggleValueText {
     fn default_marker() -> Self {
         Self
     }
@@ -413,8 +431,8 @@ fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
         (KeyBindingAction::Right, "Move Right"),
         (KeyBindingAction::Jump, "Jump"),
         (KeyBindingAction::Dash, "Dash"),
-        (KeyBindingAction::SkillPrimary, "Skill G"),
-        (KeyBindingAction::SkillSecondary, "Skill B"),
+        (KeyBindingAction::SkillPrimary, "Skill Q"),
+        (KeyBindingAction::SkillSecondary, "Skill E"),
     ];
 
     parent
@@ -481,6 +499,34 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                     ),
                     (
                         FpsToggleValueText,
+                        Text::new("Off"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                    ),
+                ],
+            ));
+            content.spawn((
+                CooldownDebugToggleButton,
+                Button,
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(36.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+                children![
+                    (
+                        Text::new("Cooldown Debug"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
+                    ),
+                    (
+                        CooldownDebugToggleValueText,
                         Text::new("Off"),
                         f(20.0),
                         TextColor(Color::srgb(0.65, 0.75, 0.95)),
@@ -889,6 +935,25 @@ pub fn fps_toggle_button(
     }
 }
 
+pub fn cooldown_debug_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<CooldownDebugToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_cooldown_debug = !settings.show_cooldown_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
 pub fn fullscreen_toggle_button(
     mut settings: ResMut<GameSettings>,
     mut buttons: Query<
@@ -1138,6 +1203,7 @@ pub fn sync_settings_ui_labels(
     mut query: Query<(
         &mut Text,
         Option<&FpsToggleValueText>,
+        Option<&CooldownDebugToggleValueText>,
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
         Option<&MouseSensValueText>,
@@ -1152,6 +1218,7 @@ pub fn sync_settings_ui_labels(
     }
 
     let fps_label = if settings.show_fps { "On" } else { "Off" };
+    let cooldown_debug_label = if settings.show_cooldown_debug { "On" } else { "Off" };
     let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = format!("{:.4}", settings.sanitized_mouse_sensitivity());
@@ -1159,9 +1226,11 @@ pub fn sync_settings_ui_labels(
     let bgm_label = volume_percent(settings.bgm_volume);
     let sfx_label = volume_percent(settings.sfx_volume);
 
-    for (mut text, fps, fullscreen, fov, mouse, master, bgm, sfx, keybind) in &mut query {
+    for (mut text, fps, cooldown_debug, fullscreen, fov, mouse, master, bgm, sfx, keybind) in &mut query {
         if fps.is_some() {
             **text = fps_label.to_string();
+        } else if cooldown_debug.is_some() {
+            **text = cooldown_debug_label.to_string();
         } else if fullscreen.is_some() {
             **text = fullscreen_label.to_string();
         } else if fov.is_some() {

@@ -236,7 +236,7 @@ pub fn handle_normal_attack(
         if mouse_buttons.just_pressed(MouseButton::Left) {
             character.combat_state = CombatState::Attacking;
 
-            character.attack_cooldown = 0.5;
+            character.attack_cooldown = character.attack_max_cooldown;
 
             // Play sword swing sound
             play_sword_swing(&sound_assets, &sound_settings, &audio);
@@ -265,12 +265,20 @@ pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
     mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack)>,
+    mut player_query: Query<&mut Character, With<crate::gameplay::Player>>,
 ) {
     for (entity, mut _transform, mut attack) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
         if attack.timer.is_finished() {
             commands.entity(entity).despawn();
+            
+            // Reset combat state to Idle
+            for mut character in &mut player_query {
+                if character.combat_state == CombatState::Attacking {
+                    character.combat_state = CombatState::Idle;
+                }
+            }
         }
     }
 }
