@@ -3,7 +3,6 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
-use bevy::prelude::*;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum PlayerSkillBind {

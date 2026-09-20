@@ -1,3 +1,4 @@
+use crate::menu::loading::LoadingPlugin;
 use crate::menu::start::StartMenuPlugin;
 use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
@@ -12,6 +13,7 @@ mod menu;
 pub enum AppState {
     #[default]
     StartMenu,
+    Loading,
     InGame,
 }
 
@@ -45,6 +47,7 @@ fn main() {
         .add_plugins((
             GameSettingsPlugin,
             HudPlugin,
+            LoadingPlugin,
             StartMenuPlugin,
             gameplay::GameplayPlugin,
         ))

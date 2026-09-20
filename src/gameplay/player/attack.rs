@@ -68,35 +68,39 @@ pub fn spawn_homing_sword(
         + player_transform.back() * 1.5
         + player_transform.right() * side_offset
         + player_transform.up() * 0.6;
+commands.spawn((
+    // IMPORTANT:
+    // Without this the GLTF scene is loaded but not actually
+    // attached to the spawned entity.
+    WorldAssetRoot(sword_scene),
+    GameplayEntity,
+    Transform {
+        translation: spawn_position,
+        scale: Vec3::splat(0.5),
+        ..default()
+    },
 
-    commands.spawn((
-        // IMPORTANT:
-        // Without this the GLTF scene is loaded but not actually
-        // attached to the spawned entity.
-        WorldAssetRoot(sword_scene),
-        GameplayEntity,
-        Transform::from_translation(spawn_position),
-        GlobalTransform::default(),
-        HomingSword {
-            target: target_entity,
+    GlobalTransform::default(),
+    HomingSword {
+        target: target_entity,
 
-            timer: Timer::from_seconds(1.2, TimerMode::Once),
+        timer: Timer::from_seconds(1.2, TimerMode::Once),
 
-            duration: 1.2,
+        duration: 1.2,
 
-            // Height of the arc
-            arc_radius: 2.5,
+        // Height of the arc
+        arc_radius: 2.5,
 
-            start_position: spawn_position,
+        start_position: spawn_position,
 
-            // Temporary control position.
-            //
-            // The actual target position is calculated during update.
-            control_position: spawn_position,
+        // Temporary control position.
+        //
+        // The actual target position is calculated during update.
+        control_position: spawn_position,
 
-            side_offset,
-        },
-    ));
+        side_offset,
+    },
+));
 }
 
 /// Update all homing ice swords.
@@ -248,8 +252,13 @@ pub fn handle_normal_attack(
             commands.spawn((
                 WorldAssetRoot(sword_scene),
                 GameplayEntity,
-                Transform::from_translation(transform.translation + transform.forward() * 1.0),
+                    Transform {
+        translation: transform.translation + transform.forward() * 1.0,
+        scale: Vec3::splat(0.5),
+        ..default()
+    },
                 GlobalTransform::default(),
+
                 SwordAttack {
                     duration: 0.3,
                     timer: Timer::from_seconds(0.3, TimerMode::Once),

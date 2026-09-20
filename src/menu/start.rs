@@ -292,7 +292,7 @@ fn menu_buttons(
                 play_ui_menu_decide(&sound_assets, &sound_settings, &audio);
 
                 if solo.is_some() {
-                    next_state.set(AppState::InGame);
+                    next_state.set(AppState::Loading);
                 } else if settings.is_some() {
                     if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
                         *visibility = Visibility::Inherited;

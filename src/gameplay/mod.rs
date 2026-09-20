@@ -48,11 +48,12 @@ impl Plugin for GameplayPlugin {
             .init_resource::<PauseMenuState>()
             .init_state::<player::skill::PlayerSkillBind>()
             .add_systems(
+                OnEnter(AppState::Loading),
+                scene::setup_game,
+            )
+            .add_systems(
                 OnEnter(AppState::InGame),
-                (
-                    scene::setup_game,
-                    pause::setup_pause_menu.after(scene::setup_game),
-                ),
+                pause::setup_pause_menu,
             )
             .add_systems(
                 Update,
