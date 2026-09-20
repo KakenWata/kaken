@@ -86,10 +86,10 @@ impl Plugin for GameplayPlugin {
                     player::attack::update_sword_attacks,
                     player::attack::handle_normal_attack,
                     player::attack::handle_guard,
-                    character::damage::damage_detection.run_if(in_state(AppState::InGame)),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
+            .add_systems(Update, character::damage::damage_detection.run_if(in_state(AppState::InGame)))
             .add_systems(
                 FixedUpdate,
                 manage_map_proximity_colliders
@@ -98,8 +98,7 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay)
-            .add_observer(character::damage::damage_detection_collision_start)
-            .add_observer(character::damage::damage_detection_collision_end);
+            .add_observer(character::damage::damage_detection_collision_start);
     }
 }
 

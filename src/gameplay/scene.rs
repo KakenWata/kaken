@@ -117,14 +117,25 @@ pub fn setup_game(
         node,
     });
 
-    commands.spawn((
+    let dragon_entity = commands.spawn((
         GameplayEntity,
         Dragon,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
         Transform::from_xyz(-3.0, 10.0, 5.0).with_scale(Vec3::splat(0.5)),
         RigidBody::Static,
         Collider::cuboid(2.0, 2.0, 2.0),
-    ));
+        super::character::Character::new(
+            1000,
+            1000,
+            100,
+            100,
+            2,
+            Vec3::new(2.0, 2.0, 2.0),
+            super::character::damage::Team::Enemy,
+        ),
+    )).id();
+    
+    println!("Dragon spawned with Character component, entity: {:?}", dragon_entity);
 
     // Sky
     let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);

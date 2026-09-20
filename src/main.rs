@@ -1,3 +1,4 @@
+use crate::menu::game_clear::GameClearPlugin;
 use crate::menu::loading::LoadingPlugin;
 use crate::menu::start::StartMenuPlugin;
 use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
@@ -15,6 +16,7 @@ pub enum AppState {
     StartMenu,
     Loading,
     InGame,
+    GameClear,
 }
 
 #[derive(Resource)]
@@ -49,6 +51,7 @@ fn main() {
             HudPlugin,
             LoadingPlugin,
             StartMenuPlugin,
+            GameClearPlugin,
             gameplay::GameplayPlugin,
         ))
         .add_systems(

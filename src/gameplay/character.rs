@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 pub mod damage;
 
-// const INVINCIBILITY_TIME: std::time::Duration = std::time::Duration::new(0, 300_000_000);
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
@@ -98,6 +98,15 @@ impl Character {
             dodge_direction: None,
             is_invincible: false,
         }
+    }
+}
+
+pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
+    match guard_level {
+        GuardLevel::None => 0.0,
+        GuardLevel::Level1 => 0.2,
+        GuardLevel::Level2 => 0.5,
+        GuardLevel::Level3 => 1.0,
     }
 }
 

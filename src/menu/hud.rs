@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use super::settings::GameSettings;
 use crate::AppState;
+use crate::gameplay::Character;
 
 pub struct HudPlugin;
 
@@ -10,14 +11,17 @@ impl Plugin for HudPlugin {
         app.add_systems(Startup, setup_fps_overlay)
             .add_systems(Update, (update_fps_overlay, sync_fps_overlay_visibility))
             .add_systems(OnEnter(AppState::InGame), setup_skill_hud)
+            .add_systems(OnEnter(AppState::InGame), setup_hp_bars)
             .add_systems(
                 Update,
                 (
                     skill_button_interaction.run_if(in_state(AppState::InGame)),
                     update_skill_cooldown_display.run_if(in_state(AppState::InGame)),
+                    update_hp_bars.run_if(in_state(AppState::InGame)),
                 ),
             )
-            .add_systems(OnExit(AppState::InGame), cleanup_skill_hud);
+            .add_systems(OnExit(AppState::InGame), cleanup_skill_hud)
+            .add_systems(OnExit(AppState::InGame), cleanup_hp_bars);
     }
 }
 
@@ -473,17 +477,188 @@ fn update_skill_cooldown_display(
             SkillType::Guard => character.guard_cooldown,
             SkillType::Sprint => character.sprint_cooldown,
         };
+    }
+}
 
-        for child in children.iter() {
-            if let Ok((mut text, mut visibility)) = cooldown_texts.get_mut(child) {
-                if settings.show_cooldown_debug && cooldown_value > 0.0 {
-                    **text = format!("{:.1}", cooldown_value);
-                    *visibility = Visibility::Inherited;
-                } else {
-                    **text = String::new();
-                    *visibility = Visibility::Hidden;
-                }
-            }
+#[derive(Component)]
+struct HpBarsCamera;
+
+#[derive(Component)]
+struct HpBarsRoot;
+
+#[derive(Component)]
+struct PlayerHpBar;
+
+#[derive(Component)]
+struct DragonHpBar;
+
+#[derive(Component)]
+struct HpBarImage;
+
+fn setup_hp_bars(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.spawn((
+        HpBarsCamera,
+        Camera2d,
+        Camera {
+            order: 60,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+    ));
+
+    commands
+        .spawn((
+            HpBarsRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                display: Display::Flex,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                padding: UiRect::new(Val::Px(20.0), Val::Px(20.0), Val::Px(20.0), Val::Px(20.0)),
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            // Dragon HP Bar (top center)
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(20.0),
+                    left: Val::Auto,
+                    right: Val::Auto,
+                    width: Val::Px(200.0),
+                    height: Val::Px(30.0),
+                    margin: UiRect::horizontal(Val::Auto),
+                    ..default()
+                },
+                DragonHpBar,
+            ))
+            .with_children(|bar| {
+                // Red background (full width - represents damage)
+                bar.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::WHITE),
+                    BackgroundColor(Color::srgb(1.0, 0.0, 0.0)),
+                ))
+                .with_children(|bg| {
+                    // Green fill (width changes based on HP - represents remaining HP)
+                    bg.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.0, 1.0, 0.0)),
+                        HpBarImage,
+                        DragonHpBar,
+                    ));
+                });
+            });
+
+            // Player HP Bar (bottom center)
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(20.0),
+                    left: Val::Auto,
+                    right: Val::Auto,
+                    width: Val::Px(200.0),
+                    height: Val::Px(30.0),
+                    margin: UiRect::horizontal(Val::Auto),
+                    ..default()
+                },
+                PlayerHpBar,
+            ))
+            .with_children(|bar| {
+                // Red background (full width - represents damage)
+                bar.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::WHITE),
+                    BackgroundColor(Color::srgb(1.0, 0.0, 0.0)),
+                ))
+                .with_children(|bg| {
+                    // Green fill (width changes based on HP - represents remaining HP)
+                    bg.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.0, 1.0, 0.0)),
+                        HpBarImage,
+                        PlayerHpBar,
+                    ));
+                });
+            });
+        });
+}
+
+fn update_hp_bars(
+    player_query: Query<&Character, With<crate::gameplay::Player>>,
+    dragon_query: Query<&Character, (With<crate::gameplay::Dragon>, Without<crate::gameplay::Player>)>,
+    mut hp_bars: ParamSet<(
+        Query<&mut Node, (With<HpBarImage>, With<PlayerHpBar>)>,
+        Query<&mut Node, (With<HpBarImage>, With<DragonHpBar>)>,
+    )>,
+) {
+    // Update Player HP bar fill width
+    if let Ok(player_character) = player_query.single() {
+        if let Ok(mut player_node) = hp_bars.p0().single_mut() {
+            let hp_ratio = player_character.hp as f32 / player_character.max_hp as f32;
+            // Change width based on HP ratio (progress bar style)
+            player_node.width = Val::Percent(hp_ratio * 100.0);
+            println!("Player HP: {}/{}, ratio: {}", player_character.hp, player_character.max_hp, hp_ratio);
         }
+    } else {
+        println!("Player character not found!");
+    }
+
+    // Update Dragon HP bar fill width
+    if let Ok(dragon_character) = dragon_query.single() {
+        if let Ok(mut dragon_node) = hp_bars.p1().single_mut() {
+            let hp_ratio = dragon_character.hp as f32 / dragon_character.max_hp as f32;
+            // Change width based on HP ratio (progress bar style)
+            dragon_node.width = Val::Percent(hp_ratio * 100.0);
+            println!("Dragon HP: {}/{}, ratio: {}", dragon_character.hp, dragon_character.max_hp, hp_ratio);
+        }
+    } else {
+        println!("Dragon character not found!");
+    }
+}
+
+fn hp_to_color(hp_ratio: f32) -> Color {
+    // Color gradient from green (full HP) to red (low HP)
+    let ratio = hp_ratio.clamp(0.0, 1.0);
+    
+    if ratio > 0.5 {
+        // Green to yellow
+        let t = (ratio - 0.5) * 2.0; // 0.0 to 1.0
+        Color::srgb(1.0 - t, 1.0, 0.0)
+    } else {
+        // Yellow to red
+        let t = ratio * 2.0; // 0.0 to 1.0
+        Color::srgb(1.0, t, 0.0)
+    }
+}
+
+fn cleanup_hp_bars(
+    mut commands: Commands,
+    roots: Query<Entity, Or<(With<HpBarsRoot>, With<HpBarsCamera>)>>,
+) {
+    for entity in &roots {
+        commands.entity(entity).despawn();
     }
 }

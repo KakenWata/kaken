@@ -1,6 +1,11 @@
 use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::{Character, CombatState, GuardLevel};
+use crate::gameplay::character::damage::Team;
 use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
+use crate::AppState;
+use avian3d::prelude::*;
+use avian3d::dynamics::rigid_body::RigidBody;
+use avian3d::dynamics::rigid_body::LinearVelocity;
 use bevy::prelude::*;
 
 #[derive(Component)]
@@ -24,6 +29,9 @@ pub struct HomingSword {
 
     /// Side offset (-1 / 0 / +1)
     pub side_offset: f32,
+
+    /// Damage value
+    pub damage: i32,
 }
 
 #[derive(Component)]
@@ -48,8 +56,6 @@ pub fn spawn_homing_sword(
     target_entity: Entity,
     sword_index: usize,
 ) {
-    println!("spawn_homing_sword {}", sword_index);
-
     let sword_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
 
     // ------------------------------------------------------------
@@ -99,7 +105,16 @@ commands.spawn((
         control_position: spawn_position,
 
         side_offset,
+
+        damage: 25,
     },
+    RigidBody::Dynamic,
+    Collider::cuboid(0.2, 0.2, 0.8),
+    crate::gameplay::character::damage::DamageArea {
+        damage: 25,
+        team: Team::Player,
+    },
+    LinearVelocity::default(),
 ));
 }
 
@@ -116,10 +131,12 @@ commands.spawn((
 pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
-    mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
+    mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword, &mut LinearVelocity)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
+    mut character_query: Query<&mut Character>,
+    mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
-    for (entity, mut transform, mut homing) in sword_query.iter_mut() {
+    for (entity, mut transform, mut homing, mut linear_velocity) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
 
         // --------------------------------------------------------
@@ -184,7 +201,40 @@ pub fn update_homing_swords(
             + 2.0 * one_minus_t * progress * p1
             + progress * progress * p2;
 
+        // Calculate velocity from position change
+        let delta_time = time.delta_secs();
+        if delta_time > 0.0 {
+            linear_velocity.0 = (position - transform.translation) / delta_time;
+        }
+
         transform.translation = position;
+
+        // --------------------------------------------------------
+        // Manual collision detection with target
+        // --------------------------------------------------------
+        
+        let distance = (position - target_position).length();
+        if distance < 2.0 && !homing.timer.is_finished() {
+            // Check if target has Character component
+            if let Ok(mut character) = character_query.get_mut(homing.target) {
+                // Apply damage directly if teams are different and not invincible
+                if character.team != Team::Player && character.invincibility_timer.remaining_secs() <= 0.0 {
+                    character.hp -= homing.damage;
+                    if character.hp < 0 {
+                        character.hp = 0;
+                    }
+                    let _ = character.invincibility_timer.set(Box::new(std::time::Duration::new(0, 500_000_000)));
+                    
+                    // Check if enemy HP reached 0 and transition to GameClear
+                    if character.hp <= 0 && character.team == Team::Enemy {
+                        next_state.set(crate::AppState::GameClear);
+                    }
+                }
+            }
+            // Despawn immediately after hit
+            commands.entity(entity).despawn();
+            continue;
+        }
 
         // --------------------------------------------------------
         // Sword rotation
@@ -215,6 +265,7 @@ pub fn update_homing_swords(
         if homing.timer.is_finished() {
             // Make sure the sword reaches the target exactly.
             transform.translation = target_position;
+            linear_velocity.0 = Vec3::ZERO;
 
             commands.entity(entity).despawn();
         }
@@ -264,6 +315,13 @@ pub fn handle_normal_attack(
                     timer: Timer::from_seconds(0.3, TimerMode::Once),
                     damage: 15,
                 },
+                RigidBody::Dynamic,
+                Collider::cuboid(0.2, 0.2, 0.8),
+                crate::gameplay::character::damage::DamageArea {
+                    damage: 15,
+                    team: Team::Player,
+                },
+                LinearVelocity::default(),
             ));
         }
     }
@@ -273,13 +331,36 @@ pub fn handle_normal_attack(
 pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
-    mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack)>,
+    mut attack_query: Query<(Entity, &Transform, &mut SwordAttack, &mut LinearVelocity)>,
     mut player_query: Query<&mut Character, With<crate::gameplay::Player>>,
+    mut character_query: Query<(&Transform, &mut Character), Without<crate::gameplay::Player>>,
+    mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
-    for (entity, mut _transform, mut attack) in attack_query.iter_mut() {
+    for (entity, transform, mut attack, mut linear_velocity) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
+        // Manual collision detection with any enemy character
+        for (char_transform, mut character) in character_query.iter_mut() {
+            let distance = (transform.translation - char_transform.translation).length();
+            if distance < 2.0 {
+                // Apply damage directly if teams are different and not invincible
+                if character.team != Team::Player && character.invincibility_timer.remaining_secs() <= 0.0 {
+                    character.hp -= attack.damage;
+                    if character.hp < 0 {
+                        character.hp = 0;
+                    }
+                    let _ = character.invincibility_timer.set(Box::new(std::time::Duration::new(0, 500_000_000)));
+                    
+                    // Check if enemy HP reached 0 and transition to GameClear
+                    if character.hp <= 0 && character.team == Team::Enemy {
+                        next_state.set(crate::AppState::GameClear);
+                    }
+                }
+            }
+        }
+
         if attack.timer.is_finished() {
+            linear_velocity.0 = Vec3::ZERO;
             commands.entity(entity).despawn();
             
             // Reset combat state to Idle
@@ -289,19 +370,6 @@ pub fn update_sword_attacks(
                 }
             }
         }
-    }
-}
-
-/// Calculate guard damage reduction.
-pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
-    match guard_level {
-        GuardLevel::None => 0.0,
-
-        GuardLevel::Level1 => 0.2,
-
-        GuardLevel::Level2 => 0.5,
-
-        GuardLevel::Level3 => 1.0,
     }
 }
 
