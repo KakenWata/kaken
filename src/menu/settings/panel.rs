@@ -1,0 +1,556 @@
+use crate::UiFont;
+use bevy::prelude::*;
+use super::components::*;
+use super::SettingsTab;
+use super::KeyBindingAction;
+
+fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
+    TextFont {
+        font: FontSource::Handle(ui_font.0.clone()),
+        font_size: FontSize::Px(font_size),
+        ..default()
+    }
+}
+
+pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
+    parent
+        .spawn((
+            SettingsPanel,
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+        ))
+        .with_children(|overlay| {
+            overlay
+                .spawn((
+                    Node {
+                        width: Val::Px(640.0),
+                        height: Val::Px(520.0),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::FlexStart,
+                        align_items: AlignItems::Stretch,
+                        padding: UiRect::all(Val::Px(16.0)),
+                        row_gap: Val::Px(12.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
+                    BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.95)),
+                ))
+                .with_children(|panel| {
+                    panel.spawn((
+                        Text::new("Settings"),
+                        f(32.0),
+                        TextColor(Color::WHITE),
+                        Node {
+                            align_self: AlignSelf::Center,
+                            margin: UiRect::bottom(Val::Px(4.0)),
+                            ..default()
+                        },
+                    ));
+
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::SpaceEvenly,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(tab_button::<VideoTab>("Video", ui_font));
+                            row.spawn(tab_button::<AudioTab>("Audio", ui_font));
+                            row.spawn(tab_button::<KeybindTab>("Keybind", ui_font));
+                            row.spawn(tab_button::<DeveloperTab>("Dev", ui_font));
+                            row.spawn(tab_button::<CreditTab>("Credit", ui_font));
+                        });
+
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_grow: 1.0,
+                            position_type: PositionType::Relative,
+                            ..default()
+                        })
+                        .with_children(|content_area| {
+                            spawn_video_tab(content_area, ui_font);
+                            spawn_audio_tab(content_area, ui_font);
+                            spawn_keybind_tab(content_area, ui_font);
+                            spawn_developer_tab(content_area, ui_font);
+                            spawn_tab_content(
+                                content_area,
+                                SettingsTab::Credit,
+                                &[
+                                    ("Game", "Cold Colosseum"),
+                                    ("Engine", "Bevy"),
+                                    ("Author", "kaken_I3"),
+                                ],
+                                ui_font,
+                            );
+                        });
+
+                    panel
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            justify_content: JustifyContent::SpaceEvenly,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            row.spawn(menu_button::<SettingsResetButton>("Reset", ui_font));
+                            row.spawn(menu_button::<SettingsSaveButton>("Save", ui_font));
+                            row.spawn(menu_button::<SettingsBackButton>("Back", ui_font));
+                        });
+                });
+        });
+}
+
+fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    parent
+        .spawn((
+            SettingsTabContent(SettingsTab::VideoSettings),
+            Visibility::Inherited,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            content.spawn(toggle_row::<
+                FullscreenToggleButton,
+                FullscreenToggleValueText,
+            >("Fullscreen", "Off", ui_font));
+            content.spawn(stepper_row::<
+                FovDecreaseButton,
+                FovIncreaseButton,
+                FovValueText,
+            >("FOV", "75", ui_font));
+            content.spawn(stepper_row::<
+                MouseSensDecreaseButton,
+                MouseSensIncreaseButton,
+                MouseSensValueText,
+            >("Mouse Sensitivity", "0.0020", ui_font));
+            content.spawn(setting_row("V-Sync", "On", ui_font));
+            content.spawn(setting_row("Quality", "High", ui_font));
+        });
+}
+
+fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    parent
+        .spawn((
+            SettingsTabContent(SettingsTab::AudioSettings),
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            content.spawn(stepper_row::<
+                MasterVolumeDecreaseButton,
+                MasterVolumeIncreaseButton,
+                MasterVolumeValueText,
+            >("Master Volume", "100%", ui_font));
+            content.spawn(stepper_row::<
+                BgmVolumeDecreaseButton,
+                BgmVolumeIncreaseButton,
+                BgmVolumeValueText,
+            >("BGM Volume", "100%", ui_font));
+            content.spawn(stepper_row::<
+                SfxVolumeDecreaseButton,
+                SfxVolumeIncreaseButton,
+                SfxVolumeValueText,
+            >("SFX Volume", "100%", ui_font));
+        });
+}
+
+fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let rows = [
+        (KeyBindingAction::Forward, "Forward"),
+        (KeyBindingAction::Backward, "Backward"),
+        (KeyBindingAction::Left, "Move Left"),
+        (KeyBindingAction::Right, "Move Right"),
+        (KeyBindingAction::Jump, "Jump"),
+        (KeyBindingAction::Dash, "Dash"),
+        (KeyBindingAction::SkillPrimary, "Skill Q"),
+        (KeyBindingAction::SkillSecondary, "Skill E"),
+    ];
+
+    parent
+        .spawn((
+            SettingsTabContent(SettingsTab::Keybind),
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            for (action, label) in rows {
+                content.spawn(keybind_row(action, label, ui_font));
+            }
+        });
+}
+
+fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
+    parent
+        .spawn((
+            SettingsTabContent(SettingsTab::Developer),
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            content.spawn((
+                FpsToggleButton,
+                Button,
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(36.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+                children![
+                    (
+                        Text::new("FPS Indicates"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
+                    ),
+                    (
+                        FpsToggleValueText,
+                        Text::new("Off"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                    ),
+                ],
+            ));
+            content.spawn((
+                CooldownDebugToggleButton,
+                Button,
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(36.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+                children![
+                    (
+                        Text::new("Cooldown Debug"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
+                    ),
+                    (
+                        CooldownDebugToggleValueText,
+                        Text::new("Off"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                    ),
+                ],
+            ));
+            content.spawn(setting_row("DebugLog", "Off", ui_font));
+            content.spawn(setting_row("LogLevel", "Info", ui_font));
+        });
+}
+
+fn spawn_tab_content(
+    parent: &mut ChildSpawnerCommands,
+    tab: SettingsTab,
+    rows: &[(&str, &str)],
+    ui_font: &UiFont,
+) {
+    parent
+        .spawn((
+            SettingsTabContent(tab),
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|content| {
+            for (label, value) in rows {
+                content.spawn(setting_row(label, value, ui_font));
+            }
+        });
+}
+
+fn setting_row(label: &str, value: &str, ui_font: &UiFont) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                Text::new(value),
+                f(20.0),
+                TextColor(Color::srgb(0.65, 0.75, 0.95)),
+            ),
+        ],
+    )
+}
+
+fn toggle_row<B: Component + DefaultMarker, V: Component + DefaultMarker>(
+    label: &str,
+    value: &str,
+    ui_font: &UiFont,
+) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        B::default_marker(),
+        Button,
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                V::default_marker(),
+                Text::new(value),
+                f(20.0),
+                TextColor(Color::srgb(0.65, 0.75, 0.95)),
+            ),
+        ],
+    )
+}
+
+fn stepper_row<
+    D: Component + DefaultMarker,
+    I: Component + DefaultMarker,
+    V: Component + DefaultMarker,
+>(
+    label: &str,
+    value: &str,
+    ui_font: &UiFont,
+) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                Node {
+                    column_gap: Val::Px(8.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![
+                    (
+                        D::default_marker(),
+                        Button,
+                        Node {
+                            width: Val::Px(28.0),
+                            height: Val::Px(28.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                        children![(Text::new("-"), f(18.0), TextColor(Color::WHITE),)],
+                    ),
+                    (
+                        V::default_marker(),
+                        Text::new(value),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                        Node {
+                            min_width: Val::Px(72.0),
+                            ..default()
+                        },
+                    ),
+                    (
+                        I::default_marker(),
+                        Button,
+                        Node {
+                            width: Val::Px(28.0),
+                            height: Val::Px(28.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                        children![(Text::new("+"), f(18.0), TextColor(Color::WHITE),)],
+                    ),
+                ],
+            ),
+        ],
+    )
+}
+
+fn keybind_row(action: KeyBindingAction, label: &str, ui_font: &UiFont) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                KeybindButton(action),
+                Button,
+                Node {
+                    min_width: Val::Px(96.0),
+                    height: Val::Px(28.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(8.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                children![(
+                    KeybindValueText(action),
+                    Text::new("..."),
+                    f(18.0),
+                    TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                )],
+            ),
+        ],
+    )
+}
+
+fn menu_button<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
+    (
+        T::default_marker(),
+        Button,
+        Node {
+            width: Val::Px(140.0),
+            height: Val::Px(44.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        children![(
+            Text::new(label),
+            text_font(22.0, ui_font),
+            TextColor(Color::WHITE),
+        )],
+    )
+}
+
+fn tab_button<T: Component + DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
+    (
+        T::default_marker(),
+        Button,
+        Node {
+            width: Val::Px(108.0),
+            height: Val::Px(40.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        children![(
+            Text::new(label),
+            text_font(18.0, ui_font),
+            TextColor(Color::WHITE),
+        )],
+    )
+}

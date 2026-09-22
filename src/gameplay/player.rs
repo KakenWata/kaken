@@ -4,7 +4,8 @@ use bevy::prelude::*;
 pub mod attack;
 pub mod skill;
 
-use crate::gameplay::character::{Character, CombatState};
+use crate::gameplay::character::Character;
+use crate::gameplay::combat::CombatState;
 use crate::menu::settings::GameSettings;
 
 use super::*;

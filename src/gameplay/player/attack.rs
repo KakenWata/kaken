@@ -1,12 +1,30 @@
 use crate::gameplay::GameplayEntity;
-use crate::gameplay::character::{Character, CombatState, GuardLevel};
-use crate::gameplay::character::damage::Team;
+use crate::gameplay::character::Character;
+use crate::gameplay::combat::{CombatState, GuardLevel};
+use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
-use crate::AppState;
 use avian3d::prelude::*;
 use avian3d::dynamics::rigid_body::RigidBody;
 use avian3d::dynamics::rigid_body::LinearVelocity;
 use bevy::prelude::*;
+
+// ============================================================================
+// Attack Constants
+// ============================================================================
+
+pub const HOMING_SWORD_DAMAGE: i32 = 25;
+pub const SWORD_ATTACK_DAMAGE: i32 = 15;
+pub const COMBO_WINDOW: f32 = 0.9;
+pub const HOMING_SWORD_DURATION: f32 = 1.2;
+pub const SWORD_ATTACK_DURATION: f32 = 0.3;
+
+/// Hit radius of the melee attack zone (around the sword position).
+pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
+/// Distance in front of the player where the melee zone (and the sword mesh)
+/// is placed.
+pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
+/// Hit radius of each homing sword (around the sword position).
+pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 
 #[derive(Component)]
 pub struct HomingSword {
@@ -32,6 +50,9 @@ pub struct HomingSword {
 
     /// Damage value
     pub damage: i32,
+
+    /// Enemies already hit by this sword (one hit per target).
+    pub hit: AttackHits,
 }
 
 #[derive(Component)]
@@ -39,6 +60,9 @@ pub struct SwordAttack {
     pub duration: f32,
     pub timer: Timer,
     pub damage: i32,
+
+    /// Enemies already hit by this attack (one hit per target).
+    pub hit: AttackHits,
 }
 
 /// Spawn a homing ice sword.
@@ -90,9 +114,9 @@ commands.spawn((
     HomingSword {
         target: target_entity,
 
-        timer: Timer::from_seconds(1.2, TimerMode::Once),
+        timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
 
-        duration: 1.2,
+        duration: HOMING_SWORD_DURATION,
 
         // Height of the arc
         arc_radius: 2.5,
@@ -106,14 +130,16 @@ commands.spawn((
 
         side_offset,
 
-        damage: 25,
+        damage: HOMING_SWORD_DAMAGE,
+
+        // Damage is applied via the attack zone check in update_homing_swords
+        // (apply_zone_damage), not through physics collision. See damage.rs.
+        hit: AttackHits {
+            targets: Vec::new(),
+        },
     },
     RigidBody::Dynamic,
     Collider::cuboid(0.2, 0.2, 0.8),
-    crate::gameplay::character::damage::DamageArea {
-        damage: 25,
-        team: Team::Player,
-    },
     LinearVelocity::default(),
 ));
 }
@@ -131,11 +157,16 @@ commands.spawn((
 pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword, &mut LinearVelocity)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
-    mut character_query: Query<&mut Character>,
-    mut next_state: ResMut<NextState<crate::AppState>>,
+    mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
+    // Homing swords freeze with the rest of the game world ([B3]).
+    if pause_menu.open {
+        return;
+    }
+
     for (entity, mut transform, mut homing, mut linear_velocity) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
 
@@ -210,31 +241,19 @@ pub fn update_homing_swords(
         transform.translation = position;
 
         // --------------------------------------------------------
-        // Manual collision detection with target
+        // Attack zone check
         // --------------------------------------------------------
-        
-        let distance = (position - target_position).length();
-        if distance < 2.0 && !homing.timer.is_finished() {
-            // Check if target has Character component
-            if let Ok(mut character) = character_query.get_mut(homing.target) {
-                // Apply damage directly if teams are different and not invincible
-                if character.team != Team::Player && character.invincibility_timer.remaining_secs() <= 0.0 {
-                    character.hp -= homing.damage;
-                    if character.hp < 0 {
-                        character.hp = 0;
-                    }
-                    let _ = character.invincibility_timer.set(Box::new(std::time::Duration::new(0, 500_000_000)));
-                    
-                    // Check if enemy HP reached 0 and transition to GameClear
-                    if character.hp <= 0 && character.team == Team::Enemy {
-                        next_state.set(crate::AppState::GameClear);
-                    }
-                }
-            }
-            // Despawn immediately after hit
-            commands.entity(entity).despawn();
-            continue;
-        }
+        // Damage enemies within reach of the sword position.
+        // One hit per target per sword (see damage.rs apply_zone_damage).
+        let damage = homing.damage;
+        apply_zone_damage(
+            &mut homing.hit,
+            position,
+            HOMING_SWORD_HIT_RADIUS,
+            damage,
+            Team::Player,
+            &mut characters,
+        );
 
         // --------------------------------------------------------
         // Sword rotation
@@ -275,6 +294,7 @@ pub fn update_homing_swords(
 /// Normal sword attack.
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -282,6 +302,11 @@ pub fn handle_normal_attack(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
+    // No attacks while the pause menu is open ([B3]).
+    if pause_menu.open {
+        return;
+    }
+
     for (mut character, transform) in &mut query {
         // Only allow attack if idle and cooldown is ready
         if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
@@ -289,6 +314,8 @@ pub fn handle_normal_attack(
         }
 
         if mouse_buttons.just_pressed(MouseButton::Left) {
+            character.combo_step = (character.combo_step + 1).min(3);
+            character.combo_timer = COMBO_WINDOW;
             character.combat_state = CombatState::Attacking;
 
             character.attack_cooldown = character.attack_max_cooldown;
@@ -304,23 +331,26 @@ pub fn handle_normal_attack(
                 WorldAssetRoot(sword_scene),
                 GameplayEntity,
                     Transform {
-        translation: transform.translation + transform.forward() * 1.0,
+        translation: transform.translation + transform.forward() * SWORD_ATTACK_FORWARD_OFFSET,
         scale: Vec3::splat(0.5),
         ..default()
     },
                 GlobalTransform::default(),
 
                 SwordAttack {
-                    duration: 0.3,
-                    timer: Timer::from_seconds(0.3, TimerMode::Once),
-                    damage: 15,
+                    duration: SWORD_ATTACK_DURATION,
+                    timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
+                    damage: match character.combo_step {
+                        1 => SWORD_ATTACK_DAMAGE,
+                        2 => 18,
+                        _ => 22,
+                    },
+                    hit: AttackHits {
+                        targets: Vec::new(),
+                    },
                 },
                 RigidBody::Dynamic,
                 Collider::cuboid(0.2, 0.2, 0.8),
-                crate::gameplay::character::damage::DamageArea {
-                    damage: 15,
-                    team: Team::Player,
-                },
                 LinearVelocity::default(),
             ));
         }
@@ -328,43 +358,67 @@ pub fn handle_normal_attack(
 }
 
 /// Update normal sword attacks.
+///
+/// The spawned sword entity is only the visual. The hit zone is anchored to the
+/// player in front of it ([B5] in memo2.txt) so a swing keeps connecting while
+/// the player (or the target) moves during the 0.3s attack window; the sword
+/// mesh is moved along with the zone.
 pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
-    mut attack_query: Query<(Entity, &Transform, &mut SwordAttack, &mut LinearVelocity)>,
-    mut player_query: Query<&mut Character, With<crate::gameplay::Player>>,
-    mut character_query: Query<(&Transform, &mut Character), Without<crate::gameplay::Player>>,
-    mut next_state: ResMut<NextState<crate::AppState>>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack, &mut LinearVelocity)>,
+    player_query: Query<&Transform, (With<crate::gameplay::Player>, Without<SwordAttack>)>,
+    mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
-    for (entity, transform, mut attack, mut linear_velocity) in attack_query.iter_mut() {
+    // Game world time is stopped while the pause menu is open ([B3]): the
+    // attack timer must not keep running (the swing would expire behind the
+    // pause menu).
+    if pause_menu.open {
+        return;
+    }
+
+    // The player is the anchor of the zone. Without one the swing is a pure
+    // visual (it still expires through its timer below).
+    let player_transform = player_query.single().ok().copied();
+
+    for (entity, mut transform, mut attack, mut linear_velocity) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
-        // Manual collision detection with any enemy character
-        for (char_transform, mut character) in character_query.iter_mut() {
-            let distance = (transform.translation - char_transform.translation).length();
-            if distance < 2.0 {
-                // Apply damage directly if teams are different and not invincible
-                if character.team != Team::Player && character.invincibility_timer.remaining_secs() <= 0.0 {
-                    character.hp -= attack.damage;
-                    if character.hp < 0 {
-                        character.hp = 0;
-                    }
-                    let _ = character.invincibility_timer.set(Box::new(std::time::Duration::new(0, 500_000_000)));
-                    
-                    // Check if enemy HP reached 0 and transition to GameClear
-                    if character.hp <= 0 && character.team == Team::Enemy {
-                        next_state.set(crate::AppState::GameClear);
-                    }
-                }
-            }
-        }
+        // Attack zone: in front of the player, or - if the player is gone -
+        // around the sword itself.
+        let zone_center = if let Some(player_transform) = player_transform {
+            let center =
+                player_transform.translation + player_transform.forward() * SWORD_ATTACK_FORWARD_OFFSET;
+            transform.translation = center;
+            transform.rotation = player_transform.rotation;
+            center
+        } else {
+            transform.translation
+        };
+
+        // The sword entity is physics driven; keep it on the zone during the
+        // short swing instead of letting gravity/physics move it away.
+        linear_velocity.0 = Vec3::ZERO;
+
+        // One hit per target per attack (see damage.rs apply_zone_damage).
+        let damage = attack.damage;
+        apply_zone_damage(
+            &mut attack.hit,
+            zone_center,
+            SWORD_ATTACK_RADIUS,
+            damage,
+            Team::Player,
+            &mut characters,
+        );
 
         if attack.timer.is_finished() {
-            linear_velocity.0 = Vec3::ZERO;
             commands.entity(entity).despawn();
-            
-            // Reset combat state to Idle
-            for mut character in &mut player_query {
+
+            // Reset combat state to Idle.
+            // (Player is also a Character, so this is handled by the same
+            // characters query to avoid a Bevy B0001 query conflict.)
+            for (_, mut character, _) in characters.iter_mut() {
                 if character.combat_state == CombatState::Attacking {
                     character.combat_state = CombatState::Idle;
                 }
@@ -377,11 +431,17 @@ pub fn update_sword_attacks(
 pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut query: Query<&mut Character, With<crate::gameplay::Player>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
+    // Guard charge is game world time, so it stops with the pause menu ([B3]).
+    if pause_menu.open {
+        return;
+    }
+
     for mut character in &mut query {
         // Only allow guard if idle or already guarding
         if character.combat_state != CombatState::Idle

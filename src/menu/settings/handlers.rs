@@ -1,0 +1,473 @@
+use bevy::prelude::*;
+use bevy::window::{PrimaryWindow, WindowMode};
+use super::{
+    components::*,
+    persistence::{
+        sanitize_fov_degrees, sanitize_volume,
+        is_rebindable_key, key_code_display_name, save_settings,
+    },
+    SettingsTab, KeyBindingAction, GameSettings, KeyRebindState,
+};
+
+const MOUSE_SENSITIVITY_MIN: f32 = 0.0001;
+
+fn key_for_action(settings: &GameSettings, action: KeyBindingAction) -> KeyCode {
+    match action {
+        KeyBindingAction::Forward => settings.key_bindings.forward,
+        KeyBindingAction::Backward => settings.key_bindings.backward,
+        KeyBindingAction::Left => settings.key_bindings.left,
+        KeyBindingAction::Right => settings.key_bindings.right,
+        KeyBindingAction::Jump => settings.key_bindings.jump,
+        KeyBindingAction::Dash => settings.key_bindings.dash,
+        KeyBindingAction::SkillPrimary => settings.key_bindings.skill_primary,
+        KeyBindingAction::SkillSecondary => settings.key_bindings.skill_secondary,
+    }
+}
+
+fn set_key_for_action(settings: &mut GameSettings, action: KeyBindingAction, key: KeyCode) {
+    match action {
+        KeyBindingAction::Forward => settings.key_bindings.forward = key,
+        KeyBindingAction::Backward => settings.key_bindings.backward = key,
+        KeyBindingAction::Left => settings.key_bindings.left = key,
+        KeyBindingAction::Right => settings.key_bindings.right = key,
+        KeyBindingAction::Jump => settings.key_bindings.jump = key,
+        KeyBindingAction::Dash => settings.key_bindings.dash = key,
+        KeyBindingAction::SkillPrimary => settings.key_bindings.skill_primary = key,
+        KeyBindingAction::SkillSecondary => settings.key_bindings.skill_secondary = key,
+    }
+}
+
+fn volume_percent(value: f32) -> String {
+    format!("{}%", (sanitize_volume(value) * 100.0).round() as i32)
+}
+
+pub fn apply_initial_window_mode(
+    settings: Res<GameSettings>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if let Ok(mut window) = windows.single_mut() {
+        window.mode = if settings.fullscreen {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+        } else {
+            WindowMode::Windowed
+        };
+    }
+}
+
+pub fn apply_window_mode(
+    settings: Res<GameSettings>,
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    if let Ok(mut window) = windows.single_mut() {
+        let desired = if settings.fullscreen {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+        } else {
+            WindowMode::Windowed
+        };
+        if window.mode != desired {
+            window.mode = desired;
+        }
+    }
+}
+
+pub fn apply_camera_fov(
+    settings: Res<GameSettings>,
+    mut cameras: Query<&mut Projection, With<crate::gameplay::ThirdPersonCamera>>,
+) {
+    let fov = settings.sanitized_fov_radians();
+    for mut projection in &mut cameras {
+        if let Projection::Perspective(perspective) = &mut *projection {
+            perspective.fov = fov;
+        }
+    }
+}
+
+pub fn settings_tab_buttons(
+    mut tab: ResMut<SettingsTab>,
+    mut query: Query<
+        (
+            &Interaction,
+            Option<&VideoTab>,
+            Option<&AudioTab>,
+            Option<&KeybindTab>,
+            Option<&DeveloperTab>,
+            Option<&CreditTab>,
+        ),
+        (With<Button>, Changed<Interaction>),
+    >,
+) {
+    for (interaction, video, audio, keybind, dev, credit) in &mut query {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+
+        if video.is_some() {
+            *tab = SettingsTab::VideoSettings;
+        } else if audio.is_some() {
+            *tab = SettingsTab::AudioSettings;
+        } else if keybind.is_some() {
+            *tab = SettingsTab::Keybind;
+        } else if dev.is_some() {
+            *tab = SettingsTab::Developer;
+        } else if credit.is_some() {
+            *tab = SettingsTab::Credit;
+        }
+    }
+}
+
+pub fn update_settings_content(
+    tab: Res<SettingsTab>,
+    mut content_query: Query<(&SettingsTabContent, &mut Visibility)>,
+) {
+    if !tab.is_changed() {
+        return;
+    }
+
+    for (content_tab, mut visibility) in &mut content_query {
+        *visibility = if content_tab.0 == *tab {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+pub fn fps_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<FpsToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_fps = !settings.show_fps;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn cooldown_debug_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<CooldownDebugToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_cooldown_debug = !settings.show_cooldown_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn fullscreen_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<FullscreenToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.fullscreen = !settings.fullscreen;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn fov_stepper_buttons(
+    mut settings: ResMut<GameSettings>,
+    mut decrease: Query<
+        &Interaction,
+        (Changed<Interaction>, With<FovDecreaseButton>, With<Button>),
+    >,
+    mut increase: Query<
+        &Interaction,
+        (Changed<Interaction>, With<FovIncreaseButton>, With<Button>),
+    >,
+) {
+    for interaction in &mut decrease {
+        if *interaction == Interaction::Pressed {
+            settings.fov_degrees = sanitize_fov_degrees(settings.fov_degrees - 5.0);
+        }
+    }
+    for interaction in &mut increase {
+        if *interaction == Interaction::Pressed {
+            settings.fov_degrees = sanitize_fov_degrees(settings.fov_degrees + 5.0);
+        }
+    }
+}
+
+pub fn mouse_sensitivity_stepper_buttons(
+    mut settings: ResMut<GameSettings>,
+    mut decrease: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<MouseSensDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut increase: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<MouseSensIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+) {
+    for interaction in &mut decrease {
+        if *interaction == Interaction::Pressed {
+            let next = settings.mouse_sensitivity - 0.0005;
+            settings.mouse_sensitivity = if next >= MOUSE_SENSITIVITY_MIN {
+                next
+            } else {
+                MOUSE_SENSITIVITY_MIN
+            };
+        }
+    }
+    for interaction in &mut increase {
+        if *interaction == Interaction::Pressed {
+            settings.mouse_sensitivity += 0.0005;
+        }
+    }
+}
+
+pub fn volume_stepper_buttons(
+    mut settings: ResMut<GameSettings>,
+    mut master_dec: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<MasterVolumeDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut master_inc: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<MasterVolumeIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut bgm_dec: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<BgmVolumeDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut bgm_inc: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<BgmVolumeIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut sfx_dec: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<SfxVolumeDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut sfx_inc: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<SfxVolumeIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+) {
+    for interaction in &mut master_dec {
+        if *interaction == Interaction::Pressed {
+            settings.master_volume = sanitize_volume(settings.master_volume - 0.1);
+        }
+    }
+    for interaction in &mut master_inc {
+        if *interaction == Interaction::Pressed {
+            settings.master_volume = sanitize_volume(settings.master_volume + 0.1);
+        }
+    }
+    for interaction in &mut bgm_dec {
+        if *interaction == Interaction::Pressed {
+            settings.bgm_volume = sanitize_volume(settings.bgm_volume - 0.1);
+        }
+    }
+    for interaction in &mut bgm_inc {
+        if *interaction == Interaction::Pressed {
+            settings.bgm_volume = sanitize_volume(settings.bgm_volume + 0.1);
+        }
+    }
+    for interaction in &mut sfx_dec {
+        if *interaction == Interaction::Pressed {
+            settings.sfx_volume = sanitize_volume(settings.sfx_volume - 0.1);
+        }
+    }
+    for interaction in &mut sfx_inc {
+        if *interaction == Interaction::Pressed {
+            settings.sfx_volume = sanitize_volume(settings.sfx_volume + 0.1);
+        }
+    }
+}
+
+pub fn keybind_buttons(
+    mut rebind_state: ResMut<KeyRebindState>,
+    mut buttons: Query<
+        (&Interaction, &KeybindButton, &mut BackgroundColor),
+        (Changed<Interaction>, With<Button>),
+    >,
+) {
+    for (interaction, button, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                rebind_state.waiting = Some(button.0);
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        }
+    }
+}
+
+pub fn keybind_capture(
+    mut settings: ResMut<GameSettings>,
+    mut rebind_state: ResMut<KeyRebindState>,
+    keys: Res<ButtonInput<KeyCode>>,
+) {
+    let Some(action) = rebind_state.waiting else {
+        return;
+    };
+
+    for key in keys.get_just_pressed() {
+        if !is_rebindable_key(*key) {
+            continue;
+        }
+        set_key_for_action(&mut settings, action, *key);
+        rebind_state.waiting = None;
+        return;
+    }
+}
+
+pub fn settings_reset_button(
+    mut settings: ResMut<GameSettings>,
+    mut rebind_state: ResMut<KeyRebindState>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (
+            Changed<Interaction>,
+            With<SettingsResetButton>,
+            With<Button>,
+        ),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.reset_to_defaults();
+                rebind_state.waiting = None;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        }
+    }
+}
+
+pub fn settings_save_button(
+    settings: Res<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<SettingsSaveButton>, With<Button>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                let _ = save_settings(&settings);
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        }
+    }
+}
+
+pub fn sync_settings_ui_labels(
+    settings: Res<GameSettings>,
+    rebind_state: Res<KeyRebindState>,
+    mut query: Query<(
+        &mut Text,
+        Option<&FpsToggleValueText>,
+        Option<&CooldownDebugToggleValueText>,
+        Option<&FullscreenToggleValueText>,
+        Option<&FovValueText>,
+        Option<&MouseSensValueText>,
+        Option<&MasterVolumeValueText>,
+        Option<&BgmVolumeValueText>,
+        Option<&SfxVolumeValueText>,
+        Option<&KeybindValueText>,
+    )>,
+) {
+    if !settings.is_changed() && !rebind_state.is_changed() {
+        return;
+    }
+
+    let fps_label = if settings.show_fps { "On" } else { "Off" };
+    let cooldown_debug_label = if settings.show_cooldown_debug { "On" } else { "Off" };
+    let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
+    let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
+    let mouse_label = format!("{:.4}", settings.sanitized_mouse_sensitivity());
+    let master_label = volume_percent(settings.master_volume);
+    let bgm_label = volume_percent(settings.bgm_volume);
+    let sfx_label = volume_percent(settings.sfx_volume);
+
+    for (mut text, fps, cooldown_debug, fullscreen, fov, mouse, master, bgm, sfx, keybind) in &mut query {
+        if fps.is_some() {
+            **text = fps_label.to_string();
+        } else if cooldown_debug.is_some() {
+            **text = cooldown_debug_label.to_string();
+        } else if fullscreen.is_some() {
+            **text = fullscreen_label.to_string();
+        } else if fov.is_some() {
+            **text = fov_label.clone();
+        } else if mouse.is_some() {
+            **text = mouse_label.clone();
+        } else if master.is_some() {
+            **text = master_label.clone();
+        } else if bgm.is_some() {
+            **text = bgm_label.clone();
+        } else if sfx.is_some() {
+            **text = sfx_label.clone();
+        } else if let Some(action) = keybind {
+            **text = if rebind_state.waiting == Some(action.0) {
+                "Press key...".to_string()
+            } else {
+                key_code_display_name(key_for_action(&settings, action.0))
+            };
+        }
+    }
+}

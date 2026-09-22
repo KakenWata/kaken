@@ -31,6 +31,27 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
             },
             children![
                 (
+                    PauseResumeButton,
+                    Button,
+                    Node {
+                        width: Val::Px(200.0),
+                        height: Val::Px(50.0),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0.2, 0.75, 0.4)),
+                    children![(
+                        Text::new("Resume"),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(26.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    )]
+                ),
+                (
                     PauseHomeButton,
                     Button,
                     Node {
@@ -78,11 +99,20 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
 
 pub(super) fn cleanup_gameplay(
     mut commands: Commands,
-    entities: Query<Entity, With<GameplayEntity>>,
+    entities: Query<(Entity, Option<&ChildOf>), With<GameplayEntity>>,
+    gameplay_parents: Query<(), With<GameplayEntity>>,
     mut pause_menu: ResMut<PauseMenuState>,
 ) {
     pause_menu.open = false;
-    for entity in &entities {
+    for (entity, parent) in &entities {
+        // `despawn` already removes the descendants of an entity, so a gameplay
+        // entity whose parent is also a gameplay entity must not be despawned a
+        // second time (that logged "Entity despawned: ... is invalid").
+        if let Some(parent) = parent {
+            if gameplay_parents.contains(parent.parent()) {
+                continue;
+            }
+        }
         commands.entity(entity).despawn();
     }
 }
@@ -114,20 +144,23 @@ pub(super) fn toggle_pause_menu(
 }
 
 pub(super) fn pause_menu_buttons(
-    pause_menu: Res<PauseMenuState>,
+    mut pause_menu: ResMut<PauseMenuState>,
     mut button_query: Query<
         (
             &Interaction,
             &mut BackgroundColor,
+            Option<&PauseResumeButton>,
             Option<&PauseHomeButton>,
             Option<&PauseQuitButton>,
         ),
         (
             Changed<Interaction>,
-            Or<(With<PauseHomeButton>, With<PauseQuitButton>)>,
+            Or<(With<PauseResumeButton>, With<PauseHomeButton>, With<PauseQuitButton>)>,
             With<Button>,
         ),
     >,
+    mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
+    mut camera_query: Query<&mut ThirdPersonCamera>,
     mut app_exit: MessageWriter<AppExit>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
@@ -135,10 +168,20 @@ pub(super) fn pause_menu_buttons(
         return;
     }
 
-    for (interaction, mut color, home, quit) in &mut button_query {
+    for (interaction, mut color, resume, home, quit) in &mut button_query {
         match *interaction {
             Interaction::Pressed => {
-                if home.is_some() {
+                if resume.is_some() {
+                    *color = BackgroundColor(Color::srgb(0.15, 0.55, 0.3));
+                    // Close pause menu
+                    pause_menu.open = false;
+                    if let Ok(mut visibility) = menu_query.single_mut() {
+                        *visibility = Visibility::Hidden;
+                    }
+                    if let Ok(mut camera) = camera_query.single_mut() {
+                        camera.cursor_lock_active = true;
+                    }
+                } else if home.is_some() {
                     *color = BackgroundColor(Color::srgb(0.15, 0.3, 0.55));
                     next_state.set(AppState::StartMenu);
                 } else if quit.is_some() {
@@ -147,14 +190,18 @@ pub(super) fn pause_menu_buttons(
                 }
             }
             Interaction::Hovered => {
-                if home.is_some() {
+                if resume.is_some() {
+                    *color = BackgroundColor(Color::srgb(0.3, 0.85, 0.5));
+                } else if home.is_some() {
                     *color = BackgroundColor(Color::srgb(0.3, 0.5, 0.85));
                 } else if quit.is_some() {
                     *color = BackgroundColor(Color::srgb(0.85, 0.25, 0.25));
                 }
             }
             Interaction::None => {
-                if home.is_some() {
+                if resume.is_some() {
+                    *color = BackgroundColor(Color::srgb(0.2, 0.75, 0.4));
+                } else if home.is_some() {
                     *color = BackgroundColor(Color::srgb(0.2, 0.4, 0.75));
                 } else if quit.is_some() {
                     *color = BackgroundColor(Color::srgb(0.75, 0.2, 0.2));

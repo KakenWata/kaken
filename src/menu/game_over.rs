@@ -1,0 +1,260 @@
+use bevy::prelude::*;
+use crate::{AppState, UiFont};
+
+pub struct GameOverPlugin;
+
+impl Plugin for GameOverPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::GameOver), setup_game_over_screen)
+            .add_systems(
+                Update,
+                (
+                    handle_game_over_input,
+                    handle_game_over_buttons,
+                )
+                    .run_if(in_state(AppState::GameOver)),
+            )
+            .add_systems(OnExit(AppState::GameOver), cleanup_game_over_screen);
+    }
+}
+
+#[derive(Component)]
+struct GameOverScreenRoot;
+
+#[derive(Component)]
+struct GameOverText;
+
+/// Retry: rebuild the arena through the Loading state ([B8]).
+#[derive(Component)]
+struct GameOverRetryButton;
+
+/// Back to the title screen.
+#[derive(Component)]
+struct GameOverTitleButton;
+
+const ACCENT: Color = Color::srgb(0.95, 0.35, 0.35);
+const PANEL_BG: Color = Color::srgba(0.09, 0.04, 0.04, 0.82);
+const RETRY_BG: Color = Color::srgb(0.2, 0.75, 0.4);
+const RETRY_BG_HOVER: Color = Color::srgb(0.3, 0.85, 0.5);
+const RETRY_BG_PRESSED: Color = Color::srgb(0.15, 0.55, 0.3);
+const TITLE_BG: Color = Color::srgb(0.2, 0.4, 0.75);
+const TITLE_BG_HOVER: Color = Color::srgb(0.3, 0.5, 0.85);
+const TITLE_BG_PRESSED: Color = Color::srgb(0.15, 0.3, 0.55);
+
+fn setup_game_over_screen(mut commands: Commands, ui_font: Res<UiFont>) {
+    commands.spawn((
+        GameOverScreenRoot,
+        Camera2d::default(),
+    ));
+
+    commands
+        .spawn((
+            GameOverScreenRoot,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                display: Display::Flex,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    position_type: PositionType::Absolute,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.08, 0.02, 0.02, 0.55)),
+            ));
+
+            parent
+                .spawn((
+                    Node {
+                        width: Val::Px(400.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(24.0),
+                        padding: UiRect::all(Val::Px(36.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(0.95, 0.35, 0.35, 0.35)),
+                    BackgroundColor(PANEL_BG),
+                ))
+                .with_children(|panel| {
+                    panel.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                        children![(
+                            Text::new("GAME OVER"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(32.0),
+                                ..default()
+                            },
+                            TextColor(ACCENT),
+                        )],
+                    ));
+
+                    panel.spawn((
+                        Node {
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        children![(
+                            Text::new("You were defeated"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(18.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                            GameOverText,
+                        )],
+                    ));
+
+                    // Retry / title buttons ([B8]). Retry goes through the
+                    // Loading state so that `setup_game` rebuilds the arena
+                    // (dragon, colliders, HUD) from scratch.
+                    panel.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(12.0),
+                            ..default()
+                        },
+                        children![
+                            (
+                                GameOverRetryButton,
+                                Button,
+                                Node {
+                                    width: Val::Px(200.0),
+                                    height: Val::Px(50.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(RETRY_BG),
+                                children![(
+                                    Text::new("Retry"),
+                                    TextFont {
+                                        font: FontSource::Handle(ui_font.0.clone()),
+                                        font_size: FontSize::Px(24.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                )]
+                            ),
+                            (
+                                GameOverTitleButton,
+                                Button,
+                                Node {
+                                    width: Val::Px(200.0),
+                                    height: Val::Px(50.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(TITLE_BG),
+                                children![(
+                                    Text::new("Title"),
+                                    TextFont {
+                                        font: FontSource::Handle(ui_font.0.clone()),
+                                        font_size: FontSize::Px(24.0),
+                                        ..default()
+                                    },
+                                    TextColor(Color::WHITE),
+                                )]
+                            ),
+                        ],
+                    ));
+
+                    panel.spawn((
+                        Node {
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        children![(
+                            Text::new("Press ESC to return to title"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.8, 0.8, 0.8)),
+                        )],
+                    ));
+                });
+        });
+}
+
+fn handle_game_over_input(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut next_state: ResMut<NextState<AppState>>,
+) {
+    if keyboard.just_pressed(KeyCode::Escape) {
+        next_state.set(AppState::StartMenu);
+    }
+}
+
+/// Retry / title buttons ([B8]).
+///
+/// Retry goes through `AppState::Loading`, which runs `setup_game` again and
+/// then enters `InGame` with a freshly built arena.
+fn handle_game_over_buttons(
+    mut next_state: ResMut<NextState<AppState>>,
+    mut buttons: Query<
+        (
+            &Interaction,
+            &mut BackgroundColor,
+            Option<&GameOverRetryButton>,
+            Option<&GameOverTitleButton>,
+        ),
+        (
+            Changed<Interaction>,
+            Or<(With<GameOverRetryButton>, With<GameOverTitleButton>)>,
+            With<Button>,
+        ),
+    >,
+) {
+    for (interaction, mut color, retry, title) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                if retry.is_some() {
+                    *color = BackgroundColor(RETRY_BG_PRESSED);
+                    next_state.set(AppState::Loading);
+                } else if title.is_some() {
+                    *color = BackgroundColor(TITLE_BG_PRESSED);
+                    next_state.set(AppState::StartMenu);
+                }
+            }
+            Interaction::Hovered => {
+                if retry.is_some() {
+                    *color = BackgroundColor(RETRY_BG_HOVER);
+                } else if title.is_some() {
+                    *color = BackgroundColor(TITLE_BG_HOVER);
+                }
+            }
+            Interaction::None => {
+                if retry.is_some() {
+                    *color = BackgroundColor(RETRY_BG);
+                } else if title.is_some() {
+                    *color = BackgroundColor(TITLE_BG);
+                }
+            }
+        }
+    }
+}
+
+fn cleanup_game_over_screen(mut commands: Commands, roots: Query<Entity, With<GameOverScreenRoot>>) {
+    for entity in &roots {
+        commands.entity(entity).despawn();
+    }
+}

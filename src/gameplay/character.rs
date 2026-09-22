@@ -1,25 +1,13 @@
 use bevy::prelude::*;
 pub mod damage;
 
-
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatState {
-    Idle,
-    Attacking,
-    Guarding,
-    Dodging,
-    CastingSkillA,
-    CastingSkillB,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuardLevel {
-    None,
-    Level1, // 20% damage reduction
-    Level2, // 50% damage reduction
-    Level3, // 100% damage reduction
-}
+// Re-export combat types for backward compatibility
+pub use super::combat::{
+    ATTACK_MAX_COOLDOWN, CombatState, DODGE_MAX_COOLDOWN, GUARD_LEVEL1_REDUCTION,
+    GUARD_LEVEL2_REDUCTION, GUARD_LEVEL3_REDUCTION, GUARD_MAX_COOLDOWN, GuardLevel,
+    MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_DAMAGE_MULTIPLIER, SPRINT_MAX_COOLDOWN,
+    calculate_guard_damage_reduction,
+};
 
 #[derive(Component)]
 pub struct Character {
@@ -41,6 +29,8 @@ pub struct Character {
     pub guard_charge_time: f32,
     pub attack_cooldown: f32,
     pub attack_max_cooldown: f32,
+    pub combo_step: u8,
+    pub combo_timer: f32,
     pub magic_a_cooldown: f32,
     pub magic_a_max_cooldown: f32,
     pub magic_b_cooldown: f32,
@@ -50,8 +40,8 @@ pub struct Character {
     pub sprint_cooldown: f32,
     pub sprint_max_cooldown: f32,
     pub dodge_cooldown: f32,
+    pub dodge_max_cooldown: f32,
     pub dodge_direction: Option<Vec3>,
-    pub is_invincible: bool,
 }
 
 impl Character {
@@ -85,28 +75,21 @@ impl Character {
             guard_level: GuardLevel::None,
             guard_charge_time: 0.0,
             attack_cooldown: 0.0,
-            attack_max_cooldown: 0.5,
+            attack_max_cooldown: ATTACK_MAX_COOLDOWN,
+            combo_step: 0,
+            combo_timer: 0.0,
             magic_a_cooldown: 0.0,
-            magic_a_max_cooldown: 3.0,
+            magic_a_max_cooldown: MAGIC_A_MAX_COOLDOWN,
             magic_b_cooldown: 0.0,
-            magic_b_max_cooldown: 5.0,
+            magic_b_max_cooldown: MAGIC_B_MAX_COOLDOWN,
             guard_cooldown: 0.0,
-            guard_max_cooldown: 0.0,
+            guard_max_cooldown: GUARD_MAX_COOLDOWN,
             sprint_cooldown: 0.0,
-            sprint_max_cooldown: 0.0,
+            sprint_max_cooldown: SPRINT_MAX_COOLDOWN,
             dodge_cooldown: 0.0,
+            dodge_max_cooldown: DODGE_MAX_COOLDOWN,
             dodge_direction: None,
-            is_invincible: false,
         }
-    }
-}
-
-pub fn calculate_guard_damage_reduction(guard_level: GuardLevel) -> f32 {
-    match guard_level {
-        GuardLevel::None => 0.0,
-        GuardLevel::Level1 => 0.2,
-        GuardLevel::Level2 => 0.5,
-        GuardLevel::Level3 => 1.0,
     }
 }
 

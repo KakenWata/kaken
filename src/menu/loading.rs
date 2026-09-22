@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use bevy::gltf::Gltf;
 use crate::{AppState, UiFont};
+use crate::gameplay::{DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_GLB, SWORD_GLB, SKY_PMREM_EXR, UI_FONT};
 
 pub struct LoadingPlugin;
 
@@ -25,6 +26,10 @@ pub struct LoadingAssetHandles {
     map_col_gltf: Option<Handle<Gltf>>,
     dragon_gltf: Option<Handle<Gltf>>,
     player_gltf: Option<Handle<Gltf>>,
+    sky_exr: Option<Handle<Image>>,
+    sword_gltf: Option<Handle<Gltf>>,
+    ui_font: Option<Handle<Font>>,
+    jp_font: Option<Handle<Font>>,
 }
 
 #[derive(Component)]
@@ -153,23 +158,22 @@ fn setup_loading_screen(mut commands: Commands, ui_font: Res<UiFont>, asset_serv
                 });
         });
 
-    const TOTAL_ASSETS: usize = 4;
+    const TOTAL_ASSETS: usize = 8; // Increased to include more assets
     commands.init_resource::<LoadingProgress>();
     commands.insert_resource(LoadingProgress {
         total_assets: TOTAL_ASSETS,
         loaded_assets: 0,
     });
 
-    const MAP_GLB: &str = "3d/map/mainMap.glb";
-    const MAP_COL_GLB: &str = "3d/map/mainMap_col.glb";
-    const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
-    const PLAYER_GLB: &str = "player/player.glb";
-
     commands.insert_resource(LoadingAssetHandles {
         map_gltf: Some(asset_server.load(MAP_GLB)),
         map_col_gltf: Some(asset_server.load(MAP_COL_GLB)),
         dragon_gltf: Some(asset_server.load(DRAGON_GLTF)),
         player_gltf: Some(asset_server.load(PLAYER_GLB)),
+        sky_exr: Some(asset_server.load(SKY_PMREM_EXR)),
+        sword_gltf: Some(asset_server.load(SWORD_GLB)),
+        ui_font: Some(asset_server.load(UI_FONT)),
+        jp_font: Some(asset_server.load(JP_FONT)),
     });
 }
 
@@ -205,6 +209,9 @@ fn check_asset_loading(
     mut loading_progress: ResMut<LoadingProgress>,
     mut next_state: ResMut<NextState<AppState>>,
     gltfs: Res<Assets<Gltf>>,
+    images: Res<Assets<Image>>,
+    fonts: Res<Assets<Font>>,
+    _asset_server: Res<AssetServer>,
 ) {
     let mut loaded_count = 0;
 
@@ -225,6 +232,26 @@ fn check_asset_loading(
     }
     if let Some(ref handle) = asset_handles.player_gltf {
         if gltfs.get(handle).is_some() {
+            loaded_count += 1;
+        }
+    }
+    if let Some(ref handle) = asset_handles.sky_exr {
+        if images.get(handle).is_some() {
+            loaded_count += 1;
+        }
+    }
+    if let Some(ref handle) = asset_handles.sword_gltf {
+        if gltfs.get(handle).is_some() {
+            loaded_count += 1;
+        }
+    }
+    if let Some(ref handle) = asset_handles.ui_font {
+        if fonts.get(handle).is_some() {
+            loaded_count += 1;
+        }
+    }
+    if let Some(ref handle) = asset_handles.jp_font {
+        if fonts.get(handle).is_some() {
             loaded_count += 1;
         }
     }

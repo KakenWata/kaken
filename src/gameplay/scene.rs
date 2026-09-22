@@ -1,78 +1,27 @@
+use super::map::MapColliderRoot;
+use super::map::MapColliderScene;
 use super::*;
-use crate::CullingTimer;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
 use bevy_third_person_camera::ThirdPersonCameraTarget;
-#[derive(Component)]
-pub struct MapSceneRoot;
 
-#[derive(Resource)]
-pub struct MapColliderScene(Entity);
+fn dragon_collision_shape() -> Collider {
+    let vertices = vec![
+        Vec3::new(-2.5, -10.0, -2.0),
+        Vec3::new(2.5, -10.0, -2.0),
+        Vec3::new(-2.5, -10.0, 2.0),
+        Vec3::new(2.5, -10.0, 2.0),
+        Vec3::new(-3.0, 0.0, -2.5),
+        Vec3::new(3.0, 0.0, -2.5),
+        Vec3::new(-3.0, 0.0, 2.5),
+        Vec3::new(3.0, 0.0, 2.5),
+        Vec3::new(-1.8, 10.0, -1.5),
+        Vec3::new(1.8, 10.0, -1.5),
+        Vec3::new(-1.8, 10.0, 1.5),
+        Vec3::new(1.8, 10.0, 1.5),
+    ];
 
-#[derive(Component)]
-pub struct MapChunkCulling;
-
-#[derive(Component)]
-pub struct MapColliderRoot;
-
-fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)> {
-    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
-    let positions = match positions {
-        bevy::render::mesh::VertexAttributeValues::Float32x3(positions) => positions
-            .iter()
-            .map(|[x, y, z]| Vec3::new(*x, *y, *z))
-            .collect::<Vec<_>>(),
-        _ => return None,
-    };
-
-    let mut min = Vec3::splat(f32::MAX);
-    let mut max = Vec3::splat(f32::MIN);
-    for pos in &positions {
-        min = min.min(*pos);
-        max = max.max(*pos);
-    }
-    let center = (min + max) * 0.5;
-    let half_extents = (max - min) * 0.5;
-
-    let indices = match mesh.indices() {
-        Some(bevy::render::mesh::Indices::U16(indices)) => indices
-            .chunks(3)
-            .filter_map(|chunk| {
-                if chunk.len() == 3 {
-                    Some([chunk[0] as u32, chunk[1] as u32, chunk[2] as u32])
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>(),
-
-        Some(bevy::render::mesh::Indices::U32(indices)) => indices
-            .chunks(3)
-            .filter_map(|chunk| {
-                if chunk.len() == 3 {
-                    Some([chunk[0], chunk[1], chunk[2]])
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>(),
-
-        None => (0..positions.len())
-            .step_by(3)
-            .filter_map(|i| {
-                if i + 2 < positions.len() {
-                    Some([i as u32, (i + 1) as u32, (i + 2) as u32])
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>(),
-    };
-    if positions.is_empty() || indices.is_empty() {
-        return None;
-    }
-
-    Some((positions, indices, center, half_extents))
+    Collider::convex_hull(vertices).unwrap_or_else(|| Collider::cuboid(2.0, 2.0, 2.0))
 }
 
 pub fn setup_game(
@@ -117,25 +66,34 @@ pub fn setup_game(
         node,
     });
 
-    let dragon_entity = commands.spawn((
-        GameplayEntity,
-        Dragon,
-        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
-        Transform::from_xyz(-3.0, 10.0, 5.0).with_scale(Vec3::splat(0.5)),
-        RigidBody::Static,
-        Collider::cuboid(2.0, 2.0, 2.0),
-        super::character::Character::new(
-            1000,
-            1000,
-            100,
-            100,
-            2,
-            Vec3::new(2.0, 2.0, 2.0),
-            super::character::damage::Team::Enemy,
-        ),
-    )).id();
-    
-    println!("Dragon spawned with Character component, entity: {:?}", dragon_entity);
+    let _dragon_entity = commands
+        .spawn((
+            GameplayEntity,
+            Dragon,
+            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
+            Transform::from_xyz(-3.0, 10.0, 5.0).with_scale(Vec3::splat(0.5)),
+            GlobalTransform::default(), // world position for attack zone checks
+            RigidBody::Static,
+            dragon_collision_shape(),
+            super::character::Character::new(
+                1000,
+                1000,
+                100,
+                100,
+                2,
+                // Hit volume (full size: width, height, depth) used by the attack
+                // zone checks in damage.rs. The boss entity hovers at y = 10 and its
+                // mesh is several units across, so the volume is tall enough to be
+                // reached from the arena floor: it spans y = 0..20 around the
+                // entity origin. See [B1] / [B5] in memo2.txt.
+                Vec3::new(6.0, 20.0, 6.0),
+                super::character::damage::Team::Enemy,
+            ),
+            super::dragon::DragonBehavior::default(),
+            super::dragon::DragonActCues::default(),
+            super::dragon::PlaceholderAnimator::default(),
+        ))
+        .id();
 
     // Sky
     let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
@@ -200,6 +158,7 @@ pub fn setup_game(
                 pitch: 0.0,
             },
             Transform::from_xyz(0.0, 5.5, 5.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+            GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
             Collider::cuboid(0.3, 0.6, 0.3),
         ))
@@ -214,40 +173,15 @@ pub fn setup_game(
                 100,
                 100,
                 2,
-                Vec3::new(0.0, 0.0, 0.0),
+                // Hit volume (full size: width, height, depth) used by the
+                // attack zone checks in damage.rs. Roughly a capsule around the
+                // player model, so boss attacks can reach the player body and
+                // not just its exact origin. See [B1] / [B5] in memo2.txt.
+                Vec3::new(0.8, 1.8, 0.8),
                 super::character::damage::Team::Player,
             ),
         ))
         .id();
-    // // Player (solo only)
-    // let player_entity = commands
-    //     .spawn((
-    //         GameplayEntity,
-    //         Player,
-    //         LocalPlayer,
-    //         LookAngles {
-    //             yaw: 0.0,
-    //             pitch: INITIAL_PITCH,
-    //         },
-    //         Transform::from_xyz(0.0, PLAYER_HEIGHT + 5.0 + 0.5, 5.0)
-    //             .looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
-    //         RigidBody::Dynamic,
-    //         Collider::cuboid(0.3, 0.6, 0.3),
-    //         SweptCcd::default(),
-    //         LockedAxes::ROTATION_LOCKED,
-    //         LinearVelocity::ZERO,
-    //         AngularVelocity::ZERO,
-    //         super::character::Character::new(
-    //             100,
-    //             100,
-    //             100,
-    //             100,
-    //             2,
-    //             Vec3::new(0.0, 0.0, 0.0),
-    //             super::character::damage::Team::Player,
-    //         ),
-    //     ))
-    //     .id();
 
     // Wrap the player model in a child entity with 180-degree Y rotation.
     commands.entity(player_entity).with_child((
@@ -258,65 +192,4 @@ pub fn setup_game(
     ));
 
     // Camera is spawned by GameCameraPlugin
-}
-
-fn is_floor(name: &Name) -> bool {
-    let n = name.as_str();
-    n.contains("geometry_520") || n.contains("geometry_521")
-}
-
-pub(super) fn manage_map_proximity_colliders(
-    mut commands: Commands,
-    _time: Res<Time>,
-    _culling_timer: ResMut<CullingTimer>,
-    meshes: Res<Assets<Mesh>>,
-    untracked_mesh_query: Query<
-        (
-            Entity,
-            &Mesh3d,
-            &GlobalTransform,
-            Option<&Name>,
-            Option<&ChildOf>,
-        ),
-        (Added<Mesh3d>, Without<MapChunkCulling>),
-    >,
-    _name_query: Query<&Name>,
-    _parent_query: Query<&ChildOf>,
-    _root_query: Query<&MapColliderRoot>,
-    _map_mesh_query: Query<(Entity, &GlobalTransform, &mut MapChunkCulling)>,
-    _player_query: Query<&GlobalTransform, With<Player>>,
-) {
-    for (entity, mesh3d, transform, name, _child) in untracked_mesh_query.iter() {
-        let Some(name) = name else {
-            continue;
-        };
-
-        if !name.as_str().starts_with("geometry") {
-            continue;
-        }
-        let Some(mesh) = meshes.get(&mesh3d.0) else {
-            continue;
-        };
-        let Some((vertices, indices, _, _)) = mesh_to_trimesh(mesh) else {
-            continue;
-        };
-        let vertices = vertices
-            .iter()
-            .map(|v| transform.transform_point(*v))
-            .collect::<Vec<_>>();
-        let collider = if is_floor(name) {
-            Collider::trimesh(vertices, indices)
-        } else {
-            match Collider::convex_hull(vertices) {
-                Some(c) => c,
-                None => {
-                    continue;
-                }
-            }
-        };
-        commands
-            .entity(entity)
-            .insert(collider)
-            .insert(RigidBody::Static);
-    }
 }
