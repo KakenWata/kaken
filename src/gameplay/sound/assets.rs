@@ -62,7 +62,7 @@ impl Default for SoundAssets {
 
 pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
     let sound_assets = SoundAssets {
-        bgm: asset_server.load("sound/bgm.mp3"),
+        bgm: asset_server.load("sound/bgm.wav"),
 
         // Player sounds
         player_footstep_stone: vec![

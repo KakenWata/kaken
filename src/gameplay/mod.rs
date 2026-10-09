@@ -18,13 +18,19 @@ mod map;
 pub use map::{MapChunkCulling, MapColliderRoot, MapColliderScene, MapSceneRoot};
 mod mesh;
 pub use mesh::mesh_to_trimesh;
+pub mod cursor;
 mod pause;
 pub mod player;
 mod scene;
 pub mod sound;
-pub use sound::SoundPlugin;
-
+use crate::menu::settings::{
+    cooldown_debug_toggle_button, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
+    keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons, settings_reset_button,
+    settings_save_button, settings_tab_buttons, sync_settings_ui_labels, update_settings_content,
+    volume_stepper_buttons,
+};
 use camera::GameCameraPlugin;
+pub use sound::SoundPlugin;
 
 pub struct GameplayPlugin;
 #[derive(Resource, Clone)]
@@ -47,10 +53,9 @@ impl Plugin for GameplayPlugin {
                 (
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
+                    pause::pause_settings_back_button,
                     dragon::start_dragon_animation,
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
-                    // Dragon attack entity hook: the attack is spawned immediately
-                    // after the state transition so the damage path and visuals stay aligned.
                     dragon::attack::spawn_dragon_attacks
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::update_dragon_behavior),
@@ -81,6 +86,26 @@ impl Plugin for GameplayPlugin {
                     player::player_walk_animation.run_if(in_state(AppState::InGame)),
                 ),
             )
+            // Settings UI: active in-game as well as in the start menu.
+            .add_systems(
+                Update,
+                (
+                    crate::menu::settings::settings_tab_buttons,
+                    crate::menu::settings::update_settings_content,
+                    crate::menu::settings::fps_toggle_button,
+                    crate::menu::settings::cooldown_debug_toggle_button,
+                    crate::menu::settings::fullscreen_toggle_button,
+                    crate::menu::settings::fov_stepper_buttons,
+                    crate::menu::settings::mouse_sensitivity_stepper_buttons,
+                    crate::menu::settings::volume_stepper_buttons,
+                    crate::menu::settings::keybind_buttons,
+                    crate::menu::settings::keybind_capture,
+                    crate::menu::settings::settings_reset_button,
+                    crate::menu::settings::settings_save_button,
+                    crate::menu::settings::sync_settings_ui_labels,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 (
@@ -91,10 +116,6 @@ impl Plugin for GameplayPlugin {
                 )
                     .run_if(in_state(AppState::InGame)),
             )
-            // Dev only ([C8]): automated combat verification harness. Inactive
-            // unless KAKEN_COMBAT_SELFTEST is set (see combat_selftest.rs). It
-            // injects real attack input, so it has to run before the attack
-            // input handler.
             .add_systems(
                 Update,
                 combat_selftest::drive_combat_selftest
@@ -123,24 +144,25 @@ impl Plugin for GameplayPlugin {
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
             )
+            .add_systems(
+                Update,
+                pause::pause_settings_back_button.run_if(in_state(AppState::InGame)),
+            )
             .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay)
             .add_observer(character::damage::damage_detection_collision_start);
 
-        // Opt-in combat verification harness ([C8]). It only starts when the
-        // env var is set to an explicit truthy value like "1" or "player".
-        // A stale/empty value must not turn the harness on during normal runs.
+        // Optional automated combat verification.
         if combat_selftest::selftest_enabled() {
             let selftest = combat_selftest::CombatSelfTest::from_env();
+
             info!(
                 "combat_selftest: enabled - mode {:?}: the player is held in front of the boss",
                 selftest.mode()
             );
+
             app.insert_resource(selftest);
-            // The harness runs with the game window in the background, where
-            // Bevy's default settings throttle the update rate (the measured
-            // combat rate becomes meaningless). Force continuous updates for
-            // the test run only.
+
             app.insert_resource(bevy::winit::WinitSettings {
                 focused_mode: bevy::winit::UpdateMode::Continuous,
                 unfocused_mode: bevy::winit::UpdateMode::Continuous,

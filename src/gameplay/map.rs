@@ -1,5 +1,5 @@
-use super::*;
 use super::mesh::mesh_to_trimesh;
+use super::*;
 use crate::CullingTimer;
 
 #[derive(Component)]
@@ -45,9 +45,9 @@ pub(super) fn manage_map_proximity_colliders(
             continue;
         };
 
-        if !name.as_str().starts_with("geometry") {
-            continue;
-        }
+        // if !name.as_str().starts_with("geometry") {
+        //     continue;
+        // }
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
         };

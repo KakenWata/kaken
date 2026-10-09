@@ -11,7 +11,7 @@ def process_all():
     output_file = input_file.replace(".glb", "_col.glb")
 
     if not os.path.exists(input_file):
-        print(f"エラー: {input_file} が見つかりません。")
+        print(f"エラー: {input_file} が見つかりません�?")
         return
 
     print("読み込み中...")
@@ -19,7 +19,7 @@ def process_all():
 
     hulls = []
     total_nodes = len(scene.graph.nodes_geometry)
-    print(f"全 {total_nodes} ノードを順次処理します。")
+    print(f"全 {total_nodes} ノ�?�ドを�?次処�?します�?")
 
     nodes = list(scene.graph.nodes_geometry)
 
@@ -31,11 +31,11 @@ def process_all():
         mesh = scene.geometry[geom_name].copy()
         mesh.apply_transform(transform)
 
-        # 極小メッシュはスキップ
+        # 極小メ�?シュはスキ�?�?
         if len(mesh.vertices) < 30:
             continue
 
-        # Landscapeはそのまま保持
+        # Landscapeはそ�?�まま保持
         if "landscape" in node_name.lower():
             hulls.append((node_name, mesh))
             continue
@@ -63,8 +63,8 @@ def process_all():
             processed_count += 1
 
         except Exception as e:
-            print(f"!! スキップ: {node_name}")
-            print(f"理由: {e}")
+            print(f"!! スキ�?�?: {node_name}")
+            print(f"�?由: {e}")
 
         # ETA表示
         elapsed = time.time() - start_time
@@ -78,10 +78,10 @@ def process_all():
             eta = datetime.now() + timedelta(seconds=eta_seconds)
 
             print(
-                f"経過: {elapsed/60:.1f}分 | "
-                f"平均: {avg:.2f}秒/メッシュ | "
+                f"経過: {elapsed/60:.1f}�? | "
+                f"平�?: {avg:.2f}�?/メ�?シュ | "
                 f"残り: {remaining} | "
-                f"完了予定: {eta.strftime('%Y-%m-%d %H:%M:%S')}"
+                f"完�?予�?: {eta.strftime('%Y-%m-%d %H:%M:%S')}"
             )
 
     print("\nシーン構築中...")
@@ -95,9 +95,9 @@ def process_all():
     total_elapsed = time.time() - start_time
 
     print("\n==============================")
-    print("変換完了！")
-    print(f"出力: {output_file}")
-    print(f"処理時間: {total_elapsed/60:.1f}分")
+    print("変換完�??�?")
+    print(f"出�?: {output_file}")
+    print(f"処�?時間: {total_elapsed/60:.1f}�?")
     print("==============================")
 
 

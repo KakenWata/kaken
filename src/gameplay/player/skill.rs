@@ -13,9 +13,6 @@ use crate::menu::settings::GameSettings;
 pub const ICE_CONE_DAMAGE: i32 = 25;
 pub const ICE_CONE_DURATION: f32 = 1.5;
 pub const ICE_CONE_RANGE: f32 = 4.0;
-pub const SKILL_A_MP_COST: i32 = 20;
-pub const SKILL_B_MP_COST: i32 = 30;
-pub const MP_REGEN_PER_SECOND: f32 = 10.0;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum PlayerSkillBind {
@@ -53,10 +50,8 @@ pub fn act_player_skill(
         // ============================================================
         if keys.just_pressed(bindings.skill_primary)
             && character_data.magic_a_cooldown <= 0.0
-            && character_data.mp >= SKILL_A_MP_COST
             && character_data.combat_state == CombatState::Idle
         {
-            character_data.mp -= SKILL_A_MP_COST;
             character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillA;
 
@@ -94,10 +89,8 @@ pub fn act_player_skill(
         // ============================================================
         if keys.just_pressed(bindings.skill_secondary)
             && character_data.magic_b_cooldown <= 0.0
-            && character_data.mp >= SKILL_B_MP_COST
             && character_data.combat_state == CombatState::Idle
         {
-            character_data.mp -= SKILL_B_MP_COST;
             character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillB;
 
@@ -177,17 +170,14 @@ pub fn decrease_cooltimes(
             *cooldown = (*cooldown - delta_time).max(0.0);
         }
 
-        if character_data.mp < character_data.max_mp {
-            character_data.mp = (character_data.mp as f32 + MP_REGEN_PER_SECOND * delta_time)
-                .min(character_data.max_mp as f32)
-                .round() as i32;
-        }
-
         // Individual combat cooldowns
         character_data.attack_cooldown = (character_data.attack_cooldown - delta_time).max(0.0);
         character_data.combo_timer = (character_data.combo_timer - delta_time).max(0.0);
         if character_data.combo_timer <= 0.0 {
             character_data.combo_step = 0;
+            if character_data.combat_state == CombatState::Attacking {
+                character_data.combat_state = CombatState::Idle;
+            }
         }
         character_data.magic_a_cooldown = (character_data.magic_a_cooldown - delta_time).max(0.0);
         character_data.magic_b_cooldown = (character_data.magic_b_cooldown - delta_time).max(0.0);

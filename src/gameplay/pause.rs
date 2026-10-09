@@ -1,11 +1,28 @@
+use super::camera::TpsCamera;
 use bevy::app::AppExit;
 use bevy::prelude::*;
-use bevy_third_person_camera::ThirdPersonCamera;
 
 use super::*;
 use crate::UiFont;
+use crate::menu::settings::{SettingsBackButton, SettingsPanel, create_settings_panel};
 
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
+    // Settings panel is created separately from the pause menu.
+    commands
+        .spawn((
+            GameplayEntity,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+        ))
+        .with_children(|parent| {
+            create_settings_panel(parent, &ui_font);
+        });
+
+    // Pause menu
     commands
         .spawn((
             GameplayEntity,
@@ -18,83 +35,132 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.65)),
         ))
-        .with_child((
-            Node {
-                width: Val::Px(220.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(12.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            children![
-                (
-                    PauseResumeButton,
-                    Button,
+        .with_children(|parent| {
+            parent
+                .spawn((
                     Node {
-                        width: Val::Px(200.0),
-                        height: Val::Px(50.0),
+                        width: Val::Px(320.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(14.0),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
+                        padding: UiRect::all(Val::Px(28.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgb(0.2, 0.75, 0.4)),
-                    children![(
-                        Text::new("Resume"),
+                    BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.95)),
+                    BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.6)),
+                ))
+                .with_children(|panel| {
+                    // Title
+                    panel.spawn((
+                        Text::new("PAUSED"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(26.0),
+                            font_size: FontSize::Px(34.0),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
-                    )]
-                ),
-                (
-                    PauseHomeButton,
-                    Button,
-                    Node {
-                        width: Val::Px(200.0),
-                        height: Val::Px(50.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.2, 0.4, 0.75)),
-                    children![(
-                        Text::new("Home"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(26.0),
+                        TextColor(Color::srgb(0.35, 0.72, 0.95)),
+                        Node {
+                            margin: UiRect::bottom(Val::Px(12.0)),
                             ..default()
                         },
-                        TextColor(Color::WHITE),
-                    )]
-                ),
-                (
-                    PauseQuitButton,
-                    Button,
-                    Node {
-                        width: Val::Px(200.0),
-                        height: Val::Px(50.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.75, 0.2, 0.2)),
-                    children![(
-                        Text::new("Quit"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(26.0),
+                    ));
+
+                    // Resume
+                    panel.spawn((
+                        PauseResumeButton,
+                        Button,
+                        Node {
+                            width: Val::Px(250.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
                             ..default()
                         },
-                        TextColor(Color::WHITE),
-                    )]
-                )
-            ],
-        ));
+                        BackgroundColor(Color::srgb(0.2, 0.65, 0.35)),
+                        children![(
+                            Text::new("Resume"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(22.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        )],
+                    ));
+
+                    // Settings
+                    panel.spawn((
+                        PauseSettingsButton,
+                        Button,
+                        Node {
+                            width: Val::Px(250.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.15, 0.35, 0.55)),
+                        children![(
+                            Text::new("Settings"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(22.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        )],
+                    ));
+
+                    // Home
+                    panel.spawn((
+                        PauseHomeButton,
+                        Button,
+                        Node {
+                            width: Val::Px(250.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.3, 0.65)),
+                        children![(
+                            Text::new("Home"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(22.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        )],
+                    ));
+
+                    // Quit
+                    panel.spawn((
+                        PauseQuitButton,
+                        Button,
+                        Node {
+                            width: Val::Px(250.0),
+                            height: Val::Px(48.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.65, 0.18, 0.18)),
+                        children![(
+                            Text::new("Quit"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(22.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                        )],
+                    ));
+                });
+        });
 }
 
 pub(super) fn cleanup_gameplay(
@@ -121,7 +187,7 @@ pub(super) fn toggle_pause_menu(
     keys: Res<ButtonInput<KeyCode>>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
-    mut camera_query: Query<&mut ThirdPersonCamera>,
+    mut camera_query: Query<&mut TpsCamera>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
@@ -139,7 +205,7 @@ pub(super) fn toggle_pause_menu(
 
     // Update ThirdPersonCamera cursor lock state - this will handle cursor visibility and locking
     if let Ok(mut camera) = camera_query.single_mut() {
-        camera.cursor_lock_active = !pause_menu.open;
+        camera.cursor_lock_active = pause_menu.open;
     }
 }
 
@@ -155,12 +221,16 @@ pub(super) fn pause_menu_buttons(
         ),
         (
             Changed<Interaction>,
-            Or<(With<PauseResumeButton>, With<PauseHomeButton>, With<PauseQuitButton>)>,
+            Or<(
+                With<PauseResumeButton>,
+                With<PauseHomeButton>,
+                With<PauseQuitButton>,
+            )>,
             With<Button>,
         ),
     >,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
-    mut camera_query: Query<&mut ThirdPersonCamera>,
+    mut camera_query: Query<&mut TpsCamera>,
     mut app_exit: MessageWriter<AppExit>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
@@ -207,6 +277,43 @@ pub(super) fn pause_menu_buttons(
                     *color = BackgroundColor(Color::srgb(0.75, 0.2, 0.2));
                 }
             }
+        }
+    }
+}
+pub(super) fn pause_settings_back_button(
+    interactions: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<crate::menu::settings::SettingsBackButton>,
+        ),
+    >,
+    mut settings_query: Query<
+        &mut Visibility,
+        (
+            With<crate::menu::settings::SettingsPanel>,
+            Without<PauseMenuRoot>,
+        ),
+    >,
+    mut pause_query: Query<
+        &mut Visibility,
+        (
+            With<PauseMenuRoot>,
+            Without<crate::menu::settings::SettingsPanel>,
+        ),
+    >,
+) {
+    for interaction in &interactions {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+
+        for mut visibility in &mut settings_query {
+            *visibility = Visibility::Hidden;
+        }
+
+        for mut visibility in &mut pause_query {
+            *visibility = Visibility::Visible;
         }
     }
 }

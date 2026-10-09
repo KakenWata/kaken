@@ -1,11 +1,11 @@
 use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::Character;
-use crate::gameplay::combat::{CombatState, GuardLevel};
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
+use crate::gameplay::combat::{CombatState, GuardLevel};
 use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
-use avian3d::prelude::*;
-use avian3d::dynamics::rigid_body::RigidBody;
 use avian3d::dynamics::rigid_body::LinearVelocity;
+use avian3d::dynamics::rigid_body::RigidBody;
+use avian3d::prelude::*;
 use bevy::prelude::*;
 
 // ============================================================================
@@ -23,6 +23,7 @@ pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
 /// Distance in front of the player where the melee zone (and the sword mesh)
 /// is placed.
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
+pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
 /// Hit radius of each homing sword (around the sword position).
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 
@@ -98,50 +99,49 @@ pub fn spawn_homing_sword(
         + player_transform.back() * 1.5
         + player_transform.right() * side_offset
         + player_transform.up() * 0.6;
-commands.spawn((
-    // IMPORTANT:
-    // Without this the GLTF scene is loaded but not actually
-    // attached to the spawned entity.
-    WorldAssetRoot(sword_scene),
-    GameplayEntity,
-    Transform {
-        translation: spawn_position,
-        scale: Vec3::splat(0.5),
-        ..default()
-    },
-
-    GlobalTransform::default(),
-    HomingSword {
-        target: target_entity,
-
-        timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
-
-        duration: HOMING_SWORD_DURATION,
-
-        // Height of the arc
-        arc_radius: 2.5,
-
-        start_position: spawn_position,
-
-        // Temporary control position.
-        //
-        // The actual target position is calculated during update.
-        control_position: spawn_position,
-
-        side_offset,
-
-        damage: HOMING_SWORD_DAMAGE,
-
-        // Damage is applied via the attack zone check in update_homing_swords
-        // (apply_zone_damage), not through physics collision. See damage.rs.
-        hit: AttackHits {
-            targets: Vec::new(),
+    commands.spawn((
+        // IMPORTANT:
+        // Without this the GLTF scene is loaded but not actually
+        // attached to the spawned entity.
+        WorldAssetRoot(sword_scene),
+        GameplayEntity,
+        Transform {
+            translation: spawn_position,
+            scale: Vec3::splat(0.5),
+            ..default()
         },
-    },
-    RigidBody::Dynamic,
-    Collider::cuboid(0.2, 0.2, 0.8),
-    LinearVelocity::default(),
-));
+        GlobalTransform::default(),
+        HomingSword {
+            target: target_entity,
+
+            timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
+
+            duration: HOMING_SWORD_DURATION,
+
+            // Height of the arc
+            arc_radius: 2.5,
+
+            start_position: spawn_position,
+
+            // Temporary control position.
+            //
+            // The actual target position is calculated during update.
+            control_position: spawn_position,
+
+            side_offset,
+
+            damage: HOMING_SWORD_DAMAGE,
+
+            // Damage is applied via the attack zone check in update_homing_swords
+            // (apply_zone_damage), not through physics collision. See damage.rs.
+            hit: AttackHits {
+                targets: Vec::new(),
+            },
+        },
+        RigidBody::Dynamic,
+        Collider::cuboid(0.2, 0.2, 0.8),
+        LinearVelocity::default(),
+    ));
 }
 
 /// Update all homing ice swords.
@@ -158,7 +158,12 @@ pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword, &mut LinearVelocity)>,
+    mut sword_query: Query<(
+        Entity,
+        &mut Transform,
+        &mut HomingSword,
+        &mut LinearVelocity,
+    )>,
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
@@ -330,13 +335,14 @@ pub fn handle_normal_attack(
             commands.spawn((
                 WorldAssetRoot(sword_scene),
                 GameplayEntity,
-                    Transform {
-        translation: transform.translation + transform.forward() * SWORD_ATTACK_FORWARD_OFFSET,
-        scale: Vec3::splat(0.5),
-        ..default()
-    },
+                Transform {
+                    translation: transform.translation
+                        + transform.forward() * SWORD_ATTACK_FORWARD_OFFSET
+                        + Vec3::Y * SWORD_ATTACK_HEIGHT_OFFSET,
+                    scale: Vec3::splat(0.5),
+                    ..default()
+                },
                 GlobalTransform::default(),
-
                 SwordAttack {
                     duration: SWORD_ATTACK_DURATION,
                     timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
@@ -367,7 +373,12 @@ pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut attack_query: Query<(Entity, &mut Transform, &mut SwordAttack, &mut LinearVelocity)>,
+    mut attack_query: Query<(
+        Entity,
+        &mut Transform,
+        &mut SwordAttack,
+        &mut LinearVelocity,
+    )>,
     player_query: Query<&Transform, (With<crate::gameplay::Player>, Without<SwordAttack>)>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
@@ -388,8 +399,8 @@ pub fn update_sword_attacks(
         // Attack zone: in front of the player, or - if the player is gone -
         // around the sword itself.
         let zone_center = if let Some(player_transform) = player_transform {
-            let center =
-                player_transform.translation + player_transform.forward() * SWORD_ATTACK_FORWARD_OFFSET;
+            let center = player_transform.translation
+                + player_transform.forward() * SWORD_ATTACK_FORWARD_OFFSET;
             transform.translation = center;
             transform.rotation = player_transform.rotation;
             center

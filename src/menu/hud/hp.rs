@@ -13,9 +13,6 @@ pub(crate) struct HpBarsRoot;
 pub(crate) struct PlayerHpBar;
 
 #[derive(Component)]
-pub(crate) struct PlayerMpBar;
-
-#[derive(Component)]
 pub(crate) struct DragonHpBar;
 
 #[derive(Component)]
@@ -165,44 +162,6 @@ pub(crate) fn setup_hp_bars(mut commands: Commands, ui_font: Res<UiFont>) {
                     ));
                 });
             });
-
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: Val::Px(20.0),
-                    left: Val::Auto,
-                    right: Val::Auto,
-                    width: Val::Px(200.0),
-                    height: Val::Px(12.0),
-                    margin: UiRect::horizontal(Val::Auto),
-                    ..default()
-                },
-                PlayerMpBar,
-            ))
-            .with_children(|bar| {
-                bar.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        border: UiRect::all(Val::Px(1.0)),
-                        ..default()
-                    },
-                    BorderColor::all(Color::WHITE),
-                    BackgroundColor(Color::srgb(0.02, 0.05, 0.16)),
-                ))
-                .with_children(|bg| {
-                    bg.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(100.0),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.15, 0.45, 1.0)),
-                        HpBarImage,
-                        PlayerMpBar,
-                    ));
-                });
-            });
         });
 }
 
@@ -220,7 +179,6 @@ pub(crate) fn update_hp_bars(
     mut hp_bars: ParamSet<(
         Query<&mut Node, (With<HpBarImage>, With<PlayerHpBar>)>,
         Query<&mut Node, (With<HpBarImage>, With<DragonHpBar>)>,
-        Query<&mut Node, (With<HpBarImage>, With<PlayerMpBar>)>,
     )>,
 ) {
     // Update Player HP bar fill width
@@ -229,14 +187,6 @@ pub(crate) fn update_hp_bars(
             let hp_ratio = player_character.hp as f32 / player_character.max_hp as f32;
             // Change width based on HP ratio (progress bar style)
             player_node.width = Val::Percent(hp_ratio * 100.0);
-        }
-        if let Ok(mut mp_node) = hp_bars.p2().single_mut() {
-            let mp_ratio = if player_character.max_mp > 0 {
-                player_character.mp as f32 / player_character.max_mp as f32
-            } else {
-                0.0
-            };
-            mp_node.width = Val::Percent(mp_ratio.clamp(0.0, 1.0) * 100.0);
         }
     }
 

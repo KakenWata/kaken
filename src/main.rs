@@ -56,6 +56,7 @@ fn main() {
             GameClearPlugin,
             GameOverPlugin,
             gameplay::GameplayPlugin,
+            gameplay::cursor::CursorPlugin,
         ))
         .add_systems(
             Startup,

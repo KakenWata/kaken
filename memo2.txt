@@ -1,482 +1,251 @@
-================================================================================
-0. プロジェクト概要
-================================================================================
-
-ゲーム: COLD COLOSSEUM
-種別  : 3Dハイスピード・アクション（プレイヤー vs ドラゴンのボスバトル）
-環境  : Rust / Bevy 0.19 / avian3d(物理) / Windows
-操作  : WASD移動・マウス視点・左クリック近接攻撃・右クリックガード(3段階チャージ)
-        Q=スキルA(氷の追尾剣x3) / E=スキルB(氷の範囲攻撃・エフェクト未実装)
-        Space+方向=ドッジ / Shift=ダッシュ
-既存  : スタートメニュー/設定/ローディング/ポーズ(Resume付き)/ゲームクリア/ゲームオーバー画面、
-        HPバー・ボス名(フェーズ表示)・スキルHUD・FPS表示、効果音一式、ダメージ数値(未完成)
-
-ソース構成（2026/09/22 時点・再構成後）:
-  src/main.rs                      … 起動・AppState・UiFont/CullingTimer
-  src/gameplay/
-      mod.rs … プラグイン配線（re-export で旧パス互換）
-      constants.rs components.rs combat.rs character.rs camera.rs dragon.rs
-      pause.rs player.rs scene.rs map.rs mesh.rs
-      character/damage.rs
-      player/attack.rs player/skill.rs
-      sound/…(mod, assets, settings, playback)
-  src/menu/
-      mod.rs game_clear.rs game_over.rs loading.rs start.rs settings.rs
-      settings/…(components, panel, handlers, persistence)
-      hud/…(mod, fps, skill, hp)
-
-★ 最重要の既知症状: 「攻撃が当たらず HP が減らない」
-  -> セクション1 [C5] / セクション2 [B1] を必ず参照すること。
-
-
-================================================================================
-1. 技術的制約（最重要・必ず尊重すること）
-================================================================================
-
-[C1] ドラゴンは未リギング
-    - 現在のドラゴンは「Dragon_Baked_Actions.glb(91MB)」を1ノード repeat 再生しているだけで、
-      本格的なリギング（ボーン+複数アニメーションクリップ）は「今後」実装予定。
-    - 【設計原則】ドラゴン関連はすべて「挙動(Behavior)」と「見た目表現(Presentation)」を分離する。
-      + 挙動側: DragonBehavior 状態機械（Idle → Telegraph → Attack → Recover、HPでフェーズ）
-      + 表現側: 現状は PlaceholderAnimator（変形・発光・エフェクト・サウンド）→
-                将来は RiggedAnimator（AnimationPlayer の clip 再生）に差し替える。
-      + 差し替えは「1箇所」で済むように、DragonAct（演技中アクションの宣言）を間にかます。
-    - 攻撃は「ドラゴンメッシュ自身」ではなく「spawn した攻撃エンティティ」
-      （DamageArea + Collider）で実現すること。アニメがなくても成立する。
-    - 攻撃のタイミングは AttackPattern テーブル（予兆/発生/硬直の秒数データ）で定義。
-      アニメーション長はコードに埋め込まない。
-    - テレグラフ（攻撃予兆）はアニメに依存しない手段で出す:
-      地面の範囲マーカー / 体色点滅 / サウンド / スクリーンシェイク。
-    - 炎テクスチャ(Ani_Fire_A.png, Fire_A_2.png)・ドラゴン音
-      (dragon_fire_*.wav, dragon_breath_*.wav, dragon_footstep_1.wav) は
-      既にアセットに存在するが未使用 → 優先的に活用する。
-
-[C2] 依存バージョン固定
-    - bevy 0.19 / avian3d 0.7 / bevy_third_person_camera(git, branch=main)。
-    - ビルド成功例あり（console.txt は過去の取得失敗ログ。マージしないこと）。
-    - パッケージ追加・メジャーバージョン変更は慎重に。不要な追加はしない。
-
-[C3] 外部参照パスの互換を維持
-    - リファクタ時は以下を原則「そのまま解決できる形」に保つ:
-        crate::menu::settings::*        （GameSettings, KeyBindingAction 等）
-        crate::menu::hud::*            （HudPlugin）
-        crate::gameplay::sound::*      （SoundAssets, SoundSettings, play_* 関数）
-    - 各ディレクトリ化の際は mod.rs の「pub use 再エクスポート」で旧パスを維持する。
-
-[C4] 状態の一貫性
-    - ダメージ判定は「物理コライダー + DamageArea」に一本化する方向。
-      現在は attack.rs 内の手動距離判定(distance < 2.0) と damage.rs の
-      On<CollisionStart> 判定の2系統が混在 → 統一作業時にハードコードを排除。
-
-[C5] 既知のバグ・問題（作業時に対処 or 遵守）
-    - 【重大】攻撃が当たらず HP が減らない（[B1] 参照）。
-      プレイヤー攻撃・ドラゴン攻撃ともにダメージ経路が成立していない。
-      まず [B1] を直すこと。直るまで「戦闘は成立しない」前提で作業する。
-    - ポーズ中にドラゴンAIのタイマーが進む（[B3]）。
-    - 攻撃パターン選択がブレス固定（[B4]）。
-    - mp / max_mp が未使用。
-    - is_invincible が未使用（二重管理）（[B7]）。
-
-[C6] 作業ごとの動作確認
-    - 変更後は必ず `cargo check`（最終的に `cargo build`）を通してから完了報告すること。
-    - 物理演算・ゲームバランスの変更は数値の根拠をコメントに残すこと。
-
-[C7] トークン上限対策（途中放棄・未完了放棄の禁止）
-    - 【基本】1回のセッションでは必ず「1タスクずつ」完了させる。複数タスクに並行で手を出さない。
-      タスクとは [P0-1] のようなタスクID単位（大きい場合は AI 側で適切にサブ分割し、
-      サブ分割ごとに完了報告する）。
-    - 【責任範囲の明確化】作業開始時に「このセッションで完了させる範囲」を最初に宣言する。
-      宣言した範囲はトークンが足りている限り最後まで完了させ、途中放棄しない。
-    - 【トークン残量が少なくなったら】
-      1) 進行中のタスク（サブ分割単位）を「区切りの良い完了地点」まで持っていく。
-         物理的に不可能な場合のみ、直前までに完了したサブタスクの完了地点で一旦止める。
-      2) 途中状態を絶対に「完了」と報告しない。ファイルを中途半端に置いたまま放置しない。
-      3) 必ず以下を記録してから終了する:
-         - 完了済み: どのタスク/サブタスクをここまで終えたか
-         - 未完了: 次に何をやるべきか（ファイル・関数・行番号・残りの作業量）
-         - 最終確認: その時点で cargo check が通る状態かどうか（通らなければその理由）
-      4) 途中で止まった場合、次回セッションの AI がその記録だけで
-         「未完了箇所から再開」できる状態（引き継ぎメモ）を残す。
-    - 【禁止事項】
-      - タスクAの途中で別タスクBに飛びつくこと
-      - 「残りは次の人に任せる」だけ言って無限に手を付けること（範囲が確定したら
-        完了報告をするか、引き継ぎメモと共に明示的に止める）
-      - コードを壊したまま（未コンパイルのまま）その場を離れること
-
-[C8] 戦闘機能の修正後は「ヒット → HP減少 → ゲーム終了遷移」を必ず確認
-    - 「攻撃が当たらない / HP が減らない」は本プロジェクトの最重要バグ（[B1]）。
-    - 攻撃判定・ダメージ経路に触れた変更は、cargo check に加えて
-      実際に動作確認し
-        「攻撃が当たる → 敵/味方の HP が減る → GameClear / GameOver に遷移する」
-      ことを確認してから完了報告すること。
-    - 動作確認ができない環境では、その旨と想定挙動を報告書に明記すること。
-
-    【自動検証ハーネス（2026/09/22 追加）】
-    `src/gameplay/combat_selftest.rs` を使うと、実プレイなしで
-    「攻撃 → HP減少 → 遷移」まで確認できる。通常起動では完全に無効（リソースが
-    存在しないのでシステムもスケジュールされない）。手順:
-
-        cargo build
-        $env:KAKEN_COMBAT_SELFTEST = "1"
-        .\target\debug\kaken.exe 2> selftest.log      # 標準エラーにログが出る
-
-    内容:
-      - スタートメニューで 2 秒待ってから Start ボタンと同じ遷移（→ Loading）を行う
-        （ハーネスはマウスクリックができないため）。
-      - InGame 中はプレイヤーをボス前方（0,1,5）に固定・ボスへ向け、
-        `ButtonInput<MouseButton>` に実クリック相当の press/release を注入する。
-        よって `handle_normal_attack` → `update_sword_attacks` → `apply_zone_damage`
-        → `damage_detection` は本番と同一コードが動く。
-      - 1 秒ごとに `boss_hp` / `player_hp` を info! 出力。
-      - InGame を抜けたら結果（遷移先 state）を info! 出力してアプリを終了。
-      - 180 秒間ダメージが 1 も入らなければ FAILED を error! 出力し exit code 1。
-      - 非フォーカス時の更新抑制でフレームレートが落ちないよう、このときだけ
-        `WinitSettings` を Continuous にしている。
-
-    判定（期待値）:
-      - 成功: `boss_hp` が 1000 から減り続け、約 34 秒で `result state = GameClear`。
-        ノーマルアタック 15 ダメージ × クールダウン 0.5s = 毎秒 30。
-      - 失敗: `boss_hp` が 1000 のまま / FAILED ログ。
-      - プレイヤー被弾（GameOver）はドラゴン攻撃が未実装（[P0-1]）のため現状検証不能。
-        実装後に同ハーネスで `player_hp` の減少と `result state = GameOver` を確認すること。
-
-
-================================================================================
-2. 優先度とタスク一覧
-================================================================================
-
-■ 進捗（2026/09/23 時点）:
-  - [P3-1] 再構成: 完了（sound/ hud/ settings/ 分割、combat.rs constants.rs components.rs map.rs mesh.rs 新設）
-  - [P0-1] ドラゴンAI: 状態機械・AttackPattern・PlaceholderAnimator 実装済み（攻撃の実体は未）
-  - [P0-2] スキルB: DamageArea 付き球コライダー出現まで実装（視覚エフェクト未）
-  - [P0-3] GameOver: 画面追加済み（Retry 未）
-  - [P0-4] ダメージ判定: 物理ベースへ移行済み → ただし攻撃が当たらなくなった回帰を確認（[B1]）
-  - [B1] HPが減らない問題: **対処実装済み**（攻撃ゾーン方式 + damage_detection_total リセット）。
-    cargo check 通過。release ビルド起動テスト25秒通過（起動直後の Bevy B0001 クエリ衝突
-    panic を修正済み）。実戦での「攻撃→HP減少→遷移」の操作確認は未（[C8] 要対応）。
-    → **2026/09/22 追記: 完了＋自動検証済み**（詳細は [B1] の項）。
-  - [B1] 完了（2026/09/22）: ヒットボリューム方式の攻撃ゾーン + 近接ゾーンのプレイヤー固定
-    + 無敵時間の修復。自動戦闘テストで「HP 1000→0 → GameClear（t=34.2s）」を確認、WARN/ERROR なし。
-  - [B3] 完了（2026/09/22）: dragon.rs は既に pause 済みだったので、attack/skill/damage にも
-    `pause_menu.open` early return を追加（攻撃・クールダウン・無敵・スキルのタイマー停止）。
-  - [B4] 完了（2026/09/22）: 攻撃選択をフェーズ別の重み付き乱数へ（Breath/Charge/TailSweep 全到達）。
-    フェーズ別クールダウン倍率も追加。debug ビルドは選択結果をログ出力。
-  - [B5] 完了（2026/09/22）: damage.rs のモジュールドキュメントに当たり判定の運用ルールを明記。
-  - [B8] 完了（2026/09/22）: GameOver に Retry（→ Loading → InGame 再構築）と Title ボタンを追加。
-  - 自動検証ハーネス新設: `src/gameplay/combat_selftest.rs`（`KAKEN_COMBAT_SELFTEST=1` のときだけ有効）。
-  - [P2-1] cameraキー Tab 化 / [P2-2] Resume 追加 / [P2-3] println 削除 / [P2-4] loading 8アセット化: 済
-  - [P1-1] ヒットフィードバック: ダメージ数字(Text2d)、被弾スケール反応、短時間カメラ揺れを実装。ヒットストップと本格的なマテリアル色変更は未完了。
-  - [P1-2] MPシステム: スキルA/BのMP消費、時間回復、MP HUDバーを実装。
-  - [P1-3] コンボ: 通常攻撃3段（15/18/22ダメージ、0.9秒連携窓）とLv3ガードのパリィ反撃（受けたダメージを敵へ反射）を実装。溜め斬り・ダッシュ攻撃は未完了。
-  - [P2-5] ドラゴンHPバー: フェーズ表示とHP比率による緑→黄→赤の色変化を実装。
-  - [P2-6] スキルB演出: 氷色の半透明メッシュと既存サウンドを実装。結晶/刃の個別演出は未完了。
-  - [P2-7] ヒット時画面フィードバック: 短時間カメラ揺れを実装。
-  - [P3-2] アセットパス定数化 / [P3-3] ドラゴン凸包コライダー / [P3-4] README表記 / [P3-5] 旧コメントコード削除: 済
-  - [P3-6] dragon.rs 分割: PlaceholderAnimator、攻撃選択・パターン対応表、状態遷移本体を `dragon/presentation.rs` / `dragon/behavior.rs` へ分離完了。
-  - [P4-4] BGM: `assets/sound/bgm.mp3` を専用 AudioChannel でループ再生し、bgm_volume / sound_enabled に同期。
-  - 検証: cargo check、cargo test（11件）、cargo build --release、通常 cargo run、combat selftest の GameClear を確認済み。
-
-【P0.5：緊急バグ修正（2026/09/22 追記・作業開始前に必読）】
-
-[B1] 攻撃が当たらず HP が減らない（最重要・最優先）
-    - 進捗: ★完了（2026/09/22）。自動戦闘テストで実戦確認済み（[C8] 対応済み）。
-      実装内容:
-        1) 攻撃ゾーン方式（damage.rs apply_zone_damage）を
-           「攻撃球 vs キャラのヒットボリューム(AABB)」判定に変更。
-           ヒットボリュームは Character.damage_detection_scale（フルサイズ、最小0.2）で、
-           ボスは (6,20,6) = y 0..20 をカバー → 地上の近接でも y=10 のボスに届く。
-        2) 近接攻撃のゾーンを「プレイヤー前方 1.0」に固定し、プレイヤーに追従させた
-           （攻撃エンティティは見た目のみ。0.3s の攻撃中ずっと当たる）。
-        3) 各攻撃は AttackHits で「1攻撃=敵1体に1ヒット」。damage_detection_total の
-           適用後リセットも維持。
-        4) 【重要】無敵時間が完全に壊れていたのを修復:
-           `invincibility_timer.set(Box::new(Duration))` は `Reflect::set` に解決され
-           （Timer は Reflect 実装）、実行時に必ず Err になる無効コードだった
-           （= 無敵が一切かからない）。`set_duration` + `reset` に置き換え、
-           `tick_invincibility_timers`（Update, InGame）で減算するようにした。
-        5) GameClear 遷移時に出ていた「Entity despawned: ... invalid」警告を修正
-           （pause::cleanup_gameplay が「親も GameplayEntity な子」を二重 despawn していた）。
-    - 検証（自動）: `KAKEN_COMBAT_SELFTEST=1` で `target\debug\kaken.exe` を起動 →
-      ボスHP 1000 → 0（毎秒 30 = 2ヒット/秒ちょうど）→ t=34.2s で AppState::GameClear。
-      WARN/ERROR なし（既存の B0004 可視性警告のみ、戦闘とは無関係）。確認手順は [C8]。
-    - 症状: どの攻撃でも敵の HP が減らない（プレイヤー側も被弾しない）。
-      プレイヤー攻撃・ドラゴン攻撃の両方でダメージ経路が成立していない。
-    - 原因候補1（プレイヤー通常攻撃）:
-      - attack.rs の SwordAttack は spawn 直後 LinearVelocity::default()（=0）で静止。
-      - update_sword_attacks はタイマーを進めて despawn するだけで速度・攻撃判定が無い。
-      - ドラゴンは RigidBody::Static で動かない → CollisionStart がほぼ発生しない（実質空振り）。
-      - 手動距離チェック撤去（DamageArea 一本化）で回帰した可能性が高い。
-    - 原因候補2（ドラゴン攻撃）:
-      - dragon.rs の update_dragon_behavior は状態遷移（Telegraph→Attack→Recover）だけで、
-        DamageArea の spawn・移動・ダメージ付与が一切発生していない。
-    - 修正方針:
-      1) 近接攻撃は「攻撃中、プレイヤー前方の攻撃ゾーンを SpatialQuery で判定」する方式、
-         または SwordAttack に前方向の LinearVelocity を与えて斬撃を飛翔させる方式へ変更。
-      2) ドラゴン攻撃は Telegraph 終了→Attack 開始時に攻撃エンティティ（DamageArea 付き）を spawn。
-      3) 修正後は実機で「攻撃→HP減少→GameClear/GameOver」まで必ず確認する（[C8]）。
-    - 残タスク: ドラゴン側の攻撃実装（[P0-1]）。これが済むまで player の HP は減らない
-      （プレイヤー被弾＝GameOver 遷移も未検証）。
-      近接リーチは「ヒットボリューム方式」で解決済み（高度を下げる必要はなくなった）。
-      ただしボスの見た目上の当たり判定は未調整（メッシュ自体の原点と形が不明なため、
-      現状は entity 原点中心の (6,20,6) 箱。実プレイで見て詰めること）。
-
-[B2] ダメージ数値・ヒットフラッシュが「見えない処理」
-    - damage.rs の spawn_damage_number / spawn_hit_flash はコンポーネントと Transform を
-      置くだけで画面に何も出ない（ノーオペレーション）。
-    - 方針: ダメージ数値は hp バーと同じ Camera2d UI に Text で浮遊表示。
-      ヒットフラッシュは対象キャラの MeshMaterial3d.base_color を 0.2s 上書き。
-      実装が追いつかない間は spawn 自体を止める（無駄エンティティを作らない）。
-
-[B3] ポーズ中もドラゴンAIのタイマーが進む
-    - player.rs（L19,58）は pause_menu.open チェック済みだが、dragon.rs の
-      update_dragon_behavior / update_placeholder_animator は未チェック。
-      pause_menu.open の early return を追加する。
-    - 進捗: ★完了（2026/09/22）。dragon.rs 側は再構成時に実装済みだったので、
-      以下にも `pause_menu.open` early return を追加して「ポーズ中は世界が止まる」を統一した:
-        player/attack.rs  : update_sword_attacks / update_homing_swords /
-                            handle_normal_attack / handle_guard
-        player/skill.rs   : act_player_skill / update_ice_cone_attacks / decrease_cooltimes
-        character/damage.rs: damage_detection / tick_invincibility_timers
-      （攻撃の持続時間・ホーミング剣の飛翔・ガードチャージ・全クールダウン・無敵時間が止まる）
-
-[B4] 攻撃パターン選択が実質「ブレス固定」
-    - dragon.rs L183-187: 遷移が常に Telegraph(DragonAct::Breath)。
-    - select_attack_pattern の「behavior.state_timer as usize」は f32 を usize に強キャストしており
-      実質ただの定数（バグ）。rand クレートで重み付きランダム選択にし、
-      フェーズ（HP 50/25%）ごとに攻撃頻度・種類を変化させる。Charge / TailSweep が未使用。
-    - 進捗: ★完了（2026/09/22）。
-      - `select_attack_pattern` を「(AttackPattern, DragonAct) を返す重み付き乱数」に変更。
-        フェーズ別の重み: P1 [0.60, 0.25, 0.15] / P2 [0.45, 0.30, 0.25] / P3 [0.35, 0.30, 0.35]
-        （並び順は Breath, Charge, TailSweep）。
-      - `Telegraph(act)` に実際に選ばれた act を渡すようにし、`act_of()` で名前→DragonAct を解決。
-      - フェーズ別クールダウン倍率 `cooldown_scale`（P1 1.0 / P2 0.85 / P3 0.70）を追加し、
-        フェーズが進むほど手数が増えるようにした。
-      - debug ビルドでは選択結果を info! で出力（実機での確認用）。
-      - 自動戦闘テストのログで Breath(P1) → TailSweep(P2) → Breath(P3) と
-        選択が変化することを確認済み。
-
-[B5] 静止した敵への当たり判定の原則を決める
-    - 物理コライダー頼み（CollisionStart）だけでは静止敵に攻撃が通らない。
-      「プレイヤー側から攻撃ゾーンを張る（SpatialQuery 判定）」を基本とする。
-    - DamageArea は維持しつつ、判定方式・運用ルールをコメントに残す。
-    - 進捗: ★完了（2026/09/22）。damage.rs のモジュールドキュメントに 6 項目の
-      運用ルールを明記した（ゾーンが主・ヒットボリュームはデータ・1攻撃1ヒット・
-      ダメージ適用は damage_detection の1箇所・無敵は被弾側・物理衝突はフォールバック）。
-      実装は「SpatialQuery のシェイプキャスト」ではなく
-      「攻撃球 vs Character.damage_detection_scale の AABB」判定にした。
-      理由: 物理コライダーが攻撃範囲を覆っていない（ボスのコライダーは y=10 の 4x4x4、
-      戦闘は地上）ため、SpatialQuery でも CollisionStart と同じく空振りになる。
-      DamageArea + damage_detection_collision_start は接触する衝突用の追加経路として維持。
-
-[B6] dodge の直書きと定数の不整合
-    - combat.rs の DODGE_MAX_COOLDOWN=0.0 に対し player.rs は 1.0 を直書き。
-      DODGE_MAX_COOLDOWN=1.0 に直し、player.rs も定数を参照する。
-
-[B7] is_invincible の未使用フィールド
-    - Character に invincibility_timer と is_invincible が併存し、is_invincible は未使用。
-      削除するか timer へ集約する。
-    - 補足（2026/09/22）: [B1] の調査で `invincibility_timer.set(Box::new(Duration))` が
-      `Reflect::set` に解決される実行時ノーオペ（Err を捨てていた）と判明。
-      `set_duration` + `reset` + `tick_invincibility_timers` に修復済み。is_invincible の
-      削除は未実施（timer を正とする方針で進める）。
-
-[B8] GameOver に Retry がない
-    - game_over.rs は ESC→タイトルのみ。Retry ボタン（→ Loading → InGame 再セットアップ）を追加。
-    - 進捗: ★完了（2026/09/22）。「Retry」（AppState::Loading 経由で setup_game を再実行）と
-      「Title」ボタンを追加。ホバー/押下の色変化も既存 UI と同じ流儀で実装。
-      ESC → タイトルは維持。
-
-【P0：ゲームの中核を完成させる（最優先）】
-
-[P0-1] ドラゴンAIの実装（Behavior/Presentation 分離）
-    - 進捗: DragonAct / AttackPattern / DragonBehavior 状態機械 / PlaceholderAnimator は実装済み。
-    - 残: 攻撃の実体が無い（[B1] の原因候補2）。状態遷移だけが進み、
-      実際のダメージ・移動・攻撃エンティティが発生しない。
-    - やること（残）:
-      1) Telegraph 終了→Attack 開始で攻撃エンティティ（炎球=ブレス / 突進 / 尻尾）を spawn
-      2) 攻撃選択の乱数化＋フェーズ反映（[B4]）
-      3) 突進時のドラゴン移動（LinearVelocity）と当たり判定
-      4) 攻撃パターンごとのサウンド（dragon_fire / dragon_breath / dragon_footstep）使用
-    - 制約: [C1] を厳守。リギング完了時は RiggedAnimator 差し替えのみで済ませる。
-
-[P0-2] スキルB「氷の範囲攻撃」の実装
-    - 進捗: spawn_ice_cone_attack が DamageArea 付き球コライダーを spawn するところまで実装。
-    - 残: 視覚エフェクト（氷の結晶・地面を走る刃）[P2-6]、サウンド演出、および
-      「当たる＝敵 HP が減る」ことの確認（[B1] [C8]）。
-
-[P0-3] プレイヤー死亡(GameOver)フローの追加
-    - 進捗: AppState::GameOver / game_over.rs 実装済み（ESC→タイトル）。
-    - 残: Retry ボタン（→ Loading → InGame 再セットアップ）を追加（[B8]）。
-      被ダメージ時の赤オーバーレイ＋死亡演出。
-    - 注意: プレイヤーも現状 HP が減らないため、死亡遷移自体が発火しない。
-      [B1] を先行修正のこと。
-
-[P0-4] ダメージ判定の一本化
-    - 進捗: 手動距離判定を撤去し DamageArea + On<CollisionStart> に統一済み。
-    - 注意: この移行で通常攻撃が「剣が敵と重なって spawn された時しか当たらない」状態に
-      回帰した可能性が高い（= [B1] 原因候補1）。
-      → 静止敵相手の当たり判定は CollisionStart 頼みが不成立のため、
-        「攻撃ゾーン方式（SpatialQuery）」or「斬撃飛翔化」で再設計する（[B5]）。
-      無敵時間(0.5s)は「被弾側」の Character が一元管理することは維持。
-
-
-【P1：戦闘の深さと気持ちよさ】
-
-[P1-1] ヒットフィードバック
-    - ダメージ数値の浮遊表示 / ヒットストップ / ダメージフラッシュ /
-      敵被弾リアクション（未リギングなので変形ベース: ノックバック+フラッシュ）/ 斬撃エフェクト。
-
-[P1-2] MP システムの活用
-    - スキルA/B に MP 消費。時間経過で回復。HUD に MP バー追加。
-
-[P1-3] コンボ・攻撃拡充
-    - 進捗: 3連コンボ（15/18/22ダメージ、0.9秒連携窓）と、Lv3ガード時に
-      被ダメージを無効化して敵へ反射するパリィ反撃を実装。
-      残りは溜め斬り / ダッシュ攻撃、
-      CombatState の拡張と「攻撃中は全行動ブロック」制約の緩和。
-
-[P1-4] マジックナンバーとハードコードの整理
-    - skill.rs の KeyCode::KeyQ / KeyE 直書き（HUD側と分散）→ GameSettings.key_bindings を参照。
-    - 攻撃クールダウン・ダメージ値は Character 初期化の定数フィールドを参照。
-
-[P1-5] スキルHUD のクールダウン数値表示を完成
-    - hud/skill.rs の update_skill_cooldown_display は cooldown_value を計算するだけで
-      Text へ書き込んでいない。数値（または残り%）を表示する。
-
-[P1-6] スキルキーラベルを設定と連動
-    - hud/skill.rs の key_label()（"Q"/"E" 等）がハードコード。
-      GameSettings.key_bindings と連動し、キー変更が HUD に反映されるようにする。
-
-
-【P2：操作性・UI/UX】
-
-[P2-1] カメラのキーコンフリクト解消
-    - camera.rs: cursor_lock_key/KeyCode::Space を変更 or toggle無効化（ジャンプと競合）。
-
-[P2-2] ポーズメニュー強化
-    - Resume / Settings ボタンを追加。ポーズ中はゲーム内時刻停止を維持。
-
-[P2-3] デバッグ出力の整理
-    - hud.rs(l.623-638) と scene.rs(l.138) の println! を削除 or Debugビルド限定化。
-
-[P2-4] ローディング進捗の実態合わせ
-    - loading.rs は 4 アセットのみ計上。フォント/スカイ/剣/サウンド等もカウント対象へ。
-
-[P2-5] ドラゴンHPバーの強化
-    - hp_to_color(緑→黄→赤) をドラゴンバーに適用。ボス名・フェーズ表示追加。
-      進捗: ボス名＋フェーズ表示と緑→黄→赤の色変化を実装済み。
-
-[P2-6] スキルB の視覚エフェクト
-    - 進捗: 半透明の氷メッシュと combat_ice / combat_wind_cut を実装。
-      氷の結晶・地面を走る刃の個別演出は未完了。
-
-[P2-7] ヒット時の画面フィードバック
-    - 進捗: ダメージ数字、被弾スケール反応、短時間カメラ揺れを実装。
-      ヒットストップとマテリアル色変更は未完了。
-
-
-【P3：コード品質・保守性】
-
-[P3-1] ファイル再構成（詳細はセクション3）
-    - 進捗: 完了（sound/ hud/ settings/ 分割、combat/constants/components/map/mesh 新設、
-      skill.rs 削除。旧パス互換も維持）。
-[P3-2] アセットパス定数の一元化
-    - 進捗: constants.rs に集約済み。ただし loading.rs に同じ文字列の再定義が残るため、
-      loading.rs から constants を参照するように変更。
-[P3-3] ドラゴンのコライダー精度向上
-    - 進捗: cuboid(2,2,2) から、ドラゴン全体を覆う低ポリゴン convex hull へ変更。
-      リギング後の実メッシュ追従は将来調整。
-[P3-4] README の文字化け修正
-    - README が Shift_JIS/UTF-8 混在で文字化けしている。UTF-8 で整形。ゲーム仕様も追記。
-[P3-5] scene.rs の不要コード削除
-    - 旧プレイヤー spawn のコメントアウト（約30行）が残置。削除。
-[P3-6] dragon.rs（324行）の肥大化対応
-    - 進捗: 攻撃パターンの生成・更新は `dragon/attack.rs`、PlaceholderAnimator は
-      `dragon/presentation.rs`、攻撃選択・パターン対応表・状態遷移本体は
-      `dragon/behavior.rs` へ分離済み。P3-6 完了。
-
-
-【P4：将来（リギング完了後に実施）】
-
-[P4-1] RiggedAnimator の実装（PlaceholderAnimator と差し替え）
-[P4-2] ドラゴン複数クリップ再生（DragonAnimations のクリップ名→node マップ化）
-[P4-3] パーティクル強化（炎・氷・斬撃）
-[P4-4] BGM 実装
-    - 進捗: `assets/sound/bgm.mp3` を起動時から専用チャンネルでループ再生。
-      `GameSettings.bgm_volume` と `sound_enabled` の変更をリアルタイム反映。
-
-
-================================================================================
-3. ファイル再構成プラン（P3-1 の詳細）
-================================================================================
-
-■ 方針: 「名前を内容に合わせる」+「単一責任になるよう分割」+「旧パス互換維持([C3])」
-
-■ 現状の課題
-  - menu/settings.rs 1254行（最大）/ hud.rs 664行 / sound.rs 449行 / attack.rs 422行 が役割過多
-  - gameplay/skill.rs は孤立デッドコード（mod.rs から未参照）→ 削除
-  - ポーズUI用コンポーネントが mod.rs に在住（pause.rs との逆依存）
-  - settings_persistence.rs という冗長な名前
-
-■ 目標ツリー
-
-src/
-├── main.rs                        … 変更最小（CullingTimer は gameplay から参照可に）
-├── gameplay/
-│   ├── mod.rs                     … [維持]プラグイン配線（他モジュールの re-export で互換）
-│   ├── constants.rs               ← mod.rs の定数（速度・アセットパス）を移動
-│   ├── components.rs              ← mod.rs の中央タグ(Player/Dragon/LookAngles/PauseMenuState)を移動
-│   ├── camera.rs                  … そのまま
-│   ├── character.rs               … Character データモデルのみ（combat 系は下へ）
-│   ├── combat.rs                  ← character.rs から (CombatState/GuardLevel/クールダウン) を分割
-│   ├── character/damage.rs        … そのまま
-│   ├── dragon.rs                  … そのまま（アニメ＋将来のボスAI・DragonAct）
-│   ├── pause.rs                   ← mod.rs から PauseMenuRoot/Home/Quit を吸収
-│   ├── player.rs                  … 操作・移動（そのまま）
-│   ├── player/attack.rs           … 近接攻撃＋ガードのみ
-│   ├── player/homing_sword.rs     ← attack.rs から分割（ホーミング氷剣=飛翔弾）
-│   ├── player/skill.rs            … スキルA/B（そのまま）
-│   ├── scene.rs                   … setup_game（ワールド構築）のみ
-│   ├── map.rs                     ← scene.rs から（コライダー生成＋チャンクカリング）
-│   ├── mesh.rs                    ← scene.rs から（mesh_to_trimesh 汎用ユーティリティ）
-│   ├── sound/
-│   │   ├── mod.rs                 … SoundPlugin 配線＋旧API re-export
-│   │   ├── assets.rs              … SoundAssets＋load_sounds
-│   │   ├── settings.rs            … SoundSettings
-│   │   └── playback.rs            … play_* 関数群
-│   └── skill.rs                   ❌ 削除（デッドコード）
-└── menu/
-    ├── mod.rs                     … re-export（維持）
-    ├── game_clear.rs              … そのまま
-    ├── loading.rs                 … そのまま
-    ├── start.rs                   … スタートメニュー＋背景動画
-    ├── settings.rs                … プラグイン配線＋状態リソース＋re-export
-    ├── settings/
-    │   ├── components.rs          ← settings.rs のマーカーコンポーネント群
-    │   ├── panel.rs               ← settings.rs の create_settings_panel/spawn_*_tab/行ヘルパ
-    │   ├── handlers.rs            ← settings.rs のボタンハンドラ15種＋キーキャプチャ＋適用系
-    │   └── persistence.rs         ← settings_persistence.rs をリネーム
-    └── hud/
-        ├── mod.rs                 … HudPlugin 配線
-        ├── fps.rs                 … FPSオーバーレイ
-        ├── skill.rs               … スキルボタンHUD＋クールダウン表示
-        └── hp.rs                  … HPバー
-
-■ 注意
-  - Bevy の `use super::*;` はモジュールの階層関係を保てば自動追従するが、
-    ファイル移動後は必ず grep で `use crate::` / `use super::` 参照を確認すること。
-  - 分割作業の最後は必ず `cargo check` を実行してから完了報告すること。
-
-
-================================================================================
-4. 推奨作業順
-================================================================================
-
-  Phase 1（緊急）: [B1] HPが減らない問題 → [B5] 当たり判定の原則 → [B3] ポーズ停止
-      → [B4] 攻撃パターン選択 → [B8] GameOver Retry
-  Phase 2（P0仕上げ）: [P0-1] ドラゴン攻撃の実体化 → [P0-2] スキルB仕上げ
-      → [P0-3] GameOver仕上げ → [P0-4] 判定の再検証
-  Phase 3（P1）: [P1-1]〜[P1-6]（ヒットフィードバック/MP/コンボ/ハードコード/HUD）
-  Phase 4（P2）: [P2-1]〜[P2-7]（キー/ポーズ/デバッグ/ローディング/HPバー/エフェクト）
-  Phase 5（P3）: [P3-1]〜[P3-6]（再構成は済・定数/コライダー/README/整理）
-  Phase 6（P4）: [P4-1]〜[P4-4]（リギング後: アニメ差し替え/BGM 等）
+============================================================ COLD COLOSSEUM �J���󋵁E�^�X�N�Ǘ��h�L�������g ============================================================
+
+�ŏI�L�^�F2026�N9��24��
+
+�J�����F Rust / Bevy 0.19 / avian3d 0.7 / Windows
+
+============================================================
+
+�Q�[���T�v
+
+============================================================
+
+�� �Q�[�����e
+
+COLD COLOSSEUM �́A�v���C���[���h���S���Ɛ키 3D�n�C�X�s�[�h�A�N�V�����Q�[���B
+
+�� ������@
+
+WASD �F�ړ� �}�E�X �F���_���� ���N���b�N �F�ʏ�U�� �E�N���b�N �F�K�[�h�i3�i�K�`���[�W�j Q �F�X�L��A�i�ǔ�����X�̌� �~3�j E �F�X�L��B�i�X�͈͍̔U���j Space �{ ���� �F�h�b�W�i����j Shift �F�_�b�V�� Tab �F�J�[�\�����b�N�؂�ւ�
+
+�� �����ς݂̊�{�@�\
+
+�E�v���C���[��HP�EMP�Ǘ� �E�ʏ�U���ƃR���{ �E�X�L��A�E�X�L��B �E3�i�K�`���[�W�K�[�h�ƃp���B �E�h���S���̕����U���p�^�[�� �E�{�X�̃t�F�[�Y�ڍs �E�|�[�Y��� �E�Q�[���N���A��� �E�Q�[���I�[�o�[��� �EBGM�E���ʉ� �E�퓬��A�e�X�g
+
+============================================================
+
+���݂̊�����
+
+============================================================
+
+�� ��{�V�X�e��
+
+[��] �v���C���[�̒ʏ�U�� [��] �X�L��A�E�X�L��B [��] �K�[�h�E�p���B [��] �h���S����AI�E�U�� [��] �{�X�̃t�F�[�Y�ڍs [��] HP�EMP�E�{�XHP�o�[ [��] �Q�[���N���A�E�Q�[���I�[�o�[�̊�{�@�\ [��] BGM�E���ʉ��̊�{�@�\
+
+�� �������E���P�\��
+
+[��] �q�b�g�X�g�b�v [��] �a���G�t�F�N�g [��] ��e���̐Ԃ���ʉ��o [��] ��e���̃}�e���A���F�ω� [��] ��e���̃m�b�N�o�b�N [����] �h���S���̖{�i�I�ȃA�j���[�V����
+
+�� �r���h�E�e�X�g��
+
+�ߋ��̋L�^�F �Ecargo test�F11�� �Ecargo check�F�ʉߑz�� �Erelease build�F�ʉߑz��
+
+�� ���݂̃R�[�h�ŉ��߂Ď��s���A���ʂ��m�F���邱�ƁB
+
+============================================================
+
+�c�^�X�N�ꗗ
+
+============================================================
+
+[P0] �ŗD��F�퓬�̈��萫
+
+[P0-A] �����蔻��E�n�ʂ̍�������
+
+[ ] �{�X�ւ̍U���������������邩�m�F���� [ ] �����ڂƓ����蔻��̈ʒu�����킹�� [ ] �K���U���̍����E�͈͂𒲐����� [ ] DRAGONFEETOFFSET �Ȃǂ̒萔��������
+
+[P0-B] �Q�[���I�[�o�[���o
+
+[ ] ��e���ɉ�ʂ�Ԃ��t���b�V�������� [ ] HP��0�ɂȂ����Ƃ��̎��S���o��ǉ����� [ ] GameOver �ւ̑J�ڂ��m�F����
+
+[P1] �D��F�퓬�̋C�����悳
+
+[P1-1] �q�b�g�t�B�[�h�o�b�N
+
+[ ] �q�b�g�X�g�b�v��ǉ����� [ ] ��e���̃}�e���A���F�ω���ǉ����� [ ] �a���G�t�F�N�g��ǉ����� [ ] ��e���̃m�b�N�o�b�N��ǉ����� [ ] �_���[�W�����̕\���ʒu�𒲐�����
+
+[P1-2] �U���A�N�V�����̊g��
+
+[ ] ���ߎa���ǉ����� [ ] �_�b�V���U����ǉ����� [ ] �U�����̈ړ�����𐮗����� [ ] CombatState �̊Ǘ��𓝈ꂷ��
+
+[P1-3] �ݒ�̘A��
+
+[ ] �L�[�ݒ�ɉ����ăX�L���A�C�R����ύX���� [ ] �_���[�W�l��萔�ɏW�񂷂� [ ] �N�[���_�E���l��萔�ɏW�񂷂�
+
+[P2] ���D��FUI�E���o
+
+[P2-1] �|�[�Y���j���[
+
+[ ] �Q�[�����ɐݒ��ʂ��J����悤�ɂ��� [ ] Resume �ŃQ�[���ɕ��A�ł���悤�ɂ��� [ ] �ĊJ���ɐݒ���e���ێ����� [ ] �|�[�Y���ɃQ�[������������~���邱�Ƃ��m�F����
+
+[P2-3] �X�L��B�̉��o
+
+�S���F�킽��i�A�j���[�V�����쐬�j
+
+[ ] �X�̌����G�t�F�N�g��ǉ����� [ ] �n�ʂ𑖂�X�̃G�t�F�N�g��ǉ����� [ ] �U���͈̗͂\�����o�����P���� [ ] �A�j���[�V�����ƍU���^�C�~���O�����킹��
+
+[P3] ��D��F�ێ�E�h�L�������g
+
+[P3-1] README
+
+[ ] �r���h���@���L�ڂ��� [ ] �Q�[���̋N�����@���L�ڂ��� [ ] ������@���L�ڂ��� [ ] selftest �̎��s���@���L�ڂ���
+
+[P3-2] �R�[�h����
+
+[ ] �ǔ����̏����� homing_sword.rs �ɕ������� [ ] player/attack.rs �̐Ӗ��𐮗�����
+
+[P4] �����Ή��F�{�i�I�ȃA�j���[�V����
+
+[P4-1] ���M���O�Ή�
+
+[ ] PlaceholderAnimator �� RiggedAnimator �ɒu��������
+
+[P4-2] �A�j���[�V�����Ǘ�
+
+[ ] DragonAnimations ���������� [ ] �A�j���[�V�����N���b�v���ƃm�[�h��Ή��t����
+
+[P4-3] �p�[�e�B�N������
+
+[ ] ���̃G�t�F�N�g���������� [ ] �X�̃G�t�F�N�g���������� [ ] �a���G�t�F�N�g����������
+
+============================================================
+
+�������߂̍�Ə�
+
+============================================================
+
+�ySTEP 1�z �퓬�e�X�g
+
+�ړI�F�s��𑁊������ł���悤�ɂ���
+
+�ΏہF[P0-C]
+
+[ ] �{�X���j�e�X�g [ ] �v���C���[���S�e�X�g
+
+�ySTEP 2�z �����蔻��̒���
+
+�ړI�F�U����������������悤�ɂ���
+
+�ΏہF[P0-A]
+
+[ ] �{�X�̓����蔻�� [ ] �K���U���̍����E�͈� [ ] �n�ʂƂ̈ʒu�֌W
+
+�ySTEP 3�z �q�b�g���o�̒ǉ�
+
+�ړI�F�U���̎艞�������P����
+
+�ΏہF[P1-1]
+
+[ ] �q�b�g�X�g�b�v [ ] �F�t���b�V�� [ ] �a���G�t�F�N�g [ ] �m�b�N�o�b�N
+
+�ySTEP 4�z ���S���o�̒ǉ�
+
+�ΏہF[P0-B]
+
+[ ] �Ԃ���ʉ��o [ ] ���S���o [ ] GameOver �̓���m�F
+
+�ySTEP 5�z �U���A�N�V�����̊g��
+
+�ΏہF[P1-2] / [P1-3]
+
+[ ] ���ߎa��E�_�b�V���U�� [ ] �U�����̈ړ����� [ ] �ݒ�ƃL�[�\���̘A��
+
+�ySTEP 6�z UI�E�X�L�����o�̉��P
+
+�ΏہF[P2-1] / [P2-3]
+
+[ ] �|�[�Y���j���[ [ ] �X�L��B�̉��o [ ] ���[�f�B���O�̉��P
+
+�ySTEP 7�z �����E�����Ή�
+
+�ΏہF[P3] / [P4]
+
+[ ] README �̐��� [ ] �R�[�h�̐��� [ ] ���M���O�Ή� [ ] �p�[�e�B�N������
+
+============================================================
+
+�J�����̕K�{���[��
+
+============================================================
+
+�� �Z�p�\��
+
+�ERust / Bevy 0.19 / avian3d 0.7 ���ێ����� �E�s�v�� crate �̒ǉ�������� �E���W���[�A�b�v�f�[�g������� �E������ pub use �ɂ��݊������ێ�����
+
+�� �퓬����
+
+�E�_���[�W����� character/damage.rs �ɏW�񂷂� �E1��̍U���œ����G�ɑ��d�q�b�g���Ȃ��悤�ɂ��� �E���G���Ԃ� invincibility_timer �ŊǗ����� �E�|�[�Y���͍U���E�X�L���E�_���[�W�������~����
+
+�� �h���S���̎���
+
+�EAI�̋����ƃA�j���[�V�����𕪗����� �E�U������͍U���p�G���e�B�e�B�ƃ]�[���ŊǗ����� �E�U���^�C�~���O�� AttackPattern �ŊǗ����� �E�A�j���[�V�����Ɉˑ����Ȃ��\�����o���ێ�����
+
+�� ��ƃ��[��
+
+�E1�Z�b�V�����ɂ�1�^�X�N����{�Ƃ��� �E��ƌ�� cargo check �����s���� �E�\�Ȃ� cargo test �����s���� �E���f���͕ύX���e���L�^���� �E�e�X�g���ʂƖ������ӏ��������p�������Ɏc��
+
+============================================================
+
+�퓬�e�X�g�̎��s���@
+
+============================================================
+
+���s���FPowerShell
+
+�� �{�X���j�e�X�g
+
+$env:KAKENCOMBATSELFTEST = "1" cargo run
+
+���Ҍ��ʁF �{�X���j �� GameClear
+
+�� �v���C���[���S�e�X�g
+
+$env:KAKENCOMBATSELFTEST = "player" cargo run
+
+���Ҍ��ʁF �v���C���[���S �� GameOver
+
+�����t�@�C���F src/gameplay/combat_selftest.rs
+
+============================================================
+
+�����`�F�b�N���X�g
+
+============================================================
+
+�� �퓬
+
+[ ] �{�X��̓����蔻�肪���m [ ] �U�����������q�b�g���� [ ] �{�X���j�� GameClear �ɂȂ� [ ] �v���C���[���S�� GameOver �ɂȂ� [ ] �퓬�e�X�g������ɓ��삷��
+
+�� ���o
+
+[ ] �U���̃q�b�g�X�g�b�v�����삷�� [ ] ��e���̎��o���ʂ����삷�� [ ] ���S�E�N���A���o�����R [ ] �X�L��B�̉��o���������Ă���
+
+�� UI�E�V�X�e��
+
+[ ] �|�[�Y�E�ݒ肪����ɓ��삷�� [ ] ���[�f�B���O������ɓ��삷�� [ ] BGM�E���ʉ�������ɓ��삷��
+
+�� �r���h�E�ێ�
+
+[ ] cargo check ���������� [ ] cargo test ���������� [ ] release build ���������� [ ] README ����������Ă���
+
+============================================================
+
+���߂̖ڕW
+
+============================================================
+
+�ŏ��ɐ퓬�e�X�g�����s���A �{�X�̓����蔻��ƒn�ʂ̍����𒲐�����B
+
+���̌�A�q�b�g�X�g�b�v�E��e���o��ǉ����A �Ō��UI�ƃA�j���[�V��������������B
+
+�D�揇�ʁF
+
+�퓬�e�X�g
+�����蔻��̒���
+�q�b�g���o
+���S���o
+�U���A�N�V�����̊g��
+UI�E�X�L�����o�̉��P
+�R�[�h�����E���M���O
+
+============================================================ END OF DOCUMENT ============================================================

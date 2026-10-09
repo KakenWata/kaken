@@ -41,3 +41,12 @@ pub struct PauseQuitButton;
 
 #[derive(Component)]
 pub struct PauseHomeButton;
+
+#[derive(Component)]
+pub struct PauseSettingsButton;
+
+#[derive(Component)]
+pub struct PauseBackButton;
+
+#[derive(Component)]
+pub struct PauseSettingsRoot;

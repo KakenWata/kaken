@@ -3,7 +3,6 @@ use super::map::MapColliderScene;
 use super::*;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
-use bevy_third_person_camera::ThirdPersonCameraTarget;
 
 fn dragon_collision_shape() -> Collider {
     let vertices = vec![
@@ -152,12 +151,11 @@ pub fn setup_game(
             GameplayEntity,
             Player,
             LocalPlayer,
-            ThirdPersonCameraTarget,
             LookAngles {
                 yaw: 0.0,
                 pitch: 0.0,
             },
-            Transform::from_xyz(0.0, 5.5, 5.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+            Transform::from_xyz(0.0, 12.5, 5.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
             Collider::cuboid(0.3, 0.6, 0.3),
