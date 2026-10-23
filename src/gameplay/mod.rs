@@ -19,6 +19,9 @@ pub use map::{MapChunkCulling, MapColliderRoot, MapColliderScene, MapSceneRoot};
 mod mesh;
 pub use mesh::mesh_to_trimesh;
 pub mod cursor;
+
+pub mod elevator;
+pub mod ik;
 mod pause;
 pub mod player;
 mod scene;
@@ -30,6 +33,7 @@ use crate::menu::settings::{
     volume_stepper_buttons,
 };
 use camera::GameCameraPlugin;
+use ik::IkPlugin;
 pub use sound::SoundPlugin;
 
 pub struct GameplayPlugin;
@@ -44,8 +48,18 @@ impl Plugin for GameplayPlugin {
         app.add_plugins(PhysicsPlugins::default())
             .add_plugins(GameCameraPlugin)
             .add_plugins(SoundPlugin)
+            .add_plugins(IkPlugin)
             .init_resource::<PauseMenuState>()
             .init_state::<player::skill::PlayerSkillBind>()
+            .init_resource::<elevator::ElevatorState>()
+            .add_systems(
+                FixedUpdate,
+                (elevator::initialize_elevator, elevator::elevator_system)
+                    .chain()
+                    .run_if(in_state(AppState::InGame))
+                    .after(manage_map_proximity_colliders)
+                    .before(PhysicsSystems::StepSimulation),
+            )
             .add_systems(OnEnter(AppState::Loading), scene::setup_game)
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(
@@ -149,7 +163,10 @@ impl Plugin for GameplayPlugin {
                 pause::pause_settings_back_button.run_if(in_state(AppState::InGame)),
             )
             .add_systems(Update, player::skill::decrease_cooltimes)
-            .add_systems(OnExit(AppState::InGame), pause::cleanup_gameplay)
+            .add_systems(
+                OnExit(AppState::InGame),
+                (pause::cleanup_gameplay, elevator::reset_elevator),
+            )
             .add_observer(character::damage::damage_detection_collision_start);
 
         // Optional automated combat verification.

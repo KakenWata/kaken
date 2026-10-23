@@ -1,1 +1,1 @@
-gh release create v0.8.1 target/release/kaken.exe --title "myapp" --notes "Release"
+gh release create v0.8.6 target/release/kaken.exe --title "myapp" --notes "Release"

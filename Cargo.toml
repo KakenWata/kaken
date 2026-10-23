@@ -19,6 +19,7 @@ windows = { version = "0.62.2", features = [
     ] }
 winit = "0.30.13"
 winres = "0.1.12"
+bevy_mod_inverse_kinematics = "0.12.0"
 [build-dependencies]
 embed-resource = "3.0.11"
 

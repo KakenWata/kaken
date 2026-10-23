@@ -1,6 +1,7 @@
 use super::map::MapColliderRoot;
 use super::map::MapColliderScene;
 use super::*;
+use super::ik::IkState;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
 
@@ -33,14 +34,14 @@ pub fn setup_game(
 ) {
     pause_menu.open = false;
 
-    // Map
+    // Visual map
     commands.spawn((
         GameplayEntity,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
         Transform::IDENTITY,
     ));
 
-    // MapCollider
+    // Collision map
     let collider_entity = commands
         .spawn((
             GameplayEntity,
@@ -50,6 +51,7 @@ pub fn setup_game(
             MapColliderRoot,
         ))
         .id();
+
     commands.insert_resource(MapColliderScene(collider_entity));
 
     // Dragon
@@ -159,6 +161,7 @@ pub fn setup_game(
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
             Collider::cuboid(0.3, 0.6, 0.3),
+            IkState::default(),
         ))
         .insert((
             SweptCcd::default(),
