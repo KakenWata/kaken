@@ -21,6 +21,7 @@ pub enum PlayerSkillBind {
     NotBinding,
 }
 
+/// Starts available player skills and advances their action states.
 pub fn act_player_skill(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
@@ -152,6 +153,7 @@ pub fn act_player_skill(
     }
 }
 
+/// Advances combat cooldowns and returns expired attack combos to Idle.
 pub fn decrease_cooltimes(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -165,26 +167,29 @@ pub fn decrease_cooltimes(
     let delta_time = time.delta_secs_f64() as f32;
 
     for mut character_data in &mut query {
-        // Skill cooldowns (legacy, keeping for compatibility)
-        for cooldown in &mut character_data.skill_cooltimes_sec {
-            *cooldown = (*cooldown - delta_time).max(0.0);
-        }
-
-        // Individual combat cooldowns
-        character_data.attack_cooldown = (character_data.attack_cooldown - delta_time).max(0.0);
-        character_data.combo_timer = (character_data.combo_timer - delta_time).max(0.0);
-        if character_data.combo_timer <= 0.0 {
-            character_data.combo_step = 0;
-            if character_data.combat_state == CombatState::Attacking {
-                character_data.combat_state = CombatState::Idle;
-            }
-        }
-        character_data.magic_a_cooldown = (character_data.magic_a_cooldown - delta_time).max(0.0);
-        character_data.magic_b_cooldown = (character_data.magic_b_cooldown - delta_time).max(0.0);
-        character_data.guard_cooldown = (character_data.guard_cooldown - delta_time).max(0.0);
-        character_data.sprint_cooldown = (character_data.sprint_cooldown - delta_time).max(0.0);
-        character_data.dodge_cooldown = (character_data.dodge_cooldown - delta_time).max(0.0);
+        tick_character_cooldowns(&mut character_data, delta_time);
     }
+}
+
+fn tick_character_cooldowns(character: &mut Character, delta_time: f32) {
+    for cooldown in &mut character.skill_cooltimes_sec {
+        *cooldown = (*cooldown - delta_time).max(0.0);
+    }
+
+    character.attack_cooldown = (character.attack_cooldown - delta_time).max(0.0);
+    // Expiring the combo window resets both its step and attack state.
+    character.combo_timer = (character.combo_timer - delta_time).max(0.0);
+    if character.combo_timer <= 0.0 {
+        character.combo_step = 0;
+        if character.combat_state == CombatState::Attacking {
+            character.combat_state = CombatState::Idle;
+        }
+    }
+    character.magic_a_cooldown = (character.magic_a_cooldown - delta_time).max(0.0);
+    character.magic_b_cooldown = (character.magic_b_cooldown - delta_time).max(0.0);
+    character.guard_cooldown = (character.guard_cooldown - delta_time).max(0.0);
+    character.sprint_cooldown = (character.sprint_cooldown - delta_time).max(0.0);
+    character.dodge_cooldown = (character.dodge_cooldown - delta_time).max(0.0);
 }
 
 // ============================================================================
@@ -200,6 +205,7 @@ pub struct IceConeAttack {
     pub hit: AttackHits,
 }
 
+/// Creates the visible area attack and its timed damage zone.
 pub fn spawn_ice_cone_attack(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -240,6 +246,7 @@ pub fn spawn_ice_cone_attack(
     ));
 }
 
+/// Applies each ice cone hit once per target and removes expired attacks.
 pub fn update_ice_cone_attacks(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -272,5 +279,70 @@ pub fn update_ice_cone_attacks(
         if ice_cone.duration <= 0.0 {
             commands.entity(entity).despawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooldowns_count_down_to_zero_and_end_expired_combo() {
+        let mut character = Character::new(100, 100, 0, 0, 2, Vec3::ONE, Team::Player);
+        character.skill_cooltimes_sec = vec![0.25, 1.0];
+        character.attack_cooldown = 0.25;
+        character.combo_timer = 0.1;
+        character.combo_step = 2;
+        character.combat_state = CombatState::Attacking;
+        character.magic_a_cooldown = 0.5;
+        character.magic_b_cooldown = 1.5;
+        character.guard_cooldown = 0.25;
+        character.sprint_cooldown = 0.5;
+        character.dodge_cooldown = 0.75;
+
+        tick_character_cooldowns(&mut character, 0.5);
+
+        assert_eq!(character.skill_cooltimes_sec, vec![0.0, 0.5]);
+        assert_eq!(character.attack_cooldown, 0.0);
+        assert_eq!(character.combo_timer, 0.0);
+        assert_eq!(character.combo_step, 0);
+        assert_eq!(character.combat_state, CombatState::Idle);
+        assert_eq!(character.magic_a_cooldown, 0.0);
+        assert_eq!(character.magic_b_cooldown, 1.0);
+        assert_eq!(character.guard_cooldown, 0.0);
+        assert_eq!(character.sprint_cooldown, 0.0);
+        assert_eq!(character.dodge_cooldown, 0.25);
+    }
+
+    #[test]
+    fn ice_cone_damages_each_enemy_only_once() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .insert_resource(PauseMenuState::default())
+            .add_systems(Update, update_ice_cone_attacks);
+
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Enemy),
+                GlobalTransform::default(),
+            ))
+            .id();
+        app.world_mut().spawn((
+            IceConeAttack {
+                duration: ICE_CONE_DURATION,
+                damage: ICE_CONE_DAMAGE,
+                hit: AttackHits {
+                    targets: Vec::new(),
+                },
+            },
+            GlobalTransform::default(),
+        ));
+
+        app.update();
+        app.update();
+
+        let character = app.world().get::<Character>(enemy).unwrap();
+        assert_eq!(character.damage_detection_total, ICE_CONE_DAMAGE);
     }
 }

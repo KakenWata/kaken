@@ -1,15 +1,25 @@
-use bevy::prelude::*;
-use bevy::gltf::Gltf;
+use crate::gameplay::{
+    DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_GLB, SKY_PMREM_EXR, SWORD_GLB, UI_FONT,
+};
 use crate::{AppState, UiFont};
-use crate::gameplay::{DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_GLB, SWORD_GLB, SKY_PMREM_EXR, UI_FONT};
+use bevy::gltf::Gltf;
+use bevy::prelude::*;
+#[cfg(test)]
+use bevy::state::app::StatesPlugin;
 
 pub struct LoadingPlugin;
 
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::Loading), setup_loading_screen)
-            .add_systems(Update, update_loading_progress.run_if(in_state(AppState::Loading)))
-            .add_systems(Update, check_asset_loading.run_if(in_state(AppState::Loading)))
+            .add_systems(
+                Update,
+                update_loading_progress.run_if(in_state(AppState::Loading)),
+            )
+            .add_systems(
+                Update,
+                check_asset_loading.run_if(in_state(AppState::Loading)),
+            )
             .add_systems(OnExit(AppState::Loading), cleanup_loading_screen);
     }
 }
@@ -44,11 +54,13 @@ struct ProgressFill;
 #[derive(Component)]
 struct ProgressText;
 
-fn setup_loading_screen(mut commands: Commands, ui_font: Res<UiFont>, asset_server: Res<AssetServer>) {
-    commands.spawn((
-        LoadingScreenRoot,
-        Camera2d::default(),
-    ));
+/// Creates the loading UI and requests all assets needed for gameplay.
+fn setup_loading_screen(
+    mut commands: Commands,
+    ui_font: Res<UiFont>,
+    asset_server: Res<AssetServer>,
+) {
+    commands.spawn((LoadingScreenRoot, Camera2d::default()));
 
     const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
     const PANEL_BG: Color = Color::srgba(0.04, 0.05, 0.09, 0.82);
@@ -177,6 +189,7 @@ fn setup_loading_screen(mut commands: Commands, ui_font: Res<UiFont>, asset_serv
     });
 }
 
+/// Displays the number of required assets that have finished loading.
 fn update_loading_progress(
     loading_progress: Res<LoadingProgress>,
     mut progress_fill_query: Query<&mut Node, With<ProgressFill>>,
@@ -186,7 +199,8 @@ fn update_loading_progress(
         return;
     }
 
-    let percentage = (loading_progress.loaded_assets as f32 / loading_progress.total_assets as f32) * 100.0;
+    let percentage =
+        (loading_progress.loaded_assets as f32 / loading_progress.total_assets as f32) * 100.0;
     let percentage = percentage.min(100.0);
 
     if let Ok(mut node) = progress_fill_query.single_mut() {
@@ -198,12 +212,14 @@ fn update_loading_progress(
     }
 }
 
+/// Removes the loading UI when the app leaves the Loading state.
 fn cleanup_loading_screen(mut commands: Commands, roots: Query<Entity, With<LoadingScreenRoot>>) {
     for entity in &roots {
         commands.entity(entity).despawn();
     }
 }
 
+/// Keeps the app in Loading until every requested scene asset is available.
 fn check_asset_loading(
     asset_handles: Res<LoadingAssetHandles>,
     mut loading_progress: ResMut<LoadingProgress>,
@@ -211,7 +227,6 @@ fn check_asset_loading(
     gltfs: Res<Assets<Gltf>>,
     images: Res<Assets<Image>>,
     fonts: Res<Assets<Font>>,
-    _asset_server: Res<AssetServer>,
 ) {
     let mut loaded_count = 0;
 
@@ -260,5 +275,55 @@ fn check_asset_loading(
 
     if loaded_count >= loading_progress.total_assets {
         next_state.set(AppState::InGame);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loading_test_app(total_assets: usize) -> App {
+        let mut app = App::new();
+        app.add_plugins(StatesPlugin)
+            .init_state::<AppState>()
+            .insert_resource(LoadingProgress {
+                total_assets,
+                loaded_assets: 0,
+            })
+            .insert_resource(LoadingAssetHandles::default())
+            .insert_resource(Assets::<Gltf>::default())
+            .insert_resource(Assets::<Image>::default())
+            .insert_resource(Assets::<Font>::default())
+            .add_systems(Update, check_asset_loading);
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::Loading);
+        app
+    }
+
+    #[test]
+    fn loading_waits_while_required_assets_are_missing() {
+        let mut app = loading_test_app(8);
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<State<AppState>>().get(),
+            &AppState::Loading
+        );
+        assert_eq!(app.world().resource::<LoadingProgress>().loaded_assets, 0);
+    }
+
+    #[test]
+    fn loading_enters_game_when_no_assets_are_required() {
+        let mut app = loading_test_app(0);
+
+        app.update();
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<State<AppState>>().get(),
+            &AppState::InGame
+        );
     }
 }

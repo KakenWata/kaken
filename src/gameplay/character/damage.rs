@@ -22,6 +22,25 @@ pub const INVINCIBILITY_DURATION: std::time::Duration = std::time::Duration::fro
 
 pub const MIN_HIT_HALF_SIZE: f32 = 0.2;
 
+// Return health damage and reflected damage for one hit.
+fn calculate_damage(
+    incoming_damage: i32,
+    damage_reduction: f32,
+    perfect_parry: bool,
+) -> (i32, i32) {
+    if perfect_parry {
+        (
+            0,
+            (incoming_damage as f32 * super::PARRY_DAMAGE_MULTIPLIER).round() as i32,
+        )
+    } else {
+        (
+            ((incoming_damage as f32) * (1.0 - damage_reduction)).floor() as i32,
+            0,
+        )
+    }
+}
+
 /// Full character hit-box size converted into half extents.
 pub fn hit_half_size(character: &Character) -> Vec3 {
     let half = character.damage_detection_scale * 0.5;
@@ -109,6 +128,7 @@ pub enum Team {
 }
 
 /// Physics collision fallback damage route.
+/// Adds damage to opposing characters when their colliders touch.
 pub fn damage_detection_collision_start(
     event: On<collision_events::CollisionStart>,
     mut characters: Query<&mut Character>,
@@ -206,14 +226,11 @@ pub fn damage_detection(
         let is_perfect_parry =
             character.team == Team::Player && character.guard_level == super::GuardLevel::Level3;
 
-        let applied_damage = if is_perfect_parry {
-            reflected_damage =
-                (incoming_damage as f32 * super::PARRY_DAMAGE_MULTIPLIER).round() as i32;
-
-            0
-        } else {
-            ((incoming_damage as f32) * (1.0 - damage_reduction)).floor() as i32
-        };
+        let (applied_damage, parried_damage) =
+            calculate_damage(incoming_damage, damage_reduction, is_perfect_parry);
+        if parried_damage > 0 {
+            reflected_damage = parried_damage;
+        }
 
         character.hp -= applied_damage;
 
@@ -287,6 +304,7 @@ pub fn damage_detection(
 }
 
 /// Counts down character invincibility timers.
+/// Timer progress pauses while the pause menu is open.
 pub fn tick_invincibility_timers(
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
@@ -335,6 +353,7 @@ fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: V
     });
 }
 
+/// Moves damage labels upward and removes them after one second.
 pub fn update_damage_numbers(
     time: Res<Time>,
     mut commands: Commands,
@@ -351,6 +370,7 @@ pub fn update_damage_numbers(
     }
 }
 
+/// Animates the hit scale pulse and restores the entity when it ends.
 pub fn update_hit_flashes(
     time: Res<Time>,
     mut commands: Commands,
@@ -368,5 +388,28 @@ pub fn update_hit_flashes(
 
             transform.scale = hit_flash.base_scale * (1.0 + pulse);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damage_is_reduced_and_floored() {
+        assert_eq!(calculate_damage(15, 0.2, false), (12, 0));
+        assert_eq!(calculate_damage(25, 0.5, false), (12, 0));
+        assert_eq!(calculate_damage(10, 1.0, false), (0, 0));
+    }
+
+    #[test]
+    fn perfect_parry_reflects_damage_without_hurting_the_player() {
+        assert_eq!(calculate_damage(15, 0.0, true), (0, 15));
+    }
+
+    #[test]
+    fn hit_half_size_never_falls_below_minimum() {
+        let character = Character::new(100, 100, 0, 0, 0, Vec3::splat(0.1), Team::Enemy);
+        assert_eq!(hit_half_size(&character), Vec3::splat(MIN_HIT_HALF_SIZE));
     }
 }

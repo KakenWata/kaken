@@ -297,6 +297,7 @@ pub fn update_homing_swords(
 }
 
 /// Normal sword attack.
+/// Starts a melee combo and spawns its short-lived hit zone.
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
@@ -439,6 +440,7 @@ pub fn update_sword_attacks(
 }
 
 /// Handle player guard.
+/// Charges guard while held and clears the guard state on release.
 pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
@@ -467,16 +469,8 @@ pub fn handle_guard(
             // Charge guard over time
             character.guard_charge_time += time.delta_secs();
 
-            // Update guard level
-            character.guard_level = if character.guard_charge_time < 0.5 {
-                GuardLevel::None
-            } else if character.guard_charge_time < 1.0 {
-                GuardLevel::Level1
-            } else if character.guard_charge_time < 2.0 {
-                GuardLevel::Level2
-            } else {
-                GuardLevel::Level3
-            };
+            character.guard_level =
+                super::super::combat::guard_level_for_charge(character.guard_charge_time);
         } else {
             // Release guard
             if character.combat_state == CombatState::Guarding {

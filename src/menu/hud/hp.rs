@@ -308,6 +308,6 @@ mod tests {
         let Val::Px(width) = dragon_fill_width(health_ratio(&character_with_hp(850, 1000))) else {
             panic!("dragon fill width should be pixel-based");
         };
-        assert!((width - 93.84).abs() < 0.001);
+        assert!((width - DRAGON_HP_BAR_WIDTH * 0.85).abs() < 0.001);
     }
 }

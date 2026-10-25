@@ -36,6 +36,7 @@ fn dragon_collision_shape() -> Collider {
     Collider::convex_hull(vertices).unwrap_or_else(|| Collider::cuboid(2.0, 2.0, 2.0))
 }
 
+/// Creates the map, boss, player, and shared animation resources.
 pub fn setup_game(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -213,4 +214,45 @@ pub fn setup_game(
     info!("[Scene] Player model spawned with animation graph");
 
     // Camera is spawned by GameCameraPlugin
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::asset::{AssetApp, AssetPlugin};
+    use bevy::animation::AnimationClip;
+    use bevy::gltf::Gltf;
+
+    #[test]
+    fn setup_game_spawns_player_and_dragon() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<AnimationGraph>()
+            .init_asset::<AnimationClip>()
+            .init_asset::<Gltf>()
+            .init_asset::<WorldAsset>()
+            .init_asset::<Image>()
+            .insert_resource(PauseMenuState::default())
+            .add_systems(Startup, setup_game);
+
+        app.world_mut().run_schedule(Startup);
+
+        let world = app.world_mut();
+        let mut players = world.query_filtered::<Entity, With<Player>>();
+        let player_entities = players.iter(world).collect::<Vec<_>>();
+        assert_eq!(player_entities.len(), 1);
+        let player = world.get::<Character>(player_entities[0]).unwrap();
+        assert_eq!(player.hp, 100);
+        assert_eq!(player.team, super::super::character::damage::Team::Player);
+
+        let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
+        let dragon_entities = dragons.iter(world).collect::<Vec<_>>();
+        assert_eq!(dragon_entities.len(), 1);
+        let dragon = world.get::<Character>(dragon_entities[0]).unwrap();
+        assert_eq!(dragon.hp, 1000);
+        assert_eq!(dragon.team, super::super::character::damage::Team::Enemy);
+    }
 }

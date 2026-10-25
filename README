@@ -77,7 +77,81 @@
 
 ## 起動方法
 
-`kaken.exe` を起動してください。
+ビルド済みの場合は `kaken.exe` を起動してください。ソースから起動する場合は、Rust と Cargo をインストールしたうえで、プロジェクトのルートから実行します。
+
+```powershell
+cargo run --release
+```
+
+## 開発とテスト
+
+### 全テスト
+
+ユニットテストとヘッドレス統合テストをすべて実行します。
+
+```powershell
+cargo test
+```
+
+### テスト一覧
+
+このプロジェクトは単一のバイナリクレートです。テスト名はモジュール名で絞り込めます。
+
+| テストモジュール | 確認内容 | 実行コマンド |
+| --- | --- | --- |
+| `gameplay::combat::tests` | ガード段階と軽減率 | `cargo test gameplay::combat::tests` |
+| `gameplay::character::damage::tests` | ダメージ、パリィ、最小ヒット範囲 | `cargo test gameplay::character::damage::tests` |
+| `gameplay::player::skill::tests` | クールダウン、範囲攻撃の重複命中防止 | `cargo test gameplay::player::skill::tests` |
+| `gameplay::scene::tests` | ゲームシーン生成とプレイヤー・ボスの初期値 | `cargo test gameplay::scene::tests` |
+| `gameplay::elevator::tests` | 起動、全移動段階、プレイヤー輸送、一時停止、リセット | `cargo test gameplay::elevator::tests` |
+| `menu::loading::tests` | 必須アセット待機とゲーム状態への遷移 | `cargo test menu::loading::tests` |
+| `menu::hud::hp::tests` | HP比率とバー幅 | `cargo test menu::hud::hp::tests` |
+| `menu::hud::skill::tests` | スキルHUDのアセット順 | `cargo test menu::hud::skill::tests` |
+| `menu::settings::persistence::tests` | 設定保存、復元、破損データ処理 | `cargo test menu::settings::persistence::tests` |
+
+すべてのテスト名を表示するには次を実行します。
+
+```powershell
+cargo test -- --list
+```
+
+特定のテストだけを実行する場合は、完全なテスト名を指定します。
+
+```powershell
+cargo test gameplay::elevator::tests::elevator_completes_all_route_phases -- --exact
+```
+
+テスト内のログも表示する場合は `-- --nocapture` を追加します。
+
+### ウィンドウを使うゲームフロー確認
+
+実際のアセットとゲームウィンドウを使う combat self-test は、通常の `cargo test` とは別に起動します。値 `1` はボス撃破ルートです。
+
+```powershell
+$env:KAKEN_COMBAT_SELFTEST = "1"; cargo run
+```
+
+プレイヤー敗北ルートを確認するには値を `player` にします。
+
+```powershell
+$env:KAKEN_COMBAT_SELFTEST = "player"; cargo run
+```
+
+self-test を無効にして通常起動に戻すには、環境変数を削除します。
+
+```powershell
+Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
+```
+
+この確認は実際にウィンドウを起動するため、自動テストには含めていません。
+
+## 主なコード構成
+
+* `src/gameplay/scene.rs`: マップ、プレイヤー、ボスの生成
+* `src/gameplay/player/attack.rs`: 通常攻撃、ガード、追尾剣
+* `src/gameplay/player/skill.rs`: スキル、範囲攻撃、クールダウン
+* `src/gameplay/character/damage.rs`: 命中判定、ダメージ、無敵時間、死亡処理
+* `src/menu/loading.rs`: アセット読み込みとゲーム状態の遷移
 
 ## 使用技術
 

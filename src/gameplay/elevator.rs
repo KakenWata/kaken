@@ -383,3 +383,175 @@ pub fn elevator_system(
 
     linear_velocity.0 = offset.normalize() * speed;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_app(
+        phase: ElevatorPhase,
+        platform_position: Vec3,
+        player_position: Vec3,
+        paused: bool,
+    ) -> (App, Entity, Entity) {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .insert_resource(PauseMenuState { open: paused });
+
+        let platform = app
+            .world_mut()
+            .spawn((
+                ElevatorTransport,
+                Transform::from_translation(platform_position),
+                GlobalTransform::from_translation(platform_position),
+                Position(platform_position),
+                LinearVelocity::ZERO,
+            ))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn((
+                Player,
+                GlobalTransform::from_translation(player_position),
+                Position(player_position),
+                LinearVelocity::ZERO,
+            ))
+            .id();
+
+        app.insert_resource(ElevatorState {
+            start: Some(Vec3::ZERO),
+            destination: Some(Vec3::new(0.0, 0.0, 10.0)),
+            platform: Some(platform),
+            phase: Some(phase),
+            high_start: Some(Vec3::Y * HEIGHT_OFFSET),
+            high_destination: Some(Vec3::new(0.0, HEIGHT_OFFSET, 10.0)),
+            last_platform_position: Some(platform_position),
+            init_complete: true,
+            missing_nodes_logged: false,
+            colliders_logged: false,
+            moving_log_timer: 0.0,
+        })
+        .add_systems(Update, elevator_system);
+
+        (app, platform, player)
+    }
+
+    fn move_platform(app: &mut App, platform: Entity, position: Vec3) {
+        let mut entity = app.world_mut().entity_mut(platform);
+        entity.get_mut::<Transform>().unwrap().translation = position;
+        entity.insert((
+            Position(position),
+            GlobalTransform::from_translation(position),
+        ));
+    }
+
+    #[test]
+    fn nearby_player_starts_elevator_ascending() {
+        let (mut app, _, _) = test_app(
+            ElevatorPhase::Idle,
+            Vec3::ZERO,
+            Vec3::new(0.0, 2.2, 0.0),
+            false,
+        );
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<ElevatorState>().phase,
+            Some(ElevatorPhase::Ascending)
+        );
+    }
+
+    #[test]
+    fn elevator_completes_all_route_phases() {
+        let (mut app, platform, _) = test_app(
+            ElevatorPhase::Ascending,
+            Vec3::Y * HEIGHT_OFFSET,
+            Vec3::new(20.0, 2.2, 20.0),
+            false,
+        );
+
+        app.update();
+        assert_eq!(
+            app.world().resource::<ElevatorState>().phase,
+            Some(ElevatorPhase::Moving)
+        );
+
+        move_platform(&mut app, platform, Vec3::new(0.0, HEIGHT_OFFSET, 10.0));
+        app.update();
+        assert_eq!(
+            app.world().resource::<ElevatorState>().phase,
+            Some(ElevatorPhase::Descending)
+        );
+
+        move_platform(&mut app, platform, Vec3::new(0.0, 0.0, 10.0));
+        app.update();
+        assert_eq!(
+            app.world().resource::<ElevatorState>().phase,
+            Some(ElevatorPhase::Arrived)
+        );
+    }
+
+    #[test]
+    fn pause_menu_freezes_elevator_state() {
+        let (mut app, _, _) = test_app(
+            ElevatorPhase::Idle,
+            Vec3::ZERO,
+            Vec3::new(0.0, 2.2, 0.0),
+            true,
+        );
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<ElevatorState>().phase,
+            Some(ElevatorPhase::Idle)
+        );
+    }
+
+    #[test]
+    fn player_on_platform_moves_with_elevator_delta() {
+        let (mut app, platform, player) = test_app(
+            ElevatorPhase::Moving,
+            Vec3::Y * HEIGHT_OFFSET,
+            Vec3::new(
+                0.0,
+                HEIGHT_OFFSET + PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT,
+                0.0,
+            ),
+            false,
+        );
+        move_platform(&mut app, platform, Vec3::new(0.0, HEIGHT_OFFSET, 0.5));
+
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Position>(player).unwrap().0,
+            Vec3::new(
+                0.0,
+                HEIGHT_OFFSET + PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT,
+                0.5
+            )
+        );
+    }
+
+    #[test]
+    fn reset_clears_route_and_platform() {
+        let (mut app, _, _) = test_app(
+            ElevatorPhase::Moving,
+            Vec3::ZERO,
+            Vec3::new(20.0, 2.2, 20.0),
+            false,
+        );
+        app.add_systems(Update, reset_elevator);
+
+        app.update();
+
+        let state = app.world().resource::<ElevatorState>();
+        assert!(state.start.is_none());
+        assert!(state.destination.is_none());
+        assert!(state.platform.is_none());
+        assert_eq!(state.phase, None);
+        assert!(!state.init_complete);
+    }
+}
