@@ -203,13 +203,19 @@ pub(super) fn player_walk_animation(
         collect_descendants(children, &children_query, &mut descendants);
 
         for entity in descendants {
+            // Insert animation graph if not present
             if graph_query.get(entity).is_err() {
                 commands.entity(entity).insert(animations.graph.clone());
             }
 
             if let Ok(mut player) = animation_players.get_mut(entity) {
-                if !player.is_playing_animation(animations.node) {
-                    player.play(animations.node).repeat();
+                // Always ensure animation is playing
+                if !player.is_playing_animation(animations.walk_node) {
+                    info!(
+                        "[Animation] Starting walk animation on entity {:?}, node: {:?}",
+                        entity, animations.walk_node
+                    );
+                    player.play(animations.walk_node).repeat();
                 }
             }
         }

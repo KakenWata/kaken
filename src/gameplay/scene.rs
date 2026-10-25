@@ -5,6 +5,18 @@ use super::ik::IkState;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
 
+/// Disable backface culling for map materials to fix rendering issues
+/// when normals are not consistently oriented
+pub fn fix_map_materials(
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    // Disable backface culling for all StandardMaterials
+    // This fixes the issue where some faces are not visible due to incorrect normals
+    for (_handle, material) in materials.iter_mut() {
+        material.cull_mode = None;
+    }
+}
+
 fn dragon_collision_shape() -> Collider {
     let vertices = vec![
         Vec3::new(-2.5, -10.0, -2.0),
@@ -132,7 +144,7 @@ pub fn setup_game(
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Player animation graph (walk)
+    // Player animation graph (walk only for now)
     let mut player_graph = AnimationGraph::new();
     let player_walk_node = player_graph.add_clip(
         asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_GLB)),
@@ -142,8 +154,14 @@ pub fn setup_game(
     let player_graph_handle = AnimationGraphHandle(graphs.add(player_graph));
     commands.insert_resource(PlayerAnimations {
         graph: player_graph_handle.clone(),
-        node: player_walk_node,
+        walk_node: player_walk_node,
+        run_node: player_walk_node, // Use same animation for both until run is added
     });
+
+    info!(
+        "[Scene] Player animations loaded: walk_node = {:?}",
+        player_walk_node
+    );
     // ---------------------------------------------------------------------------
     // Player Spawn (Solo)
     // ---------------------------------------------------------------------------
@@ -191,6 +209,8 @@ pub fn setup_game(
         player_graph_handle,
         Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
     ));
+
+    info!("[Scene] Player model spawned with animation graph");
 
     // Camera is spawned by GameCameraPlugin
 }

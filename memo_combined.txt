@@ -26,11 +26,9 @@
 - IKシステム（基本構造のみ）
 
 ### 未実装・改善が必要な機能
-- MPシステム（変数はあるが未使用）
 - フットステップサウンド
 - 完全なIKシステム
 - リギング済みアニメーション（現状はプレースホルダー）
-- HUDの改善（MPバー、コンボ表示等）
 - スプリント機能（変数はあるが未使用）
 - エレベーターシステム
 
@@ -86,8 +84,6 @@
 
 ### 1.2 未使用フィールドの削除または使用
 - `src/gameplay/character.rs`
-  - `Character.mp`, `Character.max_mp` - MPシステムが未実装
-  - `Character.is_binded_by_skill` - 使用箇所を確認
   - `Character.guard_max_cooldown`, `Character.sprint_max_cooldown`, `Character.dodge_max_cooldown` - 定義はあるが使用されていない
 
 - `src/gameplay/character/damage.rs`
@@ -139,11 +135,6 @@
   - 足の位置調整（`update_foot_ik`）- 実装済みだが、実際の足の変形が未実装
   - IKロールボーンのサポート
   - スムーズな足の移動（足を動かすときのアニメーション）
-
-### 2.2 MPシステムの実装
-- `Character.mp`, `Character.max_mp` を活用
-- スキル使用時にMP消費
-- MP回復システム
 
 ### 2.3 コンボシステムの改善
 - `character.rs` のコンボシステムが部分的に実装

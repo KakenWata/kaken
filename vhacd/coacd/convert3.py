@@ -50,7 +50,7 @@ MIN_VERTICES = 30
 PRESERVE_MESH_NAMES = (
     "landscape",
     "koroseosita1.002",
-    "elevator.038",
+    "elevator",
 )
 # Objects containing these names get no collider.
 IGNORE_NAMES = ("gear",)
@@ -65,13 +65,13 @@ IGNORE_NAMES = ("gear",)
 #
 # These are CuACD API options, not direct equivalents of CoACD's
 # resolution / MCTS iterations / max_convex_hull.
-CUACD_THRESHOLD = 0.01 # default: 0.05
-CUACD_MAX_ITERS = 100
-CUACD_WIDTH = 60
-CUACD_WIDTH2 = 5
-CUACD_DEPTH = 2
-CUACD_QUICK_DEPTH = 0
-CUACD_MERGE_HULLS = True
+CUACD_THRESHOLD = 0.02  # さらに厳密にする場合（0.01でもOK）
+CUACD_MAX_ITERS = 200    # 複雑な形状の収束を良くするために増やす
+CUACD_WIDTH = 120        # ※元の倍程度に上げて解像度を強化（斜めの階段状を軽減）
+CUACD_WIDTH2 = 10        # サポート側の幅も必要に応じて調整
+CUACD_DEPTH = 4          # 深さを一段階増やして細かい入り組みに対応
+CUACD_QUICK_DEPTH = 1    # 必要に応じて有効化、または 0 のまま
+CUACD_MERGE_HULLS = False  # 自動マージで斜めのエッジが潰れるのを防ぐ
 
 
 def matches_name(name, patterns):

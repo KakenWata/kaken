@@ -3,44 +3,27 @@ use bevy::prelude::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Component)]
 pub enum SkillType {
     Attack,
+    Guard,
     MagicA,
     MagicB,
-    Guard,
-    Sprint,
 }
 
 impl SkillType {
-    fn key_label_for_settings(&self, settings: &crate::menu::settings::GameSettings) -> String {
+    fn button_image_path(&self) -> &'static str {
         match self {
-            SkillType::Attack => "L-Click".to_string(),
-            SkillType::MagicA => {
-                crate::menu::settings::key_code_display_name(settings.key_bindings.skill_primary)
-            }
-            SkillType::MagicB => {
-                crate::menu::settings::key_code_display_name(settings.key_bindings.skill_secondary)
-            }
-            SkillType::Guard => "R-Click".to_string(),
-            SkillType::Sprint => "Shift".to_string(),
+            SkillType::Attack => "hud/buttons/L_CLICK_BUTTON.png",
+            SkillType::Guard => "hud/buttons/R_CLICK_BUTTON.png",
+            SkillType::MagicA => "hud/buttons/Q_KEY_BUTTON.png",
+            SkillType::MagicB => "hud/buttons/E_KEY_BUTTON.png",
         }
     }
 
-    fn icon_path(&self) -> &'static str {
+    fn label_image_path(&self) -> &'static str {
         match self {
-            SkillType::Attack => "hud/buttons/CLICK_LEFT.png",
-            SkillType::MagicA => "hud/buttons/Q.png",
-            SkillType::MagicB => "hud/buttons/E.png",
-            SkillType::Guard => "hud/buttons/CLICK_RIGHT.png",
-            SkillType::Sprint => "hud/buttons/SHIFT.png",
-        }
-    }
-
-    fn icon_path_on(&self) -> &'static str {
-        match self {
-            SkillType::Attack => "hud/buttons/CLICK_LEFT_ON.png",
-            SkillType::MagicA => "hud/buttons/Q_ON.png",
-            SkillType::MagicB => "hud/buttons/E_ON.png",
-            SkillType::Guard => "hud/buttons/CLICK_RIGHT_ON.png",
-            SkillType::Sprint => "hud/buttons/SHIFT_ON.png",
+            SkillType::Attack => "hud/buttons/L_CLICK.png",
+            SkillType::Guard => "hud/buttons/R_CLICK.png",
+            SkillType::MagicA => "hud/buttons/Q_KEY.png",
+            SkillType::MagicB => "hud/buttons/E_KEY.png",
         }
     }
 }
@@ -56,23 +39,16 @@ pub(crate) struct SkillHudRoot;
 #[derive(Component)]
 pub(crate) struct SkillHudCamera;
 
-#[derive(Component, Clone)]
-pub(crate) struct SkillButtonIcons {
-    normal: Handle<Image>,
-    active: Handle<Image>,
-}
-
 #[derive(Component)]
 pub(crate) struct SkillButtonIcon;
 
 #[derive(Component)]
+struct SkillButtonLabel;
+
+#[derive(Component)]
 pub struct SkillCooldownText;
 
-pub(crate) fn setup_skill_hud(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    settings: Res<crate::menu::settings::GameSettings>,
-) {
+pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         SkillHudCamera,
         Camera2d,
@@ -103,19 +79,18 @@ pub(crate) fn setup_skill_hud(
                 display: Display::Flex,
                 flex_direction: FlexDirection::Row,
                 justify_content: JustifyContent::FlexEnd,
-                align_items: AlignItems::Center,
+                align_items: AlignItems::FlexEnd,
                 column_gap: Val::Px(12.0),
                 ..default()
             },))
                 .with_children(|container| {
                     for skill_type in &[
                         SkillType::Attack,
+                        SkillType::Guard,
                         SkillType::MagicA,
                         SkillType::MagicB,
-                        SkillType::Guard,
-                        SkillType::Sprint,
                     ] {
-                        spawn_skill_button(container, &asset_server, &settings, *skill_type);
+                        spawn_skill_button(container, &asset_server, *skill_type);
                     }
                 });
         });
@@ -124,39 +99,41 @@ pub(crate) fn setup_skill_hud(
 fn spawn_skill_button(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    settings: &crate::menu::settings::GameSettings,
     skill_type: SkillType,
 ) {
-    let normal_handle: Handle<Image> = asset_server.load(skill_type.icon_path());
-    let active_handle: Handle<Image> = asset_server.load(skill_type.icon_path_on());
+    let button_handle: Handle<Image> = asset_server.load(skill_type.button_image_path());
+    let label_handle: Handle<Image> = asset_server.load(skill_type.label_image_path());
 
     parent
         .spawn((
             SkillButton { skill_type },
-            Button,
             Node {
                 position_type: PositionType::Relative,
-                width: Val::Px(128.0),
-                height: Val::Px(128.0),
+                width: Val::Px(72.0),
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::FlexEnd,
+                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                row_gap: Val::Px(6.0),
                 ..default()
-            },
-            SkillButtonIcons {
-                normal: normal_handle.clone(),
-                active: active_handle,
             },
         ))
         .with_children(|btn| {
             btn.spawn((
                 SkillButtonIcon,
-                ImageNode::new(normal_handle),
+                ImageNode::new(button_handle),
                 Node {
-                    position_type: PositionType::Absolute,
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
+                    width: Val::Px(64.0),
+                    height: Val::Px(64.0),
+                    ..default()
+                },
+            ));
+            btn.spawn((
+                SkillButtonLabel,
+                ImageNode::new(label_handle),
+                Node {
+                    width: Val::Px(32.0),
+                    height: Val::Px(32.0),
                     ..default()
                 },
             ));
@@ -176,18 +153,6 @@ fn spawn_skill_button(
                 },
                 Visibility::Hidden,
             ));
-            btn.spawn((
-                Text::new(skill_type.key_label_for_settings(settings)),
-                TextFont {
-                    font_size: FontSize::Px(11.0),
-                    ..default()
-                },
-                TextColor(Color::srgba(0.95, 0.95, 1.0, 0.9)),
-                Node {
-                    margin: UiRect::bottom(Val::Px(2.0)),
-                    ..default()
-                },
-            ));
         });
 }
 
@@ -195,7 +160,7 @@ pub(crate) fn skill_button_interaction(
     settings: Res<crate::menu::settings::GameSettings>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    buttons: Query<(&SkillButton, &SkillButtonIcons, &Children)>,
+    buttons: Query<(&SkillButton, &Children)>,
     mut icons: Query<&mut ImageNode, With<SkillButtonIcon>>,
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
 ) {
@@ -203,42 +168,28 @@ pub(crate) fn skill_button_interaction(
         return;
     };
 
-    for (skill_button, button_icons, children) in &buttons {
+    for (skill_button, children) in &buttons {
         let is_pressed = match skill_button.skill_type {
             SkillType::Attack => mouse.pressed(MouseButton::Left),
+            SkillType::Guard => mouse.pressed(MouseButton::Right),
             SkillType::MagicA => keys.pressed(settings.key_bindings.skill_primary),
             SkillType::MagicB => keys.pressed(settings.key_bindings.skill_secondary),
-            SkillType::Guard => mouse.pressed(MouseButton::Right),
-            SkillType::Sprint => {
-                keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight)
-            }
         };
 
         // Check if skill is on cooldown
         let is_on_cooldown = match skill_button.skill_type {
             SkillType::Attack => character.attack_cooldown > 0.0,
+            SkillType::Guard => character.guard_cooldown > 0.0,
             SkillType::MagicA => character.magic_a_cooldown > 0.0,
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
-            SkillType::Guard => character.guard_cooldown > 0.0,
-            SkillType::Sprint => character.sprint_cooldown > 0.0,
-        };
-
-        let show_active = is_pressed && !is_on_cooldown;
-
-        let target = if show_active {
-            &button_icons.active
-        } else {
-            &button_icons.normal
         };
 
         for child in children.iter() {
             if let Ok(mut image_node) = icons.get_mut(child) {
-                if image_node.image != *target {
-                    image_node.image = target.clone();
-                }
-
                 image_node.color = if is_on_cooldown {
                     Color::srgba(0.3, 0.3, 0.3, 0.5)
+                } else if is_pressed {
+                    Color::srgba(0.7, 0.85, 1.0, 1.0)
                 } else {
                     Color::WHITE
                 };
@@ -268,10 +219,9 @@ pub(crate) fn update_skill_cooldown_display(
     for (skill_button, children) in &buttons {
         let cooldown_value = match skill_button.skill_type {
             SkillType::Attack => character.attack_cooldown,
+            SkillType::Guard => character.guard_cooldown,
             SkillType::MagicA => character.magic_a_cooldown,
             SkillType::MagicB => character.magic_b_cooldown,
-            SkillType::Guard => character.guard_cooldown,
-            SkillType::Sprint => character.sprint_cooldown,
         };
 
         for child in children.iter() {
@@ -293,13 +243,35 @@ pub(crate) fn update_skill_cooldown_display(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::settings::GameSettings;
 
     #[test]
-    fn skill_key_labels_follow_settings() {
-        let settings = GameSettings::default();
+    fn skill_assets_follow_requested_hud_order() {
+        let skills = [
+            SkillType::Attack,
+            SkillType::Guard,
+            SkillType::MagicA,
+            SkillType::MagicB,
+        ];
+        let button_images = skills.map(|skill| skill.button_image_path());
+        let label_images = skills.map(|skill| skill.label_image_path());
 
-        assert_eq!(SkillType::MagicA.key_label_for_settings(&settings), "Q");
-        assert_eq!(SkillType::MagicB.key_label_for_settings(&settings), "E");
+        assert_eq!(
+            button_images,
+            [
+                "hud/buttons/L_CLICK_BUTTON.png",
+                "hud/buttons/R_CLICK_BUTTON.png",
+                "hud/buttons/Q_KEY_BUTTON.png",
+                "hud/buttons/E_KEY_BUTTON.png",
+            ]
+        );
+        assert_eq!(
+            label_images,
+            [
+                "hud/buttons/L_CLICK.png",
+                "hud/buttons/R_CLICK.png",
+                "hud/buttons/Q_KEY.png",
+                "hud/buttons/E_KEY.png",
+            ]
+        );
     }
 }

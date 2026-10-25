@@ -13,9 +13,6 @@ pub use super::combat::{
 pub struct Character {
     pub hp: i32,
     pub max_hp: i32,
-    pub mp: i32,
-    pub max_mp: i32,
-    pub is_binded_by_skill: bool,
     pub skill_cooltimes_sec: Vec<f32>,
     pub skill_condition: SkillCondition,
     pub damage_detection_scale: Vec3,
@@ -57,9 +54,6 @@ impl Character {
         Character {
             hp,
             max_hp,
-            mp,
-            max_mp,
-            is_binded_by_skill: false,
             skill_cooltimes_sec: vec![0.0; skill_num],
             skill_condition: SkillCondition {
                 time: 0.0,

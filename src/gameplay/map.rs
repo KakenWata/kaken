@@ -78,7 +78,7 @@ pub(super) fn manage_map_proximity_colliders(
         let mut entity_commands = commands.entity(entity);
         entity_commands.insert(collider);
         // The moving elevator platform collider is parented to a kinematic body in elevator.rs.
-        if name.as_str() != "円柱.038_col_005" {
+        if name.as_str() != "elevator_col" {
             entity_commands.insert(RigidBody::Static);
         }
     }

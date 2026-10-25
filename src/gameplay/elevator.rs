@@ -130,22 +130,19 @@ pub fn initialize_elevator(
     state.colliders_logged = true;
 
     let Some((visual_entity, visual_global)) = start_visual else {
-        log_missing_nodes_once(&mut state, "Start visual node not found (elevator.038)");
+        log_missing_nodes_once(&mut state, "Start visual node not found (elevator)");
         return;
     };
 
     let Some(destination) = end_visual else {
-        log_missing_nodes_once(
-            &mut state,
-            "Destination visual node not found (elevator.036)",
-        );
+        log_missing_nodes_once(&mut state, "Destination visual node not found (elevator)");
         return;
     };
 
     let Some((collider_entity, collider_global)) = platform_collider else {
         log_missing_nodes_once(
             &mut state,
-            "Platform collider not found in collider scene (elevator.038)",
+            "Platform collider not found in collider scene (elevator)",
         );
         return;
     };

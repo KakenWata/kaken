@@ -40,7 +40,8 @@ pub struct GameplayPlugin;
 #[derive(Resource, Clone)]
 pub struct PlayerAnimations {
     pub graph: AnimationGraphHandle,
-    pub node: AnimationNodeIndex,
+    pub walk_node: AnimationNodeIndex,
+    pub run_node: AnimationNodeIndex,
 }
 
 impl Plugin for GameplayPlugin {
@@ -61,6 +62,7 @@ impl Plugin for GameplayPlugin {
                     .before(PhysicsSystems::StepSimulation),
             )
             .add_systems(OnEnter(AppState::Loading), scene::setup_game)
+            .add_systems(OnEnter(AppState::InGame), scene::fix_map_materials)
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(
                 Update,

@@ -57,10 +57,10 @@ fn mark_foot_bones_recursive(
             } else {
                 FootSide::Right
             };
-            info!(
-                "[IK] Marking accurate foot bone: {} as {:?}",
-                name_str, side
-            );
+            // info!(
+            //     "[IK] Marking accurate foot bone: {} as {:?}",
+            //     name_str, side
+            // );
             commands.entity(entity).insert(FootBone { side });
         }
     }
@@ -100,13 +100,14 @@ pub fn update_ik_grounding(
     }
 }
 
-/// System to adjust foot bone positions smoothly using GlobalTransform -> Transform feedback
+/// System to adjust foot bone positions to ground level
+/// Uses world-space calculations and proper local-to-world transformations
 pub fn update_foot_ik(
     player_query: Query<(&GlobalTransform, &IkState), With<Player>>,
-    mut foot_query: Query<(&FootBone, &mut Transform, &GlobalTransform)>,
+    mut foot_query: Query<(&FootBone, &mut Transform, &GlobalTransform), Without<Player>>,
     spatial_query: SpatialQuery,
 ) {
-    for (_player_transform, ik_state) in &player_query {
+    for (player_transform, ik_state) in &player_query {
         if !ik_state.grounded {
             continue;
         }
@@ -114,16 +115,37 @@ pub fn update_foot_ik(
         let filter = SpatialQueryFilter::default();
 
         for (_foot, mut foot_transform, foot_global) in &mut foot_query {
+            // Current foot world position
             let foot_world_pos = foot_global.translation();
-            let ray_origin = foot_world_pos + Vec3::Y * 0.3;
 
-            if let Some(hit) = spatial_query.cast_ray(ray_origin, Dir3::NEG_Y, 0.6, true, &filter) {
+            // Cast ray from foot position downward to find ground
+            let ray_origin = foot_world_pos + Vec3::Y * 0.5;
+            let ray_distance = 2.0;
+
+            if let Some(hit) =
+                spatial_query.cast_ray(ray_origin, Dir3::NEG_Y, ray_distance, true, &filter)
+            {
+                // Calculate target world position on ground
                 let target_world_y = ray_origin.y - hit.distance;
-                let current_world_y = foot_world_pos.y;
-                let height_diff = target_world_y - current_world_y;
 
-                if height_diff.abs() > 0.005 && height_diff < 0.2 {
-                    foot_transform.translation.y += height_diff * 0.5;
+                // Only adjust if the foot is above or below ground
+                let height_diff = target_world_y - foot_world_pos.y;
+
+                if height_diff.abs() > 0.01 {
+                    // Calculate the target world position (keep X/Z, only change Y)
+                    let target_world_pos =
+                        Vec3::new(foot_world_pos.x, target_world_y, foot_world_pos.z);
+
+                    // Convert world position to local position relative to player
+                    let world_to_player = player_transform.to_matrix().inverse();
+                    let target_local_pos = world_to_player.transform_point3(target_world_pos);
+
+                    // Apply the local position to the foot bone
+                    // We only adjust the Y component to keep X/Z stable
+                    // The offset is the difference between current and target local Y
+                    let current_local_y = foot_transform.translation.y;
+                    let y_offset = target_local_pos.y - current_local_y;
+                    foot_transform.translation.y += y_offset * 0.3;
                 }
             }
         }
@@ -135,7 +157,8 @@ pub struct IkPlugin;
 
 impl Plugin for IkPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (update_ik_grounding, identify_foot_bones))
-            .add_systems(PostUpdate, update_foot_ik);
+        // IK systems temporarily disabled to fix animation issues
+        // app.add_systems(Update, (update_ik_grounding, identify_foot_bones))
+        //     .add_systems(PostUpdate, update_foot_ik);
     }
 }
