@@ -1,14 +1,18 @@
 use crate::AppState;
 use crate::gameplay::components::PauseMenuState;
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions};
+use bevy::window::CursorOptions;
 
 pub struct CursorPlugin;
 impl Plugin for CursorPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), cursor_hide)
+        app.add_systems(OnEnter(AppState::StartMenu), cursor_show)
+            .add_systems(OnEnter(AppState::InGame), cursor_hide)
             .add_systems(OnExit(AppState::InGame), cursor_show)
-            .add_systems(Update, update_cursor_visible);
+            .add_systems(
+                Update,
+                update_cursor_visible.run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
