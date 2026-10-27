@@ -24,6 +24,8 @@ pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
 /// is placed.
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
 pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
+const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
+const SWORD_ATTACK_RETURN_START: f32 = 0.8;
 /// Hit radius of each homing sword (around the sword position).
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 
@@ -64,6 +66,27 @@ pub struct SwordAttack {
 
     /// Enemies already hit by this attack (one hit per target).
     pub hit: AttackHits,
+}
+
+fn sword_attack_offset(progress: f32) -> Vec3 {
+    let return_start = SWORD_ATTACK_RETURN_START;
+    if progress <= return_start {
+        let swing_progress = (progress / return_start).clamp(0.0, 1.0);
+        let side = -SWORD_ATTACK_SIDE_OFFSET + 2.0 * SWORD_ATTACK_SIDE_OFFSET * swing_progress;
+        let forward =
+            SWORD_ATTACK_FORWARD_OFFSET + 0.9 * (std::f32::consts::PI * swing_progress).sin();
+
+        Vec3::new(side, SWORD_ATTACK_HEIGHT_OFFSET, -forward)
+    } else {
+        let return_progress = ((progress - return_start) / (1.0 - return_start)).clamp(0.0, 1.0);
+        let slash_end = Vec3::new(
+            SWORD_ATTACK_SIDE_OFFSET,
+            SWORD_ATTACK_HEIGHT_OFFSET,
+            -SWORD_ATTACK_FORWARD_OFFSET,
+        );
+        let hand_position = Vec3::new(0.45, SWORD_ATTACK_HEIGHT_OFFSET, -0.2);
+        slash_end.lerp(hand_position, return_progress)
+    }
 }
 
 /// Spawn a homing ice sword.
@@ -296,8 +319,7 @@ pub fn update_homing_swords(
     }
 }
 
-/// Normal sword attack.
-/// Starts a melee combo and spawns its short-lived hit zone.
+/// 左クリックで剣を前方に振り、正面の敵を斬る。
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
@@ -329,7 +351,7 @@ pub fn handle_normal_attack(
             // Play sword swing sound
             play_sword_swing(&sound_assets, &sound_settings, &audio);
 
-            // Spawn sword attack effect
+            // 剣の振り始めをプレイヤーの左前方に配置する。
             let sword_scene =
                 asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
 
@@ -338,8 +360,8 @@ pub fn handle_normal_attack(
                 GameplayEntity,
                 Transform {
                     translation: transform.translation
-                        + transform.forward() * SWORD_ATTACK_FORWARD_OFFSET
-                        + Vec3::Y * SWORD_ATTACK_HEIGHT_OFFSET,
+                        + transform.rotation * sword_attack_offset(0.0),
+                    rotation: transform.rotation * Quat::from_rotation_y(-0.8),
                     scale: Vec3::splat(0.5),
                     ..default()
                 },
@@ -364,12 +386,7 @@ pub fn handle_normal_attack(
     }
 }
 
-/// Update normal sword attacks.
-///
-/// The spawned sword entity is only the visual. The hit zone is anchored to the
-/// player in front of it ([B5] in memo2.txt) so a swing keeps connecting while
-/// the player (or the target) moves during the 0.3s attack window; the sword
-/// mesh is moved along with the zone.
+/// 剣を前方へ振って敵に当て、振り終わりに手元へ戻す。
 pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
@@ -397,13 +414,25 @@ pub fn update_sword_attacks(
     for (entity, mut transform, mut attack, mut linear_velocity) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
-        // Attack zone: in front of the player, or - if the player is gone -
-        // around the sword itself.
+        let progress = attack.timer.fraction();
+        let is_swinging = progress <= SWORD_ATTACK_RETURN_START;
+
+        // 剣の斬りつけ軌道に合わせて当たり判定と見た目を移動させる。
         let zone_center = if let Some(player_transform) = player_transform {
-            let center = player_transform.translation
-                + player_transform.forward() * SWORD_ATTACK_FORWARD_OFFSET;
+            let local_offset = sword_attack_offset(progress);
+            let center = player_transform.translation + player_transform.rotation * local_offset;
             transform.translation = center;
-            transform.rotation = player_transform.rotation;
+
+            let swing_progress = (progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0);
+            let swing_angle = if is_swinging {
+                (swing_progress - 0.5) * 1.6
+            } else {
+                let return_progress = ((progress - SWORD_ATTACK_RETURN_START)
+                    / (1.0 - SWORD_ATTACK_RETURN_START))
+                    .clamp(0.0, 1.0);
+                0.8 * (1.0 - return_progress)
+            };
+            transform.rotation = player_transform.rotation * Quat::from_rotation_y(swing_angle);
             center
         } else {
             transform.translation
@@ -413,16 +442,18 @@ pub fn update_sword_attacks(
         // short swing instead of letting gravity/physics move it away.
         linear_velocity.0 = Vec3::ZERO;
 
-        // One hit per target per attack (see damage.rs apply_zone_damage).
-        let damage = attack.damage;
-        apply_zone_damage(
-            &mut attack.hit,
-            zone_center,
-            SWORD_ATTACK_RADIUS,
-            damage,
-            Team::Player,
-            &mut characters,
-        );
+        // 斬りつけ中に剣の周囲へいる敵全員に、それぞれ一度だけダメージを与える。
+        if is_swinging {
+            let damage = attack.damage;
+            apply_zone_damage(
+                &mut attack.hit,
+                zone_center,
+                SWORD_ATTACK_RADIUS,
+                damage,
+                Team::Player,
+                &mut characters,
+            );
+        }
 
         if attack.timer.is_finished() {
             commands.entity(entity).despawn();
@@ -436,6 +467,26 @@ pub fn update_sword_attacks(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sword_attack_tests {
+    use super::*;
+
+    #[test]
+    fn sword_sweeps_across_the_front_and_returns_to_the_hand() {
+        let start = sword_attack_offset(0.0);
+        let middle = sword_attack_offset(SWORD_ATTACK_RETURN_START / 2.0);
+        let end = sword_attack_offset(SWORD_ATTACK_RETURN_START);
+        let hand = sword_attack_offset(1.0);
+
+        assert!(start.x < 0.0);
+        assert!(middle.x.abs() < f32::EPSILON);
+        assert!(end.x > 0.0);
+        assert!(middle.z < start.z);
+        assert!(middle.z < end.z);
+        assert_eq!(hand, Vec3::new(0.45, SWORD_ATTACK_HEIGHT_OFFSET, -0.2));
     }
 }
 

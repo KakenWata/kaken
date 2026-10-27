@@ -68,18 +68,6 @@ pub fn setup_game(
     commands.insert_resource(MapColliderScene(collider_entity));
 
     // Dragon
-    let mut graph = AnimationGraph::new();
-    let node = graph.add_clip(
-        asset_server.load(GltfAssetLabel::Animation(0).from_asset(DRAGON_GLTF)),
-        1.0,
-        graph.root,
-    );
-    let graph_handle = AnimationGraphHandle(graphs.add(graph));
-    commands.insert_resource(DragonAnimations {
-        graph: graph_handle,
-        node,
-    });
-
     let _dragon_entity = commands
         .spawn((
             GameplayEntity,
@@ -145,23 +133,65 @@ pub fn setup_game(
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Player animation graph (walk only for now)
+    // Player FBX clips are converted to GLB and share the Siroino/Mixamo rig.
     let mut player_graph = AnimationGraph::new();
+    let player_idle_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_IDLE_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
     let player_walk_node = player_graph.add_clip(
-        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_WALK_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_sprint_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_SPRINT_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_sprint_left_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_SPRINT_LEFT_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_jump_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_JUMP_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_roll_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ROLL_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_guard_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_GUARD_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_cast_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_CAST_ANIMATION_GLB)),
         1.0,
         player_graph.root,
     );
     let player_graph_handle = AnimationGraphHandle(graphs.add(player_graph));
     commands.insert_resource(PlayerAnimations {
         graph: player_graph_handle.clone(),
+        idle_node: player_idle_node,
         walk_node: player_walk_node,
-        run_node: player_walk_node, // Use same animation for both until run is added
+        sprint_node: player_sprint_node,
+        sprint_left_node: player_sprint_left_node,
+        jump_node: player_jump_node,
+        roll_node: player_roll_node,
+        guard_node: player_guard_node,
+        cast_node: player_cast_node,
     });
 
     info!(
-        "[Scene] Player animations loaded: walk_node = {:?}",
-        player_walk_node
+        "[Scene] Player animations loaded: idle = {:?}, walk = {:?}, sprint = {:?}",
+        player_idle_node, player_walk_node, player_sprint_node
     );
     // ---------------------------------------------------------------------------
     // Player Spawn (Solo)

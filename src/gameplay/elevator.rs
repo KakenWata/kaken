@@ -83,6 +83,26 @@ fn log_missing_nodes_once(state: &mut ElevatorState, message: &str) {
     }
 }
 
+fn record_elevator_visual(
+    entity: Entity,
+    name: &str,
+    global_transform: GlobalTransform,
+    in_collider_scene: bool,
+    start_visual: &mut Option<(Entity, GlobalTransform)>,
+    end_visual: &mut Option<Vec3>,
+) {
+    if in_collider_scene {
+        return;
+    }
+
+    // The first matching visual is the start; a second is the destination.
+    if name == ELEVATOR_START_VISUAL && start_visual.is_none() {
+        *start_visual = Some((entity, global_transform));
+    } else if name == ELEVATOR_END_VISUAL && end_visual.is_none() && start_visual.is_some() {
+        *end_visual = Some(global_transform.translation());
+    }
+}
+
 /// Finds elevator nodes in the loaded map and builds a single kinematic platform entity
 /// that owns both the start visual mesh and the moving collider mesh.
 pub fn initialize_elevator(
@@ -112,18 +132,18 @@ pub fn initialize_elevator(
             // );
         }
 
-        match name.as_str() {
-            ELEVATOR_START_VISUAL if !in_collider_scene => {
-                start_visual = Some((entity, *global_transform));
-            }
-            ELEVATOR_END_VISUAL if !in_collider_scene => {
-                end_visual = Some(global_transform.translation());
-            }
-            ELEVATOR_PLATFORM_COLLIDER if in_collider_scene => {
-                platform_collider = Some((entity, *global_transform));
-                // info!("[Elevator] Found platform collider: {}", name);
-            }
-            _ => {}
+        record_elevator_visual(
+            entity,
+            name.as_str(),
+            *global_transform,
+            in_collider_scene,
+            &mut start_visual,
+            &mut end_visual,
+        );
+
+        if name.as_str() == ELEVATOR_PLATFORM_COLLIDER && in_collider_scene {
+            platform_collider = Some((entity, *global_transform));
+            // info!("[Elevator] Found platform collider: {}", name);
         }
     }
 
@@ -131,11 +151,6 @@ pub fn initialize_elevator(
 
     let Some((visual_entity, visual_global)) = start_visual else {
         log_missing_nodes_once(&mut state, "Start visual node not found (elevator)");
-        return;
-    };
-
-    let Some(destination) = end_visual else {
-        log_missing_nodes_once(&mut state, "Destination visual node not found (elevator)");
         return;
     };
 
@@ -148,6 +163,20 @@ pub fn initialize_elevator(
     };
 
     let start = visual_global.translation();
+    let destination = end_visual.unwrap_or_else(|| {
+        log_missing_nodes_once(
+            &mut state,
+            "Destination visual node not found; using vertical elevator route",
+        );
+        start + Vec3::Y * HEIGHT_OFFSET
+    });
+    let high_start = start + Vec3::Y * HEIGHT_OFFSET;
+    let high_destination = if end_visual.is_some() {
+        destination + Vec3::Y * HEIGHT_OFFSET
+    } else {
+        destination
+    };
+
     let platform_entity = commands
         .spawn((
             GameplayEntity,
@@ -176,8 +205,8 @@ pub fn initialize_elevator(
     state.start = Some(start);
     state.destination = Some(destination);
     state.platform = Some(platform_entity);
-    state.high_start = Some(start + Vec3::Y * HEIGHT_OFFSET);
-    state.high_destination = Some(destination + Vec3::Y * HEIGHT_OFFSET);
+    state.high_start = Some(high_start);
+    state.high_destination = Some(high_destination);
     state.last_platform_position = Some(start);
     state.phase = Some(ElevatorPhase::Idle);
     state.init_complete = true;
@@ -357,8 +386,13 @@ pub fn elevator_system(
 
         match phase {
             ElevatorPhase::Ascending => {
-                state.phase = Some(ElevatorPhase::Moving);
-                info!("[Elevator] Reached upper level");
+                if high_start.distance(high_destination) <= ARRIVAL_DISTANCE {
+                    state.phase = Some(ElevatorPhase::Arrived);
+                    info!("[Elevator] Reached destination");
+                } else {
+                    state.phase = Some(ElevatorPhase::Moving);
+                    info!("[Elevator] Reached upper level");
+                }
             }
             ElevatorPhase::Moving => {
                 state.phase = Some(ElevatorPhase::Descending);
@@ -387,6 +421,108 @@ pub fn elevator_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initializer_builds_vertical_route_for_single_visual_marker() {
+        let mut app = App::new();
+        let collider_root = app
+            .world_mut()
+            .spawn((Name::new("ColliderRoot"), GlobalTransform::default()))
+            .id();
+        let start = Vec3::new(22.0, -8.0, -57.0);
+        let visual = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_START_VISUAL),
+                GlobalTransform::from_translation(start),
+            ))
+            .id();
+        let collider = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_PLATFORM_COLLIDER),
+                ChildOf(collider_root),
+                GlobalTransform::from_translation(start),
+            ))
+            .id();
+        app.insert_resource(MapColliderScene(collider_root))
+            .insert_resource(ElevatorState::default())
+            .add_systems(Update, initialize_elevator);
+
+        app.update();
+
+        let state = app.world().resource::<ElevatorState>();
+        let platform = state.platform.expect("elevator platform should spawn");
+        assert_eq!(state.start, Some(start));
+        assert_eq!(state.destination, Some(start + Vec3::Y * HEIGHT_OFFSET));
+        assert_eq!(state.phase, Some(ElevatorPhase::Idle));
+        assert!(state.init_complete);
+        assert!(app.world().get::<ElevatorTransport>(platform).is_some());
+        assert_eq!(
+            app.world().get::<ChildOf>(visual).unwrap().parent(),
+            platform
+        );
+        assert_eq!(
+            app.world().get::<ChildOf>(collider).unwrap().parent(),
+            platform
+        );
+    }
+
+    #[test]
+    fn repeated_visual_names_define_start_then_destination() {
+        let mut world = World::new();
+        let start_entity = world.spawn_empty().id();
+        let end_entity = world.spawn_empty().id();
+        let start_position = Vec3::new(1.0, 2.0, 3.0);
+        let end_position = Vec3::new(8.0, 9.0, 10.0);
+        let mut start_visual = None;
+        let mut end_visual = None;
+
+        record_elevator_visual(
+            start_entity,
+            "elevator",
+            GlobalTransform::from_translation(start_position),
+            false,
+            &mut start_visual,
+            &mut end_visual,
+        );
+        record_elevator_visual(
+            end_entity,
+            "elevator",
+            GlobalTransform::from_translation(end_position),
+            false,
+            &mut start_visual,
+            &mut end_visual,
+        );
+
+        assert_eq!(start_visual.unwrap().0, start_entity);
+        assert_eq!(end_visual, Some(end_position));
+    }
+
+    #[test]
+    fn a_single_visual_uses_the_vertical_destination_fallback() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        let start_position = Vec3::new(2.0, 3.0, 4.0);
+        let mut start_visual = None;
+        let mut end_visual = None;
+
+        record_elevator_visual(
+            entity,
+            "elevator",
+            GlobalTransform::from_translation(start_position),
+            false,
+            &mut start_visual,
+            &mut end_visual,
+        );
+
+        assert_eq!(start_visual.unwrap().1.translation(), start_position);
+        assert_eq!(end_visual, None);
+        assert_eq!(
+            start_position + Vec3::Y * HEIGHT_OFFSET,
+            Vec3::new(2.0, 18.0, 4.0)
+        );
+    }
 
     fn test_app(
         phase: ElevatorPhase,

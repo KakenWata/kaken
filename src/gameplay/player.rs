@@ -1,14 +1,21 @@
 use avian3d::prelude::*;
+use bevy::animation::RepeatAnimation;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
+use bevy_kira_audio::prelude::*;
+use std::time::Duration;
 pub mod attack;
 pub mod skill;
 
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::CombatState;
+use crate::gameplay::sound::{
+    SoundAssets, SoundSettings, play_footstep_ground, play_footstep_stone,
+};
 use crate::menu::settings::GameSettings;
 
 use super::*;
+pub mod animation_test;
 
 pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
@@ -74,13 +81,13 @@ pub(super) fn player_move(
             look_pitch_delta: 0.0,
         };
 
-        // Handle dodge (Jump + movement direction)
+        // ジャンプと移動方向の入力を組み合わせて回避する。
         if input.jump && (input.forward || input.backward || input.left || input.right) {
             if character.combat_state == CombatState::Idle && character.dodge_cooldown <= 0.0 {
                 character.combat_state = CombatState::Dodging;
-                character.dodge_cooldown = 1.0; // 1 second cooldown
+                character.dodge_cooldown = 1.0; // クールダウンは1秒。
 
-                // Set dodge direction
+                // 入力方向から回避方向を決める。
                 let forward = transform.forward();
                 let right = transform.right();
                 let mut dodge_dir = Vec3::ZERO;
@@ -100,11 +107,11 @@ pub(super) fn player_move(
 
                 character.dodge_direction = Some(dodge_dir.normalize_or_zero());
 
-                // Apply dodge velocity
+                // 回避方向に速度を与え、わずかに跳び上がらせる。
                 if let Some(dir) = character.dodge_direction {
-                    velocity.x = dir.x * DASH_SPEED * 1.5; // Faster than normal dash
+                    velocity.x = dir.x * DASH_SPEED * 1.5; // 通常のダッシュより速くする。
                     velocity.z = dir.z * DASH_SPEED * 1.5;
-                    velocity.y = JUMP_SPEED * 0.5; // Small jump during dodge
+                    velocity.y = JUMP_SPEED * 0.5; // 回避中の小さな跳躍。
                 }
             }
         }
@@ -118,6 +125,75 @@ pub(super) fn player_move(
             &spatial_query,
         );
         transform.rotation = Quat::from_rotation_y(look.yaw);
+    }
+}
+
+pub(super) struct PlayerFootstepTimer(Timer);
+
+impl Default for PlayerFootstepTimer {
+    fn default() -> Self {
+        Self(Timer::from_seconds(0.4, TimerMode::Repeating))
+    }
+}
+
+fn is_stone_surface(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("stone")
+}
+
+pub(super) fn player_footsteps(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    spatial_query: SpatialQuery,
+    sound_assets: Res<SoundAssets>,
+    sound_settings: Res<SoundSettings>,
+    audio: Res<Audio>,
+    mut footstep_timer: Local<PlayerFootstepTimer>,
+    player_query: Query<(Entity, &Transform, &LinearVelocity), With<LocalPlayer>>,
+    name_query: Query<&Name>,
+) {
+    if pause_menu.open {
+        footstep_timer.0.reset();
+        return;
+    }
+
+    let Ok((player_entity, transform, velocity)) = player_query.single() else {
+        footstep_timer.0.reset();
+        return;
+    };
+
+    let horizontal_speed_squared = velocity.x * velocity.x + velocity.z * velocity.z;
+    if horizontal_speed_squared < 0.25 {
+        footstep_timer.0.reset();
+        return;
+    }
+
+    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+    let ray_origin = transform.translation + Vec3::Y * 0.2;
+    let ground_check_distance = PLAYER_HEIGHT * 0.6 + 0.4;
+    let Some(hit) = spatial_query.cast_ray(
+        ray_origin,
+        Dir3::NEG_Y,
+        ground_check_distance,
+        true,
+        &filter,
+    ) else {
+        footstep_timer.0.reset();
+        return;
+    };
+
+    footstep_timer.0.tick(time.delta());
+    if !footstep_timer.0.just_finished() {
+        return;
+    }
+
+    let is_stone = name_query
+        .get(hit.entity)
+        .is_ok_and(|name| is_stone_surface(name.as_str()));
+    if is_stone {
+        play_footstep_stone(&sound_assets, &sound_settings, &audio);
+    } else {
+        // ガラス音源と闘技場床専用音源がないため、通常地面の音を使う。
+        play_footstep_ground(&sound_assets, &sound_settings, &audio);
     }
 }
 
@@ -190,35 +266,198 @@ pub fn apply_network_input(
     }
 }
 
-pub(super) fn player_walk_animation(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PlayerAnimationKind {
+    Idle,
+    Walk,
+    Sprint,
+    SprintLeft,
+    Jump,
+    Roll,
+    Guard,
+    Cast,
+}
+
+fn select_player_animation(
+    combat_state: CombatState,
+    horizontal_speed: f32,
+    local_velocity: Vec3,
+    grounded: bool,
+) -> PlayerAnimationKind {
+    match combat_state {
+        CombatState::Dodging => return PlayerAnimationKind::Roll,
+        CombatState::Guarding => return PlayerAnimationKind::Guard,
+        CombatState::CastingSkillA | CombatState::CastingSkillB => {
+            return PlayerAnimationKind::Cast;
+        }
+        CombatState::Idle | CombatState::Attacking => {}
+    }
+
+    if !grounded {
+        PlayerAnimationKind::Jump
+    } else if horizontal_speed < 0.5 {
+        PlayerAnimationKind::Idle
+    } else if horizontal_speed >= MOVE_SPEED * 1.25 {
+        if local_velocity.x < -1.0 && local_velocity.z < 0.5 {
+            PlayerAnimationKind::SprintLeft
+        } else {
+            PlayerAnimationKind::Sprint
+        }
+    } else {
+        PlayerAnimationKind::Walk
+    }
+}
+
+fn animation_node(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> AnimationNodeIndex {
+    match kind {
+        PlayerAnimationKind::Idle => animations.idle_node,
+        PlayerAnimationKind::Walk => animations.walk_node,
+        PlayerAnimationKind::Sprint => animations.sprint_node,
+        PlayerAnimationKind::SprintLeft => animations.sprint_left_node,
+        PlayerAnimationKind::Jump => animations.jump_node,
+        PlayerAnimationKind::Roll => animations.roll_node,
+        PlayerAnimationKind::Guard => animations.guard_node,
+        PlayerAnimationKind::Cast => animations.cast_node,
+    }
+}
+
+fn animation_repeats(kind: PlayerAnimationKind) -> bool {
+    matches!(
+        kind,
+        PlayerAnimationKind::Idle
+            | PlayerAnimationKind::Walk
+            | PlayerAnimationKind::Sprint
+            | PlayerAnimationKind::SprintLeft
+    )
+}
+
+fn animation_speed(kind: PlayerAnimationKind, combat_state: CombatState) -> f32 {
+    const CAST_CLIP_DURATION: f32 = 4.77;
+
+    if kind != PlayerAnimationKind::Cast {
+        return 1.0;
+    }
+
+    let action_duration = match combat_state {
+        CombatState::CastingSkillA => 1.5,
+        CombatState::CastingSkillB => 2.0,
+        _ => return 1.0,
+    };
+    CAST_CLIP_DURATION / action_duration
+}
+
+pub(super) fn player_animation(
     mut commands: Commands,
     animations: Res<PlayerAnimations>,
-    player_query: Query<&Children, With<Player>>,
+    animation_test: Res<animation_test::PlayerAnimationTest>,
+    pause_menu: Res<PauseMenuState>,
+    spatial_query: SpatialQuery,
+    mut last_test_restart: Local<Option<u64>>,
+    mut player_query: Query<
+        (
+            Entity,
+            &Children,
+            &Transform,
+            &LinearVelocity,
+            &mut Character,
+        ),
+        With<Player>,
+    >,
     children_query: Query<&Children>,
-    mut animation_players: Query<&mut AnimationPlayer>,
-    graph_query: Query<&AnimationGraphHandle>,
+    mut animation_players: Query<(
+        Entity,
+        &mut AnimationPlayer,
+        Option<&mut AnimationTransitions>,
+        Option<&AnimationGraphHandle>,
+    )>,
 ) {
-    for children in &player_query {
+    if pause_menu.open {
+        return;
+    }
+
+    let restart_test_animation =
+        animation_test.enabled && *last_test_restart != Some(animation_test.restart_generation);
+
+    for (player_entity, children, transform, velocity, mut character) in &mut player_query {
         let mut descendants = Vec::new();
         collect_descendants(children, &children_query, &mut descendants);
 
+        let planar_velocity = Vec3::new(velocity.x, 0.0, velocity.z);
+        let local_velocity = transform.rotation.inverse() * planar_velocity;
+        let grounded = spatial_query
+            .cast_ray(
+                transform.translation + Vec3::Y * 0.2,
+                Dir3::NEG_Y,
+                0.55,
+                true,
+                &SpatialQueryFilter::from_excluded_entities([player_entity]),
+            )
+            .is_some();
+
         for entity in descendants {
-            // Insert animation graph if not present
-            if graph_query.get(entity).is_err() {
-                commands.entity(entity).insert(animations.graph.clone());
+            let Ok((animation_entity, mut player, transitions, graph)) =
+                animation_players.get_mut(entity)
+            else {
+                continue;
+            };
+
+            if graph.is_none_or(|graph| graph.0 != animations.graph.0) {
+                player.stop_all();
+                commands
+                    .entity(animation_entity)
+                    .insert((animations.graph.clone(), AnimationTransitions::default()));
+                continue;
             }
 
-            if let Ok(mut player) = animation_players.get_mut(entity) {
-                // Always ensure animation is playing
-                if !player.is_playing_animation(animations.walk_node) {
-                    info!(
-                        "[Animation] Starting walk animation on entity {:?}, node: {:?}",
-                        entity, animations.walk_node
-                    );
-                    player.play(animations.walk_node).repeat();
+            if transitions.is_none() {
+                commands
+                    .entity(animation_entity)
+                    .insert(AnimationTransitions::default());
+                continue;
+            }
+
+            let Some(mut transitions) = transitions else {
+                continue;
+            };
+
+            if character.combat_state == CombatState::Dodging
+                && transitions.get_main_animation() == Some(animations.roll_node)
+                && player
+                    .animation(animations.roll_node)
+                    .is_some_and(|animation| animation.is_finished())
+            {
+                character.combat_state = CombatState::Idle;
+            }
+
+            let horizontal_speed = planar_velocity.length();
+            let kind = if animation_test.enabled {
+                animation_test.selected
+            } else {
+                select_player_animation(
+                    character.combat_state,
+                    horizontal_speed,
+                    local_velocity,
+                    grounded,
+                )
+            };
+            let node = animation_node(kind, &animations);
+            if transitions.get_main_animation() == Some(node) && restart_test_animation {
+                player.play(node).replay();
+            } else if transitions.get_main_animation() != Some(node) {
+                let active_animation =
+                    transitions.play(&mut player, node, Duration::from_millis(120));
+                active_animation.set_speed(animation_speed(kind, character.combat_state));
+                if animation_repeats(kind) {
+                    active_animation.repeat();
+                } else {
+                    active_animation.set_repeat(RepeatAnimation::Never);
                 }
             }
         }
+    }
+
+    if animation_test.enabled {
+        *last_test_restart = Some(animation_test.restart_generation);
     }
 }
 fn collect_descendants(
@@ -245,4 +484,93 @@ pub struct PlayerNetworkInput {
     pub skill: bool,
     pub look_yaw_delta: f32,
     pub look_pitch_delta: f32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_chooses_idle_walk_sprint_and_left_sprint_by_speed_and_direction() {
+        assert_eq!(
+            select_player_animation(CombatState::Idle, 0.0, Vec3::ZERO, true),
+            PlayerAnimationKind::Idle
+        );
+        assert_eq!(
+            select_player_animation(
+                CombatState::Idle,
+                MOVE_SPEED,
+                Vec3::new(0.0, 0.0, -MOVE_SPEED),
+                true
+            ),
+            PlayerAnimationKind::Walk
+        );
+        assert_eq!(
+            select_player_animation(
+                CombatState::Idle,
+                DASH_SPEED,
+                Vec3::new(0.0, 0.0, -DASH_SPEED),
+                true
+            ),
+            PlayerAnimationKind::Sprint
+        );
+        assert_eq!(
+            select_player_animation(
+                CombatState::Idle,
+                DASH_SPEED,
+                Vec3::new(-DASH_SPEED, 0.0, 0.0),
+                true
+            ),
+            PlayerAnimationKind::SprintLeft
+        );
+    }
+
+    #[test]
+    fn combat_and_airborne_states_override_locomotion_animation() {
+        assert_eq!(
+            select_player_animation(CombatState::Dodging, 0.0, Vec3::ZERO, true),
+            PlayerAnimationKind::Roll
+        );
+        assert_eq!(
+            select_player_animation(CombatState::Guarding, 0.0, Vec3::ZERO, true),
+            PlayerAnimationKind::Guard
+        );
+        assert_eq!(
+            select_player_animation(CombatState::CastingSkillA, 0.0, Vec3::ZERO, true),
+            PlayerAnimationKind::Cast
+        );
+        assert_eq!(
+            select_player_animation(CombatState::Idle, 0.0, Vec3::ZERO, false),
+            PlayerAnimationKind::Jump
+        );
+    }
+
+    #[test]
+    fn looping_animations_repeat_and_skill_cast_speed_matches_action_duration() {
+        assert!(animation_repeats(PlayerAnimationKind::Idle));
+        assert!(animation_repeats(PlayerAnimationKind::Walk));
+        assert!(animation_repeats(PlayerAnimationKind::Sprint));
+        assert!(!animation_repeats(PlayerAnimationKind::Jump));
+        assert!(!animation_repeats(PlayerAnimationKind::Roll));
+        assert!(!animation_repeats(PlayerAnimationKind::Cast));
+        assert!(
+            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillA) * 1.5 - 4.77)
+                .abs()
+                < f32::EPSILON
+        );
+        assert!(
+            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillB) * 2.0 - 4.77)
+                .abs()
+                < f32::EPSILON
+        );
+    }
+
+    #[test]
+    fn surface_name_selects_stone_steps_only_when_it_contains_stone() {
+        assert!(is_stone_surface("stone_floor"));
+        assert!(is_stone_surface("StoneBridge"));
+        assert!(!is_stone_surface("glass_floor"));
+        assert!(!is_stone_surface("geometry_520"));
+        assert!(!is_stone_surface("geometry_521"));
+    }
 }

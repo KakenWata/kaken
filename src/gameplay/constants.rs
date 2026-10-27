@@ -21,8 +21,26 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
 );
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
 pub const MAP_COL_GLB: &str = "3d/map/mainMap_col.glb";
-pub const DRAGON_GLTF: &str = "dragon/Dragon_Baked_Actions.glb";
-pub const PLAYER_GLB: &str = "player/panime.glb"; // player.glb
+pub const DRAGON_GLTF: &str = "dragon/dragon.glb";
+pub const PLAYER_GLB: &str = "player/panime.glb"; // Siroino PC mesh with Mixamo-compatible animation targets.
+pub const PLAYER_IDLE_ANIMATION_GLB: &str = "player/animations/converted/idle.glb";
+pub const PLAYER_WALK_ANIMATION_GLB: &str = "player/animations/converted/walk.glb";
+pub const PLAYER_SPRINT_ANIMATION_GLB: &str = "player/animations/converted/sprint.glb";
+pub const PLAYER_SPRINT_LEFT_ANIMATION_GLB: &str = "player/animations/converted/sprint_left.glb";
+pub const PLAYER_JUMP_ANIMATION_GLB: &str = "player/animations/converted/jump.glb";
+pub const PLAYER_ROLL_ANIMATION_GLB: &str = "player/animations/converted/roll.glb";
+pub const PLAYER_GUARD_ANIMATION_GLB: &str = "player/animations/converted/guard.glb";
+pub const PLAYER_CAST_ANIMATION_GLB: &str = "player/animations/converted/cast.glb";
+pub const PLAYER_ANIMATION_GLBS: [&str; 8] = [
+    PLAYER_IDLE_ANIMATION_GLB,
+    PLAYER_WALK_ANIMATION_GLB,
+    PLAYER_SPRINT_ANIMATION_GLB,
+    PLAYER_SPRINT_LEFT_ANIMATION_GLB,
+    PLAYER_JUMP_ANIMATION_GLB,
+    PLAYER_ROLL_ANIMATION_GLB,
+    PLAYER_GUARD_ANIMATION_GLB,
+    PLAYER_CAST_ANIMATION_GLB,
+];
 pub const SWORD_GLB: &str = "3d/sword.glb";
 pub const UI_FONT: &str = "fonts/Orbitron-VariableFont_wght.ttf";
 pub const JP_FONT: &str = "fonts/NotoSansJP-VariableFont_wght.ttf";

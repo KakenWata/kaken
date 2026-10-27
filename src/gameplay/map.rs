@@ -31,7 +31,7 @@ pub(super) fn manage_map_proximity_colliders(
     parent_query: Query<&ChildOf>,
 ) {
     for (entity, mesh3d, name) in untracked_mesh_query.iter() {
-        // Only process meshes under the collision map root.
+        // 衝突マップのルート配下にあるメッシュだけを処理する。
         let mut current = entity;
         let mut belongs_to_collision_map = false;
 
@@ -56,7 +56,7 @@ pub(super) fn manage_map_proximity_colliders(
             continue;
         };
 
-        // Build a collider from the mesh geometry.
+        // メッシュの形状からコライダーを作成する。
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
         };
@@ -77,7 +77,7 @@ pub(super) fn manage_map_proximity_colliders(
 
         let mut entity_commands = commands.entity(entity);
         entity_commands.insert(collider);
-        // The moving elevator platform collider is parented to a kinematic body in elevator.rs.
+        // エレベーターの床はエレベーター制御用のキネマティック剛体に追従させる。
         if name.as_str() != "elevator_col" {
             entity_commands.insert(RigidBody::Static);
         }

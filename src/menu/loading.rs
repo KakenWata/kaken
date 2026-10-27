@@ -1,5 +1,6 @@
 use crate::gameplay::{
-    DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_GLB, SKY_PMREM_EXR, SWORD_GLB, UI_FONT,
+    DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_PMREM_EXR,
+    SWORD_GLB, UI_FONT,
 };
 use crate::{AppState, UiFont};
 use bevy::gltf::Gltf;
@@ -36,6 +37,7 @@ pub struct LoadingAssetHandles {
     map_col_gltf: Option<Handle<Gltf>>,
     dragon_gltf: Option<Handle<Gltf>>,
     player_gltf: Option<Handle<Gltf>>,
+    player_animation_gltfs: Vec<Handle<Gltf>>,
     sky_exr: Option<Handle<Image>>,
     sword_gltf: Option<Handle<Gltf>>,
     ui_font: Option<Handle<Font>>,
@@ -170,10 +172,14 @@ fn setup_loading_screen(
                 });
         });
 
-    const TOTAL_ASSETS: usize = 8; // Increased to include more assets
+    const BASE_ASSET_COUNT: usize = 8;
+    let player_animation_gltfs = PLAYER_ANIMATION_GLBS
+        .iter()
+        .map(|path| asset_server.load(*path))
+        .collect::<Vec<_>>();
     commands.init_resource::<LoadingProgress>();
     commands.insert_resource(LoadingProgress {
-        total_assets: TOTAL_ASSETS,
+        total_assets: BASE_ASSET_COUNT + player_animation_gltfs.len(),
         loaded_assets: 0,
     });
 
@@ -182,6 +188,7 @@ fn setup_loading_screen(
         map_col_gltf: Some(asset_server.load(MAP_COL_GLB)),
         dragon_gltf: Some(asset_server.load(DRAGON_GLTF)),
         player_gltf: Some(asset_server.load(PLAYER_GLB)),
+        player_animation_gltfs,
         sky_exr: Some(asset_server.load(SKY_PMREM_EXR)),
         sword_gltf: Some(asset_server.load(SWORD_GLB)),
         ui_font: Some(asset_server.load(UI_FONT)),
@@ -250,6 +257,11 @@ fn check_asset_loading(
             loaded_count += 1;
         }
     }
+    loaded_count += asset_handles
+        .player_animation_gltfs
+        .iter()
+        .filter(|handle| gltfs.get(*handle).is_some())
+        .count();
     if let Some(ref handle) = asset_handles.sky_exr {
         if images.get(handle).is_some() {
             loaded_count += 1;

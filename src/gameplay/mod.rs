@@ -40,8 +40,14 @@ pub struct GameplayPlugin;
 #[derive(Resource, Clone)]
 pub struct PlayerAnimations {
     pub graph: AnimationGraphHandle,
+    pub idle_node: AnimationNodeIndex,
     pub walk_node: AnimationNodeIndex,
-    pub run_node: AnimationNodeIndex,
+    pub sprint_node: AnimationNodeIndex,
+    pub sprint_left_node: AnimationNodeIndex,
+    pub jump_node: AnimationNodeIndex,
+    pub roll_node: AnimationNodeIndex,
+    pub guard_node: AnimationNodeIndex,
+    pub cast_node: AnimationNodeIndex,
 }
 
 impl Plugin for GameplayPlugin {
@@ -51,8 +57,10 @@ impl Plugin for GameplayPlugin {
             .add_plugins(SoundPlugin)
             .add_plugins(IkPlugin)
             .init_resource::<PauseMenuState>()
+            .init_resource::<player::animation_test::PlayerAnimationTest>()
             .init_state::<player::skill::PlayerSkillBind>()
             .init_resource::<elevator::ElevatorState>()
+            .add_systems(Startup, player::animation_test::start_animation_test_app)
             .add_systems(
                 FixedUpdate,
                 (elevator::initialize_elevator, elevator::elevator_system)
@@ -70,7 +78,6 @@ impl Plugin for GameplayPlugin {
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
                     pause::pause_settings_back_button,
-                    dragon::start_dragon_animation,
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
                     dragon::attack::spawn_dragon_attacks
                         .run_if(in_state(AppState::InGame))
@@ -97,9 +104,20 @@ impl Plugin for GameplayPlugin {
                             },
                         )
                         .after(player::player_look),
+                    player::player_footsteps
+                        .run_if(in_state(AppState::InGame))
+                        .after(player::player_move),
                     player::skill::act_player_skill.run_if(in_state(AppState::InGame)),
                     player::skill::update_ice_cone_attacks.run_if(in_state(AppState::InGame)),
-                    player::player_walk_animation.run_if(in_state(AppState::InGame)),
+                    player::animation_test::control_player_animation_test
+                        .run_if(in_state(AppState::InGame))
+                        .before(player::player_animation),
+                    player::player_animation
+                        .run_if(in_state(AppState::InGame))
+                        .after(player::player_move),
+                    player::animation_test::report_player_animation_test
+                        .run_if(in_state(AppState::InGame))
+                        .after(player::player_animation),
                 ),
             )
             // Settings UI: active in-game as well as in the start menu.
@@ -188,10 +206,4 @@ impl Plugin for GameplayPlugin {
             });
         }
     }
-}
-
-#[derive(Resource, Clone)]
-struct DragonAnimations {
-    graph: AnimationGraphHandle,
-    node: AnimationNodeIndex,
 }
