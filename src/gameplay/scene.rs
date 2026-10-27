@@ -156,6 +156,17 @@ pub fn setup_game(
         1.0,
         player_graph.root,
     );
+    let player_jog_diagonal_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_JOG_DIAGONAL_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_side_step_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_SIDE_STEP_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
     let player_jump_node = player_graph.add_clip(
         asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_JUMP_ANIMATION_GLB)),
         1.0,
@@ -183,6 +194,8 @@ pub fn setup_game(
         walk_node: player_walk_node,
         sprint_node: player_sprint_node,
         sprint_left_node: player_sprint_left_node,
+        jog_diagonal_node: player_jog_diagonal_node,
+        side_step_node: player_side_step_node,
         jump_node: player_jump_node,
         roll_node: player_roll_node,
         guard_node: player_guard_node,

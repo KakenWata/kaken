@@ -18,7 +18,7 @@ pub fn play_footstep_stone(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -36,7 +36,7 @@ pub fn play_footstep_ground(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -54,7 +54,7 @@ pub fn play_sword_swing(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -72,7 +72,7 @@ pub fn play_sword_summon(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -86,7 +86,7 @@ pub fn play_sword_guard(
     }
     audio
         .play(sound_assets.player_sword_guard.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_ice_sword_fly(
@@ -99,7 +99,7 @@ pub fn play_ice_sword_fly(
     }
     audio
         .play(sound_assets.player_ice_sword_fly.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_dragon_footstep(
@@ -112,7 +112,7 @@ pub fn play_dragon_footstep(
     }
     audio
         .play(sound_assets.dragon_footstep.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_dragon_fire(
@@ -126,7 +126,7 @@ pub fn play_dragon_fire(
     if let Some(sound) = sound_assets.dragon_fire.choose(&mut rand::thread_rng()) {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -141,7 +141,7 @@ pub fn play_dragon_breath(
     if let Some(sound) = sound_assets.dragon_breath.choose(&mut rand::thread_rng()) {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -156,7 +156,7 @@ pub fn play_combat_guard(
     if let Some(sound) = sound_assets.combat_guard.choose(&mut rand::thread_rng()) {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -170,7 +170,7 @@ pub fn play_combat_sword_hit(
     }
     audio
         .play(sound_assets.combat_sword_hit.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_combat_ice(
@@ -183,7 +183,7 @@ pub fn play_combat_ice(
     }
     audio
         .play(sound_assets.combat_ice.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_combat_wind_cut(
@@ -196,7 +196,7 @@ pub fn play_combat_wind_cut(
     }
     audio
         .play(sound_assets.combat_wind_cut.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_combat_parry(
@@ -210,7 +210,7 @@ pub fn play_combat_parry(
     if let Some(sound) = sound_assets.combat_parry.choose(&mut rand::thread_rng()) {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -224,7 +224,7 @@ pub fn play_environment_grass(
     }
     audio
         .play(sound_assets.environment_grass.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_environment_grass_field(
@@ -241,7 +241,7 @@ pub fn play_environment_grass_field(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume);
+            .with_volume(sound_settings.sfx_volume_decibels());
     }
 }
 
@@ -255,7 +255,7 @@ pub fn play_environment_cloth(
     }
     audio
         .play(sound_assets.environment_cloth.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }
 
 pub fn play_ui_menu_decide(
@@ -268,5 +268,5 @@ pub fn play_ui_menu_decide(
     }
     audio
         .play(sound_assets.ui_menu_decide.clone())
-        .with_volume(sound_settings.sfx_volume);
+        .with_volume(sound_settings.sfx_volume_decibels());
 }

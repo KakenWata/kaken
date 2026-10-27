@@ -27,15 +27,20 @@ pub const PLAYER_IDLE_ANIMATION_GLB: &str = "player/animations/converted/idle.gl
 pub const PLAYER_WALK_ANIMATION_GLB: &str = "player/animations/converted/walk.glb";
 pub const PLAYER_SPRINT_ANIMATION_GLB: &str = "player/animations/converted/sprint.glb";
 pub const PLAYER_SPRINT_LEFT_ANIMATION_GLB: &str = "player/animations/converted/sprint_left.glb";
+pub const PLAYER_JOG_DIAGONAL_ANIMATION_GLB: &str =
+    "player/animations/converted/jog_diagonal.glb";
+pub const PLAYER_SIDE_STEP_ANIMATION_GLB: &str = "player/animations/converted/side_step.glb";
 pub const PLAYER_JUMP_ANIMATION_GLB: &str = "player/animations/converted/jump.glb";
 pub const PLAYER_ROLL_ANIMATION_GLB: &str = "player/animations/converted/roll.glb";
 pub const PLAYER_GUARD_ANIMATION_GLB: &str = "player/animations/converted/guard.glb";
 pub const PLAYER_CAST_ANIMATION_GLB: &str = "player/animations/converted/cast.glb";
-pub const PLAYER_ANIMATION_GLBS: [&str; 8] = [
+pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
     PLAYER_IDLE_ANIMATION_GLB,
     PLAYER_WALK_ANIMATION_GLB,
     PLAYER_SPRINT_ANIMATION_GLB,
     PLAYER_SPRINT_LEFT_ANIMATION_GLB,
+    PLAYER_JOG_DIAGONAL_ANIMATION_GLB,
+    PLAYER_SIDE_STEP_ANIMATION_GLB,
     PLAYER_JUMP_ANIMATION_GLB,
     PLAYER_ROLL_ANIMATION_GLB,
     PLAYER_GUARD_ANIMATION_GLB,

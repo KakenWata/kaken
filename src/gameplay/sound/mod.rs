@@ -46,21 +46,21 @@ fn start_bgm(
     sound_settings: Res<SoundSettings>,
     bgm: Res<AudioChannel<BgmChannel>>,
 ) {
-    let volume = if sound_settings.enabled {
-        sound_settings.music_volume
+    let volume_db = if sound_settings.enabled {
+        sound_settings.music_volume_decibels()
     } else {
-        0.0
+        volume_amplitude_to_decibels(0.0)
     };
     bgm.play(sound_assets.bgm.clone())
         .looped()
-        .with_volume(volume);
+        .with_volume(volume_db);
 }
 
 fn sync_bgm_volume(sound_settings: Res<SoundSettings>, bgm: Res<AudioChannel<BgmChannel>>) {
-    let volume = if sound_settings.enabled {
-        sound_settings.music_volume
+    let volume_db = if sound_settings.enabled {
+        sound_settings.music_volume_decibels()
     } else {
-        0.0
+        volume_amplitude_to_decibels(0.0)
     };
-    bgm.set_volume(volume);
+    bgm.set_volume(volume_db);
 }

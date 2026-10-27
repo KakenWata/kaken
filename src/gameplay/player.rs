@@ -272,6 +272,8 @@ pub(super) enum PlayerAnimationKind {
     Walk,
     Sprint,
     SprintLeft,
+    JogDiagonal,
+    SideStep,
     Jump,
     Roll,
     Guard,
@@ -303,6 +305,12 @@ fn select_player_animation(
         } else {
             PlayerAnimationKind::Sprint
         }
+    } else if local_velocity.x.abs() > horizontal_speed * 0.35
+        && local_velocity.z.abs() > horizontal_speed * 0.35
+    {
+        PlayerAnimationKind::JogDiagonal
+    } else if local_velocity.x.abs() > local_velocity.z.abs() {
+        PlayerAnimationKind::SideStep
     } else {
         PlayerAnimationKind::Walk
     }
@@ -314,6 +322,8 @@ fn animation_node(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> A
         PlayerAnimationKind::Walk => animations.walk_node,
         PlayerAnimationKind::Sprint => animations.sprint_node,
         PlayerAnimationKind::SprintLeft => animations.sprint_left_node,
+        PlayerAnimationKind::JogDiagonal => animations.jog_diagonal_node,
+        PlayerAnimationKind::SideStep => animations.side_step_node,
         PlayerAnimationKind::Jump => animations.jump_node,
         PlayerAnimationKind::Roll => animations.roll_node,
         PlayerAnimationKind::Guard => animations.guard_node,
@@ -328,6 +338,8 @@ fn animation_repeats(kind: PlayerAnimationKind) -> bool {
             | PlayerAnimationKind::Walk
             | PlayerAnimationKind::Sprint
             | PlayerAnimationKind::SprintLeft
+            | PlayerAnimationKind::JogDiagonal
+            | PlayerAnimationKind::SideStep
     )
 }
 
@@ -526,6 +538,29 @@ mod tests {
     }
 
     #[test]
+    fn movement_chooses_diagonal_and_side_step_clips_from_local_direction() {
+        let diagonal_speed = MOVE_SPEED / std::f32::consts::SQRT_2;
+        assert_eq!(
+            select_player_animation(
+                CombatState::Idle,
+                MOVE_SPEED,
+                Vec3::new(diagonal_speed, 0.0, -diagonal_speed),
+                true
+            ),
+            PlayerAnimationKind::JogDiagonal
+        );
+        assert_eq!(
+            select_player_animation(
+                CombatState::Idle,
+                MOVE_SPEED,
+                Vec3::new(MOVE_SPEED, 0.0, 0.0),
+                true
+            ),
+            PlayerAnimationKind::SideStep
+        );
+    }
+
+    #[test]
     fn combat_and_airborne_states_override_locomotion_animation() {
         assert_eq!(
             select_player_animation(CombatState::Dodging, 0.0, Vec3::ZERO, true),
@@ -550,6 +585,8 @@ mod tests {
         assert!(animation_repeats(PlayerAnimationKind::Idle));
         assert!(animation_repeats(PlayerAnimationKind::Walk));
         assert!(animation_repeats(PlayerAnimationKind::Sprint));
+        assert!(animation_repeats(PlayerAnimationKind::JogDiagonal));
+        assert!(animation_repeats(PlayerAnimationKind::SideStep));
         assert!(!animation_repeats(PlayerAnimationKind::Jump));
         assert!(!animation_repeats(PlayerAnimationKind::Roll));
         assert!(!animation_repeats(PlayerAnimationKind::Cast));

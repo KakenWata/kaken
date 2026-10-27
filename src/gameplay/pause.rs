@@ -3,8 +3,8 @@ use bevy::app::AppExit;
 use bevy::prelude::*;
 
 use super::*;
+use crate::menu::settings::{create_settings_panel, SettingsBackButton, SettingsPanel};
 use crate::UiFont;
-use crate::menu::settings::{SettingsBackButton, SettingsPanel, create_settings_panel};
 
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
     // Settings panel is created separately from the pause menu.
@@ -187,9 +187,21 @@ pub(super) fn toggle_pause_menu(
     keys: Res<ButtonInput<KeyCode>>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
+    mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
+        return;
+    }
+
+    if let Some(mut settings_visibility) = settings_query
+        .iter_mut()
+        .find(|visibility| **visibility != Visibility::Hidden)
+    {
+        *settings_visibility = Visibility::Hidden;
+        if let Ok(mut visibility) = menu_query.single_mut() {
+            *visibility = Visibility::Visible;
+        }
         return;
     }
 
@@ -216,6 +228,7 @@ pub(super) fn pause_menu_buttons(
             &Interaction,
             &mut BackgroundColor,
             Option<&PauseResumeButton>,
+            Option<&PauseSettingsButton>,
             Option<&PauseHomeButton>,
             Option<&PauseQuitButton>,
         ),
@@ -223,6 +236,7 @@ pub(super) fn pause_menu_buttons(
             Changed<Interaction>,
             Or<(
                 With<PauseResumeButton>,
+                With<PauseSettingsButton>,
                 With<PauseHomeButton>,
                 With<PauseQuitButton>,
             )>,
@@ -230,6 +244,7 @@ pub(super) fn pause_menu_buttons(
         ),
     >,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
+    mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
     mut app_exit: MessageWriter<AppExit>,
     mut next_state: ResMut<NextState<AppState>>,
@@ -238,7 +253,7 @@ pub(super) fn pause_menu_buttons(
         return;
     }
 
-    for (interaction, mut color, resume, home, quit) in &mut button_query {
+    for (interaction, mut color, resume, settings, home, quit) in &mut button_query {
         match *interaction {
             Interaction::Pressed => {
                 if resume.is_some() {
@@ -250,6 +265,14 @@ pub(super) fn pause_menu_buttons(
                     }
                     if let Ok(mut camera) = camera_query.single_mut() {
                         camera.cursor_lock_active = true;
+                    }
+                } else if settings.is_some() {
+                    *color = BackgroundColor(Color::srgb(0.1, 0.25, 0.45));
+                    for mut visibility in &mut menu_query {
+                        *visibility = Visibility::Hidden;
+                    }
+                    for mut visibility in &mut settings_query {
+                        *visibility = Visibility::Visible;
                     }
                 } else if home.is_some() {
                     *color = BackgroundColor(Color::srgb(0.15, 0.3, 0.55));
@@ -315,5 +338,76 @@ pub(super) fn pause_settings_back_button(
         for mut visibility in &mut pause_query {
             *visibility = Visibility::Visible;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pause_settings_button_shows_settings_without_resuming_gameplay() {
+        let mut app = App::new();
+        app.init_resource::<PauseMenuState>()
+            .init_resource::<NextState<crate::AppState>>()
+            .add_message::<AppExit>()
+            .add_systems(Update, pause_menu_buttons);
+
+        let pause_root = app
+            .world_mut()
+            .spawn((PauseMenuRoot, Visibility::Visible))
+            .id();
+        let settings_panel = app
+            .world_mut()
+            .spawn((SettingsPanel, Visibility::Hidden))
+            .id();
+        app.world_mut().spawn((
+            PauseSettingsButton,
+            Button,
+            Interaction::Pressed,
+            BackgroundColor::default(),
+        ));
+        app.world_mut().resource_mut::<PauseMenuState>().open = true;
+
+        app.update();
+
+        let world = app.world();
+        assert_eq!(
+            *world.get::<Visibility>(pause_root).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            *world.get::<Visibility>(settings_panel).unwrap(),
+            Visibility::Visible
+        );
+        assert!(world.resource::<PauseMenuState>().open);
+    }
+
+    #[test]
+    fn settings_back_button_returns_to_pause_menu() {
+        let mut app = App::new();
+        app.add_systems(Update, pause_settings_back_button);
+        let pause_root = app
+            .world_mut()
+            .spawn((PauseMenuRoot, Visibility::Hidden))
+            .id();
+        let settings_panel = app
+            .world_mut()
+            .spawn((SettingsPanel, Visibility::Visible))
+            .id();
+        app.world_mut()
+            .spawn((SettingsBackButton, Button, Interaction::Pressed));
+
+        app.update();
+
+        let world = app.world();
+        assert_eq!(
+            *world.get::<Visibility>(pause_root).unwrap(),
+            Visibility::Visible
+        );
+        assert_eq!(
+            *world.get::<Visibility>(settings_panel).unwrap(),
+            Visibility::Hidden
+        );
     }
 }

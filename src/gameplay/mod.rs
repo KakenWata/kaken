@@ -44,6 +44,8 @@ pub struct PlayerAnimations {
     pub walk_node: AnimationNodeIndex,
     pub sprint_node: AnimationNodeIndex,
     pub sprint_left_node: AnimationNodeIndex,
+    pub jog_diagonal_node: AnimationNodeIndex,
+    pub side_step_node: AnimationNodeIndex,
     pub jump_node: AnimationNodeIndex,
     pub roll_node: AnimationNodeIndex,
     pub guard_node: AnimationNodeIndex,
@@ -77,7 +79,6 @@ impl Plugin for GameplayPlugin {
                 (
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
-                    pause::pause_settings_back_button,
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
                     dragon::attack::spawn_dragon_attacks
                         .run_if(in_state(AppState::InGame))

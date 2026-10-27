@@ -51,9 +51,7 @@ pub(in crate::gameplay) fn control_player_animation_test(
             if test.enabled { "enabled" } else { "disabled" }
         );
         if test.enabled {
-            info!(
-                "[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 jump, 6 roll, 7 guard, 8 cast"
-            );
+            info!("[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 diagonal jog, 6 side step, 7 jump, 8 roll, 9 guard, 0 cast");
         }
     }
 
@@ -66,15 +64,17 @@ pub(in crate::gameplay) fn control_player_animation_test(
         (KeyCode::Digit2, PlayerAnimationKind::Walk),
         (KeyCode::Digit3, PlayerAnimationKind::Sprint),
         (KeyCode::Digit4, PlayerAnimationKind::SprintLeft),
-        (KeyCode::Digit5, PlayerAnimationKind::Jump),
-        (KeyCode::Digit6, PlayerAnimationKind::Roll),
-        (KeyCode::Digit7, PlayerAnimationKind::Guard),
-        (KeyCode::Digit8, PlayerAnimationKind::Cast),
+        (KeyCode::Digit5, PlayerAnimationKind::JogDiagonal),
+        (KeyCode::Digit6, PlayerAnimationKind::SideStep),
+        (KeyCode::Digit7, PlayerAnimationKind::Jump),
+        (KeyCode::Digit8, PlayerAnimationKind::Roll),
+        (KeyCode::Digit9, PlayerAnimationKind::Guard),
+        (KeyCode::Digit0, PlayerAnimationKind::Cast),
     ];
 
     if test.auto_cycle {
         if cycle_timer.duration().is_zero() {
-            *cycle_timer = Timer::from_seconds(0.75, TimerMode::Repeating);
+            *cycle_timer = Timer::from_seconds(1.75, TimerMode::Repeating);
             cycle_timer.tick(time.delta());
         } else {
             cycle_timer.tick(time.delta());
