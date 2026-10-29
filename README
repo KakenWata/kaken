@@ -1,228 +1,228 @@
 # COLD COLOSSEUM
 
-## �T�v
+## 概要
 
-**COLD COLOSSEUM** �́A�X�𑀂��l�������̃{�X�ł��闳�i�h���S���j��|�����Ƃ�ړI�Ƃ����A**3D�n�C�X�s�[�h�A�N�V�����Q�[��**�ł��B
+**COLD COLOSSEUM** は、氷を操る主人公が悪のボスである竜（ドラゴン）を倒すことを目的とした、**3Dハイスピードアクションゲーム**です。
 
-���ɂ��ߐڍU���A�X���g�������@�U���A�_�b�V���ɂ�����A�`���[�W���̃K�[�h�Ȃǂ���g���ēG�Ɛ킢�A�ŏI�I�Ƀh���S���̓�����ڎw���܂��B
+剣による近接攻撃、氷を使った魔法攻撃、ダッシュによる回避、チャージ式のガードなどを駆使して敵と戦い、最終的にドラゴンの討伐を目指します。
 
-## �Q�[���̓���
+## ゲームの特徴
 
-- 3D�t�B�[���h�ŌJ��L������n�C�X�s�[�h�A�N�V����
-- �Ў茕���g�p�����ߐڍU��
-- �X�𗘗p����2��ނ̖��@�U��
-- �_�b�V���ɂ�鍂���ȉ���A�N�V����
-- 3�i�K�`���[�W���̃K�[�h�V�X�e��
-- �h���S���Ƃ̃{�X��
+- 3Dフィールドで繰り広げられるハイスピードアクション
+- 片手剣を使用した近接攻撃
+- 氷を利用した2種類の魔法攻撃
+- ダッシュによる高速な回避アクション
+- 3段階チャージ式のガードシステム
+- ドラゴンとのボス戦
 
-## ������@
+## 操作方法
 
-| ���� | �L�[ |
+| 操作 | キー |
 |---|---|
-| �ړ� | `W` / `A` / `S` / `D` |
-| �ʏ�U�� | ���N���b�N |
-| ���@�U��A | `Q` |
-| ���@�U��B | `E` |
-| �K�[�h | �E�N���b�N |
-| ��� | �W�����v + `W` / `A` / `S` / `D` |
+| 移動 | `W` / `A` / `S` / `D` |
+| 通常攻撃 | 左クリック |
+| 魔法攻撃A | `Q` |
+| 魔法攻撃B | `E` |
+| ガード | 右クリック |
+| 回避 | ジャンプ + `W` / `A` / `S` / `D` |
 
-### �ʏ�U��
+### 通常攻撃
 
-**���N���b�N**
+**左クリック**
 
-�Ў茕��U��񂵂ēG���U�����܂��B
+片手剣を振り回して敵を攻撃します。
 
-### ���@�U��A
+### 魔法攻撃A
 
-**Q�L�[**
+**Qキー**
 
-���@�ɂ���ĕX�̌����X�|�[�������܂��B
+魔法によって氷の剣をスポーンさせます。
 
-�X�̌��̓v���C���[�̌������c��ނ悤�ɏo�����A�ʂ�`���Ȃ���G��ǔ����čU�����܂��B
+氷の剣はプレイヤーの後方から膨らむように出現し、弧を描きながら敵を追尾して攻撃します。
 
-### ���@�U��B
+### 魔法攻撃B
 
-**E�L�[**
+**Eキー**
 
-����n�ʂɓ˂��h���A���͂ɕX�𔭐�������͈͍U���ł��B
+剣を地面に突き刺し、周囲に氷を発生させる範囲攻撃です。
 
-### ���
+### 回避
 
-**�W�����v + W / A / S / D**
+**ジャンプ + W / A / S / D**
 
-���͂����ړ������Ƀ_�b�V�����A�G�̍U����������܂��B
+入力した移動方向にダッシュし、敵の攻撃を回避します。
 
-### �K�[�h
+### ガード
 
-**�E�N���b�N**
+**右クリック**
 
-�����\���ēG�̍U����h���܂��B
+剣を構えて敵の攻撃を防ぎます。
 
-�K�[�h��3�i�K�̃`���[�W���ɂȂ��Ă��܂��B
+ガードは3段階のチャージ式になっています。
 
-- 1�i�K�ځF20%
-- 2�i�K�ځF50%
-- 3�i�K�ځF100%
+- 1段階目：20%
+- 2段階目：50%
+- 3段階目：100%
 
-�`���[�W�i�K�ɉ����ăK�[�h���\���ω����܂��B
+チャージ段階に応じてガード性能が変化します。
 
-## �Q�[���̖ړI
+## ゲームの目的
 
-�X�𑀂��l���𑀍삵�ēG�Ƃ̐퓬��˔j���A�ŏI�I�ɑ҂��󂯂�**���̗��i�h���S���j��|������**���ړI�ł��B
+氷を操る主人公を操作して敵との戦闘を突破し、最終的に待ち受ける**悪の竜（ドラゴン）を倒すこと**が目的です。
 
-## �K�v��
+## 必要環境
 
-- OS�FWindows 10 / Windows 11
-- �Q�[���G���W���FBevy
+- OS：Windows 10 / Windows 11
+- ゲームエンジン：Bevy
 
-## �N�����@
+## 起動方法
 
-�r���h�ς݂̏ꍇ�� `kaken.exe` ���N�����Ă��������B
+ビルド済みの場合は `kaken.exe` を起動してください。
 
-�\�[�X�R�[�h����N������ꍇ�́ARust �� Cargo ���C���X�g�[�����������ŁA�v���W�F�N�g�̃��[�g�f�B���N�g�����玟�̃R�}���h�����s���܂��B
+ソースコードから起動する場合は、Rust と Cargo をインストールしたうえで、プロジェクトのルートディレクトリから次のコマンドを実行します。
 
 ```powershell
 cargo run --release
 ```
 
-## �J���ƃe�X�g
+## 開発とテスト
 
-### �S�e�X�g
+### 全テスト
 
-���j�b�g�e�X�g�ƃw�b�h���X�����e�X�g�����ׂĎ��s���܂��B
+ユニットテストとヘッドレス統合テストをすべて実行します。
 
 ```powershell
 cargo test
 ```
 
-### �e�X�g�ꗗ
+### テスト一覧
 
-���̃v���W�F�N�g�͒P��̃o�C�i���N���[�g�ł��B�e�X�g�̓��W���[�����ōi�荞��Ŏ��s�ł��܂��B
+このプロジェクトは単一のバイナリクレートです。テストはモジュール名で絞り込んで実行できます。
 
-| �e�X�g���W���[�� | �m�F���e | ���s�R�}���h |
+| テストモジュール | 確認内容 | 実行コマンド |
 |---|---|---|
-| `gameplay::combat::tests` | �K�[�h�i�K�ƌy���� | `cargo test gameplay::combat::tests` |
-| `gameplay::character::damage::tests` | �_���[�W�A�p���B�A�ŏ��q�b�g�͈� | `cargo test gameplay::character::damage::tests` |
-| `gameplay::player::skill::tests` | �N�[���_�E���A�͈͍U���̏d�������h�~ | `cargo test gameplay::player::skill::tests` |
-| `gameplay::scene::tests` | �Q�[���V�[�������ƃv���C���[�E�{�X�̏����l | `cargo test gameplay::scene::tests` |
-| `gameplay::elevator::tests` | �N���A�S�ړ��i�K�A�P��}�[�J�[���̏㏸�o�H�A�v���C���[�A���A�ꎞ��~�A���Z�b�g | `cargo test gameplay::elevator::tests` |
-| `menu::loading::tests` | �K�{�A�Z�b�g�ҋ@�ƃQ�[����Ԃւ̑J�� | `cargo test menu::loading::tests` |
-| `menu::hud::hp::tests` | HP�䗦�ƃo�[�� | `cargo test menu::hud::hp::tests` |
-| `menu::hud::skill::tests` | �X�L��HUD�̃A�Z�b�g�� | `cargo test menu::hud::skill::tests` |
-| `menu::settings::persistence::tests` | �ݒ�ۑ��A�����A�j���f�[�^���� | `cargo test menu::settings::persistence::tests` |
+| `gameplay::combat::tests` | ガード段階と軽減率 | `cargo test gameplay::combat::tests` |
+| `gameplay::character::damage::tests` | ダメージ、パリィ、最小ヒット範囲 | `cargo test gameplay::character::damage::tests` |
+| `gameplay::player::skill::tests` | クールダウン、範囲攻撃の重複命中防止 | `cargo test gameplay::player::skill::tests` |
+| `gameplay::scene::tests` | ゲームシーン生成とプレイヤー・ボスの初期値 | `cargo test gameplay::scene::tests` |
+| `gameplay::elevator::tests` | 起動、全移動段階、単一マーカー時の上昇経路、プレイヤー輸送、一時停止、リセット | `cargo test gameplay::elevator::tests` |
+| `menu::loading::tests` | 必須アセット待機とゲーム状態への遷移 | `cargo test menu::loading::tests` |
+| `menu::hud::hp::tests` | HP比率とバー幅 | `cargo test menu::hud::hp::tests` |
+| `menu::hud::skill::tests` | スキルHUDのアセット順 | `cargo test menu::hud::skill::tests` |
+| `menu::settings::persistence::tests` | 設定保存、復元、破損データ処理 | `cargo test menu::settings::persistence::tests` |
 
-���ׂẴe�X�g����\������ɂ́A���̃R�}���h�����s���܂��B
+すべてのテスト名を表示するには、次のコマンドを実行します。
 
 ```powershell
 cargo test -- --list
 ```
 
-����̃e�X�g���������s����ꍇ�́A���S�ȃe�X�g�����w�肵�܂��B
+特定のテストだけを実行する場合は、完全なテスト名を指定します。
 
 ```powershell
 cargo test gameplay::elevator::tests::elevator_completes_all_route_phases -- --exact
 ```
 
-�e�X�g���̃��O���\������ꍇ�́A`-- --nocapture` ��ǉ����܂��B
+テスト内のログも表示する場合は、`-- --nocapture` を追加します。
 
-### �E�B���h�E���g�����Q�[���t���[�m�F
+### ウィンドウを使ったゲームフロー確認
 
-���ۂ̃A�Z�b�g�ƃQ�[���E�B���h�E���g�p���� combat self-test �́A�ʏ�� `cargo test` �Ƃ͕ʂɋN�����܂��B
+実際のアセットとゲームウィンドウを使用する combat self-test は、通常の `cargo test` とは別に起動します。
 
-�{�X���j���[�g���m�F����ɂ́A���̃R�}���h�����s���܂��B
+ボス撃破ルートを確認するには、次のコマンドを実行します。
 
 ```powershell
 $env:KAKEN_COMBAT_SELFTEST = "1"; cargo run
 ```
 
-�v���C���[�s�k���[�g���m�F����ɂ́A�l�� `player` �ɂ��܂��B
+プレイヤー敗北ルートを確認するには、値を `player` にします。
 
 ```powershell
 $env:KAKEN_COMBAT_SELFTEST = "player"; cargo run
 ```
 
-self-test �𖳌��ɂ��Ēʏ�N���ɖ߂��ɂ́A���ϐ����폜���܂��B
+self-test を無効にして通常起動に戻すには、環境変数を削除します。
 
 ```powershell
 Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 ```
 
-���̊m�F�͎��ۂɃE�B���h�E���N�����邽�߁A�����e�X�g�ɂ͊܂߂Ă��܂���B
+この確認は実際にウィンドウを起動するため、自動テストには含めていません。
 
-## ��ȃR�[�h�\��
+## 主なコード構成
 
-- `src/gameplay/scene.rs`�F�}�b�v�A�v���C���[�A�{�X�̐���
-- `src/gameplay/player/attack.rs`�F�ʏ�U���A�K�[�h�A�ǔ���
-- `src/gameplay/player/skill.rs`�F�X�L���A�͈͍U���A�N�[���_�E��
-- `src/gameplay/character/damage.rs`�F��������A�_���[�W�A���G���ԁA���S����
-- `src/menu/loading.rs`�F�A�Z�b�g�ǂݍ��݂ƃQ�[����Ԃ̑J��
+- `src/gameplay/scene.rs`：マップ、プレイヤー、ボスの生成
+- `src/gameplay/player/attack.rs`：通常攻撃、ガード、追尾剣
+- `src/gameplay/player/skill.rs`：スキル、範囲攻撃、クールダウン
+- `src/gameplay/character/damage.rs`：命中判定、ダメージ、無敵時間、死亡処理
+- `src/menu/loading.rs`：アセット読み込みとゲーム状態の遷移
 
-## �g�p�Z�p
+## 使用技術
 
 ### Bevy
 
-�Q�[���J���ɂ� Bevy ���g�p���Ă��܂��B
+ゲーム開発には Bevy を使用しています。
 
-### VHACD / CoACD �ɂ��R���C�_�[����
+### VHACD / CoACD によるコライダー生成
 
-�}�b�v�Ȃǂ�3D���f���̃R���W�����������y�ʉ����邽�߁AVHACD / CoACD ���g�p���Ă��܂��B
+マップなどの3Dモデルのコリジョン処理を軽量化するため、VHACD / CoACD を使用しています。
 
-3D���f���̌`��������I�ɕ����E�ȗ������A�Q�[�����Ō����I�Ɉ�����R���C�_�[�𐶐����܂��B
+3Dモデルの形状を自動的に分割・簡略化し、ゲーム内で効率的に扱えるコライダーを生成します。
 
-**���s���@**
+**実行方法**
 
 ```powershell
 python ./vhacd/coacd/convert2.py
 ```
 
-**�ŐV�̐�������**
+**最新の生成結果**
 
-- �o�̓t�@�C���F`assets/3d/map/mainMap_col.glb`
-- �ێ������g���C�A���O�����b�V���F13��
-- �ʕ����ɐ��������I�u�W�F�N�g�F172��
-- ���������ʃp�[�c�F906��
-- �����I�u�W�F�N�g�̏��O�F4��
-- ���������b�V���̃X�L�b�v�F4��
-- �G���[�E���s�F0��
-- �o�̓��b�V�������F919��
-- �������ԁF��82.4���i��1����22���j
+- 出力ファイル：`assets/3d/map/mainMap_col.glb`
+- 保持したトライアングルメッシュ：13個
+- 凸分解に成功したオブジェクト：172個
+- 生成した凸パーツ：906個
+- 装飾オブジェクトの除外：4個
+- 小さいメッシュのスキップ：4個
+- エラー・失敗：0件
+- 出力メッシュ総数：919個
+- 処理時間：約82.4分（約1時間22分）
 
-**���ʁF** �G���[�Ȃ��R���C�_�[�̐������������A�Q�[�����Ŏg�p����}�b�v�̃R���W�����f�[�^���쐬���܂����B
+**結果：** エラーなくコライダーの生成が完了し、ゲーム内で使用するマップのコリジョンデータを作成しました。
 
-## �g�p�A�Z�b�g�E���C�Z���X
+## 使用アセット・ライセンス
 
-�{�Q�[���ł́A**SiroinoSotai�i���낢�̑f�́j**���͂��߂Ƃ��閳���A�Z�b�g���g�p���Ă��܂��B
+本ゲームでは、**SiroinoSotai（しろいの素体）**をはじめとする無料アセットを使用しています。
 
-�uSiroinoSotai�v�́AVRChat�����̃A�o�^�[��ߑ������z�肵�Đ݌v���ꂽ3D���ʑf�̂ł��B
+「SiroinoSotai」は、VRChat向けのアバターや衣装制作を想定して設計された3D共通素体です。
 
-�uSiroinoSotai�v�� CC0 ���C�Z���X�Œ񋟂���Ă���A�l�E�@�l�A���p�E�񏤗p���킸���R�ɗ��p�ł��܂��B�܂��A���p�񍐁E���\���E�N���W�b�g�\�L�͕K�v����܂���B
+「SiroinoSotai」は CC0 ライセンスで提供されており、個人・法人、商用・非商用を問わず自由に利用できます。また、利用報告・許可申請・クレジット表記は必要ありません。
 
-�z�z���F
+配布元：
 
-[SiroinoSotai�i���낢�̑f�́j - BOOTH](https://booth.pm/ja/items/8268676)
+[SiroinoSotai（しろいの素体） - BOOTH](https://booth.pm/ja/items/8268676)
 
-���̑��̊O���A�Z�b�g�ɂ��ẮA���ꂼ��̔z�z������߂郉�C�Z���X�E���p�K��ɏ]���ė��p���Ă��܂��B
+その他の外部アセットについては、それぞれの配布元が定めるライセンス・利用規約に従って利用しています。
 
-### Mixamo �A�j���[�V����
+### Mixamo アニメーション
 
-�v���C���[�̃A�j���[�V�����ɂ́AMixamo �̃A�j���[�V�����f�ނ��g�p���Ă��܂��B
+プレイヤーのアニメーションには、Mixamo のアニメーション素材を使用しています。
 
-�v���W�F�N�g���̑f�ނ� `assets/player/animations/` �ɂ���A�擾���� FBX �ƃQ�[���p�ɕϊ����� GLB ���܂݂܂��B
+プロジェクト内の素材は `assets/player/animations/` にあり、取得した FBX とゲーム用に変換した GLB を含みます。
 
-Adobe �� [Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) �ł́AMixamo �̃L�����N�^�[����уA�j���[�V�������A�Q�[�����܂ތl�E���p�E��c���̃v���W�F�N�g�ŗ��p�ł���ƈē�����Ă��܂��B
+Adobe の [Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) では、Mixamo のキャラクターおよびアニメーションを、ゲームを含む個人・商用・非営利のプロジェクトで利用できると案内されています。
 
-�{�v���W�F�N�g�ł͑f�ނ̏o�T�Ƃ��� Mixamo �𖾋L���܂��B�f�ރt�@�C�����Q�[���{�̂��番�����ĒP�̂ōĔz�z�E�̔����邱�Ƃ͔����A���p�E���J�E�Ĕz�z�̑O�� Adobe �̍ŐV�̗��p�K��� FAQ ���m�F���Ă��������B
+本プロジェクトでは素材の出典として Mixamo を明記します。素材ファイルをゲーム本体から分離して単体で再配布・販売することは避け、利用・公開・再配布の前に Adobe の最新の利用規約と FAQ を確認してください。
 
-���̋L�ڂ́AMixamo �f�ނ̌�����{�v���W�F�N�g�����L���邱�Ƃ��Ӗ����܂���B
+この記載は、Mixamo 素材の権利を本プロジェクトが所有することを意味しません。
 
-## ���쌠
+## 著作権
 
-Copyright (c) 2026 COLD COLOSSEUM ����`�[��. All Rights Reserved.
+Copyright (c) 2026 COLD COLOSSEUM 制作チーム. All Rights Reserved.
 
-�{�Q�[���̃v���O�����A�I���W�i����3D���f���A�Q�[���V�X�e���A���o�A���̑��̃I���W�i�����앨�Ɋւ��钘�쌠�́A**COLD COLOSSEUM ����`�[��**�ɋA�����܂��B
+本ゲームのプログラム、オリジナルの3Dモデル、ゲームシステム、演出、その他のオリジナル制作物に関する著作権は、**COLD COLOSSEUM 制作チーム**に帰属します。
 
-�������A�O������񋟁E�擾�����A�Z�b�g�A���C�u�����A���̑��̑f�ނɂ��ẮA���ꂼ��̌����҂���єz�z������߂郉�C�Z���X�E���p�K�񂪓K�p����܂��B
+ただし、外部から提供・取得したアセット、ライブラリ、その他の素材については、それぞれの権利者および配布元が定めるライセンス・利用規約が適用されます。
 
-## ����ړI
+## 制作目的
 
-�{�Q�[���́A**�ۑ茤���̐��ʕ��Ƃ��Đ��삳�ꂽ�Q�[����i**�ł��B
+本ゲームは、**課題研究の成果物として制作されたゲーム作品**です。
