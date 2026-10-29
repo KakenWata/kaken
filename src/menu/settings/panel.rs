@@ -1,8 +1,8 @@
+use super::KeyBindingAction;
+use super::SettingsTab;
+use super::components::*;
 use crate::UiFont;
 use bevy::prelude::*;
-use super::components::*;
-use super::SettingsTab;
-use super::KeyBindingAction;
 
 fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
     TextFont {
@@ -296,6 +296,10 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                     ),
                 ],
             ));
+            content.spawn(toggle_row::<
+                PlayerPositionToggleButton,
+                PlayerPositionToggleValueText,
+            >("Player Position", "Off", ui_font));
             content.spawn(setting_row("DebugLog", "Off", ui_font));
             content.spawn(setting_row("LogLevel", "Info", ui_font));
         });

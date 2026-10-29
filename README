@@ -8,23 +8,23 @@
 
 ## ゲームの特徴
 
-* 3Dフィールドで繰り広げられるハイスピードアクション
-* 片手剣を使用した近接攻撃
-* 氷を利用した2種類の魔法攻撃
-* ダッシュによる高速な回避アクション
-* 3段階チャージ式のガードシステム
-* ドラゴンとのボス戦
+- 3Dフィールドで繰り広げられるハイスピードアクション
+- 片手剣を使用した近接攻撃
+- 氷を利用した2種類の魔法攻撃
+- ダッシュによる高速な回避アクション
+- 3段階チャージ式のガードシステム
+- ドラゴンとのボス戦
 
 ## 操作方法
 
-| 操作    | キー                 |
-| ----- | ------------------ |
-| 移動    | W / A / S / D      |
-| 通常攻撃  | 左クリック              |
-| 魔法攻撃A | Q                  |
-| 魔法攻撃B | E                  |
-| ガード   | 右クリック              |
-| 回避    | ジャンプ＋W / A / S / D |
+| 操作 | キー |
+|---|---|
+| 移動 | `W` / `A` / `S` / `D` |
+| 通常攻撃 | 左クリック |
+| 魔法攻撃A | `Q` |
+| 魔法攻撃B | `E` |
+| ガード | 右クリック |
+| 回避 | ジャンプ + `W` / `A` / `S` / `D` |
 
 ### 通常攻撃
 
@@ -48,7 +48,7 @@
 
 ### 回避
 
-**ジャンプ＋W / A / S / D**
+**ジャンプ + W / A / S / D**
 
 入力した移動方向にダッシュし、敵の攻撃を回避します。
 
@@ -60,9 +60,9 @@
 
 ガードは3段階のチャージ式になっています。
 
-* 1段階目：20%
-* 2段階目：50%
-* 3段階目：100%
+- 1段階目：20%
+- 2段階目：50%
+- 3段階目：100%
 
 チャージ段階に応じてガード性能が変化します。
 
@@ -72,12 +72,14 @@
 
 ## 必要環境
 
-* OS：Windows 10 / Windows 11
-* ゲームエンジン：Bevy
+- OS：Windows 10 / Windows 11
+- ゲームエンジン：Bevy
 
 ## 起動方法
 
-ビルド済みの場合は `kaken.exe` を起動してください。ソースから起動する場合は、Rust と Cargo をインストールしたうえで、プロジェクトのルートから実行します。
+ビルド済みの場合は `kaken.exe` を起動してください。
+
+ソースコードから起動する場合は、Rust と Cargo をインストールしたうえで、プロジェクトのルートディレクトリから次のコマンドを実行します。
 
 ```powershell
 cargo run --release
@@ -95,10 +97,10 @@ cargo test
 
 ### テスト一覧
 
-このプロジェクトは単一のバイナリクレートです。テスト名はモジュール名で絞り込めます。
+このプロジェクトは単一のバイナリクレートです。テストはモジュール名で絞り込んで実行できます。
 
 | テストモジュール | 確認内容 | 実行コマンド |
-| --- | --- | --- |
+|---|---|---|
 | `gameplay::combat::tests` | ガード段階と軽減率 | `cargo test gameplay::combat::tests` |
 | `gameplay::character::damage::tests` | ダメージ、パリィ、最小ヒット範囲 | `cargo test gameplay::character::damage::tests` |
 | `gameplay::player::skill::tests` | クールダウン、範囲攻撃の重複命中防止 | `cargo test gameplay::player::skill::tests` |
@@ -109,7 +111,7 @@ cargo test
 | `menu::hud::skill::tests` | スキルHUDのアセット順 | `cargo test menu::hud::skill::tests` |
 | `menu::settings::persistence::tests` | 設定保存、復元、破損データ処理 | `cargo test menu::settings::persistence::tests` |
 
-すべてのテスト名を表示するには次を実行します。
+すべてのテスト名を表示するには、次のコマンドを実行します。
 
 ```powershell
 cargo test -- --list
@@ -121,17 +123,19 @@ cargo test -- --list
 cargo test gameplay::elevator::tests::elevator_completes_all_route_phases -- --exact
 ```
 
-テスト内のログも表示する場合は `-- --nocapture` を追加します。
+テスト内のログも表示する場合は、`-- --nocapture` を追加します。
 
-### ウィンドウを使うゲームフロー確認
+### ウィンドウを使ったゲームフロー確認
 
-実際のアセットとゲームウィンドウを使う combat self-test は、通常の `cargo test` とは別に起動します。値 `1` はボス撃破ルートです。
+実際のアセットとゲームウィンドウを使用する combat self-test は、通常の `cargo test` とは別に起動します。
+
+ボス撃破ルートを確認するには、次のコマンドを実行します。
 
 ```powershell
 $env:KAKEN_COMBAT_SELFTEST = "1"; cargo run
 ```
 
-プレイヤー敗北ルートを確認するには値を `player` にします。
+プレイヤー敗北ルートを確認するには、値を `player` にします。
 
 ```powershell
 $env:KAKEN_COMBAT_SELFTEST = "player"; cargo run
@@ -147,52 +151,69 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 
 ## 主なコード構成
 
-* `src/gameplay/scene.rs`: マップ、プレイヤー、ボスの生成
-* `src/gameplay/player/attack.rs`: 通常攻撃、ガード、追尾剣
-* `src/gameplay/player/skill.rs`: スキル、範囲攻撃、クールダウン
-* `src/gameplay/character/damage.rs`: 命中判定、ダメージ、無敵時間、死亡処理
-* `src/menu/loading.rs`: アセット読み込みとゲーム状態の遷移
+- `src/gameplay/scene.rs`：マップ、プレイヤー、ボスの生成
+- `src/gameplay/player/attack.rs`：通常攻撃、ガード、追尾剣
+- `src/gameplay/player/skill.rs`：スキル、範囲攻撃、クールダウン
+- `src/gameplay/character/damage.rs`：命中判定、ダメージ、無敵時間、死亡処理
+- `src/menu/loading.rs`：アセット読み込みとゲーム状態の遷移
 
 ## 使用技術
 
 ### Bevy
 
-ゲーム開発にBevyを使用しています。
+ゲーム開発には Bevy を使用しています。
 
 ### VHACD / CoACD によるコライダー生成
 
-マップなどの3Dモデルのコリジョン処理を軽量化するため、VHACD / CoACDを使用しています。3Dモデルの形状を自動的に分割・簡略化し、ゲーム内で効率的に扱えるコライダーを生成します。
+マップなどの3Dモデルのコリジョン処理を軽量化するため、VHACD / CoACD を使用しています。
 
-**実行方法：** `python ./vhacd/coacd/convert2.py`
+3Dモデルの形状を自動的に分割・簡略化し、ゲーム内で効率的に扱えるコライダーを生成します。
+
+**実行方法**
+
+```powershell
+python ./vhacd/coacd/convert2.py
+```
 
 **最新の生成結果**
 
-* 出力ファイル：`assets/3d/map/mainMap_col.glb`
-* 保持したトライアングルメッシュ：13個
-* 凸分解に成功したオブジェクト：172個
-* 生成した凸パーツ：906個
-* 装飾オブジェクトの除外：4個
-* 小さいメッシュのスキップ：4個
-* エラー・失敗：0件
-* 出力メッシュ総数：919個
-* 処理時間：約82.4分（約1時間22分）
+- 出力ファイル：`assets/3d/map/mainMap_col.glb`
+- 保持したトライアングルメッシュ：13個
+- 凸分解に成功したオブジェクト：172個
+- 生成した凸パーツ：906個
+- 装飾オブジェクトの除外：4個
+- 小さいメッシュのスキップ：4個
+- エラー・失敗：0件
+- 出力メッシュ総数：919個
+- 処理時間：約82.4分（約1時間22分）
 
 **結果：** エラーなくコライダーの生成が完了し、ゲーム内で使用するマップのコリジョンデータを作成しました。
 
-
 ## 使用アセット・ライセンス
 
-本ゲームでは、**「SiroinoSotai（しろいの素体）」**をはじめとする無料アセットを使用しています。
+本ゲームでは、**SiroinoSotai（しろいの素体）**をはじめとする無料アセットを使用しています。
 
 「SiroinoSotai」は、VRChat向けのアバターや衣装制作を想定して設計された3D共通素体です。
 
-「SiroinoSotai」は**CC0ライセンス**で提供されており、個人・法人、商用・非商用を問わず自由に利用できます。また、利用報告・許可申請・クレジット表記は必要ありません。
+「SiroinoSotai」は CC0 ライセンスで提供されており、個人・法人、商用・非商用を問わず自由に利用できます。また、利用報告・許可申請・クレジット表記は必要ありません。
 
 配布元：
 
-[【無料／CC0】3D共通素体「SiroinoSotai」｜「しろいの素体」 - Siroino Works - BOOTH](https://booth.pm/ja/items/8268676?utm_source=chatgpt.com)
+[SiroinoSotai（しろいの素体） - BOOTH](https://booth.pm/ja/items/8268676)
 
 その他の外部アセットについては、それぞれの配布元が定めるライセンス・利用規約に従って利用しています。
+
+### Mixamo アニメーション
+
+プレイヤーのアニメーションには、Mixamo のアニメーション素材を使用しています。
+
+プロジェクト内の素材は `assets/player/animations/` にあり、取得した FBX とゲーム用に変換した GLB を含みます。
+
+Adobe の [Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) では、Mixamo のキャラクターおよびアニメーションを、ゲームを含む個人・商用・非営利のプロジェクトで利用できると案内されています。
+
+本プロジェクトでは素材の出典として Mixamo を明記します。素材ファイルをゲーム本体から分離して単体で再配布・販売することは避け、利用・公開・再配布の前に Adobe の最新の利用規約と FAQ を確認してください。
+
+この記載は、Mixamo 素材の権利を本プロジェクトが所有することを意味しません。
 
 ## 著作権
 

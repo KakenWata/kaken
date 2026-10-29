@@ -1,13 +1,13 @@
-use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowMode};
 use super::{
+    GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
     components::*,
     persistence::{
-        sanitize_fov_degrees, sanitize_volume,
-        is_rebindable_key, key_code_display_name, save_settings,
+        is_rebindable_key, key_code_display_name, sanitize_fov_degrees, sanitize_volume,
+        save_settings,
     },
-    SettingsTab, KeyBindingAction, GameSettings, KeyRebindState,
 };
+use bevy::prelude::*;
+use bevy::window::{PrimaryWindow, WindowMode};
 
 const MOUSE_SENSITIVITY_MIN: f32 = 0.0001;
 
@@ -165,6 +165,25 @@ pub fn cooldown_debug_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_cooldown_debug = !settings.show_cooldown_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn player_position_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<PlayerPositionToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_player_position = !settings.show_player_position;
                 *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
             }
             Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
@@ -423,6 +442,7 @@ pub fn sync_settings_ui_labels(
         &mut Text,
         Option<&FpsToggleValueText>,
         Option<&CooldownDebugToggleValueText>,
+        Option<&PlayerPositionToggleValueText>,
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
         Option<&MouseSensValueText>,
@@ -437,7 +457,16 @@ pub fn sync_settings_ui_labels(
     }
 
     let fps_label = if settings.show_fps { "On" } else { "Off" };
-    let cooldown_debug_label = if settings.show_cooldown_debug { "On" } else { "Off" };
+    let cooldown_debug_label = if settings.show_cooldown_debug {
+        "On"
+    } else {
+        "Off"
+    };
+    let player_position_label = if settings.show_player_position {
+        "On"
+    } else {
+        "Off"
+    };
     let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = format!("{:.4}", settings.sanitized_mouse_sensitivity());
@@ -445,11 +474,26 @@ pub fn sync_settings_ui_labels(
     let bgm_label = volume_percent(settings.bgm_volume);
     let sfx_label = volume_percent(settings.sfx_volume);
 
-    for (mut text, fps, cooldown_debug, fullscreen, fov, mouse, master, bgm, sfx, keybind) in &mut query {
+    for (
+        mut text,
+        fps,
+        cooldown_debug,
+        player_position,
+        fullscreen,
+        fov,
+        mouse,
+        master,
+        bgm,
+        sfx,
+        keybind,
+    ) in &mut query
+    {
         if fps.is_some() {
             **text = fps_label.to_string();
         } else if cooldown_debug.is_some() {
             **text = cooldown_debug_label.to_string();
+        } else if player_position.is_some() {
+            **text = player_position_label.to_string();
         } else if fullscreen.is_some() {
             **text = fullscreen_label.to_string();
         } else if fov.is_some() {

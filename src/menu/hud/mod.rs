@@ -1,6 +1,7 @@
 pub mod fps;
-pub mod skill;
 pub mod hp;
+pub mod position;
+pub mod skill;
 
 use bevy::prelude::*;
 
@@ -10,19 +11,30 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, fps::setup_fps_overlay)
-            .add_systems(Update, (fps::update_fps_overlay, fps::sync_fps_overlay_visibility))
-            .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
-            .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
-            .add_systems(
-                Update,
-                (
-                    skill::skill_button_interaction.run_if(in_state(AppState::InGame)),
-                    skill::update_skill_cooldown_display.run_if(in_state(AppState::InGame)),
-                    hp::update_hp_bars.run_if(in_state(AppState::InGame)),
-                ),
-            )
-            .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
-            .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars);
+        app.add_systems(
+            Startup,
+            (fps::setup_fps_overlay, position::setup_position_overlay),
+        )
+        .add_systems(
+            Update,
+            (
+                fps::update_fps_overlay,
+                fps::sync_fps_overlay_visibility,
+                position::update_position_overlay,
+                position::sync_position_overlay_visibility,
+            ),
+        )
+        .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
+        .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
+        .add_systems(
+            Update,
+            (
+                skill::skill_button_interaction.run_if(in_state(AppState::InGame)),
+                skill::update_skill_cooldown_display.run_if(in_state(AppState::InGame)),
+                hp::update_hp_bars.run_if(in_state(AppState::InGame)),
+            ),
+        )
+        .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
+        .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars);
     }
 }

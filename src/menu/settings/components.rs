@@ -43,6 +43,12 @@ pub struct CooldownDebugToggleButton;
 pub struct CooldownDebugToggleValueText;
 
 #[derive(Component)]
+pub struct PlayerPositionToggleButton;
+
+#[derive(Component)]
+pub struct PlayerPositionToggleValueText;
+
+#[derive(Component)]
 pub struct FullscreenToggleButton;
 
 #[derive(Component)]
@@ -191,4 +197,6 @@ impl_default_marker!(
     SfxVolumeDecreaseButton,
     SfxVolumeIncreaseButton,
     SfxVolumeValueText,
+    PlayerPositionToggleButton,
+    PlayerPositionToggleValueText,
 );

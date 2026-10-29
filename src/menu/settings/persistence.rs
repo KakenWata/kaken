@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 2;
+const FORMAT_VERSION: u32 = 3;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -46,6 +46,7 @@ impl Default for KeyBindings {
 pub struct GameSettings {
     pub show_fps: bool,
     pub show_cooldown_debug: bool,
+    pub show_player_position: bool,
     pub fov_degrees: f32,
     pub fullscreen: bool,
     pub mouse_sensitivity: f32,
@@ -61,6 +62,7 @@ impl Default for GameSettings {
         Self {
             show_fps: false,
             show_cooldown_debug: false,
+            show_player_position: false,
             fov_degrees: DEFAULT_FOV_DEGREES,
             fullscreen: false,
             mouse_sensitivity: DEFAULT_MOUSE_SENSITIVITY,
@@ -146,6 +148,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     write_u32(&mut bytes, FORMAT_VERSION);
     bytes.push(u8::from(settings.show_fps));
     bytes.push(u8::from(settings.show_cooldown_debug));
+    bytes.push(u8::from(settings.show_player_position));
     write_f32(&mut bytes, sanitize_fov_degrees(settings.fov_degrees));
     bytes.push(u8::from(settings.fullscreen));
     write_f32(
@@ -182,9 +185,18 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     let defaults = GameSettings::default();
     let show_fps = read_u8(bytes, &mut cursor).map(|v| v != 0)?;
     let show_cooldown_debug = if version >= 2 {
-        read_u8(bytes, &mut cursor).map(|v| v != 0).unwrap_or(defaults.show_cooldown_debug)
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_cooldown_debug)
     } else {
         defaults.show_cooldown_debug
+    };
+    let show_player_position = if version >= 3 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_player_position)
+    } else {
+        defaults.show_player_position
     };
     let fov_degrees = read_f32(bytes, &mut cursor)
         .map(sanitize_fov_degrees)
@@ -209,6 +221,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     Some(GameSettings {
         show_fps,
         show_cooldown_debug,
+        show_player_position,
         fov_degrees,
         fullscreen,
         mouse_sensitivity,
@@ -447,6 +460,7 @@ mod tests {
         let settings = GameSettings {
             show_fps: true,
             show_cooldown_debug: true,
+            show_player_position: true,
             fov_degrees: 90.0,
             fullscreen: true,
             mouse_sensitivity: 0.004,
@@ -469,6 +483,23 @@ mod tests {
         let bytes = serialize_settings(&settings);
         let loaded = deserialize_settings(&bytes).expect("valid settings blob");
         assert_eq!(loaded, settings);
+    }
+
+    #[test]
+    fn version_two_settings_use_default_player_position_visibility() {
+        let settings = GameSettings {
+            show_fps: true,
+            show_cooldown_debug: true,
+            ..GameSettings::default()
+        };
+        let mut bytes = serialize_settings(&settings);
+        bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        bytes.remove(10);
+
+        let loaded = deserialize_settings(&bytes).expect("valid version 2 settings");
+        assert!(loaded.show_fps);
+        assert!(loaded.show_cooldown_debug);
+        assert!(!loaded.show_player_position);
     }
 
     #[test]
@@ -520,6 +551,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(MAGIC);
         write_u32(&mut bytes, FORMAT_VERSION);
+        bytes.push(0);
         bytes.push(0);
         bytes.push(0);
         write_f32(&mut bytes, DEFAULT_FOV_DEGREES);

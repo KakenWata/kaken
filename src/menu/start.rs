@@ -1,9 +1,9 @@
 use super::settings::{
-    create_settings_panel, settings_tab_buttons, update_settings_content, fps_toggle_button,
-    cooldown_debug_toggle_button, fullscreen_toggle_button, fov_stepper_buttons,
-    mouse_sensitivity_stepper_buttons, volume_stepper_buttons, keybind_buttons,
-    keybind_capture, settings_reset_button, settings_save_button, sync_settings_ui_labels,
-    SettingsPanel, SettingsBackButton,
+    SettingsBackButton, SettingsPanel, cooldown_debug_toggle_button, create_settings_panel,
+    fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button, keybind_buttons,
+    keybind_capture, mouse_sensitivity_stepper_buttons, player_position_toggle_button,
+    settings_reset_button, settings_save_button, settings_tab_buttons, sync_settings_ui_labels,
+    update_settings_content, volume_stepper_buttons,
 };
 use bevy::app::AppExit;
 use bevy::prelude::*;
@@ -24,6 +24,7 @@ impl Plugin for StartMenuPlugin {
                     update_settings_content,
                     fps_toggle_button,
                     cooldown_debug_toggle_button,
+                    player_position_toggle_button,
                     fullscreen_toggle_button,
                     fov_stepper_buttons,
                     mouse_sensitivity_stepper_buttons,

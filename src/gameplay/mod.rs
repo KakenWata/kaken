@@ -28,9 +28,9 @@ mod scene;
 pub mod sound;
 use crate::menu::settings::{
     cooldown_debug_toggle_button, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
-    keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons, settings_reset_button,
-    settings_save_button, settings_tab_buttons, sync_settings_ui_labels, update_settings_content,
-    volume_stepper_buttons,
+    keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
+    player_position_toggle_button, settings_reset_button, settings_save_button,
+    settings_tab_buttons, sync_settings_ui_labels, update_settings_content, volume_stepper_buttons,
 };
 use camera::GameCameraPlugin;
 use ik::IkPlugin;
@@ -129,6 +129,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::update_settings_content,
                     crate::menu::settings::fps_toggle_button,
                     crate::menu::settings::cooldown_debug_toggle_button,
+                    crate::menu::settings::player_position_toggle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     crate::menu::settings::fov_stepper_buttons,
                     crate::menu::settings::mouse_sensitivity_stepper_buttons,
