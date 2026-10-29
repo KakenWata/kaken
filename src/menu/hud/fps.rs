@@ -11,6 +11,33 @@ pub(crate) struct FpsOverlayRoot;
 #[derive(Component)]
 pub(crate) struct FpsOverlayText;
 
+const FPS_AVERAGE_INTERVAL_SECONDS: f32 = 1.0;
+
+#[derive(Default)]
+pub(crate) struct FpsSampleAccumulator {
+    elapsed_seconds: f32,
+    frame_count: u32,
+}
+
+impl FpsSampleAccumulator {
+    fn add_frame(&mut self, delta_seconds: f32) -> Option<f32> {
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return None;
+        }
+
+        self.elapsed_seconds += delta_seconds;
+        self.frame_count += 1;
+        if self.elapsed_seconds + 1e-5 < FPS_AVERAGE_INTERVAL_SECONDS {
+            return None;
+        }
+
+        let average_fps = self.frame_count as f32 / self.elapsed_seconds;
+        self.elapsed_seconds = 0.0;
+        self.frame_count = 0;
+        Some(average_fps)
+    }
+}
+
 pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettings>) {
     let visibility = if settings.show_fps {
         Visibility::Inherited
@@ -77,13 +104,46 @@ pub(crate) fn update_fps_overlay(
     settings: Res<GameSettings>,
     time: Res<Time>,
     mut query: Query<&mut Text, With<FpsOverlayText>>,
+    mut samples: Local<FpsSampleAccumulator>,
 ) {
+    let Some(fps) = samples.add_frame(time.delta_secs()) else {
+        return;
+    };
+
     if !settings.show_fps {
         return;
     }
 
-    let fps = 1.0 / time.delta_secs().max(f32::EPSILON);
     for mut text in &mut query {
-        **text = format!("FPS: {fps:.0}");
+        **text = format!("FPS: {fps:.0} (1s avg)");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fps_is_averaged_for_one_second_before_reporting() {
+        let mut samples = FpsSampleAccumulator::default();
+        for _ in 0..59 {
+            assert!(samples.add_frame(1.0 / 60.0).is_none());
+        }
+
+        let fps = samples.add_frame(1.0 / 60.0).unwrap();
+        assert!((fps - 60.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn invalid_frame_durations_do_not_affect_average() {
+        let mut samples = FpsSampleAccumulator::default();
+        assert!(samples.add_frame(0.0).is_none());
+        assert!(samples.add_frame(f32::NAN).is_none());
+        assert!(samples.add_frame(-0.1).is_none());
+
+        for _ in 0..60 {
+            samples.add_frame(1.0 / 60.0);
+        }
+        assert_eq!(samples.frame_count, 0);
     }
 }
