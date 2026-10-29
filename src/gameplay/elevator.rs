@@ -5,7 +5,7 @@ use super::components::GameplayEntity;
 use super::{MapColliderScene, PauseMenuState, Player};
 
 const ELEVATOR_START_VISUAL: &str = "elevator";
-const ELEVATOR_END_VISUAL: &str = "elevator";
+const ELEVATOR_END_VISUAL: &str = "goal";
 const ELEVATOR_PLATFORM_COLLIDER: &str = "elevator";
 
 const ELEVATOR_SPEED: f32 = 3.0;
