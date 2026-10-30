@@ -140,7 +140,7 @@ pub fn update_foot_grounding(
     name_query: Query<&Name>,
     mut foot_queries: ParamSet<(
         Query<(Entity, &FootBone, &ChildOf)>,
-        Query<&mut Transform, With<PlayerVisualRoot>>,
+        Query<(Entity, &mut Transform), With<PlayerVisualRoot>>,
         TransformHelper,
     )>,
     spatial_query: SpatialQuery,
@@ -331,9 +331,18 @@ pub fn update_foot_grounding(
         let Some(correction) = shared_floating_offset(&corrections) else {
             continue;
         };
-        if let Ok(mut visual_root) = foot_queries.p1().single_mut() {
-            visual_root.translation.y +=
-                correction.clamp(-MAX_VISUAL_ROOT_STEP, MAX_VISUAL_ROOT_STEP);
+        if !correction.is_finite() {
+            continue;
+        }
+
+        if let Ok((visual_root_entity, mut visual_root)) = foot_queries.p1().single_mut() {
+            // Re-evaluate the actual toe-to-ground error every frame.
+            // Negative correction means the toes are above the ground, so lower
+            // the visual root. Positive correction means penetration, so raise it.
+            // Do not clamp against a remembered startup height: that can leave
+            // the feet permanently floating when the initial offset is large.
+            let step = correction.clamp(-MAX_VISUAL_ROOT_STEP, MAX_VISUAL_ROOT_STEP);
+            visual_root.translation.y += step;
         } else {
             warn!("[IK] Expected one PlayerVisualRoot for player {player_entity:?}");
         }

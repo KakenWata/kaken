@@ -68,12 +68,17 @@ impl Plugin for GameplayPlugin {
                 (
                     elevator::initialize_elevator,
                     elevator::elevator_system,
-                    elevator::sync_elevator_rider,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))
                     .after(manage_map_proximity_colliders)
                     .before(PhysicsSystems::StepSimulation),
+            )
+            .add_systems(
+                FixedUpdate,
+                elevator::sync_elevator_rider
+                    .run_if(in_state(AppState::InGame))
+                    .after(PhysicsSystems::StepSimulation),
             )
             .add_systems(OnEnter(AppState::Loading), scene::setup_game)
             .add_systems(OnEnter(AppState::InGame), scene::fix_map_materials)
