@@ -131,7 +131,10 @@ pub fn spawn_dragon_attacks(
     audio: Res<bevy_kira_audio::Audio>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
-    mut dragon_query: Query<(Entity, &Transform, &DragonBehavior, &mut DragonActCues), With<Dragon>>,
+    mut dragon_query: Query<
+        (Entity, &Transform, &DragonBehavior, &mut DragonActCues),
+        With<Dragon>,
+    >,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -535,8 +538,7 @@ pub fn update_dragon_attacks(
         );
 
         let traveled = (center - attack.origin).length();
-        let out_of_range =
-            attack.kind == DragonAttackKind::Breath && traveled > attack.max_travel;
+        let out_of_range = attack.kind == DragonAttackKind::Breath && traveled > attack.max_travel;
 
         if attack.timer.is_finished() || out_of_range {
             commands.entity(entity).despawn();

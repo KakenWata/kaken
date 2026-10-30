@@ -1,15 +1,13 @@
+use super::ik::IkState;
 use super::map::MapColliderRoot;
 use super::map::MapColliderScene;
 use super::*;
-use super::ik::IkState;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
 
 /// Disable backface culling for map materials to fix rendering issues
 /// when normals are not consistently oriented
-pub fn fix_map_materials(
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub fn fix_map_materials(mut materials: ResMut<Assets<StandardMaterial>>) {
     // Disable backface culling for all StandardMaterials
     // This fixes the issue where some faces are not visible due to incorrect normals
     for (_handle, material) in materials.iter_mut() {
@@ -50,6 +48,7 @@ pub fn setup_game(
     // Visual map
     commands.spawn((
         GameplayEntity,
+        MapSceneRoot,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(MAP_GLB))),
         Transform::IDENTITY,
     ));
@@ -219,10 +218,12 @@ pub fn setup_game(
                 yaw: 0.0,
                 pitch: 0.0,
             },
-            Transform::from_xyz(0.0, 12.5, 5.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
+            // The arena floor at this spawn point is approximately y = -8.1.
+            // Spawn at the collider's resting height instead of dropping from above.
+            Transform::from_xyz(0.0, -7.8, 5.0),
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
-            Collider::cuboid(0.3, 0.6, 0.3),
+            Collider::cuboid(0.3, PLAYER_COLLIDER_HALF_HEIGHT * 2.0, 0.3),
             IkState::default(),
         ))
         .insert((
@@ -246,12 +247,13 @@ pub fn setup_game(
         ))
         .id();
 
-    // Wrap the player model in a child entity with 180-degree Y rotation.
+    // Keep the imported armature upright while preserving its original model origin.
     commands.entity(player_entity).with_child((
         GameplayEntity,
+        super::ik::PlayerVisualRoot,
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_GLB))),
         player_graph_handle,
-        Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+        super::ik::upright_player_visual_transform(),
     ));
 
     info!("[Scene] Player model spawned with animation graph");
@@ -262,8 +264,8 @@ pub fn setup_game(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::asset::{AssetApp, AssetPlugin};
     use bevy::animation::AnimationClip;
+    use bevy::asset::{AssetApp, AssetPlugin};
     use bevy::gltf::Gltf;
 
     #[test]
@@ -287,6 +289,8 @@ mod tests {
         let mut players = world.query_filtered::<Entity, With<Player>>();
         let player_entities = players.iter(world).collect::<Vec<_>>();
         assert_eq!(player_entities.len(), 1);
+        let player_transform = world.get::<Transform>(player_entities[0]).unwrap();
+        assert_eq!(player_transform.translation, Vec3::new(0.0, -7.8, 5.0));
         let player = world.get::<Character>(player_entities[0]).unwrap();
         assert_eq!(player.hp, 100);
         assert_eq!(player.team, super::super::character::damage::Team::Player);

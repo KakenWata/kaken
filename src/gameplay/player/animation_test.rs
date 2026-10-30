@@ -51,7 +51,9 @@ pub(in crate::gameplay) fn control_player_animation_test(
             if test.enabled { "enabled" } else { "disabled" }
         );
         if test.enabled {
-            info!("[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 diagonal jog, 6 side step, 7 jump, 8 roll, 9 guard, 0 cast");
+            info!(
+                "[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 diagonal jog, 6 side step, 7 jump, 8 roll, 9 guard, 0 cast"
+            );
         }
     }
 

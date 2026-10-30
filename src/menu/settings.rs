@@ -1,19 +1,19 @@
 // Settings module - re-exports everything from subdirectory for backward compatibility
 pub mod components;
-pub mod panel;
 pub mod handlers;
+pub mod panel;
 pub mod persistence;
 
 // Re-export core types and resources (for backward compatibility with crate::menu::settings::*)
 #[allow(unused_imports)]
 pub use persistence::{
-    GameSettings, load_settings, is_rebindable_key, key_code_display_name,
-    sanitize_fov_degrees, sanitize_volume, save_settings,
+    GameSettings, adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name,
+    load_settings, sanitize_fov_degrees, sanitize_volume, save_settings,
 };
 
 pub use components::*;
-pub use panel::create_settings_panel;
 pub use handlers::*;
+pub use panel::create_settings_panel;
 
 use bevy::prelude::*;
 

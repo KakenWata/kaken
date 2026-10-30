@@ -46,6 +46,7 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
         Transform::default(),
+        Projection::default(),
         TpsCamera {
             focus: Vec3::new(0.0, 5.5, 5.0),
             ..default()
@@ -115,10 +116,10 @@ impl Default for TpsCamera {
     fn default() -> Self {
         Self {
             focus: Vec3::ZERO,
-            radius: 10.0,
+            radius: 5.0,
             pitch: 0.0,
             yaw: 0.0,
-            follow_smoothness: 8.0,
+            follow_smoothness: 7.0,
             cursor_lock_active: false,
         }
     }
@@ -128,6 +129,7 @@ impl Default for TpsCamera {
 // Camera Orbit / Follow / Collision
 // ---------------------------------------------------------------------------
 
+/*
 fn camera_orbit_and_follow(
     time: Res<Time>,
     mut mouse_motion_events: MessageReader<MouseMotion>,
@@ -163,7 +165,7 @@ fn camera_orbit_and_follow(
 
     tps_camera.pitch = tps_camera.pitch.clamp(-max_pitch, max_pitch);
 
-    let target_position = player_transform.translation + Vec3::Y * 0.5;
+    let target_position = player_transform.translation + Vec3::Y * 1.5;
 
     let lerp_factor = (time.delta_secs() * tps_camera.follow_smoothness).min(1.0);
 
@@ -193,4 +195,101 @@ fn camera_orbit_and_follow(
 
     camera_transform.translation = camera_position;
     camera_transform.look_at(tps_camera.focus, Vec3::Y);
+}
+*/
+
+fn camera_orbit_and_follow(
+    time: Res<Time>,
+    mut mouse_motion_events: MessageReader<MouseMotion>,
+    player_query: Query<(&Transform, Entity), (With<Player>, Without<TpsCamera>)>,
+    settings: Res<GameSettings>,
+    mut camera_query: Query<(&mut Transform, &mut TpsCamera), With<Camera3d>>,
+    spatial_query: SpatialQuery,
+) {
+    let Ok((player_transform, player_entity)) = player_query.single() else {
+        return;
+    };
+
+    let Ok((mut camera_transform, mut tps_camera)) = camera_query.single_mut() else {
+        return;
+    };
+
+    if tps_camera.cursor_lock_active {
+        return;
+    }
+
+    let sensitivity = settings.sanitized_mouse_sensitivity();
+    let mut mouse_delta = Vec2::ZERO;
+
+    for event in mouse_motion_events.read() {
+        mouse_delta += event.delta;
+    }
+
+    tps_camera.yaw -= mouse_delta.x * sensitivity;
+    tps_camera.pitch -= mouse_delta.y * sensitivity;
+
+    let max_pitch = 89.0_f32.to_radians();
+    tps_camera.pitch = tps_camera.pitch.clamp(-max_pitch, max_pitch);
+
+    let target_position = player_transform.translation + Vec3::Y * 1.5;
+    let dt = time.delta_secs();
+    let focus_delta = target_position - tps_camera.focus;
+    let horizontal_offset = Vec2::new(focus_delta.x, focus_delta.z).length();
+    let horizontal_follow_speed = horizontal_follow_speed(
+        horizontal_offset,
+        tps_camera.radius,
+        tps_camera.follow_smoothness,
+    );
+    let horizontal_lerp = 1.0 - (-horizontal_follow_speed * dt).exp();
+    let vertical_lerp = (dt * tps_camera.follow_smoothness).min(1.0);
+
+    tps_camera.focus.x += focus_delta.x * horizontal_lerp;
+    tps_camera.focus.z += focus_delta.z * horizontal_lerp;
+    tps_camera.focus.y += focus_delta.y * vertical_lerp;
+
+    let rotation = Quat::from_euler(EulerRot::YXZ, tps_camera.yaw, tps_camera.pitch, 0.0);
+    let desired_offset = rotation * Vec3::new(0.0, 0.0, tps_camera.radius);
+    let desired_distance = desired_offset.length();
+    let camera_direction = Dir3::new(desired_offset).unwrap_or(Dir3::Z);
+
+    let hit = spatial_query.cast_ray(
+        tps_camera.focus,
+        camera_direction,
+        desired_distance,
+        true,
+        &SpatialQueryFilter::from_excluded_entities([player_entity]),
+    );
+
+    let camera_distance = hit
+        .map(|hit| (hit.distance - 0.2).max(0.5))
+        .unwrap_or(desired_distance);
+
+    let camera_position = tps_camera.focus + *camera_direction * camera_distance;
+    camera_transform.translation = camera_position;
+    camera_transform.look_at(tps_camera.focus, Vec3::Y);
+}
+
+fn horizontal_follow_speed(offset: f32, radius: f32, follow_smoothness: f32) -> f32 {
+    let slow_zone = (radius * 0.08).max(0.2);
+    let fast_zone = (radius * 0.2).max(0.5);
+    let progress = ((offset - slow_zone) / fast_zone).clamp(0.0, 1.0);
+    let eased_progress = progress * progress * (3.0 - 2.0 * progress);
+    follow_smoothness * (0.3 + eased_progress * 2.7)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horizontal_follow_speed_increases_smoothly_with_player_offset() {
+        let slow_zone = (5.0_f32 * 0.08).max(0.2);
+        let just_before = horizontal_follow_speed(slow_zone - 0.001, 5.0, 5.0);
+        let at_boundary = horizontal_follow_speed(slow_zone, 5.0, 5.0);
+        let just_after = horizontal_follow_speed(slow_zone + 0.001, 5.0, 5.0);
+
+        assert!(just_before <= at_boundary);
+        assert!(at_boundary <= just_after);
+        assert!((just_after - at_boundary) < 0.001);
+    }
 }

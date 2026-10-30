@@ -144,7 +144,7 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 MouseSensDecreaseButton,
                 MouseSensIncreaseButton,
                 MouseSensValueText,
-            >("Mouse Sensitivity", "0.0020", ui_font));
+            >("Mouse Sensitivity", "20", ui_font));
             content.spawn(setting_row("V-Sync", "On", ui_font));
             content.spawn(setting_row("Quality", "High", ui_font));
         });
@@ -300,6 +300,15 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 PlayerPositionToggleButton,
                 PlayerPositionToggleValueText,
             >("Player Position", "Off", ui_font));
+            content.spawn(toggle_row::<IkDebugToggleButton, IkDebugToggleValueText>(
+                "IK Ground Debug",
+                "Off",
+                ui_font,
+            ));
+            content.spawn(toggle_row::<
+                TerrainColorsToggleButton,
+                TerrainColorsToggleValueText,
+            >("Terrain Colors", "Off", ui_font));
             content.spawn(setting_row("DebugLog", "Off", ui_font));
             content.spawn(setting_row("LogLevel", "Info", ui_font));
         });

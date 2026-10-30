@@ -1,12 +1,15 @@
-use bevy::prelude::*;
 use crate::{AppState, UiFont};
+use bevy::prelude::*;
 
 pub struct GameClearPlugin;
 
 impl Plugin for GameClearPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::GameClear), setup_game_clear_screen)
-            .add_systems(Update, handle_game_clear_input.run_if(in_state(AppState::GameClear)))
+            .add_systems(
+                Update,
+                handle_game_clear_input.run_if(in_state(AppState::GameClear)),
+            )
             .add_systems(OnExit(AppState::GameClear), cleanup_game_clear_screen);
     }
 }
@@ -18,10 +21,7 @@ struct GameClearScreenRoot;
 struct GameClearText;
 
 fn setup_game_clear_screen(mut commands: Commands, ui_font: Res<UiFont>) {
-    commands.spawn((
-        GameClearScreenRoot,
-        Camera2d::default(),
-    ));
+    commands.spawn((GameClearScreenRoot, Camera2d::default()));
 
     const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
     const PANEL_BG: Color = Color::srgba(0.04, 0.05, 0.09, 0.82);
@@ -111,7 +111,10 @@ fn handle_game_clear_input(
     }
 }
 
-fn cleanup_game_clear_screen(mut commands: Commands, roots: Query<Entity, With<GameClearScreenRoot>>) {
+fn cleanup_game_clear_screen(
+    mut commands: Commands,
+    roots: Query<Entity, With<GameClearScreenRoot>>,
+) {
     for entity in &roots {
         commands.entity(entity).despawn();
     }

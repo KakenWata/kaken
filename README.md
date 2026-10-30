@@ -105,6 +105,7 @@ cargo test
 | `gameplay::character::damage::tests` | ダメージ、パリィ、最小ヒット範囲 | `cargo test gameplay::character::damage::tests` |
 | `gameplay::player::skill::tests` | クールダウン、範囲攻撃の重複命中防止 | `cargo test gameplay::player::skill::tests` |
 | `gameplay::scene::tests` | ゲームシーン生成とプレイヤー・ボスの初期値 | `cargo test gameplay::scene::tests` |
+| `gameplay::map::tests` | 地形デバッグ色、移動床コライダー分類 | `cargo test gameplay::map::tests` |
 | `gameplay::elevator::tests` | 起動、全移動段階、単一マーカー時の上昇経路、プレイヤー輸送、一時停止、リセット | `cargo test gameplay::elevator::tests` |
 | `menu::loading::tests` | 必須アセット待機とゲーム状態への遷移 | `cargo test menu::loading::tests` |
 | `menu::hud::hp::tests` | HP比率とバー幅 | `cargo test menu::hud::hp::tests` |
@@ -148,6 +149,10 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 ```
 
 この確認は実際にウィンドウを起動するため、自動テストには含めていません。
+
+## デバッグ設定
+
+設定画面の「Dev」タブにある「Terrain Colors」を有効にすると、マップ上の各メッシュに異なる淡いランダム色を適用して地形を見分けやすくできます。無効にすると元のマテリアルに戻ります。この設定は設定ファイルに保存できます。
 
 ## 主なコード構成
 

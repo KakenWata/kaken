@@ -21,7 +21,7 @@ pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
     pause_menu: Res<PauseMenuState>,
     settings: Res<GameSettings>,
-    mut player_query: Query<(&mut Transform, &mut LookAngles), With<LocalPlayer>>,
+    mut player_query: Query<&mut LookAngles, With<LocalPlayer>>,
 ) {
     if pause_menu.open {
         return;
@@ -35,18 +35,13 @@ pub(super) fn player_look(
         return;
     }
 
-    if let Ok((mut player_transform, mut look)) = player_query.single_mut() {
-        apply_player_look(
-            delta,
-            &mut player_transform,
-            &mut look,
-            settings.sanitized_mouse_sensitivity(),
-        );
-        player_transform.rotation = Quat::from_rotation_y(look.yaw);
+    if let Ok(mut look) = player_query.single_mut() {
+        apply_player_look(delta, &mut look, settings.sanitized_mouse_sensitivity());
     }
 }
 
 pub(super) fn player_move(
+    time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
     pause_menu: Res<PauseMenuState>,
@@ -88,21 +83,22 @@ pub(super) fn player_move(
                 character.dodge_cooldown = 1.0; // クールダウンは1秒。
 
                 // 入力方向から回避方向を決める。
-                let forward = transform.forward();
-                let right = transform.right();
+                let camera_rotation = Quat::from_rotation_y(look.yaw);
+                let forward = camera_rotation * Vec3::NEG_Z;
+                let right = camera_rotation * Vec3::X;
                 let mut dodge_dir = Vec3::ZERO;
 
                 if input.forward {
-                    dodge_dir += *forward;
+                    dodge_dir += forward;
                 }
                 if input.backward {
-                    dodge_dir -= *forward;
+                    dodge_dir -= forward;
                 }
                 if input.left {
-                    dodge_dir -= *right;
+                    dodge_dir -= right;
                 }
                 if input.right {
-                    dodge_dir += *right;
+                    dodge_dir += right;
                 }
 
                 character.dodge_direction = Some(dodge_dir.normalize_or_zero());
@@ -124,7 +120,11 @@ pub(super) fn player_move(
             input,
             &spatial_query,
         );
-        transform.rotation = Quat::from_rotation_y(look.yaw);
+        if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
+            let target_rotation = Quat::from_rotation_y(target_yaw);
+            let turn_smoothing = 1.0 - (-time.delta_secs() * 12.0).exp();
+            transform.rotation = transform.rotation.slerp(target_rotation, turn_smoothing);
+        }
     }
 }
 
@@ -168,18 +168,21 @@ pub(super) fn player_footsteps(
     }
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-    let ray_origin = transform.translation + Vec3::Y * 0.2;
-    let ground_check_distance = PLAYER_HEIGHT * 0.6 + 0.4;
+    let ray_origin = player_ground_ray_origin(transform.translation);
     let Some(hit) = spatial_query.cast_ray(
         ray_origin,
         Dir3::NEG_Y,
-        ground_check_distance,
+        PLAYER_GROUND_PROBE_DISTANCE,
         true,
         &filter,
     ) else {
         footstep_timer.0.reset();
         return;
     };
+    if hit.normal.y < MIN_GROUND_NORMAL_Y {
+        footstep_timer.0.reset();
+        return;
+    }
 
     footstep_timer.0.tick(time.delta());
     if !footstep_timer.0.just_finished() {
@@ -197,12 +200,7 @@ pub(super) fn player_footsteps(
     }
 }
 
-pub fn apply_player_look(
-    delta: Vec2,
-    _player_transform: &mut Transform,
-    look: &mut LookAngles,
-    mouse_sensitivity: f32,
-) {
+pub fn apply_player_look(delta: Vec2, look: &mut LookAngles, mouse_sensitivity: f32) {
     look.yaw -= delta.x * mouse_sensitivity;
     look.pitch = (look.pitch - delta.y * mouse_sensitivity).clamp(PITCH_MIN, PITCH_MAX);
 }
@@ -234,8 +232,9 @@ pub fn apply_network_input(
         move_input.x += 1.0;
     }
 
-    let forward = transform.forward();
-    let right = transform.right();
+    let camera_rotation = Quat::from_rotation_y(look.yaw);
+    let forward = camera_rotation * Vec3::NEG_Z;
+    let right = camera_rotation * Vec3::X;
     let move_dir = (forward * -move_input.z + right * move_input.x).normalize_or_zero();
 
     let speed = if input.dash { DASH_SPEED } else { MOVE_SPEED };
@@ -248,18 +247,17 @@ pub fn apply_network_input(
     velocity.z = velocity.z * 0.2 + target_z * 0.8;
     velocity.y = current_y_velocity;
 
-    let ray_origin = transform.translation + Vec3::Y * 0.2;
-    let ground_check_distance = PLAYER_HEIGHT * 0.6 + 0.4;
+    let ray_origin = player_ground_ray_origin(transform.translation);
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
     let grounded = spatial_query
         .cast_ray(
             ray_origin,
             Dir3::NEG_Y,
-            ground_check_distance,
+            PLAYER_GROUND_PROBE_DISTANCE,
             true,
             &filter,
         )
-        .is_some();
+        .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
 
     if grounded && input.jump {
         velocity.y = JUMP_SPEED;
@@ -280,10 +278,24 @@ pub(super) enum PlayerAnimationKind {
     Cast,
 }
 
+fn movement_facing_yaw(camera_yaw: f32, input: PlayerNetworkInput) -> Option<f32> {
+    let local_direction = Vec3::new(
+        input.right as i8 as f32 - input.left as i8 as f32,
+        0.0,
+        input.backward as i8 as f32 - input.forward as i8 as f32,
+    )
+    .normalize_or_zero();
+    if local_direction == Vec3::ZERO {
+        return None;
+    }
+
+    let world_direction = Quat::from_rotation_y(camera_yaw) * local_direction;
+    Some((-world_direction.x).atan2(-world_direction.z))
+}
+
 fn select_player_animation(
     combat_state: CombatState,
     horizontal_speed: f32,
-    local_velocity: Vec3,
     grounded: bool,
 ) -> PlayerAnimationKind {
     match combat_state {
@@ -300,17 +312,7 @@ fn select_player_animation(
     } else if horizontal_speed < 0.5 {
         PlayerAnimationKind::Idle
     } else if horizontal_speed >= MOVE_SPEED * 1.25 {
-        if local_velocity.x < -1.0 && local_velocity.z < 0.5 {
-            PlayerAnimationKind::SprintLeft
-        } else {
-            PlayerAnimationKind::Sprint
-        }
-    } else if local_velocity.x.abs() > horizontal_speed * 0.35
-        && local_velocity.z.abs() > horizontal_speed * 0.35
-    {
-        PlayerAnimationKind::JogDiagonal
-    } else if local_velocity.x.abs() > local_velocity.z.abs() {
-        PlayerAnimationKind::SideStep
+        PlayerAnimationKind::Sprint
     } else {
         PlayerAnimationKind::Walk
     }
@@ -395,16 +397,15 @@ pub(super) fn player_animation(
         collect_descendants(children, &children_query, &mut descendants);
 
         let planar_velocity = Vec3::new(velocity.x, 0.0, velocity.z);
-        let local_velocity = transform.rotation.inverse() * planar_velocity;
         let grounded = spatial_query
             .cast_ray(
-                transform.translation + Vec3::Y * 0.2,
+                player_ground_ray_origin(transform.translation),
                 Dir3::NEG_Y,
-                0.55,
+                PLAYER_GROUND_PROBE_DISTANCE,
                 true,
                 &SpatialQueryFilter::from_excluded_entities([player_entity]),
             )
-            .is_some();
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
 
         for entity in descendants {
             let Ok((animation_entity, mut player, transitions, graph)) =
@@ -445,12 +446,7 @@ pub(super) fn player_animation(
             let kind = if animation_test.enabled {
                 animation_test.selected
             } else {
-                select_player_animation(
-                    character.combat_state,
-                    horizontal_speed,
-                    local_velocity,
-                    grounded,
-                )
+                select_player_animation(character.combat_state, horizontal_speed, grounded)
             };
             let node = animation_node(kind, &animations);
             if transitions.get_main_animation() == Some(node) && restart_test_animation {
@@ -503,79 +499,79 @@ mod tests {
     use super::*;
 
     #[test]
-    fn movement_chooses_idle_walk_sprint_and_left_sprint_by_speed_and_direction() {
+    fn movement_chooses_idle_walk_or_sprint_regardless_of_direction() {
         assert_eq!(
-            select_player_animation(CombatState::Idle, 0.0, Vec3::ZERO, true),
+            select_player_animation(CombatState::Idle, 0.0, true),
             PlayerAnimationKind::Idle
         );
         assert_eq!(
-            select_player_animation(
-                CombatState::Idle,
-                MOVE_SPEED,
-                Vec3::new(0.0, 0.0, -MOVE_SPEED),
-                true
-            ),
+            select_player_animation(CombatState::Idle, MOVE_SPEED, true),
             PlayerAnimationKind::Walk
         );
         assert_eq!(
-            select_player_animation(
-                CombatState::Idle,
-                DASH_SPEED,
-                Vec3::new(0.0, 0.0, -DASH_SPEED),
-                true
-            ),
+            select_player_animation(CombatState::Idle, DASH_SPEED, true),
             PlayerAnimationKind::Sprint
-        );
-        assert_eq!(
-            select_player_animation(
-                CombatState::Idle,
-                DASH_SPEED,
-                Vec3::new(-DASH_SPEED, 0.0, 0.0),
-                true
-            ),
-            PlayerAnimationKind::SprintLeft
         );
     }
 
     #[test]
-    fn movement_chooses_diagonal_and_side_step_clips_from_local_direction() {
-        let diagonal_speed = MOVE_SPEED / std::f32::consts::SQRT_2;
+    fn movement_facing_tracks_direction_and_keeps_forward_locomotion_animation() {
         assert_eq!(
-            select_player_animation(
-                CombatState::Idle,
-                MOVE_SPEED,
-                Vec3::new(diagonal_speed, 0.0, -diagonal_speed),
-                true
-            ),
-            PlayerAnimationKind::JogDiagonal
+            select_player_animation(CombatState::Idle, MOVE_SPEED, true),
+            PlayerAnimationKind::Walk
         );
         assert_eq!(
-            select_player_animation(
-                CombatState::Idle,
-                MOVE_SPEED,
-                Vec3::new(MOVE_SPEED, 0.0, 0.0),
-                true
-            ),
-            PlayerAnimationKind::SideStep
+            select_player_animation(CombatState::Idle, DASH_SPEED, true),
+            PlayerAnimationKind::Sprint
+        );
+
+        let right = PlayerNetworkInput {
+            right: true,
+            ..default()
+        };
+        let left = PlayerNetworkInput {
+            left: true,
+            ..default()
+        };
+        let forward_right = PlayerNetworkInput {
+            forward: true,
+            right: true,
+            ..default()
+        };
+        assert!(
+            (movement_facing_yaw(0.0, right).unwrap() + std::f32::consts::FRAC_PI_2).abs()
+                < f32::EPSILON
+        );
+        assert!(
+            (movement_facing_yaw(0.0, left).unwrap() - std::f32::consts::FRAC_PI_2).abs()
+                < f32::EPSILON
+        );
+        assert!(
+            (movement_facing_yaw(0.0, forward_right).unwrap() + std::f32::consts::FRAC_PI_4).abs()
+                < f32::EPSILON
+        );
+        assert_eq!(
+            movement_facing_yaw(0.0, PlayerNetworkInput::default()),
+            None
         );
     }
 
     #[test]
     fn combat_and_airborne_states_override_locomotion_animation() {
         assert_eq!(
-            select_player_animation(CombatState::Dodging, 0.0, Vec3::ZERO, true),
+            select_player_animation(CombatState::Dodging, 0.0, true),
             PlayerAnimationKind::Roll
         );
         assert_eq!(
-            select_player_animation(CombatState::Guarding, 0.0, Vec3::ZERO, true),
+            select_player_animation(CombatState::Guarding, 0.0, true),
             PlayerAnimationKind::Guard
         );
         assert_eq!(
-            select_player_animation(CombatState::CastingSkillA, 0.0, Vec3::ZERO, true),
+            select_player_animation(CombatState::CastingSkillA, 0.0, true),
             PlayerAnimationKind::Cast
         );
         assert_eq!(
-            select_player_animation(CombatState::Idle, 0.0, Vec3::ZERO, false),
+            select_player_animation(CombatState::Idle, 0.0, false),
             PlayerAnimationKind::Jump
         );
     }

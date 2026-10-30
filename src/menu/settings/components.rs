@@ -4,6 +4,9 @@ use bevy::prelude::*;
 pub struct SettingsPanel;
 
 #[derive(Component)]
+pub struct SettingsReturnMenu;
+
+#[derive(Component)]
 pub struct SettingsBackButton;
 
 #[derive(Component)]
@@ -47,6 +50,18 @@ pub struct PlayerPositionToggleButton;
 
 #[derive(Component)]
 pub struct PlayerPositionToggleValueText;
+
+#[derive(Component)]
+pub struct TerrainColorsToggleButton;
+
+#[derive(Component)]
+pub struct TerrainColorsToggleValueText;
+
+#[derive(Component)]
+pub struct IkDebugToggleButton;
+
+#[derive(Component)]
+pub struct IkDebugToggleValueText;
 
 #[derive(Component)]
 pub struct FullscreenToggleButton;
@@ -199,4 +214,8 @@ impl_default_marker!(
     SfxVolumeValueText,
     PlayerPositionToggleButton,
     PlayerPositionToggleValueText,
+    TerrainColorsToggleButton,
+    TerrainColorsToggleValueText,
+    IkDebugToggleButton,
+    IkDebugToggleValueText,
 );

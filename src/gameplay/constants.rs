@@ -8,9 +8,17 @@ use bevy::prelude::*;
 pub const MOVE_SPEED: f32 = 8.0;
 pub const DASH_SPEED: f32 = 14.0;
 pub const JUMP_SPEED: f32 = 6.0;
-pub const PLAYER_HEIGHT: f32 = 10.0;
+pub const PLAYER_HEIGHT: f32 = 2.0;
+pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.3;
+pub const PLAYER_GROUND_PROBE_START: f32 = 0.1;
+pub const PLAYER_GROUND_PROBE_DISTANCE: f32 = 0.22;
+pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
+
+pub fn player_ground_ray_origin(position: Vec3) -> Vec3 {
+    position - Vec3::Y * (PLAYER_COLLIDER_HALF_HEIGHT - PLAYER_GROUND_PROBE_START)
+}
 
 // Asset Paths
 pub const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";
@@ -20,7 +28,7 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     -std::f32::consts::FRAC_PI_3,
 );
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
-pub const MAP_COL_GLB: &str = "3d/map/mainMap_col.glb";
+pub const MAP_COL_GLB: &str = "3d/map/mainMap.glb"; // mainMap_col.glb For Weight Reduction
 pub const DRAGON_GLTF: &str = "dragon/dragon.glb";
 pub const PLAYER_GLB: &str = "player/panime.glb"; // Siroino PC mesh with Mixamo-compatible animation targets.
 pub const PLAYER_IDLE_ANIMATION_GLB: &str = "player/animations/converted/idle.glb";

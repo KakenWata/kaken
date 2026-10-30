@@ -52,6 +52,12 @@ pub fn hit_half_size(character: &Character) -> Vec3 {
     )
 }
 
+fn is_just_dodge(team: Team, character: &Character) -> bool {
+    team == Team::Enemy
+        && character.team == Team::Player
+        && character.combat_state == super::CombatState::Dodging
+}
+
 /// Primary attack-zone damage path.
 pub fn apply_zone_damage(
     hits: &mut AttackHits,
@@ -78,6 +84,17 @@ pub fn apply_zone_damage(
         let distance_sq = (to_center - closest).length_squared();
 
         if distance_sq <= radius_sq {
+            if is_just_dodge(team, &character) {
+                hits.targets.push(entity);
+                info!(
+                    "[JUST回避] target={:?}, attack_center={:?}, target_pos={:?}",
+                    entity,
+                    center,
+                    transform.translation(),
+                );
+                continue;
+            }
+
             info!(
                 "[ZONE HIT] target={:?}, team={:?}, hp_before={}, \
                  damage={}, center={:?}, target_pos={:?}, \
@@ -411,5 +428,16 @@ mod tests {
     fn hit_half_size_never_falls_below_minimum() {
         let character = Character::new(100, 100, 0, 0, 0, Vec3::splat(0.1), Team::Enemy);
         assert_eq!(hit_half_size(&character), Vec3::splat(MIN_HIT_HALF_SIZE));
+    }
+
+    #[test]
+    fn just_dodge_only_triggers_for_player_dodging_enemy_attacks() {
+        let mut player = Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player);
+        player.combat_state = super::super::CombatState::Dodging;
+        assert!(is_just_dodge(Team::Enemy, &player));
+        assert!(!is_just_dodge(Team::Player, &player));
+
+        player.combat_state = super::super::CombatState::Idle;
+        assert!(!is_just_dodge(Team::Enemy, &player));
     }
 }

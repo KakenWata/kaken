@@ -65,7 +65,11 @@ impl Plugin for GameplayPlugin {
             .add_systems(Startup, player::animation_test::start_animation_test_app)
             .add_systems(
                 FixedUpdate,
-                (elevator::initialize_elevator, elevator::elevator_system)
+                (
+                    elevator::initialize_elevator,
+                    elevator::elevator_system,
+                    elevator::sync_elevator_rider,
+                )
                     .chain()
                     .run_if(in_state(AppState::InGame))
                     .after(manage_map_proximity_colliders)
@@ -130,6 +134,8 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::fps_toggle_button,
                     crate::menu::settings::cooldown_debug_toggle_button,
                     crate::menu::settings::player_position_toggle_button,
+                    crate::menu::settings::ik_debug_toggle_button,
+                    crate::menu::settings::terrain_colors_toggle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     crate::menu::settings::fov_stepper_buttons,
                     crate::menu::settings::mouse_sensitivity_stepper_buttons,
@@ -141,6 +147,10 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::sync_settings_ui_labels,
                 )
                     .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                map::update_terrain_debug_colors.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
@@ -176,7 +186,11 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                manage_map_proximity_colliders
+                (
+                    manage_map_proximity_colliders,
+                    map::recover_players_inside_terrain,
+                )
+                    .chain()
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
             )

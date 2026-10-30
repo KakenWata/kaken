@@ -1,8 +1,9 @@
 use super::settings::{
-    SettingsBackButton, SettingsPanel, cooldown_debug_toggle_button, create_settings_panel,
-    fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button, keybind_buttons,
-    keybind_capture, mouse_sensitivity_stepper_buttons, player_position_toggle_button,
-    settings_reset_button, settings_save_button, settings_tab_buttons, sync_settings_ui_labels,
+    SettingsBackButton, SettingsPanel, SettingsReturnMenu, cooldown_debug_toggle_button,
+    create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
+    ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
+    player_position_toggle_button, settings_reset_button, settings_save_button,
+    settings_tab_buttons, sync_settings_ui_labels, terrain_colors_toggle_button,
     update_settings_content, volume_stepper_buttons,
 };
 use bevy::app::AppExit;
@@ -25,6 +26,8 @@ impl Plugin for StartMenuPlugin {
                     fps_toggle_button,
                     cooldown_debug_toggle_button,
                     player_position_toggle_button,
+                    ik_debug_toggle_button,
+                    terrain_colors_toggle_button,
                     fullscreen_toggle_button,
                     fov_stepper_buttons,
                     mouse_sensitivity_stepper_buttons,
@@ -126,6 +129,7 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>, ui_f
             parent
                 .spawn((
                     MainMenuPanel,
+                    SettingsReturnMenu,
                     Node {
                         position_type: PositionType::Absolute,
                         width: Val::Percent(100.0),

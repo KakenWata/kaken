@@ -2,14 +2,12 @@ use super::{
     GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
     components::*,
     persistence::{
-        is_rebindable_key, key_code_display_name, sanitize_fov_degrees, sanitize_volume,
-        save_settings,
+        adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name, sanitize_fov_degrees,
+        sanitize_volume, save_settings,
     },
 };
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowMode};
-
-const MOUSE_SENSITIVITY_MIN: f32 = 0.0001;
 
 fn key_for_action(settings: &GameSettings, action: KeyBindingAction) -> KeyCode {
     match action {
@@ -192,6 +190,44 @@ pub fn player_position_toggle_button(
     }
 }
 
+pub fn ik_debug_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<IkDebugToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_ik_debug = !settings.show_ik_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn terrain_colors_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<TerrainColorsToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_terrain_colors = !settings.show_terrain_colors;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
 pub fn fullscreen_toggle_button(
     mut settings: ResMut<GameSettings>,
     mut buttons: Query<
@@ -255,17 +291,13 @@ pub fn mouse_sensitivity_stepper_buttons(
 ) {
     for interaction in &mut decrease {
         if *interaction == Interaction::Pressed {
-            let next = settings.mouse_sensitivity - 0.0005;
-            settings.mouse_sensitivity = if next >= MOUSE_SENSITIVITY_MIN {
-                next
-            } else {
-                MOUSE_SENSITIVITY_MIN
-            };
+            settings.mouse_sensitivity =
+                adjust_mouse_sensitivity(settings.mouse_sensitivity, false);
         }
     }
     for interaction in &mut increase {
         if *interaction == Interaction::Pressed {
-            settings.mouse_sensitivity += 0.0005;
+            settings.mouse_sensitivity = adjust_mouse_sensitivity(settings.mouse_sensitivity, true);
         }
     }
 }
@@ -418,6 +450,10 @@ pub fn settings_reset_button(
 
 pub fn settings_save_button(
     settings: Res<GameSettings>,
+    mut visibility_queries: ParamSet<(
+        Query<&mut Visibility, With<SettingsPanel>>,
+        Query<&mut Visibility, With<SettingsReturnMenu>>,
+    )>,
     mut buttons: Query<
         (&Interaction, &mut BackgroundColor),
         (Changed<Interaction>, With<SettingsSaveButton>, With<Button>),
@@ -425,10 +461,21 @@ pub fn settings_save_button(
 ) {
     for (interaction, mut color) in &mut buttons {
         match *interaction {
-            Interaction::Pressed => {
-                let _ = save_settings(&settings);
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
-            }
+            Interaction::Pressed => match save_settings(&settings) {
+                Ok(()) => {
+                    for mut visibility in &mut visibility_queries.p0() {
+                        *visibility = Visibility::Hidden;
+                    }
+                    for mut visibility in &mut visibility_queries.p1() {
+                        *visibility = Visibility::Visible;
+                    }
+                    *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                }
+                Err(error) => {
+                    error!("Failed to save settings: {error}");
+                    *color = BackgroundColor(Color::srgb(0.65, 0.15, 0.15));
+                }
+            },
             Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
             Interaction::None => *color = BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
         }
@@ -443,6 +490,8 @@ pub fn sync_settings_ui_labels(
         Option<&FpsToggleValueText>,
         Option<&CooldownDebugToggleValueText>,
         Option<&PlayerPositionToggleValueText>,
+        Option<&IkDebugToggleValueText>,
+        Option<&TerrainColorsToggleValueText>,
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
         Option<&MouseSensValueText>,
@@ -467,9 +516,15 @@ pub fn sync_settings_ui_labels(
     } else {
         "Off"
     };
+    let ik_debug_label = if settings.show_ik_debug { "On" } else { "Off" };
+    let terrain_colors_label = if settings.show_terrain_colors {
+        "On"
+    } else {
+        "Off"
+    };
     let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
-    let mouse_label = format!("{:.4}", settings.sanitized_mouse_sensitivity());
+    let mouse_label = settings.mouse_sensitivity_display_value().to_string();
     let master_label = volume_percent(settings.master_volume);
     let bgm_label = volume_percent(settings.bgm_volume);
     let sfx_label = volume_percent(settings.sfx_volume);
@@ -479,6 +534,8 @@ pub fn sync_settings_ui_labels(
         fps,
         cooldown_debug,
         player_position,
+        ik_debug,
+        terrain_colors,
         fullscreen,
         fov,
         mouse,
@@ -494,6 +551,10 @@ pub fn sync_settings_ui_labels(
             **text = cooldown_debug_label.to_string();
         } else if player_position.is_some() {
             **text = player_position_label.to_string();
+        } else if ik_debug.is_some() {
+            **text = ik_debug_label.to_string();
+        } else if terrain_colors.is_some() {
+            **text = terrain_colors_label.to_string();
         } else if fullscreen.is_some() {
             **text = fullscreen_label.to_string();
         } else if fov.is_some() {

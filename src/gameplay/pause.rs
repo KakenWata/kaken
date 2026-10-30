@@ -3,8 +3,10 @@ use bevy::app::AppExit;
 use bevy::prelude::*;
 
 use super::*;
-use crate::menu::settings::{create_settings_panel, SettingsBackButton, SettingsPanel};
 use crate::UiFont;
+use crate::menu::settings::{
+    SettingsBackButton, SettingsPanel, SettingsReturnMenu, create_settings_panel,
+};
 
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
     // Settings panel is created separately from the pause menu.
@@ -27,6 +29,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
         .spawn((
             GameplayEntity,
             PauseMenuRoot,
+            SettingsReturnMenu,
             Visibility::Hidden,
             Node {
                 width: Val::Percent(100.0),

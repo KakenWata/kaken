@@ -2,6 +2,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::components::GameplayEntity;
+use super::constants::{JUMP_SPEED, PLAYER_COLLIDER_HALF_HEIGHT};
 use super::{MapColliderScene, PauseMenuState, Player};
 
 const ELEVATOR_START_VISUAL: &str = "elevator";
@@ -16,7 +17,7 @@ const PLATFORM_HEIGHT_TOLERANCE: f32 = 5.0;
 const PLATFORM_HALF_HEIGHT: f32 = 1.0;
 const PLATFORM_RADIUS: f32 = 2.0;
 const PLAYER_HALF_EXTENT: f32 = 0.3;
-const PLAYER_HALF_HEIGHT: f32 = 0.3;
+const PLAYER_HALF_HEIGHT: f32 = PLAYER_COLLIDER_HALF_HEIGHT;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElevatorPhase {
@@ -35,7 +36,7 @@ pub struct ElevatorState {
     pub phase: Option<ElevatorPhase>,
     high_start: Option<Vec3>,
     high_destination: Option<Vec3>,
-    last_platform_position: Option<Vec3>,
+    rider: Option<Entity>,
     init_complete: bool,
     missing_nodes_logged: bool,
     colliders_logged: bool,
@@ -76,6 +77,11 @@ fn local_transform_under_platform(
     Transform::from_matrix(inverse_parent * child_global.to_matrix())
 }
 
+fn platform_destination_at_goal(goal_global: &GlobalTransform) -> Vec3 {
+    let goal_half_height = goal_global.compute_transform().scale.y.abs();
+    goal_global.translation() + Vec3::Y * (goal_half_height + PLATFORM_HALF_HEIGHT)
+}
+
 fn log_missing_nodes_once(state: &mut ElevatorState, message: &str) {
     if !state.missing_nodes_logged {
         warn!("[Elevator] {message}");
@@ -89,17 +95,16 @@ fn record_elevator_visual(
     global_transform: GlobalTransform,
     in_collider_scene: bool,
     start_visual: &mut Option<(Entity, GlobalTransform)>,
-    end_visual: &mut Option<Vec3>,
+    end_visual: &mut Option<GlobalTransform>,
 ) {
     if in_collider_scene {
         return;
     }
 
-    // The first matching visual is the start; a second is the destination.
     if name == ELEVATOR_START_VISUAL && start_visual.is_none() {
         *start_visual = Some((entity, global_transform));
-    } else if name == ELEVATOR_END_VISUAL && end_visual.is_none() && start_visual.is_some() {
-        *end_visual = Some(global_transform.translation());
+    } else if name == ELEVATOR_END_VISUAL && end_visual.is_none() {
+        *end_visual = Some(global_transform);
     }
 }
 
@@ -117,7 +122,7 @@ pub fn initialize_elevator(
     }
 
     let mut start_visual: Option<(Entity, GlobalTransform)> = None;
-    let mut end_visual: Option<Vec3> = None;
+    let mut end_visual: Option<GlobalTransform> = None;
     let mut platform_collider: Option<(Entity, GlobalTransform)> = None;
 
     for (entity, name, global_transform) in &nodes {
@@ -163,19 +168,18 @@ pub fn initialize_elevator(
     };
 
     let start = visual_global.translation();
-    let destination = end_visual.unwrap_or_else(|| {
-        log_missing_nodes_once(
-            &mut state,
-            "Destination visual node not found; using vertical elevator route",
-        );
-        start + Vec3::Y * HEIGHT_OFFSET
-    });
+    let destination = end_visual.map_or_else(
+        || {
+            log_missing_nodes_once(
+                &mut state,
+                "Destination visual node not found; using vertical elevator route",
+            );
+            start + Vec3::Y * HEIGHT_OFFSET
+        },
+        |goal_global| platform_destination_at_goal(&goal_global),
+    );
     let high_start = start + Vec3::Y * HEIGHT_OFFSET;
-    let high_destination = if end_visual.is_some() {
-        destination + Vec3::Y * HEIGHT_OFFSET
-    } else {
-        destination
-    };
+    let high_destination = destination + Vec3::Y * HEIGHT_OFFSET;
 
     let platform_entity = commands
         .spawn((
@@ -187,7 +191,6 @@ pub fn initialize_elevator(
             Transform::from_translation(start),
             GlobalTransform::default(),
             Visibility::Inherited,
-            TransformInterpolation,
             Collider::cylinder(2.0, 2.0),
         ))
         .id();
@@ -198,16 +201,19 @@ pub fn initialize_elevator(
         .insert((ChildOf(platform_entity), visual_local));
 
     let collider_local = local_transform_under_platform(start, &collider_global);
-    commands
-        .entity(collider_entity)
-        .insert((ChildOf(platform_entity), collider_local));
+    commands.entity(collider_entity).insert((
+        ChildOf(platform_entity),
+        collider_local,
+        Visibility::Hidden,
+        ElevatorPlatformCollider,
+    ));
 
     state.start = Some(start);
     state.destination = Some(destination);
     state.platform = Some(platform_entity);
     state.high_start = Some(high_start);
     state.high_destination = Some(high_destination);
-    state.last_platform_position = Some(start);
+    state.rider = None;
     state.phase = Some(ElevatorPhase::Idle);
     state.init_complete = true;
 
@@ -224,24 +230,60 @@ pub fn initialize_elevator(
     // );
 }
 
+/// Keeps an acquired rider aligned with the platform across both ascent and descent.
+pub fn sync_elevator_rider(
+    mut state: ResMut<ElevatorState>,
+    mut platforms: Query<(&Position, &LinearVelocity), With<ElevatorTransport>>,
+    mut players: Query<
+        (Entity, &mut Position, &mut LinearVelocity),
+        (With<Player>, Without<ElevatorTransport>),
+    >,
+) {
+    let Some(platform_entity) = state.platform else {
+        return;
+    };
+    let Ok((platform_position, platform_velocity)) = platforms.get_mut(platform_entity) else {
+        return;
+    };
+    let platform_position = platform_position.0;
+    let platform_velocity = platform_velocity.0;
+
+    let Ok((player_entity, mut player_position, mut player_velocity)) = players.single_mut() else {
+        state.rider = None;
+        return;
+    };
+    let offset = player_position.0 - platform_position;
+    let horizontal_distance = Vec2::new(offset.x, offset.z).length();
+    let feet_gap =
+        player_position.y - PLAYER_HALF_HEIGHT - (platform_position.y + PLATFORM_HALF_HEIGHT);
+    let is_riding = if state.rider == Some(player_entity) {
+        horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT
+            && player_velocity.y < JUMP_SPEED * 0.75
+    } else {
+        horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT
+            && (-0.25..=0.5).contains(&feet_gap)
+    };
+
+    if !is_riding {
+        state.rider = None;
+        return;
+    }
+
+    state.rider = Some(player_entity);
+    player_position.y = platform_position.y + PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT;
+    player_velocity.y = platform_velocity.y;
+}
+
 /// Drives the kinematic platform along the elevator route using physics velocity.
 pub fn elevator_system(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut state: ResMut<ElevatorState>,
     mut platforms: Query<
-        (
-            &mut Transform,
-            &mut Position,
-            &mut LinearVelocity,
-            &GlobalTransform,
-        ),
+        (&mut Transform, &mut Position, &mut LinearVelocity),
         With<ElevatorTransport>,
     >,
-    mut players: Query<
-        (&GlobalTransform, &mut LinearVelocity, &mut Position),
-        (With<Player>, Without<ElevatorTransport>),
-    >,
+    players: Query<(Entity, &Position), (With<Player>, Without<ElevatorTransport>)>,
 ) {
     if pause_menu.open {
         return;
@@ -271,8 +313,8 @@ pub fn elevator_system(
         return;
     };
 
-    let (mut transform, mut position, mut linear_velocity, global_transform) = platform;
-    let platform_position = global_transform.translation();
+    let (mut transform, mut position, mut linear_velocity) = platform;
+    let platform_position = position.0;
 
     // Log platform position during Moving phase for debugging (once per second)
     if state.phase == Some(ElevatorPhase::Moving) {
@@ -286,56 +328,13 @@ pub fn elevator_system(
         }
     }
 
-    let Ok((player_global, mut player_velocity, mut player_position)) = players.single_mut() else {
-        return;
-    };
-
-    let player_pos = player_global.translation();
-    let previous_platform_position = state.last_platform_position.unwrap_or(platform_position);
-    let platform_delta = platform_position - previous_platform_position;
-    state.last_platform_position = Some(platform_position);
-
-    let player_bottom = player_pos.y - PLAYER_HALF_HEIGHT;
-    let platform_top = platform_position.y + PLATFORM_HALF_HEIGHT;
-    let platform_radius_with_player = PLATFORM_RADIUS + PLAYER_HALF_EXTENT;
-    let horizontal_distance = Vec2::new(
-        player_pos.x - platform_position.x,
-        player_pos.z - platform_position.z,
-    )
-    .length();
-
-    // Check if player is standing on the platform
-    // Relaxed conditions to ensure player is detected as on platform
-    let is_on_platform = player_bottom >= platform_top - 1.0
-        && player_bottom <= platform_top + 1.0
-        && horizontal_distance <= platform_radius_with_player;
-
-    if is_on_platform {
-        // Directly apply platform's position delta to player
-        // This is more reliable than velocity-based approach for kinematic platforms
-        player_position.0 += platform_delta;
-
-        // Also update player's velocity to match platform (for physics consistency)
-        let platform_vel = if linear_velocity.0.length() > 0.0 {
-            linear_velocity.0
-        } else {
-            let dt = time.delta_secs().max(f32::EPSILON);
-            platform_delta / dt
-        };
-
-        // Log for debugging
-        if platform_vel.length() > 0.1 {
-            info!(
-                "[Elevator] Platform delta: {:?}, Platform vel: {:?}, Player pos: {:?}",
-                platform_delta, platform_vel, player_position.0
-            );
-        }
-
-        // Set player's velocity to match platform
-        player_velocity.0 = platform_vel;
-    }
+    let player_pos_for_activation = players.single().ok().map(|(_, position)| position.0);
 
     if phase == ElevatorPhase::Idle {
+        let Some(player_pos) = player_pos_for_activation else {
+            *linear_velocity = LinearVelocity::ZERO;
+            return;
+        };
         let horizontal_distance = Vec2::new(
             player_pos.x - platform_position.x,
             player_pos.z - platform_position.z,
@@ -375,7 +374,7 @@ pub fn elevator_system(
         ElevatorPhase::Idle | ElevatorPhase::Arrived => return,
     };
 
-    let current = transform.translation;
+    let current = position.0;
     let offset = target - current;
     let distance = offset.length();
 
@@ -421,6 +420,272 @@ pub fn elevator_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
+
+    fn elevator_physics_app() -> (App, Entity, Entity, Entity, Entity) {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            TransformPlugin,
+            bevy::asset::AssetPlugin::default(),
+            bevy::mesh::MeshPlugin,
+            PhysicsPlugins::default(),
+        ))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            1.0 / 60.0,
+        )))
+        .insert_resource(PauseMenuState::default());
+
+        // Match the elevator node and collider bounds in assets/3d/map/mainMap.glb.
+        let start = Vec3::new(22.4166126, -8.4821758, -57.3067627);
+        let goal = Vec3::new(34.4170074, 11.9376793, -106.043602);
+        let elevator_rotation = Quat::from_xyzw(0.0, 0.928003, 0.0, 0.37257272);
+        let elevator_scale = Vec3::new(4.5751948, 0.101197585, 4.5751948);
+        let collider_vertices = [
+            Vec3::new(-1.0, -19.920633, -1.0),
+            Vec3::new(1.0, -19.920633, -1.0),
+            Vec3::new(1.0, 1.0, -1.0),
+            Vec3::new(-1.0, 1.0, -1.0),
+            Vec3::new(-1.0, -19.920633, 1.0),
+            Vec3::new(1.0, -19.920633, 1.0),
+            Vec3::new(1.0, 1.0, 1.0),
+            Vec3::new(-1.0, 1.0, 1.0),
+        ];
+        let collider_transform = Transform::from_translation(start)
+            .with_rotation(elevator_rotation)
+            .with_scale(elevator_scale);
+
+        let collider_root = app
+            .world_mut()
+            .spawn((
+                Name::new("ColliderRoot"),
+                Transform::IDENTITY,
+                GlobalTransform::IDENTITY,
+            ))
+            .id();
+        let visual = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_START_VISUAL),
+                collider_transform,
+                GlobalTransform::from(collider_transform),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Name::new(ELEVATOR_END_VISUAL),
+            Transform::from_translation(goal)
+                .with_scale(Vec3::new(31.270407, 0.6916623, 31.270407)),
+            GlobalTransform::from(
+                Transform::from_translation(goal)
+                    .with_scale(Vec3::new(31.270407, 0.6916623, 31.270407)),
+            ),
+        ));
+        let collider = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_PLATFORM_COLLIDER),
+                ChildOf(collider_root),
+                collider_transform,
+                GlobalTransform::from(collider_transform),
+                Collider::convex_hull(collider_vertices.to_vec())
+                    .expect("asset-shaped elevator collider should be valid"),
+            ))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn((
+                Player,
+                Transform::from_translation(
+                    start + Vec3::Y * (PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT),
+                ),
+                GlobalTransform::IDENTITY,
+                Position(start + Vec3::Y * (PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT)),
+                RigidBody::Dynamic,
+                Collider::cuboid(
+                    PLAYER_HALF_EXTENT * 2.0,
+                    PLAYER_HALF_HEIGHT * 2.0,
+                    PLAYER_HALF_EXTENT * 2.0,
+                ),
+                LinearVelocity::ZERO,
+                LockedAxes::ROTATION_LOCKED,
+            ))
+            .id();
+
+        app.insert_resource(MapColliderScene(collider_root))
+            .init_resource::<ElevatorState>()
+            .add_systems(
+                FixedUpdate,
+                (initialize_elevator, elevator_system, sync_elevator_rider).chain(),
+            );
+        app.finish();
+
+        (app, collider_root, visual, collider, player)
+    }
+
+    #[test]
+    fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
+        let (mut app, collider_root, visual, collider, player) = elevator_physics_app();
+        app.world_mut().run_schedule(FixedUpdate);
+        let platform = app
+            .world()
+            .resource::<ElevatorState>()
+            .platform
+            .expect("elevator initialization should create its transport");
+        assert!(app.world().get::<Collider>(platform).is_some());
+        let initial_visual = app
+            .world()
+            .get::<GlobalTransform>(visual)
+            .unwrap()
+            .compute_transform();
+        let initial_collider = app
+            .world()
+            .get::<GlobalTransform>(collider)
+            .unwrap()
+            .compute_transform();
+        let mut max_rider_gap: f32 = 0.0;
+        let mut worst_rider_gap = (0, ElevatorPhase::Idle, Vec3::ZERO, Vec3::ZERO);
+        let mut visited_phases = Vec::new();
+
+        for frame in 0..(60 * 40) {
+            app.update();
+
+            let phase = app
+                .world()
+                .resource::<ElevatorState>()
+                .phase
+                .expect("elevator phase should remain initialized");
+            if visited_phases.last() != Some(&phase) {
+                visited_phases.push(phase);
+            }
+            let platform = app
+                .world()
+                .resource::<ElevatorState>()
+                .platform
+                .expect("elevator initialization should create its transport");
+            let platform_position = app.world().get::<Position>(platform).unwrap().0;
+            let player_position = app.world().get::<Position>(player).unwrap().0;
+            let rider_gap = player_position.y
+                - PLAYER_HALF_HEIGHT
+                - (platform_position.y + PLATFORM_HALF_HEIGHT);
+            if rider_gap.abs() > max_rider_gap {
+                max_rider_gap = rider_gap.abs();
+                worst_rider_gap = (
+                    frame,
+                    app.world()
+                        .resource::<ElevatorState>()
+                        .phase
+                        .unwrap_or(ElevatorPhase::Idle),
+                    player_position,
+                    platform_position,
+                );
+            }
+
+            let visual_global = app.world().get::<GlobalTransform>(visual).unwrap();
+            let collider_global = app.world().get::<GlobalTransform>(collider).unwrap();
+            assert!(
+                visual_global.translation().distance(platform_position) < 0.02,
+                "elevator visual detached from transport: visual={:?}, platform={platform_position:?}",
+                visual_global.translation()
+            );
+            assert!(
+                collider_global.translation().distance(platform_position) < 0.02,
+                "elevator collider detached from transport: collider={:?}, platform={platform_position:?}",
+                collider_global.translation()
+            );
+            let visual_transform = visual_global.compute_transform();
+            let collider_transform = collider_global.compute_transform();
+            assert!(
+                visual_transform
+                    .scale
+                    .abs_diff_eq(initial_visual.scale, 0.001)
+                    && visual_transform.rotation.dot(initial_visual.rotation).abs() > 0.999,
+                "elevator visual transform changed while moving"
+            );
+            assert!(
+                collider_transform
+                    .scale
+                    .abs_diff_eq(initial_collider.scale, 0.001)
+                    && collider_transform
+                        .rotation
+                        .dot(initial_collider.rotation)
+                        .abs()
+                        > 0.999,
+                "elevator collider transform changed while moving"
+            );
+
+            assert!(
+                player_position.y > platform_position.y + 0.5,
+                "player fell through elevator: player={player_position:?}, platform={platform_position:?}"
+            );
+            let horizontal_distance = Vec2::new(
+                player_position.x - platform_position.x,
+                player_position.z - platform_position.z,
+            )
+            .length();
+            assert!(
+                horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT + 0.1,
+                "player left the moving elevator before destination: player={player_position:?}, platform={platform_position:?}"
+            );
+        }
+
+        let state = app.world().resource::<ElevatorState>();
+        let platform = state.platform.unwrap();
+        let platform_position = app.world().get::<Position>(platform).unwrap().0;
+        let player_position = app.world().get::<Position>(player).unwrap().0;
+        assert_eq!(state.phase, Some(ElevatorPhase::Arrived));
+        assert_eq!(
+            visited_phases,
+            vec![
+                ElevatorPhase::Ascending,
+                ElevatorPhase::Moving,
+                ElevatorPhase::Descending,
+                ElevatorPhase::Arrived,
+            ]
+        );
+        assert_eq!(state.rider, Some(player));
+        assert!(
+            platform_position.distance(state.destination.unwrap()) < ARRIVAL_DISTANCE,
+            "elevator did not reach its destination: platform={platform_position:?}, destination={:?}",
+            state.destination.unwrap()
+        );
+        assert!(
+            max_rider_gap < 0.2,
+            "player drifted from the moving platform: max_gap={max_rider_gap}, frame/phase/player/platform={worst_rider_gap:?}"
+        );
+        assert!(
+            (player_position.y - platform_position.y - PLATFORM_HALF_HEIGHT - PLAYER_HALF_HEIGHT)
+                .abs()
+                < 0.15,
+            "player did not remain on the elevator: player={player_position:?}, platform={platform_position:?}, max_gap={max_rider_gap}"
+        );
+        assert_eq!(
+            app.world().get::<ChildOf>(collider).unwrap().parent(),
+            platform
+        );
+        assert_eq!(
+            app.world().get::<ChildOf>(visual).unwrap().parent(),
+            platform
+        );
+        assert!(
+            app.world()
+                .get::<ElevatorPlatformCollider>(collider)
+                .is_some()
+        );
+        assert!(app.world().get::<ChildOf>(collider_root).is_none());
+    }
+
+    #[test]
+    fn jumping_releases_elevator_rider_sync() {
+        let (mut app, _, _, _, player) = elevator_physics_app();
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<ElevatorState>().rider, Some(player));
+
+        app.world_mut().get_mut::<LinearVelocity>(player).unwrap().y = JUMP_SPEED;
+        app.world_mut().run_schedule(FixedUpdate);
+
+        assert_eq!(app.world().resource::<ElevatorState>().rider, None);
+    }
 
     #[test]
     fn initializer_builds_vertical_route_for_single_visual_marker() {
@@ -442,7 +707,9 @@ mod tests {
             .spawn((
                 Name::new(ELEVATOR_PLATFORM_COLLIDER),
                 ChildOf(collider_root),
+                Collider::cuboid(2.0, 0.2, 2.0),
                 GlobalTransform::from_translation(start),
+                Visibility::Inherited,
             ))
             .id();
         app.insert_resource(MapColliderScene(collider_root))
@@ -466,18 +733,95 @@ mod tests {
             app.world().get::<ChildOf>(collider).unwrap().parent(),
             platform
         );
+        assert!(app.world().get::<Collider>(collider).is_some());
+        assert_eq!(
+            app.world().get::<Visibility>(collider),
+            Some(&Visibility::Hidden)
+        );
     }
 
     #[test]
-    fn repeated_visual_names_define_start_then_destination() {
+    fn initializer_uses_goal_even_when_its_node_precedes_the_elevator() {
+        let mut app = App::new();
+        let collider_root = app
+            .world_mut()
+            .spawn((Name::new("ColliderRoot"), GlobalTransform::default()))
+            .id();
+        let goal_center = Vec3::new(34.0, 12.0, -106.0);
+        let goal = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_END_VISUAL),
+                GlobalTransform::from(
+                    Transform::from_translation(goal_center).with_scale(Vec3::new(31.0, 0.7, 31.0)),
+                ),
+            ))
+            .id();
+        let start = Vec3::new(22.0, -8.0, -57.0);
+        let visual = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_START_VISUAL),
+                GlobalTransform::from_translation(start),
+            ))
+            .id();
+        let collider = app
+            .world_mut()
+            .spawn((
+                Name::new(ELEVATOR_PLATFORM_COLLIDER),
+                ChildOf(collider_root),
+                Collider::cuboid(2.0, 0.2, 2.0),
+                GlobalTransform::from_translation(start),
+                Visibility::Inherited,
+            ))
+            .id();
+        app.insert_resource(MapColliderScene(collider_root))
+            .insert_resource(ElevatorState::default())
+            .add_systems(Update, initialize_elevator);
+
+        app.update();
+
+        let state = app.world().resource::<ElevatorState>();
+        let platform = state.platform.expect("elevator platform should spawn");
+        assert_eq!(
+            state.destination,
+            Some(goal_center + Vec3::Y * (0.7 + PLATFORM_HALF_HEIGHT))
+        );
+        assert_eq!(
+            app.world().get::<ChildOf>(visual).unwrap().parent(),
+            platform
+        );
+        assert_eq!(app.world().get::<ChildOf>(goal), None);
+        assert_eq!(
+            app.world().get::<ChildOf>(collider).unwrap().parent(),
+            platform
+        );
+        assert!(app.world().get::<Collider>(collider).is_some());
+        assert_eq!(
+            app.world().get::<Visibility>(collider),
+            Some(&Visibility::Hidden)
+        );
+    }
+
+    #[test]
+    fn goal_is_found_even_before_start_visual() {
         let mut world = World::new();
         let start_entity = world.spawn_empty().id();
         let end_entity = world.spawn_empty().id();
         let start_position = Vec3::new(1.0, 2.0, 3.0);
         let end_position = Vec3::new(8.0, 9.0, 10.0);
+        let end_global = GlobalTransform::from_translation(end_position);
         let mut start_visual = None;
         let mut end_visual = None;
 
+        record_elevator_visual(
+            end_entity,
+            "goal",
+            end_global,
+            false,
+            &mut start_visual,
+            &mut end_visual,
+        );
         record_elevator_visual(
             start_entity,
             "elevator",
@@ -486,17 +830,22 @@ mod tests {
             &mut start_visual,
             &mut end_visual,
         );
-        record_elevator_visual(
-            end_entity,
-            "elevator",
-            GlobalTransform::from_translation(end_position),
-            false,
-            &mut start_visual,
-            &mut end_visual,
-        );
 
         assert_eq!(start_visual.unwrap().0, start_entity);
-        assert_eq!(end_visual, Some(end_position));
+        assert_eq!(end_visual, Some(end_global));
+    }
+
+    #[test]
+    fn goal_destination_places_platform_over_the_cylinder_center() {
+        let goal_center = Vec3::new(34.0, 12.0, -106.0);
+        let goal_global = GlobalTransform::from(
+            Transform::from_translation(goal_center).with_scale(Vec3::new(31.0, 0.7, 31.0)),
+        );
+
+        assert_eq!(
+            platform_destination_at_goal(&goal_global),
+            goal_center + Vec3::Y * (0.7 + PLATFORM_HALF_HEIGHT)
+        );
     }
 
     #[test]
@@ -561,7 +910,7 @@ mod tests {
             phase: Some(phase),
             high_start: Some(Vec3::Y * HEIGHT_OFFSET),
             high_destination: Some(Vec3::new(0.0, HEIGHT_OFFSET, 10.0)),
-            last_platform_position: Some(platform_position),
+            rider: None,
             init_complete: true,
             missing_nodes_logged: false,
             colliders_logged: false,
@@ -642,32 +991,6 @@ mod tests {
         assert_eq!(
             app.world().resource::<ElevatorState>().phase,
             Some(ElevatorPhase::Idle)
-        );
-    }
-
-    #[test]
-    fn player_on_platform_moves_with_elevator_delta() {
-        let (mut app, platform, player) = test_app(
-            ElevatorPhase::Moving,
-            Vec3::Y * HEIGHT_OFFSET,
-            Vec3::new(
-                0.0,
-                HEIGHT_OFFSET + PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT,
-                0.0,
-            ),
-            false,
-        );
-        move_platform(&mut app, platform, Vec3::new(0.0, HEIGHT_OFFSET, 0.5));
-
-        app.update();
-
-        assert_eq!(
-            app.world().get::<Position>(player).unwrap().0,
-            Vec3::new(
-                0.0,
-                HEIGHT_OFFSET + PLATFORM_HALF_HEIGHT + PLAYER_HALF_HEIGHT,
-                0.5
-            )
         );
     }
 

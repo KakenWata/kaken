@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION: u32 = 5;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
 pub const DEFAULT_FOV_DEGREES: f32 = 75.0;
 pub const DEFAULT_MOUSE_SENSITIVITY: f32 = 0.002;
 pub const MOUSE_SENSITIVITY_MIN: f32 = 0.0001;
+const MOUSE_SENSITIVITY_STEP: f32 = 0.0001;
+const MOUSE_SENSITIVITY_DISPLAY_SCALE: f32 = 10_000.0;
 pub const VOLUME_MIN: f32 = 0.0;
 pub const VOLUME_MAX: f32 = 1.0;
 
@@ -47,6 +49,8 @@ pub struct GameSettings {
     pub show_fps: bool,
     pub show_cooldown_debug: bool,
     pub show_player_position: bool,
+    pub show_terrain_colors: bool,
+    pub show_ik_debug: bool,
     pub fov_degrees: f32,
     pub fullscreen: bool,
     pub mouse_sensitivity: f32,
@@ -63,6 +67,8 @@ impl Default for GameSettings {
             show_fps: false,
             show_cooldown_debug: false,
             show_player_position: false,
+            show_terrain_colors: false,
+            show_ik_debug: false,
             fov_degrees: DEFAULT_FOV_DEGREES,
             fullscreen: false,
             mouse_sensitivity: DEFAULT_MOUSE_SENSITIVITY,
@@ -84,6 +90,10 @@ impl GameSettings {
         sanitize_mouse_sensitivity(self.mouse_sensitivity)
     }
 
+    pub fn mouse_sensitivity_display_value(&self) -> u32 {
+        (self.sanitized_mouse_sensitivity() * MOUSE_SENSITIVITY_DISPLAY_SCALE).round() as u32
+    }
+
     pub fn sanitized_fov_radians(&self) -> f32 {
         sanitize_fov_degrees(self.fov_degrees).to_radians()
     }
@@ -94,6 +104,15 @@ pub fn sanitize_mouse_sensitivity(value: f32) -> f32 {
         value
     } else {
         DEFAULT_MOUSE_SENSITIVITY
+    }
+}
+
+pub fn adjust_mouse_sensitivity(value: f32, increase: bool) -> f32 {
+    let value = sanitize_mouse_sensitivity(value);
+    if increase {
+        value + MOUSE_SENSITIVITY_STEP
+    } else {
+        (value - MOUSE_SENSITIVITY_STEP).max(MOUSE_SENSITIVITY_MIN)
     }
 }
 
@@ -149,6 +168,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_fps));
     bytes.push(u8::from(settings.show_cooldown_debug));
     bytes.push(u8::from(settings.show_player_position));
+    bytes.push(u8::from(settings.show_terrain_colors));
     write_f32(&mut bytes, sanitize_fov_degrees(settings.fov_degrees));
     bytes.push(u8::from(settings.fullscreen));
     write_f32(
@@ -167,6 +187,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     write_key_binding(&mut bytes, settings.key_bindings.dash);
     write_key_binding(&mut bytes, settings.key_bindings.skill_primary);
     write_key_binding(&mut bytes, settings.key_bindings.skill_secondary);
+    bytes.push(u8::from(settings.show_ik_debug));
     bytes
 }
 
@@ -198,6 +219,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_player_position
     };
+    let show_terrain_colors = if version >= 4 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_terrain_colors)
+    } else {
+        defaults.show_terrain_colors
+    };
     let fov_degrees = read_f32(bytes, &mut cursor)
         .map(sanitize_fov_degrees)
         .unwrap_or(defaults.fov_degrees);
@@ -217,11 +245,32 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     let sound_enabled = read_u8(bytes, &mut cursor)
         .map(|v| v != 0)
         .unwrap_or(defaults.sound_enabled);
+    let key_bindings = KeyBindings {
+        forward: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.forward),
+        backward: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.backward),
+        left: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.left),
+        right: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.right),
+        jump: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.jump),
+        dash: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.dash),
+        skill_primary: read_key_binding(bytes, &mut cursor)
+            .unwrap_or(defaults.key_bindings.skill_primary),
+        skill_secondary: read_key_binding(bytes, &mut cursor)
+            .unwrap_or(defaults.key_bindings.skill_secondary),
+    };
+    let show_ik_debug = if version >= 5 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_ik_debug)
+    } else {
+        defaults.show_ik_debug
+    };
 
     Some(GameSettings {
         show_fps,
         show_cooldown_debug,
         show_player_position,
+        show_terrain_colors,
+        show_ik_debug,
         fov_degrees,
         fullscreen,
         mouse_sensitivity,
@@ -229,19 +278,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         bgm_volume,
         sfx_volume,
         sound_enabled,
-        key_bindings: KeyBindings {
-            forward: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.forward),
-            backward: read_key_binding(bytes, &mut cursor)
-                .unwrap_or(defaults.key_bindings.backward),
-            left: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.left),
-            right: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.right),
-            jump: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.jump),
-            dash: read_key_binding(bytes, &mut cursor).unwrap_or(defaults.key_bindings.dash),
-            skill_primary: read_key_binding(bytes, &mut cursor)
-                .unwrap_or(defaults.key_bindings.skill_primary),
-            skill_secondary: read_key_binding(bytes, &mut cursor)
-                .unwrap_or(defaults.key_bindings.skill_secondary),
-        },
+        key_bindings,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -461,6 +498,8 @@ mod tests {
             show_fps: true,
             show_cooldown_debug: true,
             show_player_position: true,
+            show_terrain_colors: true,
+            show_ik_debug: true,
             fov_degrees: 90.0,
             fullscreen: true,
             mouse_sensitivity: 0.004,
@@ -494,12 +533,46 @@ mod tests {
         };
         let mut bytes = serialize_settings(&settings);
         bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+        bytes.remove(11);
         bytes.remove(10);
 
         let loaded = deserialize_settings(&bytes).expect("valid version 2 settings");
         assert!(loaded.show_fps);
         assert!(loaded.show_cooldown_debug);
         assert!(!loaded.show_player_position);
+        assert!(!loaded.show_terrain_colors);
+    }
+
+    #[test]
+    fn version_three_settings_use_default_terrain_color_visibility() {
+        let settings = GameSettings {
+            show_player_position: true,
+            show_terrain_colors: true,
+            ..GameSettings::default()
+        };
+        let mut bytes = serialize_settings(&settings);
+        bytes[4..8].copy_from_slice(&3u32.to_le_bytes());
+        bytes.remove(11);
+
+        let loaded = deserialize_settings(&bytes).expect("valid version 3 settings");
+        assert!(loaded.show_player_position);
+        assert!(!loaded.show_terrain_colors);
+    }
+
+    #[test]
+    fn version_four_settings_use_default_ik_debug_visibility() {
+        let settings = GameSettings {
+            show_terrain_colors: true,
+            show_ik_debug: true,
+            ..GameSettings::default()
+        };
+        let mut bytes = serialize_settings(&settings);
+        bytes[4..8].copy_from_slice(&4u32.to_le_bytes());
+        bytes.pop();
+
+        let loaded = deserialize_settings(&bytes).expect("valid version 4 settings");
+        assert!(loaded.show_terrain_colors);
+        assert!(!loaded.show_ik_debug);
     }
 
     #[test]
@@ -543,6 +616,26 @@ mod tests {
         assert_eq!(
             settings.sanitized_mouse_sensitivity(),
             DEFAULT_MOUSE_SENSITIVITY
+        );
+    }
+
+    #[test]
+    fn mouse_sensitivity_is_displayed_and_adjusted_in_integer_steps() {
+        let mut settings = GameSettings::default();
+        assert_eq!(settings.mouse_sensitivity_display_value(), 20);
+
+        settings.mouse_sensitivity = adjust_mouse_sensitivity(settings.mouse_sensitivity, true);
+        assert_eq!(settings.mouse_sensitivity_display_value(), 21);
+
+        settings.mouse_sensitivity = adjust_mouse_sensitivity(settings.mouse_sensitivity, false);
+        assert_eq!(settings.mouse_sensitivity_display_value(), 20);
+    }
+
+    #[test]
+    fn mouse_sensitivity_decrease_stops_at_one() {
+        assert_eq!(
+            adjust_mouse_sensitivity(MOUSE_SENSITIVITY_MIN, false),
+            MOUSE_SENSITIVITY_MIN
         );
     }
 

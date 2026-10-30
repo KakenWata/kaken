@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::{AppState, UiFont};
+use bevy::prelude::*;
 
 pub struct GameOverPlugin;
 
@@ -8,10 +8,7 @@ impl Plugin for GameOverPlugin {
         app.add_systems(OnEnter(AppState::GameOver), setup_game_over_screen)
             .add_systems(
                 Update,
-                (
-                    handle_game_over_input,
-                    handle_game_over_buttons,
-                )
+                (handle_game_over_input, handle_game_over_buttons)
                     .run_if(in_state(AppState::GameOver)),
             )
             .add_systems(OnExit(AppState::GameOver), cleanup_game_over_screen);
@@ -42,10 +39,7 @@ const TITLE_BG_HOVER: Color = Color::srgb(0.3, 0.5, 0.85);
 const TITLE_BG_PRESSED: Color = Color::srgb(0.15, 0.3, 0.55);
 
 fn setup_game_over_screen(mut commands: Commands, ui_font: Res<UiFont>) {
-    commands.spawn((
-        GameOverScreenRoot,
-        Camera2d::default(),
-    ));
+    commands.spawn((GameOverScreenRoot, Camera2d::default()));
 
     commands
         .spawn((
@@ -253,7 +247,10 @@ fn handle_game_over_buttons(
     }
 }
 
-fn cleanup_game_over_screen(mut commands: Commands, roots: Query<Entity, With<GameOverScreenRoot>>) {
+fn cleanup_game_over_screen(
+    mut commands: Commands,
+    roots: Query<Entity, With<GameOverScreenRoot>>,
+) {
     for entity in &roots {
         commands.entity(entity).despawn();
     }
