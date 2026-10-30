@@ -75,8 +75,15 @@ fn orient_floor_trimesh_up(vertices: &[Vec3], indices: &mut Vec<[u32; 3]>) -> (b
     let triangle_count = indices.len();
     indices.retain(|triangle| {
         let [a, b, c] = triangle.map(|index| vertices[index as usize]);
-        let normal_y = (b - a).cross(c - a).y;
-        normal_y.is_finite() && normal_y > 0.0
+        let normal = (b - a).cross(c - a);
+        if !normal.is_finite() {
+            return false;
+        }
+
+        // Remove downward-facing underside triangles, but keep vertical and
+        // near-vertical faces (stairs, ledges and walls) in the collision mesh.
+        let normal_y = normal.y / normal.length().max(f32::EPSILON);
+        normal_y >= -0.05
     });
     (flipped, triangle_count - indices.len())
 }
@@ -258,7 +265,6 @@ pub(super) fn manage_map_proximity_colliders(
     parent_query: Query<(&Transform, &ChildOf)>,
 ) {
     for (entity, mesh3d, transform, name) in untracked_mesh_query.iter_mut() {
-        // 衝突マップのルート配下にあるメッシュだけを処理する。
         let mut current = entity;
         let mut belongs_to_collision_map = false;
 
@@ -290,7 +296,6 @@ pub(super) fn manage_map_proximity_colliders(
             continue;
         };
 
-        // メッシュの形状からコライダーを作成する。
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
         };

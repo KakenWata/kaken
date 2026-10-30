@@ -4,6 +4,7 @@ use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 use bevy_kira_audio::prelude::*;
 use std::time::Duration;
+
 pub mod attack;
 pub mod skill;
 
@@ -15,7 +16,14 @@ use crate::gameplay::sound::{
 use crate::menu::settings::GameSettings;
 
 use super::*;
+
 pub mod animation_test;
+
+const PLAYER_MOVEMENT_ACCELERATION: f32 = 18.0;
+
+const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
+
+const PLAYER_DODGE_JUMP_MULTIPLIER: f32 = 0.5;
 
 pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
@@ -31,6 +39,7 @@ pub(super) fn player_look(
     for event in mouse_motion_events.read() {
         delta += event.delta;
     }
+
     if delta == Vec2::ZERO {
         return;
     }
@@ -62,6 +71,7 @@ pub(super) fn player_move(
     }
 
     let bindings = &settings.key_bindings;
+    let delta_secs = time.delta_secs();
 
     for (player_entity, mut transform, mut velocity, mut look, mut character) in &mut query {
         let input = PlayerNetworkInput {
@@ -76,53 +86,60 @@ pub(super) fn player_move(
             look_pitch_delta: 0.0,
         };
 
-        // ジャンプと移動方向の入力を組み合わせて回避する。
-        if input.jump && (input.forward || input.backward || input.left || input.right) {
-            if character.combat_state == CombatState::Idle && character.dodge_cooldown <= 0.0 {
-                character.combat_state = CombatState::Dodging;
-                character.dodge_cooldown = 1.0; // クールダウンは1秒。
+        if input.jump
+            && (input.forward || input.backward || input.left || input.right)
+            && character.combat_state == CombatState::Idle
+            && character.dodge_cooldown <= 0.0
+        {
+            character.combat_state = CombatState::Dodging;
+            character.dodge_cooldown = 1.0;
 
-                // 入力方向から回避方向を決める。
-                let camera_rotation = Quat::from_rotation_y(look.yaw);
-                let forward = camera_rotation * Vec3::NEG_Z;
-                let right = camera_rotation * Vec3::X;
-                let mut dodge_dir = Vec3::ZERO;
+            let camera_rotation = Quat::from_rotation_y(look.yaw);
+            let forward = camera_rotation * Vec3::NEG_Z;
+            let right = camera_rotation * Vec3::X;
 
-                if input.forward {
-                    dodge_dir += forward;
-                }
-                if input.backward {
-                    dodge_dir -= forward;
-                }
-                if input.left {
-                    dodge_dir -= right;
-                }
-                if input.right {
-                    dodge_dir += right;
-                }
+            let mut dodge_dir = Vec3::ZERO;
 
-                character.dodge_direction = Some(dodge_dir.normalize_or_zero());
+            if input.forward {
+                dodge_dir += forward;
+            }
+            if input.backward {
+                dodge_dir -= forward;
+            }
+            if input.left {
+                dodge_dir -= right;
+            }
+            if input.right {
+                dodge_dir += right;
+            }
 
-                // 回避方向に速度を与え、わずかに跳び上がらせる。
-                if let Some(dir) = character.dodge_direction {
-                    velocity.x = dir.x * DASH_SPEED * 1.5; // 通常のダッシュより速くする。
-                    velocity.z = dir.z * DASH_SPEED * 1.5;
-                    velocity.y = JUMP_SPEED * 0.5; // 回避中の小さな跳躍。
-                }
+            character.dodge_direction = Some(dodge_dir.normalize_or_zero());
+
+            if let Some(dir) = character.dodge_direction {
+                velocity.x = dir.x * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
+
+                velocity.z = dir.z * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
+
+                velocity.y = JUMP_SPEED * PLAYER_DODGE_JUMP_MULTIPLIER;
             }
         }
 
-        apply_network_input(
-            player_entity,
-            &mut transform,
-            &mut velocity,
-            &mut look,
-            input,
-            &spatial_query,
-        );
+        if character.combat_state != CombatState::Dodging {
+            apply_network_input_with_delta(
+                player_entity,
+                &mut transform,
+                &mut velocity,
+                &mut look,
+                input,
+                &spatial_query,
+                delta_secs,
+            );
+        }
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
             let target_rotation = Quat::from_rotation_y(target_yaw);
-            let turn_smoothing = 1.0 - (-time.delta_secs() * 12.0).exp();
+
+            let turn_smoothing = 1.0 - (-delta_secs * 12.0).exp();
+
             transform.rotation = transform.rotation.slerp(target_rotation, turn_smoothing);
         }
     }
@@ -162,13 +179,16 @@ pub(super) fn player_footsteps(
     };
 
     let horizontal_speed_squared = velocity.x * velocity.x + velocity.z * velocity.z;
+
     if horizontal_speed_squared < 0.25 {
         footstep_timer.0.reset();
         return;
     }
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+
     let ray_origin = player_ground_ray_origin(transform.translation);
+
     let Some(hit) = spatial_query.cast_ray(
         ray_origin,
         Dir3::NEG_Y,
@@ -179,12 +199,14 @@ pub(super) fn player_footsteps(
         footstep_timer.0.reset();
         return;
     };
+
     if hit.normal.y < MIN_GROUND_NORMAL_Y {
         footstep_timer.0.reset();
         return;
     }
 
     footstep_timer.0.tick(time.delta());
+
     if !footstep_timer.0.just_finished() {
         return;
     }
@@ -192,16 +214,17 @@ pub(super) fn player_footsteps(
     let is_stone = name_query
         .get(hit.entity)
         .is_ok_and(|name| is_stone_surface(name.as_str()));
+
     if is_stone {
         play_footstep_stone(&sound_assets, &sound_settings, &audio);
     } else {
-        // ガラス音源と闘技場床専用音源がないため、通常地面の音を使う。
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     }
 }
 
 pub fn apply_player_look(delta: Vec2, look: &mut LookAngles, mouse_sensitivity: f32) {
     look.yaw -= delta.x * mouse_sensitivity;
+
     look.pitch = (look.pitch - delta.y * mouse_sensitivity).clamp(PITCH_MIN, PITCH_MAX);
 }
 
@@ -213,12 +236,34 @@ pub fn apply_network_input(
     input: PlayerNetworkInput,
     spatial_query: &SpatialQuery,
 ) {
+    apply_network_input_with_delta(
+        player_entity,
+        transform,
+        velocity,
+        look,
+        input,
+        spatial_query,
+        1.0 / 60.0,
+    );
+}
+
+fn apply_network_input_with_delta(
+    player_entity: Entity,
+    transform: &mut Transform,
+    velocity: &mut LinearVelocity,
+    look: &mut LookAngles,
+    input: PlayerNetworkInput,
+    spatial_query: &SpatialQuery,
+    delta_secs: f32,
+) {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
         look.yaw -= input.look_yaw_delta;
+
         look.pitch = (look.pitch - input.look_pitch_delta).clamp(PITCH_MIN, PITCH_MAX);
     }
 
     let mut move_input = Vec3::ZERO;
+
     if input.forward {
         move_input.z -= 1.0;
     }
@@ -233,22 +278,26 @@ pub fn apply_network_input(
     }
 
     let camera_rotation = Quat::from_rotation_y(look.yaw);
+
     let forward = camera_rotation * Vec3::NEG_Z;
     let right = camera_rotation * Vec3::X;
+
     let move_dir = (forward * -move_input.z + right * move_input.x).normalize_or_zero();
 
     let speed = if input.dash { DASH_SPEED } else { MOVE_SPEED };
 
-    let current_y_velocity = velocity.y;
     let target_x = move_dir.x * speed;
     let target_z = move_dir.z * speed;
 
-    velocity.x = velocity.x * 0.2 + target_x * 0.8;
-    velocity.z = velocity.z * 0.2 + target_z * 0.8;
-    velocity.y = current_y_velocity;
+    let blend = 1.0 - (-PLAYER_MOVEMENT_ACCELERATION * delta_secs).exp();
+
+    velocity.x += (target_x - velocity.x) * blend;
+    velocity.z += (target_z - velocity.z) * blend;
 
     let ray_origin = player_ground_ray_origin(transform.translation);
+
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+
     let grounded = spatial_query
         .cast_ray(
             ray_origin,
@@ -285,11 +334,13 @@ fn movement_facing_yaw(camera_yaw: f32, input: PlayerNetworkInput) -> Option<f32
         input.backward as i8 as f32 - input.forward as i8 as f32,
     )
     .normalize_or_zero();
+
     if local_direction == Vec3::ZERO {
         return None;
     }
 
     let world_direction = Quat::from_rotation_y(camera_yaw) * local_direction;
+
     Some((-world_direction.x).atan2(-world_direction.z))
 }
 
@@ -299,8 +350,12 @@ fn select_player_animation(
     grounded: bool,
 ) -> PlayerAnimationKind {
     match combat_state {
-        CombatState::Dodging => return PlayerAnimationKind::Roll,
-        CombatState::Guarding => return PlayerAnimationKind::Guard,
+        CombatState::Dodging => {
+            return PlayerAnimationKind::Roll;
+        }
+        CombatState::Guarding => {
+            return PlayerAnimationKind::Guard;
+        }
         CombatState::CastingSkillA | CombatState::CastingSkillB => {
             return PlayerAnimationKind::Cast;
         }
@@ -357,6 +412,7 @@ fn animation_speed(kind: PlayerAnimationKind, combat_state: CombatState) -> f32 
         CombatState::CastingSkillB => 2.0,
         _ => return 1.0,
     };
+
     CAST_CLIP_DURATION / action_duration
 }
 
@@ -394,9 +450,11 @@ pub(super) fn player_animation(
 
     for (player_entity, children, transform, velocity, mut character) in &mut player_query {
         let mut descendants = Vec::new();
+
         collect_descendants(children, &children_query, &mut descendants);
 
         let planar_velocity = Vec3::new(velocity.x, 0.0, velocity.z);
+
         let grounded = spatial_query
             .cast_ray(
                 player_ground_ray_origin(transform.translation),
@@ -416,9 +474,11 @@ pub(super) fn player_animation(
 
             if graph.is_none_or(|graph| graph.0 != animations.graph.0) {
                 player.stop_all();
+
                 commands
                     .entity(animation_entity)
                     .insert((animations.graph.clone(), AnimationTransitions::default()));
+
                 continue;
             }
 
@@ -426,6 +486,7 @@ pub(super) fn player_animation(
                 commands
                     .entity(animation_entity)
                     .insert(AnimationTransitions::default());
+
                 continue;
             }
 
@@ -440,21 +501,27 @@ pub(super) fn player_animation(
                     .is_some_and(|animation| animation.is_finished())
             {
                 character.combat_state = CombatState::Idle;
+                character.dodge_direction = None;
             }
 
             let horizontal_speed = planar_velocity.length();
+
             let kind = if animation_test.enabled {
                 animation_test.selected
             } else {
                 select_player_animation(character.combat_state, horizontal_speed, grounded)
             };
+
             let node = animation_node(kind, &animations);
+
             if transitions.get_main_animation() == Some(node) && restart_test_animation {
                 player.play(node).replay();
             } else if transitions.get_main_animation() != Some(node) {
                 let active_animation =
                     transitions.play(&mut player, node, Duration::from_millis(120));
+
                 active_animation.set_speed(animation_speed(kind, character.combat_state));
+
                 if animation_repeats(kind) {
                     active_animation.repeat();
                 } else {
@@ -468,6 +535,7 @@ pub(super) fn player_animation(
         *last_test_restart = Some(animation_test.restart_generation);
     }
 }
+
 fn collect_descendants(
     children: &Children,
     children_query: &Query<&Children>,
@@ -475,6 +543,7 @@ fn collect_descendants(
 ) {
     for child in children.iter() {
         result.push(child);
+
         if let Ok(grandchildren) = children_query.get(child) {
             collect_descendants(grandchildren, children_query, result);
         }
@@ -501,15 +570,17 @@ mod tests {
     #[test]
     fn movement_chooses_idle_walk_or_sprint_regardless_of_direction() {
         assert_eq!(
-            select_player_animation(CombatState::Idle, 0.0, true),
+            select_player_animation(CombatState::Idle, 0.0, true,),
             PlayerAnimationKind::Idle
         );
+
         assert_eq!(
-            select_player_animation(CombatState::Idle, MOVE_SPEED, true),
+            select_player_animation(CombatState::Idle, MOVE_SPEED, true,),
             PlayerAnimationKind::Walk
         );
+
         assert_eq!(
-            select_player_animation(CombatState::Idle, DASH_SPEED, true),
+            select_player_animation(CombatState::Idle, DASH_SPEED, true,),
             PlayerAnimationKind::Sprint
         );
     }
@@ -517,11 +588,12 @@ mod tests {
     #[test]
     fn movement_facing_tracks_direction_and_keeps_forward_locomotion_animation() {
         assert_eq!(
-            select_player_animation(CombatState::Idle, MOVE_SPEED, true),
+            select_player_animation(CombatState::Idle, MOVE_SPEED, true,),
             PlayerAnimationKind::Walk
         );
+
         assert_eq!(
-            select_player_animation(CombatState::Idle, DASH_SPEED, true),
+            select_player_animation(CombatState::Idle, DASH_SPEED, true,),
             PlayerAnimationKind::Sprint
         );
 
@@ -529,29 +601,35 @@ mod tests {
             right: true,
             ..default()
         };
+
         let left = PlayerNetworkInput {
             left: true,
             ..default()
         };
+
         let forward_right = PlayerNetworkInput {
             forward: true,
             right: true,
             ..default()
         };
+
         assert!(
             (movement_facing_yaw(0.0, right).unwrap() + std::f32::consts::FRAC_PI_2).abs()
                 < f32::EPSILON
         );
+
         assert!(
             (movement_facing_yaw(0.0, left).unwrap() - std::f32::consts::FRAC_PI_2).abs()
                 < f32::EPSILON
         );
+
         assert!(
             (movement_facing_yaw(0.0, forward_right).unwrap() + std::f32::consts::FRAC_PI_4).abs()
                 < f32::EPSILON
         );
+
         assert_eq!(
-            movement_facing_yaw(0.0, PlayerNetworkInput::default()),
+            movement_facing_yaw(0.0, PlayerNetworkInput::default(),),
             None
         );
     }
@@ -559,19 +637,22 @@ mod tests {
     #[test]
     fn combat_and_airborne_states_override_locomotion_animation() {
         assert_eq!(
-            select_player_animation(CombatState::Dodging, 0.0, true),
+            select_player_animation(CombatState::Dodging, 0.0, true,),
             PlayerAnimationKind::Roll
         );
+
         assert_eq!(
-            select_player_animation(CombatState::Guarding, 0.0, true),
+            select_player_animation(CombatState::Guarding, 0.0, true,),
             PlayerAnimationKind::Guard
         );
+
         assert_eq!(
-            select_player_animation(CombatState::CastingSkillA, 0.0, true),
+            select_player_animation(CombatState::CastingSkillA, 0.0, true,),
             PlayerAnimationKind::Cast
         );
+
         assert_eq!(
-            select_player_animation(CombatState::Idle, 0.0, false),
+            select_player_animation(CombatState::Idle, 0.0, false,),
             PlayerAnimationKind::Jump
         );
     }
@@ -583,16 +664,19 @@ mod tests {
         assert!(animation_repeats(PlayerAnimationKind::Sprint));
         assert!(animation_repeats(PlayerAnimationKind::JogDiagonal));
         assert!(animation_repeats(PlayerAnimationKind::SideStep));
+
         assert!(!animation_repeats(PlayerAnimationKind::Jump));
         assert!(!animation_repeats(PlayerAnimationKind::Roll));
         assert!(!animation_repeats(PlayerAnimationKind::Cast));
+
         assert!(
-            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillA) * 1.5 - 4.77)
+            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillA,) * 1.5 - 4.77)
                 .abs()
                 < f32::EPSILON
         );
+
         assert!(
-            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillB) * 2.0 - 4.77)
+            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillB,) * 2.0 - 4.77)
                 .abs()
                 < f32::EPSILON
         );

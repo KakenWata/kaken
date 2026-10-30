@@ -3,7 +3,6 @@ use avian3d::prelude::*;
 use bevy::app::AnimationSystems;
 use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
-use std::collections::HashMap;
 
 use super::{
     MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player,
@@ -12,10 +11,15 @@ use super::{
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
-const MAX_VISUAL_ROOT_STEP: f32 = 0.04;
-const FLOATING_FEET_TOLERANCE: f32 = 0.08;
+// Limit visual-root correction by speed rather than a large per-frame jump.
+// At 60 FPS this allows about 3 mm per frame, avoiding visible stepping.
+const MAX_VISUAL_ROOT_CORRECTION_SPEED: f32 = 0.18;
+// Do not move the whole character when the feet are on noticeably different
+// elevations (for example, one foot on a small step and the other below it).
+const FLOATING_FEET_TOLERANCE: f32 = 0.05;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
-const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.002;
+// Ignore tiny ray/animation noise to prevent continuous micro-corrections.
+const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
     Quat::from_xyzw(0.16216345, -0.11740413, -0.019830104, 0.979554);
 const PLAYER_ARMATURE_BIND_TRANSLATION: Vec3 = Vec3::new(0.0016083, -0.02752477, -0.24230832);
@@ -166,7 +170,6 @@ pub fn update_foot_grounding(
         })
         .collect();
 
-    let mut player_corrections = HashMap::<Entity, Vec<f32>>::new();
     let mut foot_debug = Vec::new();
 
     for (foot_entity, player_entity, toe_entity) in foot_bones {
@@ -197,18 +200,6 @@ pub fn update_foot_grounding(
         });
         let ground_y = hit_details.as_ref().map(|(ground_y, _)| *ground_y);
         let correction = ground_y.map(|ground_y| ground_y - toe_position.y);
-
-        if let Some(correction) = correction {
-            if player_query
-                .get(player_entity)
-                .is_ok_and(|(_, _, state)| state.grounded)
-            {
-                player_corrections
-                    .entry(player_entity)
-                    .or_default()
-                    .push(correction);
-            }
-        }
 
         foot_debug.push((
             player_entity,
@@ -321,32 +312,10 @@ pub fn update_foot_grounding(
         }
     }
 
-    for (player_entity, corrections) in player_corrections {
-        if !player_query
-            .get(player_entity)
-            .is_ok_and(|(_, _, state)| state.grounded)
-        {
-            continue;
-        }
-        let Some(correction) = shared_floating_offset(&corrections) else {
-            continue;
-        };
-        if !correction.is_finite() {
-            continue;
-        }
+    // Foot rays are diagnostic only. Do not translate the entire visual root:
+    // accumulating small per-frame corrections causes model drift and visible
+    // bobbing because the ray follows animated toe positions.
 
-        if let Ok((visual_root_entity, mut visual_root)) = foot_queries.p1().single_mut() {
-            // Re-evaluate the actual toe-to-ground error every frame.
-            // Negative correction means the toes are above the ground, so lower
-            // the visual root. Positive correction means penetration, so raise it.
-            // Do not clamp against a remembered startup height: that can leave
-            // the feet permanently floating when the initial offset is large.
-            let step = correction.clamp(-MAX_VISUAL_ROOT_STEP, MAX_VISUAL_ROOT_STEP);
-            visual_root.translation.y += step;
-        } else {
-            warn!("[IK] Expected one PlayerVisualRoot for player {player_entity:?}");
-        }
-    }
 }
 
 fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {
@@ -412,6 +381,11 @@ mod tests {
     #[test]
     fn shared_offset_stops_when_the_contact_target_is_reached() {
         assert_eq!(shared_floating_offset(&[0.01, 0.01]), None);
+    }
+
+    #[test]
+    fn shared_offset_rejects_feet_on_different_step_heights() {
+        assert_eq!(shared_floating_offset(&[-0.02, -0.08]), None);
     }
 
     #[test]

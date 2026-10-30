@@ -223,7 +223,7 @@ pub fn setup_game(
             Transform::from_xyz(0.0, -7.8, 5.0),
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
-            Collider::cuboid(0.3, PLAYER_COLLIDER_HALF_HEIGHT * 2.0, 0.3),
+            Collider::capsule(0.15, PLAYER_COLLIDER_HALF_HEIGHT * 2.0 - 0.3),
             IkState::default(),
         ))
         .insert((
