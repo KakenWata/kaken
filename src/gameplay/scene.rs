@@ -5,6 +5,23 @@ use super::*;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
 
+const DRAGON_SPAWN_OFFSET_FROM_ELEVATOR: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
+const SELFTEST_DRAGON_POSITION: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
+
+#[derive(Resource, Default)]
+pub(super) struct DragonEncounterSpawn {
+    spawned: bool,
+}
+
+#[derive(Component)]
+pub struct PlayerColliderInitialized {
+    pub half_height: f32,
+    pub radius: f32,
+}
+
+const PLAYER_INITIAL_COLLIDER_RADIUS: f32 = 0.153;
+const PLAYER_INITIAL_COLLIDER_LENGTH: f32 = 0.786;
+
 /// Disable backface culling for map materials to fix rendering issues
 /// when normals are not consistently oriented
 pub fn fix_map_materials(mut materials: ResMut<Assets<StandardMaterial>>) {
@@ -34,6 +51,53 @@ fn dragon_collision_shape() -> Collider {
     Collider::convex_hull(vertices).unwrap_or_else(|| Collider::cuboid(2.0, 2.0, 2.0))
 }
 
+fn spawn_dragon(commands: &mut Commands, asset_server: &AssetServer, position: Vec3) {
+    commands.spawn((
+        GameplayEntity,
+        Dragon,
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
+        Transform::from_translation(position).with_scale(Vec3::splat(0.5)),
+        GlobalTransform::default(),
+        RigidBody::Static,
+        dragon_collision_shape(),
+        super::character::Character::new(
+            1000,
+            1000,
+            100,
+            100,
+            2,
+            Vec3::new(6.0, 20.0, 6.0),
+            super::character::damage::Team::Enemy,
+        ),
+        super::dragon::DragonBehavior::default(),
+        super::dragon::DragonActCues::default(),
+        super::dragon::PlaceholderAnimator::default(),
+    ));
+}
+
+pub(super) fn spawn_dragon_after_elevator_arrival(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    elevator: Res<super::elevator::ElevatorState>,
+    mut encounter: ResMut<DragonEncounterSpawn>,
+) {
+    if encounter.spawned || elevator.phase != Some(super::elevator::ElevatorPhase::Arrived) {
+        return;
+    }
+
+    let Some(destination) = elevator.destination else {
+        return;
+    };
+
+    spawn_dragon(
+        &mut commands,
+        &asset_server,
+        destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR,
+    );
+    encounter.spawned = true;
+    info!("[Dragon] Spawned at elevator destination");
+}
+
 /// Creates the map, boss, player, and shared animation resources.
 pub fn setup_game(
     mut commands: Commands,
@@ -42,8 +106,11 @@ pub fn setup_game(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut dragon_encounter: ResMut<DragonEncounterSpawn>,
+    selftest: Option<Res<super::combat_selftest::CombatSelfTest>>,
 ) {
     pause_menu.open = false;
+    dragon_encounter.spawned = false;
 
     // Visual map
     commands.spawn((
@@ -66,35 +133,38 @@ pub fn setup_game(
 
     commands.insert_resource(MapColliderScene(collider_entity));
 
-    // Dragon
-    let _dragon_entity = commands
-        .spawn((
-            GameplayEntity,
-            Dragon,
-            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
-            Transform::from_xyz(-3.0, 10.0, 5.0).with_scale(Vec3::splat(0.5)),
-            GlobalTransform::default(), // world position for attack zone checks
-            RigidBody::Static,
-            dragon_collision_shape(),
-            super::character::Character::new(
-                1000,
-                1000,
-                100,
-                100,
-                2,
-                // Hit volume (full size: width, height, depth) used by the attack
-                // zone checks in damage.rs. The boss entity hovers at y = 10 and its
-                // mesh is several units across, so the volume is tall enough to be
-                // reached from the arena floor: it spans y = 0..20 around the
-                // entity origin. See [B1] / [B5] in memo2.txt.
-                Vec3::new(6.0, 20.0, 6.0),
-                super::character::damage::Team::Enemy,
-            ),
-            super::dragon::DragonBehavior::default(),
-            super::dragon::DragonActCues::default(),
-            super::dragon::PlaceholderAnimator::default(),
-        ))
-        .id();
+    // Keep the automated combat harness independent of the elevator journey.
+    if selftest.is_some() {
+        let _dragon_entity = commands
+            .spawn((
+                GameplayEntity,
+                Dragon,
+                WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
+                Transform::from_translation(SELFTEST_DRAGON_POSITION).with_scale(Vec3::splat(0.5)),
+                GlobalTransform::default(), // world position for attack zone checks
+                RigidBody::Static,
+                dragon_collision_shape(),
+                super::character::Character::new(
+                    1000,
+                    1000,
+                    100,
+                    100,
+                    2,
+                    // Hit volume (full size: width, height, depth) used by the attack
+                    // zone checks in damage.rs. The boss entity hovers at y = 10 and its
+                    // mesh is several units across, so the volume is tall enough to be
+                    // reached from the arena floor: it spans y = 0..20 around the
+                    // entity origin. See [B1] / [B5] in memo2.txt.
+                    Vec3::new(6.0, 20.0, 6.0),
+                    super::character::damage::Team::Enemy,
+                ),
+                super::dragon::DragonBehavior::default(),
+                super::dragon::DragonActCues::default(),
+                super::dragon::PlaceholderAnimator::default(),
+            ))
+            .id();
+        dragon_encounter.spawned = true;
+    }
 
     // Sky
     let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
@@ -218,12 +288,14 @@ pub fn setup_game(
                 yaw: 0.0,
                 pitch: 0.0,
             },
-            // The arena floor at this spawn point is approximately y = -8.1.
-            // Spawn at the collider's resting height instead of dropping from above.
-            Transform::from_xyz(0.0, -7.8, 5.0),
+            // Match the collider bottom to the arena floor at the spawn point.
+            Transform::from_xyz(0.0, -7.98, 5.0),
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
-            Collider::capsule(0.15, PLAYER_COLLIDER_HALF_HEIGHT * 2.0 - 0.3),
+            Collider::capsule(
+                PLAYER_INITIAL_COLLIDER_RADIUS,
+                PLAYER_INITIAL_COLLIDER_LENGTH,
+            ),
             IkState::default(),
         ))
         .insert((
@@ -261,6 +333,90 @@ pub fn setup_game(
     // Camera is spawned by GameCameraPlugin
 }
 
+pub fn initialize_player_collider(
+    mut commands: Commands,
+    players: Query<
+        (Entity, &Children, &Transform),
+        (With<Player>, Without<PlayerColliderInitialized>),
+    >,
+    visual_roots: Query<&Children, With<super::ik::PlayerVisualRoot>>,
+    children_query: Query<&Children>,
+    mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
+    meshes: Res<Assets<Mesh>>,
+) {
+    for (player_entity, children, player_transform) in &players {
+        let mut stack = Vec::new();
+
+        for child in children.iter() {
+            if let Ok(root_children) = visual_roots.get(child) {
+                stack.extend(root_children.iter());
+            }
+        }
+
+        let mut min_y = f32::MAX;
+        let mut max_y = f32::MIN;
+        let mut found = false;
+
+        while let Some(entity) = stack.pop() {
+            if let Ok((mesh_handle, global_transform)) = mesh_query.get(entity) {
+                if let Some(mesh) = meshes.get(&mesh_handle.0) {
+                    if let Some(positions) = mesh
+                        .attribute(Mesh::ATTRIBUTE_POSITION)
+                        .and_then(|attribute| attribute.as_float3())
+                    {
+                        let matrix = global_transform.to_matrix();
+
+                        for position in positions {
+                            let world_position =
+                                matrix.transform_point3(Vec3::from_array(*position));
+
+                            min_y = min_y.min(world_position.y);
+                            max_y = max_y.max(world_position.y);
+                            found = true;
+                        }
+                    }
+                }
+            }
+            if let Ok(descendants) = children_query.get(entity) {
+                stack.extend(descendants.iter());
+            }
+        }
+
+        if !found {
+            continue;
+        }
+
+        let height = max_y - min_y;
+
+        if !height.is_finite() || height <= 0.1 {
+            continue;
+        }
+
+        let radius = (height * 0.14).clamp(0.14, 0.22);
+        let capsule_length = (height - radius * 2.0).max(0.0);
+        commands.entity(player_entity).insert((
+            Collider::capsule(radius, capsule_length),
+            PlayerColliderInitialized {
+                half_height: height * 0.5,
+                radius,
+            },
+        ));
+
+        info!(
+            "[Player] Collider initialized: model_height={:.3}, radius={:.3}, length={:.3}",
+            height, radius, capsule_length
+        );
+        info!(
+            "[Player collider debug] mesh_bottom_y={:.3} mesh_top_y={:.3} mesh_height={:.3} root_relative_bounds=[{:.3},{:.3}]",
+            min_y,
+            max_y,
+            max_y - min_y,
+            min_y - player_transform.translation.y,
+            max_y - player_transform.translation.y,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,7 +425,7 @@ mod tests {
     use bevy::gltf::Gltf;
 
     #[test]
-    fn setup_game_spawns_player_and_dragon() {
+    fn setup_game_spawns_dragon_after_elevator_arrival() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(AssetPlugin::default())
@@ -281,7 +437,10 @@ mod tests {
             .init_asset::<WorldAsset>()
             .init_asset::<Image>()
             .insert_resource(PauseMenuState::default())
-            .add_systems(Startup, setup_game);
+            .init_resource::<DragonEncounterSpawn>()
+            .init_resource::<super::elevator::ElevatorState>()
+            .add_systems(Startup, setup_game)
+            .add_systems(Update, spawn_dragon_after_elevator_arrival);
 
         app.world_mut().run_schedule(Startup);
 
@@ -290,16 +449,34 @@ mod tests {
         let player_entities = players.iter(world).collect::<Vec<_>>();
         assert_eq!(player_entities.len(), 1);
         let player_transform = world.get::<Transform>(player_entities[0]).unwrap();
-        assert_eq!(player_transform.translation, Vec3::new(0.0, -7.8, 5.0));
+        assert_eq!(player_transform.translation, Vec3::new(0.0, -7.98, 5.0));
         let player = world.get::<Character>(player_entities[0]).unwrap();
         assert_eq!(player.hp, 100);
         assert_eq!(player.team, super::super::character::damage::Team::Player);
 
         let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
+        assert_eq!(dragons.iter(world).count(), 0);
+
+        {
+            let mut elevator = world.resource_mut::<super::elevator::ElevatorState>();
+            elevator.phase = Some(super::elevator::ElevatorPhase::Arrived);
+            elevator.destination = Some(Vec3::new(34.0, 12.0, -106.0));
+        }
+        app.update();
+
+        let world = app.world_mut();
+        let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
         let dragon_entities = dragons.iter(world).collect::<Vec<_>>();
         assert_eq!(dragon_entities.len(), 1);
+        let dragon_transform = world.get::<Transform>(dragon_entities[0]).unwrap();
+        assert_eq!(dragon_transform.translation, Vec3::new(31.0, 22.0, -101.0));
         let dragon = world.get::<Character>(dragon_entities[0]).unwrap();
         assert_eq!(dragon.hp, 1000);
         assert_eq!(dragon.team, super::super::character::damage::Team::Enemy);
+
+        app.update();
+        let world = app.world_mut();
+        let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
+        assert_eq!(dragons.iter(world).count(), 1);
     }
 }

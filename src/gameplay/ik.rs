@@ -4,10 +4,7 @@ use bevy::app::AnimationSystems;
 use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
 
-use super::{
-    MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player,
-    player_ground_ray_origin,
-};
+use super::{MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player};
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
@@ -20,6 +17,7 @@ const FLOATING_FEET_TOLERANCE: f32 = 0.05;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
 // Ignore tiny ray/animation noise to prevent continuous micro-corrections.
 const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
+const PLAYER_VISUAL_CENTER_OFFSET_Y: f32 = 0.484;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
     Quat::from_xyzw(0.16216345, -0.11740413, -0.019830104, 0.979554);
 const PLAYER_ARMATURE_BIND_TRANSLATION: Vec3 = Vec3::new(0.0016083, -0.02752477, -0.24230832);
@@ -31,7 +29,7 @@ pub fn upright_player_visual_transform() -> Transform {
     let rotation = facing * alignment;
     let translation =
         facing * (PLAYER_ARMATURE_BIND_TRANSLATION - alignment * PLAYER_ARMATURE_BIND_TRANSLATION);
-
+    let translation = translation - Vec3::Y * PLAYER_VISUAL_CENTER_OFFSET_Y;
     Transform {
         translation,
         rotation,
@@ -55,11 +53,15 @@ pub struct FootBone {
 #[derive(Component)]
 pub struct PlayerVisualRoot;
 
+#[derive(Component)]
+struct PlayerArmatureRoot;
+
 pub fn identify_foot_bones(
     mut commands: Commands,
     player_query: Query<(Entity, &Children), With<Player>>,
     children_query: Query<&Children>,
     name_query: Query<&Name, Without<FootBone>>,
+    armature_roots: Query<(), With<PlayerArmatureRoot>>,
 ) {
     for (player_entity, children) in &player_query {
         for &child in children {
@@ -69,6 +71,7 @@ pub fn identify_foot_bones(
                 &mut commands,
                 &children_query,
                 &name_query,
+                &armature_roots,
             );
         }
     }
@@ -80,8 +83,13 @@ fn mark_foot_bones_recursive(
     commands: &mut Commands,
     children_query: &Query<&Children>,
     name_query: &Query<&Name, Without<FootBone>>,
+    armature_roots: &Query<(), With<PlayerArmatureRoot>>,
 ) {
     if let Ok(name) = name_query.get(entity) {
+        if name.as_str() == "Armature" && armature_roots.get(entity).is_err() {
+            commands.entity(entity).insert(PlayerArmatureRoot);
+        }
+
         let toe_name = match name.as_str() {
             "Foot_L" => Some("Toe_L"),
             "Foot_R" => Some("Toe_R"),
@@ -103,17 +111,48 @@ fn mark_foot_bones_recursive(
 
     if let Ok(children) = children_query.get(entity) {
         for &child in children {
-            mark_foot_bones_recursive(child, player, commands, children_query, name_query);
+            mark_foot_bones_recursive(
+                child,
+                player,
+                commands,
+                children_query,
+                name_query,
+                armature_roots,
+            );
         }
     }
 }
 
+fn stabilize_armature_height(transform: &mut Transform) {
+    transform.translation.y = PLAYER_ARMATURE_BIND_TRANSLATION.y;
+}
+
+fn stabilize_player_armature_vertical_motion(
+    mut armatures: Query<&mut Transform, With<PlayerArmatureRoot>>,
+) {
+    for mut transform in &mut armatures {
+        stabilize_armature_height(&mut transform);
+    }
+}
+
 pub fn update_ik_grounding(
-    mut query: Query<(Entity, &Transform, &mut IkState), With<Player>>,
+    mut query: Query<
+        (
+            Entity,
+            &Transform,
+            &mut IkState,
+            Option<&super::scene::PlayerColliderInitialized>,
+        ),
+        With<Player>,
+    >,
     spatial_query: SpatialQuery,
 ) {
-    for (entity, transform, mut ik_state) in &mut query {
-        let ray_origin = player_ground_ray_origin(transform.translation);
+    for (entity, transform, mut ik_state, collider_info) in &mut query {
+        let half_height = collider_info
+            .map(|info| info.half_height)
+            .unwrap_or(super::PLAYER_COLLIDER_HALF_HEIGHT);
+        let ray_origin =
+            transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
         let ground = spatial_query.cast_ray(
             ray_origin,
@@ -140,7 +179,15 @@ pub fn update_foot_grounding(
     pause_menu: Res<super::PauseMenuState>,
     time: Res<Time>,
     settings: Res<crate::menu::settings::GameSettings>,
-    player_query: Query<(Entity, &Transform, &IkState), (With<Player>, Without<PlayerVisualRoot>)>,
+    player_query: Query<
+        (
+            Entity,
+            &Transform,
+            &IkState,
+            Option<&super::scene::PlayerColliderInitialized>,
+        ),
+        (With<Player>, Without<PlayerVisualRoot>),
+    >,
     name_query: Query<&Name>,
     mut foot_queries: ParamSet<(
         Query<(Entity, &FootBone, &ChildOf)>,
@@ -215,7 +262,7 @@ pub fn update_foot_grounding(
     let timer = debug_timer.get_or_insert_with(|| Timer::from_seconds(1.0, TimerMode::Repeating));
     timer.tick(time.delta());
     if timer.just_finished() && settings.show_ik_debug {
-        for (player_entity, player_transform, ik_state) in &player_query {
+        for (player_entity, player_transform, ik_state, _) in &player_query {
             let feet = foot_debug
                 .iter()
                 .filter(|(entity, ..)| *entity == player_entity)
@@ -258,8 +305,12 @@ pub fn update_foot_grounding(
     }
 
     if settings.show_ik_debug {
-        for (player_entity, player_transform, ik_state) in &player_query {
-            let probe_start = player_ground_ray_origin(player_transform.translation);
+        for (player_entity, player_transform, ik_state, collider_info) in &player_query {
+            let half_height = collider_info
+                .map(|info| info.half_height)
+                .unwrap_or(super::PLAYER_COLLIDER_HALF_HEIGHT);
+            let probe_start =
+                player_transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
             let probe_end = probe_start - Vec3::Y * PLAYER_GROUND_PROBE_DISTANCE;
             let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
             let probe_hit = spatial_query.cast_ray(
@@ -315,7 +366,6 @@ pub fn update_foot_grounding(
     // Foot rays are diagnostic only. Do not translate the entire visual root:
     // accumulating small per-frame corrections causes model drift and visible
     // bobbing because the ray follows animated toe positions.
-
 }
 
 fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {
@@ -345,7 +395,12 @@ impl Plugin for IkPlugin {
         )
         .add_systems(
             PostUpdate,
-            update_foot_grounding
+            (
+                stabilize_player_armature_vertical_motion,
+                update_foot_grounding,
+                super::player::walking_bob_test::measure_walking_bob,
+            )
+                .chain()
                 .run_if(in_state(AppState::InGame))
                 .after(AnimationSystems)
                 .before(TransformSystems::Propagate),
@@ -389,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn player_visual_transform_compensates_armature_tilt_without_moving_its_origin() {
+    fn player_visual_transform_compensates_armature_tilt_without_model_height_offset() {
         let transform = upright_player_visual_transform();
         let model_up = transform.rotation * PLAYER_ARMATURE_BIND_ROTATION * Vec3::Y;
 
@@ -399,5 +454,17 @@ mod tests {
         let corrected_origin =
             transform.translation + transform.rotation * PLAYER_ARMATURE_BIND_TRANSLATION;
         assert!(original_origin.distance(corrected_origin) < 0.0001);
+        assert!(transform.translation.y.abs() < 0.1);
+    }
+
+    #[test]
+    fn armature_vertical_stabilization_keeps_horizontal_root_motion() {
+        let mut transform = Transform::from_xyz(0.4, 0.2, -0.7);
+
+        stabilize_armature_height(&mut transform);
+
+        assert_eq!(transform.translation.x, 0.4);
+        assert_eq!(transform.translation.z, -0.7);
+        assert_eq!(transform.translation.y, PLAYER_ARMATURE_BIND_TRANSLATION.y);
     }
 }

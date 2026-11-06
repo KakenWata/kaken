@@ -3,10 +3,12 @@ use bevy::animation::RepeatAnimation;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 use bevy_kira_audio::prelude::*;
+use std::collections::HashMap;
 use std::time::Duration;
 
 pub mod attack;
 pub mod skill;
+pub mod weapon;
 
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::CombatState;
@@ -18,12 +20,234 @@ use crate::menu::settings::GameSettings;
 use super::*;
 
 pub mod animation_test;
+pub(super) mod walking_bob_test;
 
 const PLAYER_MOVEMENT_ACCELERATION: f32 = 18.0;
-
 const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
-
 const PLAYER_DODGE_JUMP_MULTIPLIER: f32 = 0.5;
+const PLAYER_GROUND_STICK_RAY_START: f32 = 0.1;
+const PLAYER_GROUND_STICK_MAX_GAP: f32 = 0.3;
+const PLAYER_GROUND_STICK_MAX_PENETRATION: f32 = 0.02;
+const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
+const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
+const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
+const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.28;
+const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.015;
+const PLAYER_STEP_PROBE_HEIGHT: f32 = 0.04;
+const PLAYER_STEP_PROBE_FORWARD: f32 = 0.42;
+const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.75;
+const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.05;
+
+fn is_player_walkable_surface(name: &Name) -> bool {
+    super::map::is_floor(name) || name.as_str() == "ElevatorTransport"
+}
+
+fn should_snap_player_height(current_y: f32, target_y: f32) -> bool {
+    (target_y - current_y).abs() >= PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE
+}
+
+fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
+    let rise = surface_y - feet_y;
+    (PLAYER_STEP_UP_MIN_HEIGHT..=PLAYER_STEP_UP_MAX_HEIGHT)
+        .contains(&rise)
+        .then_some(surface_y + half_height)
+}
+
+fn player_ground_ray_origin_with_height(position: Vec3, half_height: f32) -> Vec3 {
+    position - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START)
+}
+
+fn should_stabilize_grounded_vertical_velocity(
+    vertical_velocity: f32,
+    ground_gap: f32,
+    ground_normal_y: f32,
+) -> bool {
+    vertical_velocity.abs() <= PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED
+        && (-PLAYER_GROUND_STICK_MAX_PENETRATION..=PLAYER_GROUND_STICK_MAX_GAP)
+            .contains(&ground_gap)
+        && ground_normal_y >= PLAYER_GROUND_STICK_MIN_NORMAL_Y
+}
+
+pub(super) fn stabilize_grounded_vertical_motion(
+    mut walking_test: Option<ResMut<walking_bob_test::WalkingBobTest>>,
+    mut players: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut Position,
+                &mut Transform,
+                &mut LinearVelocity,
+                Option<&super::scene::PlayerColliderInitialized>,
+            ),
+            With<Player>,
+        >,
+        SpatialQuery,
+    )>,
+    names: Query<&Name>,
+) {
+    let player_states = players
+        .p0()
+        .iter()
+        .map(|(entity, position, _, velocity, collider_info)| {
+            (
+                entity,
+                position.0,
+                velocity.y,
+                collider_info.map(|info| info.half_height),
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut corrections = Vec::new();
+
+    for (entity, player_position, vertical_velocity, collider_half_height) in player_states {
+        let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let ray_origin = player_position - Vec3::Y * (half_height - PLAYER_GROUND_STICK_RAY_START);
+        let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+        let Some(hit) = players.p1().cast_ray_predicate(
+            ray_origin,
+            Dir3::NEG_Y,
+            PLAYER_GROUND_STICK_RAY_START + PLAYER_GROUND_STICK_MAX_GAP,
+            true,
+            &filter,
+            &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+        ) else {
+            if let Some(test) = walking_test.as_deref_mut() {
+                test.record_ground_stabilizer_probe(None, false);
+            }
+            continue;
+        };
+        let ground_gap = hit.distance - PLAYER_GROUND_STICK_RAY_START;
+        let should_stabilize = should_stabilize_grounded_vertical_velocity(
+            vertical_velocity,
+            ground_gap,
+            hit.normal.y,
+        );
+        if let Some(test) = walking_test.as_deref_mut() {
+            test.record_ground_stabilizer_probe(Some(ground_gap), should_stabilize);
+        }
+        if should_stabilize {
+            let floor_y = ray_origin.y - hit.distance;
+            let target_y = floor_y + half_height + PLAYER_GROUND_STICK_TARGET_CLEARANCE;
+            let stable_y = if should_snap_player_height(player_position.y, target_y) {
+                target_y
+            } else {
+                player_position.y
+            };
+            corrections.push((entity, stable_y));
+        }
+    }
+
+    for (entity, target_y) in corrections {
+        if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
+        {
+            position.0.y = target_y;
+            transform.translation.y = target_y;
+            velocity.y = 0.0;
+        }
+    }
+}
+
+pub(super) fn step_up_small_obstacles(
+    mut players: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut Position,
+                &mut Transform,
+                &mut LinearVelocity,
+                Option<&super::scene::PlayerColliderInitialized>,
+            ),
+            With<Player>,
+        >,
+        SpatialQuery,
+    )>,
+    names: Query<&Name>,
+) {
+    let player_states = players
+        .p0()
+        .iter()
+        .map(|(entity, position, _, velocity, collider_info)| {
+            (
+                entity,
+                position.0,
+                Vec2::new(velocity.x, velocity.z),
+                velocity.y,
+                collider_info.map(|info| info.half_height),
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut step_ups = Vec::new();
+
+    for (entity, player_position, horizontal_velocity, vertical_velocity, collider_half_height) in
+        player_states
+    {
+        if vertical_velocity > PLAYER_STEP_UP_MAX_ASCENDING_SPEED
+            || vertical_velocity < -PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED
+        {
+            continue;
+        }
+
+        let Some(direction) =
+            Dir3::new(Vec3::new(horizontal_velocity.x, 0.0, horizontal_velocity.y)).ok()
+        else {
+            continue;
+        };
+
+        let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let feet_y = player_position.y - half_height;
+        let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+        let ground_origin = player_ground_ray_origin_with_height(player_position, half_height);
+        let grounded = players
+            .p1()
+            .cast_ray_predicate(
+                ground_origin,
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &filter,
+                &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+            )
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+        if !grounded {
+            continue;
+        }
+
+        let probe_origin = Vec3::new(
+            player_position.x,
+            feet_y + PLAYER_STEP_UP_MAX_HEIGHT + PLAYER_STEP_PROBE_HEIGHT,
+            player_position.z,
+        ) + direction.as_vec3() * PLAYER_STEP_PROBE_FORWARD;
+        let Some(hit) = players.p1().cast_ray_predicate(
+            probe_origin,
+            Dir3::NEG_Y,
+            PLAYER_STEP_UP_MAX_HEIGHT + 2.0 * PLAYER_STEP_PROBE_HEIGHT,
+            true,
+            &filter,
+            &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+        ) else {
+            continue;
+        };
+
+        if hit.normal.y < PLAYER_STEP_MAX_GROUND_ANGLE_Y {
+            continue;
+        }
+
+        let surface_y = probe_origin.y - hit.distance;
+        if let Some(target_y) = step_up_target_y(feet_y, surface_y, half_height) {
+            step_ups.push((entity, target_y));
+        }
+    }
+
+    for (entity, target_y) in step_ups {
+        if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
+        {
+            position.0.y = target_y;
+            transform.translation.y = target_y;
+            velocity.y = 0.0;
+        }
+    }
+}
 
 pub(super) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
@@ -54,7 +278,9 @@ pub(super) fn player_move(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
     pause_menu: Res<PauseMenuState>,
+    walking_bob_test: Option<Res<walking_bob_test::WalkingBobTest>>,
     spatial_query: SpatialQuery,
+    names: Query<&Name>,
     mut query: Query<
         (
             Entity,
@@ -62,6 +288,7 @@ pub(super) fn player_move(
             &mut LinearVelocity,
             &mut LookAngles,
             &mut Character,
+            Option<&super::scene::PlayerColliderInitialized>,
         ),
         With<Player>,
     >,
@@ -72,13 +299,17 @@ pub(super) fn player_move(
 
     let bindings = &settings.key_bindings;
     let delta_secs = time.delta_secs();
-
-    for (player_entity, mut transform, mut velocity, mut look, mut character) in &mut query {
+    for (player_entity, mut transform, mut velocity, mut look, mut character, collider_info) in
+        &mut query
+    {
+        let test_input = walking_bob_test
+            .as_deref()
+            .and_then(walking_bob_test::WalkingBobTest::movement_input);
         let input = PlayerNetworkInput {
-            forward: keys.pressed(bindings.forward),
-            backward: keys.pressed(bindings.backward),
-            left: keys.pressed(bindings.left),
-            right: keys.pressed(bindings.right),
+            forward: keys.pressed(bindings.forward) || test_input.is_some_and(|input| input.0),
+            backward: keys.pressed(bindings.backward) || test_input.is_some_and(|input| input.1),
+            left: keys.pressed(bindings.left) || test_input.is_some_and(|input| input.2),
+            right: keys.pressed(bindings.right) || test_input.is_some_and(|input| input.3),
             dash: keys.pressed(bindings.dash),
             jump: keys.just_pressed(bindings.jump),
             skill: keys.just_pressed(bindings.skill_primary),
@@ -125,6 +356,14 @@ pub(super) fn player_move(
         }
 
         if character.combat_state != CombatState::Dodging {
+            let half_height = collider_info
+                .map(|info| info.half_height)
+                .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+            let movement_speed = walking_bob_test
+                .as_deref()
+                .and_then(walking_bob_test::WalkingBobTest::movement_speed)
+                .unwrap_or(MOVE_SPEED);
+
             apply_network_input_with_delta(
                 player_entity,
                 &mut transform,
@@ -133,6 +372,9 @@ pub(super) fn player_move(
                 input,
                 &spatial_query,
                 delta_secs,
+                half_height,
+                movement_speed,
+                Some(&names),
             );
         }
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
@@ -165,7 +407,15 @@ pub(super) fn player_footsteps(
     sound_settings: Res<SoundSettings>,
     audio: Res<Audio>,
     mut footstep_timer: Local<PlayerFootstepTimer>,
-    player_query: Query<(Entity, &Transform, &LinearVelocity), With<LocalPlayer>>,
+    player_query: Query<
+        (
+            Entity,
+            &Transform,
+            &LinearVelocity,
+            Option<&super::scene::PlayerColliderInitialized>,
+        ),
+        With<LocalPlayer>,
+    >,
     name_query: Query<&Name>,
 ) {
     if pause_menu.open {
@@ -173,7 +423,7 @@ pub(super) fn player_footsteps(
         return;
     }
 
-    let Ok((player_entity, transform, velocity)) = player_query.single() else {
+    let Ok((player_entity, transform, velocity, collider_info)) = player_query.single() else {
         footstep_timer.0.reset();
         return;
     };
@@ -187,7 +437,11 @@ pub(super) fn player_footsteps(
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
 
-    let ray_origin = player_ground_ray_origin(transform.translation);
+    let half_height = collider_info
+        .map(|info| info.half_height)
+        .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+
+    let ray_origin = player_ground_ray_origin_with_height(transform.translation, half_height);
 
     let Some(hit) = spatial_query.cast_ray(
         ray_origin,
@@ -244,6 +498,9 @@ pub fn apply_network_input(
         input,
         spatial_query,
         1.0 / 60.0,
+        PLAYER_COLLIDER_HALF_HEIGHT,
+        MOVE_SPEED,
+        None,
     );
 }
 
@@ -255,6 +512,9 @@ fn apply_network_input_with_delta(
     input: PlayerNetworkInput,
     spatial_query: &SpatialQuery,
     delta_secs: f32,
+    half_height: f32,
+    movement_speed: f32,
+    names: Option<&Query<&Name>>,
 ) {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
         look.yaw -= input.look_yaw_delta;
@@ -284,7 +544,11 @@ fn apply_network_input_with_delta(
 
     let move_dir = (forward * -move_input.z + right * move_input.x).normalize_or_zero();
 
-    let speed = if input.dash { DASH_SPEED } else { MOVE_SPEED };
+    let speed = if input.dash {
+        DASH_SPEED
+    } else {
+        movement_speed
+    };
 
     let target_x = move_dir.x * speed;
     let target_z = move_dir.z * speed;
@@ -293,20 +557,32 @@ fn apply_network_input_with_delta(
 
     velocity.x += (target_x - velocity.x) * blend;
     velocity.z += (target_z - velocity.z) * blend;
-
-    let ray_origin = player_ground_ray_origin(transform.translation);
+    let ray_origin = player_ground_ray_origin_with_height(transform.translation, half_height);
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
 
-    let grounded = spatial_query
-        .cast_ray(
-            ray_origin,
-            Dir3::NEG_Y,
-            PLAYER_GROUND_PROBE_DISTANCE,
-            true,
-            &filter,
-        )
-        .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+    let grounded = if let Some(names) = names {
+        spatial_query
+            .cast_ray_predicate(
+                ray_origin,
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &filter,
+                &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+            )
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+    } else {
+        spatial_query
+            .cast_ray(
+                ray_origin,
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &filter,
+            )
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+    };
 
     if grounded && input.jump {
         velocity.y = JUMP_SPEED;
@@ -421,8 +697,10 @@ pub(super) fn player_animation(
     animations: Res<PlayerAnimations>,
     animation_test: Res<animation_test::PlayerAnimationTest>,
     pause_menu: Res<PauseMenuState>,
+    time: Res<Time>,
     spatial_query: SpatialQuery,
     mut last_test_restart: Local<Option<u64>>,
+    mut last_grounded_time: Local<HashMap<Entity, f32>>,
     mut player_query: Query<
         (
             Entity,
@@ -430,6 +708,7 @@ pub(super) fn player_animation(
             &Transform,
             &LinearVelocity,
             &mut Character,
+            Option<&super::scene::PlayerColliderInitialized>,
         ),
         With<Player>,
     >,
@@ -448,22 +727,38 @@ pub(super) fn player_animation(
     let restart_test_animation =
         animation_test.enabled && *last_test_restart != Some(animation_test.restart_generation);
 
-    for (player_entity, children, transform, velocity, mut character) in &mut player_query {
+    for (player_entity, children, transform, velocity, mut character, collider_info) in
+        &mut player_query
+    {
         let mut descendants = Vec::new();
 
         collect_descendants(children, &children_query, &mut descendants);
 
         let planar_velocity = Vec3::new(velocity.x, 0.0, velocity.z);
+        let half_height = collider_info
+            .map(|info| info.half_height)
+            .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
 
-        let grounded = spatial_query
+        let ground_hit = spatial_query
             .cast_ray(
-                player_ground_ray_origin(transform.translation),
+                player_ground_ray_origin_with_height(transform.translation, half_height),
                 Dir3::NEG_Y,
                 PLAYER_GROUND_PROBE_DISTANCE,
                 true,
                 &SpatialQueryFilter::from_excluded_entities([player_entity]),
             )
             .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+
+        let now = time.elapsed_secs();
+
+        if ground_hit {
+            last_grounded_time.insert(player_entity, now);
+        }
+
+        let grounded = ground_hit
+            || last_grounded_time
+                .get(&player_entity)
+                .is_some_and(|last| now - *last <= 0.14);
 
         for entity in descendants {
             let Ok((animation_entity, mut player, transitions, graph)) =
@@ -566,6 +861,26 @@ pub struct PlayerNetworkInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_up_system_initializes_without_spatial_query_component_conflicts() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+            PhysicsPlugins::default(),
+        ))
+        .init_asset::<Mesh>()
+        .add_systems(Update, step_up_small_obstacles);
+        app.world_mut().spawn((
+            Player,
+            Position::default(),
+            Transform::default(),
+            LinearVelocity::ZERO,
+        ));
+
+        app.update();
+    }
 
     #[test]
     fn movement_chooses_idle_walk_or_sprint_regardless_of_direction() {
@@ -689,5 +1004,42 @@ mod tests {
         assert!(!is_stone_surface("glass_floor"));
         assert!(!is_stone_surface("geometry_520"));
         assert!(!is_stone_surface("geometry_521"));
+    }
+
+    #[test]
+    fn grounded_velocity_stabilization_only_suppresses_small_contact_bounces() {
+        assert!(should_stabilize_grounded_vertical_velocity(0.8, 0.02, 1.0));
+        assert!(!should_stabilize_grounded_vertical_velocity(
+            JUMP_SPEED, 0.02, 1.0
+        ));
+        assert!(!should_stabilize_grounded_vertical_velocity(0.8, 0.31, 1.0));
+        assert!(!should_stabilize_grounded_vertical_velocity(0.8, 0.02, 0.9));
+    }
+
+    #[test]
+    fn grounded_height_deadzone_ignores_dash_scale_surface_noise() {
+        assert!(!should_snap_player_height(2.0, 2.005));
+        assert!(!should_snap_player_height(2.0, 1.995));
+        assert!(should_snap_player_height(2.0, 2.02));
+        assert!(should_snap_player_height(2.0, 1.98));
+    }
+
+    #[test]
+    fn step_up_accepts_only_small_positive_walkable_rises() {
+        assert_eq!(step_up_target_y(0.0, 0.0, 0.5), None);
+        assert_eq!(step_up_target_y(0.0, -0.02, 0.5), None);
+        assert_eq!(step_up_target_y(0.0, 0.1, 0.5), Some(0.6));
+        assert_eq!(
+            step_up_target_y(0.0, PLAYER_STEP_UP_MAX_HEIGHT + 0.01, 0.5),
+            None
+        );
+    }
+
+    #[test]
+    fn elevator_top_is_ground_but_its_vertical_rim_is_not() {
+        assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
+        assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
+        assert!(!is_player_walkable_surface(&Name::new("elevator")));
+        assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));
     }
 }

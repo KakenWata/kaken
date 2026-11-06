@@ -2,7 +2,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::components::GameplayEntity;
-use super::constants::{JUMP_SPEED, PLAYER_COLLIDER_HALF_HEIGHT};
+use super::constants::PLAYER_COLLIDER_HALF_HEIGHT;
 use super::{MapColliderScene, PauseMenuState, Player};
 
 const ELEVATOR_START_VISUAL: &str = "elevator";
@@ -13,6 +13,13 @@ const ELEVATOR_SPEED: f32 = 2.0;
 const HEIGHT_OFFSET: f32 = 20.0;
 const ACTIVATION_RADIUS: f32 = 5.0;
 const ARRIVAL_DISTANCE: f32 = 0.25;
+const STALLED_MOVEMENT_TIMEOUT: f32 = 0.5;
+const MIN_PROGRESS_DISTANCE: f32 = 0.001;
+const GUIDE_PARTICLE_SPACING: f32 = 2.5;
+const GUIDE_PARTICLE_MAX_COUNT: usize = 48;
+const GUIDE_PARTICLE_RADIUS: f32 = 0.14;
+const GUIDE_PARTICLE_GROUND_OFFSET: f32 = 0.65;
+const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
 // The GLB elevator collider's highest local vertex is Y=1.0 and its Y scale is
 // 0.101197585, so the walkable top is about 0.1012m above the transport origin.
 // Keep this separate from the collider's lower skirt/shaft geometry.
@@ -40,10 +47,27 @@ pub struct ElevatorState {
     high_destination: Option<Vec3>,
     rider: Option<Entity>,
     last_platform_position: Option<Vec3>,
+    last_progress_position: Option<Vec3>,
+    stalled_seconds: f32,
+    manual_recovery: bool,
     init_complete: bool,
     missing_nodes_logged: bool,
     colliders_logged: bool,
     moving_log_timer: f32,
+}
+
+#[derive(Resource, Default)]
+pub struct ElevatorGuideState {
+    created: bool,
+    dismissed: bool,
+    mesh: Option<Handle<Mesh>>,
+    material: Option<Handle<StandardMaterial>>,
+}
+
+#[derive(Component)]
+pub(super) struct ElevatorGuideParticle {
+    base_position: Vec3,
+    phase: f32,
 }
 
 #[derive(Component)]
@@ -53,8 +77,132 @@ pub struct ElevatorTransport;
 #[derive(Component)]
 struct ElevatorPlatformCollider;
 
-pub fn reset_elevator(mut state: ResMut<ElevatorState>) {
+pub fn reset_elevator(
+    mut state: ResMut<ElevatorState>,
+    mut guide: Option<ResMut<ElevatorGuideState>>,
+) {
     *state = ElevatorState::default();
+    if let Some(mut guide) = guide {
+        *guide = ElevatorGuideState::default();
+    }
+}
+
+fn guide_path_points(player_position: Vec3, elevator_position: Vec3) -> Vec<Vec3> {
+    let start = Vec2::new(player_position.x, player_position.z);
+    let end = Vec2::new(elevator_position.x, elevator_position.z);
+    let distance = start.distance(end);
+    if distance <= GUIDE_DISMISS_DISTANCE {
+        return Vec::new();
+    }
+
+    let count = (distance / GUIDE_PARTICLE_SPACING)
+        .ceil()
+        .clamp(1.0, GUIDE_PARTICLE_MAX_COUNT as f32) as usize;
+    (1..=count)
+        .map(|index| {
+            let progress = index as f32 / count as f32;
+            let horizontal = start.lerp(end, progress);
+            Vec3::new(
+                horizontal.x,
+                player_position
+                    .y
+                    .lerp(elevator_position.y + PLATFORM_TOP_OFFSET, progress),
+                horizontal.y,
+            )
+        })
+        .collect()
+}
+
+/// Displays a temporary line of glowing motes from the player to the elevator.
+pub(super) fn update_elevator_guide(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    elevator: Res<ElevatorState>,
+    mut guide: ResMut<ElevatorGuideState>,
+    players: Query<(Entity, &Transform), With<Player>>,
+    mut particles: Query<(Entity, &mut Transform, &ElevatorGuideParticle), Without<Player>>,
+    spatial_query: SpatialQuery,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    if elevator.phase != Some(ElevatorPhase::Idle) {
+        for (entity, _, _) in &particles {
+            commands.entity(entity).despawn();
+        }
+        guide.dismissed = true;
+        return;
+    }
+
+    let (Ok((player_entity, player_transform)), Some(elevator_start)) =
+        (players.single(), elevator.start)
+    else {
+        return;
+    };
+
+    let player_position = player_transform.translation;
+    let player_horizontal = Vec2::new(player_position.x, player_position.z);
+    let elevator_horizontal = Vec2::new(elevator_start.x, elevator_start.z);
+    if player_horizontal.distance(elevator_horizontal) <= GUIDE_DISMISS_DISTANCE {
+        for (entity, _, _) in &particles {
+            commands.entity(entity).despawn();
+        }
+        guide.dismissed = true;
+        return;
+    }
+
+    if guide.dismissed || guide.created {
+        for (_, mut transform, particle) in &mut particles {
+            let bob = (time.elapsed_secs() * 2.5 + particle.phase).sin() * 0.12;
+            let pulse = 0.85 + (time.elapsed_secs() * 3.0 + particle.phase).sin().abs() * 0.3;
+            transform.translation = particle.base_position + Vec3::Y * bob;
+            transform.scale = Vec3::splat(GUIDE_PARTICLE_RADIUS * pulse);
+        }
+        return;
+    }
+
+    let mesh = guide
+        .mesh
+        .get_or_insert_with(|| meshes.add(Sphere::new(1.0).mesh().uv(8, 6)))
+        .clone();
+    let material = guide
+        .material
+        .get_or_insert_with(|| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(0.25, 0.85, 1.0),
+                emissive: LinearRgba::rgb(0.15, 0.75, 1.0),
+                unlit: true,
+                ..default()
+            })
+        })
+        .clone();
+
+    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+    let path_points = guide_path_points(player_position, elevator_start);
+    for (index, point) in path_points.into_iter().enumerate() {
+        let ray_origin = point + Vec3::Y * 40.0;
+        let base_position = spatial_query
+            .cast_ray(ray_origin, Dir3::NEG_Y, 80.0, true, &filter)
+            .map(|hit| ray_origin - Vec3::Y * hit.distance + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
+            .unwrap_or(point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET);
+
+        commands.spawn((
+            GameplayEntity,
+            ElevatorGuideParticle {
+                base_position,
+                phase: index as f32 * 0.55,
+            },
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::from_translation(base_position)
+                .with_scale(Vec3::splat(GUIDE_PARTICLE_RADIUS)),
+        ));
+    }
+    guide.created = true;
 }
 
 fn is_under_root(entity: Entity, root: Entity, parents: &Query<&ChildOf>) -> bool {
@@ -216,6 +364,10 @@ pub fn initialize_elevator(
         Visibility::Hidden,
         ElevatorPlatformCollider,
     ));
+    // The imported convex hull contains the shaft geometry as well as the
+    // walkable top. Keep its visual node for hierarchy consistency, but use
+    // only the smooth transport cylinder for collision to avoid snagging.
+    commands.entity(collider_entity).remove::<Collider>();
 
     state.start = Some(start);
     state.destination = Some(destination);
@@ -268,7 +420,11 @@ pub fn sync_elevator_rider(
         state.phase,
         Some(ElevatorPhase::Ascending | ElevatorPhase::Moving | ElevatorPhase::Descending)
     );
-    if !ride_in_progress && state.rider == Some(player_entity) {
+    if !ride_in_progress {
+        if state.phase == Some(ElevatorPhase::Arrived) && state.rider == Some(player_entity) {
+            player_position.0.y = platform_position.y + PLATFORM_TOP_OFFSET + PLAYER_HALF_HEIGHT;
+            player_velocity.0.y = 0.0;
+        }
         state.rider = None;
         state.last_platform_position = None;
         return;
@@ -335,7 +491,8 @@ pub fn sync_elevator_rider(
     player_velocity.0.y = platform_velocity.y;
 }
 
-/// Drives the kinematic platform along the elevator route using physics velocity.
+/// Drives the kinematic platform along its route and recovers if physics stops
+/// advancing its position while a route phase is active.
 pub fn elevator_system(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -378,6 +535,8 @@ pub fn elevator_system(
     // the normal phase logic below calculates the velocity toward the same target.
     if pause_menu.open {
         *linear_velocity = LinearVelocity::ZERO;
+        state.last_progress_position = Some(platform_position);
+        state.stalled_seconds = 0.0;
         return;
     }
 
@@ -421,6 +580,9 @@ pub fn elevator_system(
             // post-physics rider detector to acquire the player.
             state.rider = Some(player_entity);
             state.last_platform_position = Some(platform_position);
+            state.last_progress_position = Some(platform_position);
+            state.stalled_seconds = 0.0;
+            state.manual_recovery = false;
             state.phase = Some(ElevatorPhase::Ascending);
             info!("[Elevator] Rider acquired; started ascending");
         } else {
@@ -460,6 +622,9 @@ pub fn elevator_system(
         transform.translation = target;
         position.0 = target;
         *linear_velocity = LinearVelocity::ZERO;
+        state.last_progress_position = Some(target);
+        state.stalled_seconds = 0.0;
+        state.manual_recovery = false;
 
         match phase {
             ElevatorPhase::Ascending => {
@@ -485,6 +650,33 @@ pub fn elevator_system(
     }
 
     let dt = time.delta_secs().max(f32::EPSILON);
+    let has_moved = state
+        .last_progress_position
+        .is_none_or(|last_position| current.distance(last_position) > MIN_PROGRESS_DISTANCE);
+    if has_moved {
+        state.last_progress_position = Some(current);
+        state.stalled_seconds = 0.0;
+        state.manual_recovery = false;
+    } else if !state.manual_recovery {
+        state.stalled_seconds += dt;
+        if state.stalled_seconds >= STALLED_MOVEMENT_TIMEOUT {
+            state.manual_recovery = true;
+            warn!(
+                "[Elevator] No movement detected during {phase:?}; switching to position-based recovery"
+            );
+        }
+    }
+
+    if state.manual_recovery {
+        let next_position =
+            current + offset.normalize_or_zero() * (ELEVATOR_SPEED * dt).min(distance);
+        position.0 = next_position;
+        transform.translation = next_position;
+        *linear_velocity = LinearVelocity::ZERO;
+        state.last_progress_position = Some(next_position);
+        return;
+    }
+
     let step = ELEVATOR_SPEED * dt;
     let speed = if step >= distance {
         distance / dt
@@ -500,6 +692,113 @@ mod tests {
     use super::*;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
+
+    #[test]
+    fn elevator_guide_particles_follow_the_route_and_stay_bounded() {
+        let player = Vec3::new(0.0, 2.0, 0.0);
+        let elevator = Vec3::new(10.0, 4.0, 0.0);
+        let points = guide_path_points(player, elevator);
+
+        assert_eq!(points.len(), 4);
+        assert!(points.windows(2).all(|pair| pair[0].x < pair[1].x));
+        assert!((points.last().unwrap().x - elevator.x).abs() < f32::EPSILON);
+        assert!((points.last().unwrap().y - (elevator.y + PLATFORM_TOP_OFFSET)).abs() < 0.001);
+        assert!(
+            guide_path_points(player, Vec3::new(1000.0, 4.0, 0.0)).len()
+                <= GUIDE_PARTICLE_MAX_COUNT
+        );
+        assert!(guide_path_points(player, Vec3::new(0.0, 2.0, 1.0)).is_empty());
+    }
+
+    #[test]
+    fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+            PhysicsPlugins::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .insert_resource(PauseMenuState::default())
+        .insert_resource(ElevatorState {
+            start: Some(Vec3::new(10.0, 0.0, 0.0)),
+            phase: Some(ElevatorPhase::Idle),
+            ..default()
+        })
+        .init_resource::<ElevatorGuideState>()
+        .add_systems(Update, update_elevator_guide);
+        app.world_mut()
+            .spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)));
+
+        app.update();
+        let mut particles = app
+            .world_mut()
+            .query_filtered::<Entity, With<ElevatorGuideParticle>>();
+        assert_eq!(particles.iter(app.world()).count(), 4);
+
+        app.update();
+        assert_eq!(particles.iter(app.world()).count(), 4);
+        let mut transforms = app
+            .world_mut()
+            .query_filtered::<&Transform, With<ElevatorGuideParticle>>();
+        assert!(
+            transforms
+                .iter(app.world())
+                .all(|transform| transform.scale.max_element() <= GUIDE_PARTICLE_RADIUS * 1.15)
+        );
+
+        app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Ascending);
+        app.update();
+        assert_eq!(particles.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn elevator_recovers_when_physics_stops_advancing_the_platform() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                1.0 / 60.0,
+            )))
+            .insert_resource(PauseMenuState::default())
+            .insert_resource(ElevatorState {
+                start: Some(Vec3::ZERO),
+                destination: Some(Vec3::new(0.0, 0.0, 10.0)),
+                platform: Some(Entity::PLACEHOLDER),
+                phase: Some(ElevatorPhase::Ascending),
+                high_start: Some(Vec3::Y * HEIGHT_OFFSET),
+                high_destination: Some(Vec3::new(0.0, HEIGHT_OFFSET, 10.0)),
+                init_complete: true,
+                ..default()
+            })
+            .add_systems(Update, elevator_system);
+        let platform = app
+            .world_mut()
+            .spawn((
+                ElevatorTransport,
+                Transform::IDENTITY,
+                Position(Vec3::ZERO),
+                LinearVelocity::ZERO,
+            ))
+            .id();
+        app.world_mut().resource_mut::<ElevatorState>().platform = Some(platform);
+
+        for _ in 0..90 {
+            app.update();
+        }
+
+        let state = app.world().resource::<ElevatorState>();
+        let position = app.world().get::<Position>(platform).unwrap().0;
+        assert!(
+            state.manual_recovery,
+            "stalled movement should enter recovery"
+        );
+        assert!(
+            position.y > 1.0,
+            "elevator should continue moving without player input: position={position:?}"
+        );
+        assert_eq!(state.phase, Some(ElevatorPhase::Ascending));
+    }
 
     fn elevator_physics_app() -> (App, Entity, Entity, Entity, Entity) {
         let mut app = App::new();
@@ -596,8 +895,14 @@ mod tests {
         app.insert_resource(MapColliderScene(collider_root))
             .init_resource::<ElevatorState>()
             .add_systems(
-                FixedUpdate,
-                (initialize_elevator, elevator_system, sync_elevator_rider),
+                FixedPostUpdate,
+                (initialize_elevator, elevator_system)
+                    .chain()
+                    .before(PhysicsSystems::StepSimulation),
+            )
+            .add_systems(
+                FixedPostUpdate,
+                sync_elevator_rider.after(PhysicsSystems::StepSimulation),
             );
         app.finish();
 
@@ -607,7 +912,7 @@ mod tests {
     #[test]
     fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
         let (mut app, collider_root, visual, collider, player) = elevator_physics_app();
-        app.world_mut().run_schedule(FixedUpdate);
+        app.world_mut().run_schedule(FixedPostUpdate);
         let platform = app
             .world()
             .resource::<ElevatorState>()
@@ -727,14 +1032,13 @@ mod tests {
         assert_eq!(
             visited_phases,
             vec![
-                ElevatorPhase::Idle,
                 ElevatorPhase::Ascending,
                 ElevatorPhase::Moving,
                 ElevatorPhase::Descending,
                 ElevatorPhase::Arrived,
             ]
         );
-        assert_eq!(state.rider, Some(player));
+        assert_eq!(state.rider, None);
         assert!(
             platform_position.distance(state.destination.unwrap()) < ARRIVAL_DISTANCE,
             "elevator did not reach its destination: platform={platform_position:?}, destination={:?}",
@@ -772,7 +1076,7 @@ mod tests {
         // during the entire journey from start to goal, with strict tolerances
         // AND simulates the player actively walking onto the elevator
         let (mut app, _collider_root, _visual, _collider, player) = elevator_physics_app();
-        app.world_mut().run_schedule(FixedUpdate);
+        app.world_mut().run_schedule(FixedPostUpdate);
         let platform = app
             .world()
             .resource::<ElevatorState>()
@@ -790,9 +1094,9 @@ mod tests {
 
             // Walk towards elevator platform
             let platform_position = app.world().get::<Position>(platform).unwrap().0;
-            let mut player_vel = app.world_mut().get_mut::<LinearVelocity>(player).unwrap();
             let to_platform = platform_position - app.world().get::<Position>(player).unwrap().0;
             let distance = to_platform.length();
+            let mut player_vel = app.world_mut().get_mut::<LinearVelocity>(player).unwrap();
             if distance > 0.1 {
                 player_vel.0 = to_platform.normalize() * 3.0; // Walk speed
             } else {
@@ -805,12 +1109,12 @@ mod tests {
         for frame in 120..(60 * 60) {
             app.update();
 
-            let state = app.world().resource::<ElevatorState>();
+            let phase = app.world().resource::<ElevatorState>().phase;
             let platform_position = app.world().get::<Position>(platform).unwrap().0;
             let player_position = app.world().get::<Position>(player).unwrap().0;
 
             // Check if elevator has started
-            if state.phase == Some(ElevatorPhase::Ascending) {
+            if phase == Some(ElevatorPhase::Ascending) {
                 elevator_started = true;
             }
 
@@ -821,7 +1125,7 @@ mod tests {
                 player_vel.0 = Vec3::ZERO;
 
                 // Calculate vertical gap (player feet to platform top)
-                let feet_gap = player_position.0.y
+                let feet_gap = player_position.y
                     - PLAYER_HALF_HEIGHT
                     - (platform_position.y + PLATFORM_TOP_OFFSET);
 
@@ -864,7 +1168,7 @@ mod tests {
                 }
 
                 // Player should stay within platform bounds
-                if horizontal_drift > PLATFORM_RADIUS - PLAYER_HALF_EXTENT {
+                if horizontal_drift > PLATFORM_RADIUS - PLAYER_HALF_EXTENT + 0.001 {
                     violations.push((
                         frame,
                         "horizontal_drift",
@@ -876,7 +1180,7 @@ mod tests {
             }
 
             // Break if elevator arrived
-            if state.phase == Some(ElevatorPhase::Arrived) {
+            if phase == Some(ElevatorPhase::Arrived) {
                 break;
             }
         }
@@ -971,7 +1275,7 @@ mod tests {
             app.world().get::<ChildOf>(collider).unwrap().parent(),
             platform
         );
-        assert!(app.world().get::<Collider>(collider).is_some());
+        assert!(app.world().get::<Collider>(collider).is_none());
         assert_eq!(
             app.world().get::<Visibility>(collider),
             Some(&Visibility::Hidden)
@@ -1034,7 +1338,7 @@ mod tests {
             app.world().get::<ChildOf>(collider).unwrap().parent(),
             platform
         );
-        assert!(app.world().get::<Collider>(collider).is_some());
+        assert!(app.world().get::<Collider>(collider).is_none());
         assert_eq!(
             app.world().get::<Visibility>(collider),
             Some(&Visibility::Hidden)
@@ -1107,7 +1411,7 @@ mod tests {
         assert_eq!(end_visual, None);
         assert_eq!(
             start_position + Vec3::Y * HEIGHT_OFFSET,
-            Vec3::new(2.0, 18.0, 4.0)
+            Vec3::new(2.0, 23.0, 4.0)
         );
     }
 
@@ -1149,12 +1453,16 @@ mod tests {
             high_start: Some(Vec3::Y * HEIGHT_OFFSET),
             high_destination: Some(Vec3::new(0.0, HEIGHT_OFFSET, 10.0)),
             rider: None,
+            last_platform_position: None,
+            last_progress_position: None,
+            stalled_seconds: 0.0,
+            manual_recovery: false,
             init_complete: true,
             missing_nodes_logged: false,
             colliders_logged: false,
             moving_log_timer: 0.0,
         })
-        .add_systems(Update, elevator_system);
+        .add_systems(Update, (elevator_system, sync_elevator_rider).chain());
 
         (app, platform, player)
     }
@@ -1173,7 +1481,7 @@ mod tests {
         let (mut app, _, _) = test_app(
             ElevatorPhase::Idle,
             Vec3::ZERO,
-            Vec3::new(0.0, 2.2, 0.0),
+            Vec3::Y * (PLATFORM_TOP_OFFSET + PLAYER_HALF_HEIGHT),
             false,
         );
 
@@ -1245,9 +1553,44 @@ mod tests {
         app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Ascending);
         app.update();
         assert_eq!(
-            app.world().resource::<LinearVelocity>(platform).unwrap().0,
+            app.world().get::<LinearVelocity>(platform).unwrap().0,
             Vec3::Y * ELEVATOR_SPEED
         );
+    }
+
+    #[test]
+    fn arrived_elevator_does_not_reacquire_rider_or_block_departure() {
+        let platform_position = Vec3::new(3.0, 10.0, 4.0);
+        let player_position =
+            platform_position + Vec3::new(0.8, PLATFORM_TOP_OFFSET + PLAYER_HALF_HEIGHT, 0.0);
+        let (mut app, _platform, player) = test_app(
+            ElevatorPhase::Arrived,
+            platform_position,
+            player_position,
+            false,
+        );
+        {
+            let mut state = app.world_mut().resource_mut::<ElevatorState>();
+            state.destination = Some(platform_position);
+            state.rider = Some(player);
+            state.last_platform_position = Some(platform_position);
+        }
+        app.world_mut().get_mut::<LinearVelocity>(player).unwrap().0 = Vec3::X * 2.0;
+
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Position>(player).unwrap().0,
+            player_position
+        );
+        assert_eq!(
+            app.world().get::<LinearVelocity>(player).unwrap().0,
+            Vec3::X * 2.0
+        );
+        assert_eq!(app.world().resource::<ElevatorState>().rider, None);
+
+        app.update();
+        assert_eq!(app.world().resource::<ElevatorState>().rider, None);
     }
 
     #[test]

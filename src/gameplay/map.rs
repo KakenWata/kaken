@@ -26,7 +26,7 @@ pub struct MapColliderRoot;
 #[derive(Component)]
 pub(super) struct MapColliderSourceProcessed;
 
-fn is_floor(name: &Name) -> bool {
+pub(super) fn is_floor(name: &Name) -> bool {
     let n = name.as_str();
     n.contains("geometry_520") || n.contains("geometry_521") || n.starts_with("Landscape")
 }
@@ -73,29 +73,38 @@ fn orient_floor_trimesh_up(vertices: &[Vec3], indices: &mut Vec<[u32; 3]>) -> (b
     }
 
     let triangle_count = indices.len();
+
     indices.retain(|triangle| {
         let [a, b, c] = triangle.map(|index| vertices[index as usize]);
         let normal = (b - a).cross(c - a);
+
         if !normal.is_finite() {
             return false;
         }
 
-        // Remove downward-facing underside triangles, but keep vertical and
-        // near-vertical faces (stairs, ledges and walls) in the collision mesh.
-        let normal_y = normal.y / normal.length().max(f32::EPSILON);
+        let normal_length = normal.length();
+
+        if normal_length <= f32::EPSILON {
+            return false;
+        }
+
+        let normal_y = normal.y / normal_length;
+
         normal_y >= -0.05
     });
+
     (flipped, triangle_count - indices.len())
 }
 
-fn terrain_recovery_target(player_position: Vec3, floor_y: f32) -> Option<f32> {
-    let player_feet_y = player_position.y - PLAYER_COLLIDER_HALF_HEIGHT;
+fn terrain_recovery_target(player_position: Vec3, floor_y: f32, half_height: f32) -> Option<f32> {
+    let player_feet_y = player_position.y - half_height;
     let penetration = floor_y - player_feet_y;
+
     if penetration <= TERRAIN_RECOVERY_CLEARANCE || penetration > TERRAIN_RECOVERY_MAX_DISTANCE {
         return None;
     }
 
-    Some(floor_y + PLAYER_COLLIDER_HALF_HEIGHT + TERRAIN_RECOVERY_CLEARANCE)
+    Some(floor_y + half_height + TERRAIN_RECOVERY_CLEARANCE)
 }
 
 fn build_mesh_collider(
@@ -109,7 +118,13 @@ fn build_mesh_collider(
         (false, 0)
     };
 
-    match Collider::try_trimesh(vertices, indices) {
+    let collider_result = if is_floor(name) {
+        Collider::try_trimesh_with_config(vertices, indices, TrimeshFlags::FIX_INTERNAL_EDGES)
+    } else {
+        Collider::try_trimesh(vertices, indices)
+    };
+
+    match collider_result {
         Ok(collider) => Some((collider, flipped_winding, removed_triangles)),
         Err(error) => {
             error!("[Map collider] Failed to create mesh collider {name}: {error:?}");
@@ -119,15 +134,41 @@ fn build_mesh_collider(
 }
 
 pub(super) fn recover_players_inside_terrain(
-    mut players: Query<(Entity, &mut Transform, &mut LinearVelocity), With<Player>>,
+    mut players: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut Position,
+                &mut Transform,
+                &mut LinearVelocity,
+                Option<&super::scene::PlayerColliderInitialized>,
+            ),
+            With<Player>,
+        >,
+        SpatialQuery,
+    )>,
     names: Query<&Name>,
-    spatial_query: SpatialQuery,
 ) {
-    for (entity, mut transform, mut velocity) in &mut players {
-        let feet = transform.translation - Vec3::Y * PLAYER_COLLIDER_HALF_HEIGHT;
+    let player_positions = players
+        .p0()
+        .iter()
+        .map(|(entity, position, _, velocity, collider_info)| {
+            (
+                entity,
+                position.0,
+                velocity.y,
+                collider_info.map(|info| info.half_height),
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut recoveries = Vec::new();
+
+    for (entity, player_position, vertical_velocity, collider_half_height) in player_positions {
+        let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let feet = player_position - Vec3::Y * half_height;
         let ray_origin = feet + Vec3::Y * TERRAIN_RECOVERY_CLEARANCE;
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
-        let hit = spatial_query.cast_ray_predicate(
+        let hit = players.p1().cast_ray_predicate(
             ray_origin,
             Dir3::Y,
             TERRAIN_RECOVERY_MAX_DISTANCE,
@@ -135,23 +176,29 @@ pub(super) fn recover_players_inside_terrain(
             &filter,
             &|collider| names.get(collider).is_ok_and(is_floor),
         );
-        let Some(hit) = hit else {
-            continue;
-        };
-        let floor_y = ray_origin.y + hit.distance;
-        let Some(recovery_y) = terrain_recovery_target(transform.translation, floor_y) else {
-            continue;
-        };
 
-        warn!(
-            "[Map collider] Recovered embedded player={entity:?} from y={:.3} to y={recovery_y:.3}",
-            transform.translation.y
-        );
-        transform.translation.y = recovery_y;
-        velocity.y = velocity.y.max(0.0);
+        if let Some(hit) = hit {
+            let floor_y = ray_origin.y + hit.distance;
+            if let Some(recovery_y) = terrain_recovery_target(player_position, floor_y, half_height)
+            {
+                warn!(
+                    "[Map collider] Recovered embedded player={entity:?} from y={:.3} to y={recovery_y:.3} half_height={half_height:.3}",
+                    player_position.y
+                );
+                recoveries.push((entity, recovery_y, vertical_velocity.max(0.0)));
+            }
+        }
+    }
+
+    for (entity, recovery_y, vertical_velocity) in recoveries {
+        if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
+        {
+            position.0.y = recovery_y;
+            transform.translation.y = recovery_y;
+            velocity.y = vertical_velocity;
+        }
     }
 }
-
 fn transform_to_ancestor(
     entity: Entity,
     ancestor: Entity,
@@ -598,16 +645,20 @@ mod tests {
 
     #[test]
     fn embedded_player_recovery_moves_player_above_surface() {
+        let half_height = PLAYER_COLLIDER_HALF_HEIGHT;
+
         let player_position = Vec3::new(0.0, -12.43, 0.0);
-        let recovery_y = terrain_recovery_target(player_position, -8.54).unwrap();
+        let recovery_y = terrain_recovery_target(player_position, -8.54, half_height).unwrap();
+
         assert!((recovery_y - (-8.22)).abs() < 0.001);
 
         assert_eq!(
-            terrain_recovery_target(Vec3::new(0.0, -8.2, 0.0), -8.54),
+            terrain_recovery_target(Vec3::new(0.0, -8.2, 0.0), -8.54, half_height),
             None
         );
+
         assert_eq!(
-            terrain_recovery_target(Vec3::new(0.0, -30.0, 0.0), -8.54),
+            terrain_recovery_target(Vec3::new(0.0, -30.0, 0.0), -8.54, half_height),
             None
         );
     }

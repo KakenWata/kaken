@@ -26,6 +26,7 @@ mod pause;
 pub mod player;
 mod scene;
 pub mod sound;
+use crate::gameplay::scene::initialize_player_collider;
 use crate::menu::settings::{
     cooldown_debug_toggle_button, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
     keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
@@ -60,22 +61,28 @@ impl Plugin for GameplayPlugin {
             .add_plugins(IkPlugin)
             .init_resource::<PauseMenuState>()
             .init_resource::<player::animation_test::PlayerAnimationTest>()
+            .init_resource::<player::walking_bob_test::WalkingBobTest>()
             .init_state::<player::skill::PlayerSkillBind>()
             .init_resource::<elevator::ElevatorState>()
-            .add_systems(Startup, player::animation_test::start_animation_test_app)
+            .init_resource::<elevator::ElevatorGuideState>()
+            .init_resource::<player::weapon::WeaponAttachmentDiagnostics>()
+            .init_resource::<scene::DragonEncounterSpawn>()
             .add_systems(
-                FixedUpdate,
+                Startup,
                 (
-                    elevator::initialize_elevator,
-                    elevator::elevator_system,
-                )
+                    player::animation_test::start_animation_test_app,
+                    player::walking_bob_test::start_walking_bob_test,
+                ),
+            )
+            .add_systems(
+                FixedPostUpdate,
+                (elevator::initialize_elevator, elevator::elevator_system)
                     .chain()
                     .run_if(in_state(AppState::InGame))
-                    .after(manage_map_proximity_colliders)
                     .before(PhysicsSystems::StepSimulation),
             )
             .add_systems(
-                FixedUpdate,
+                FixedPostUpdate,
                 elevator::sync_elevator_rider
                     .run_if(in_state(AppState::InGame))
                     .after(PhysicsSystems::StepSimulation),
@@ -88,6 +95,10 @@ impl Plugin for GameplayPlugin {
                 (
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
+                    elevator::update_elevator_guide.run_if(in_state(AppState::InGame)),
+                    scene::spawn_dragon_after_elevator_arrival
+                        .run_if(in_state(AppState::InGame))
+                        .before(dragon::update_dragon_behavior),
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
                     dragon::attack::spawn_dragon_attacks
                         .run_if(in_state(AppState::InGame))
@@ -122,6 +133,7 @@ impl Plugin for GameplayPlugin {
                     player::animation_test::control_player_animation_test
                         .run_if(in_state(AppState::InGame))
                         .before(player::player_animation),
+                    player::weapon::attach_sword_to_right_hand.run_if(in_state(AppState::InGame)),
                     player::player_animation
                         .run_if(in_state(AppState::InGame))
                         .after(player::player_move),
@@ -194,10 +206,18 @@ impl Plugin for GameplayPlugin {
                 (
                     manage_map_proximity_colliders,
                     map::recover_players_inside_terrain,
+                    player::step_up_small_obstacles,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
+            )
+            .add_systems(
+                FixedUpdate,
+                player::stabilize_grounded_vertical_motion
+                    .run_if(in_state(AppState::InGame))
+                    .after(PhysicsSystems::StepSimulation)
+                    .after(elevator::sync_elevator_rider),
             )
             .add_systems(
                 Update,
@@ -208,8 +228,11 @@ impl Plugin for GameplayPlugin {
                 OnExit(AppState::InGame),
                 (pause::cleanup_gameplay, elevator::reset_elevator),
             )
-            .add_observer(character::damage::damage_detection_collision_start);
-
+            .add_observer(character::damage::damage_detection_collision_start)
+            .add_systems(
+                PostUpdate,
+                initialize_player_collider.after(TransformSystems::Propagate),
+            );
         // Optional automated combat verification.
         if combat_selftest::selftest_enabled() {
             let selftest = combat_selftest::CombatSelfTest::from_env();

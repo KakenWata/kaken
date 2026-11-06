@@ -3,9 +3,6 @@ use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::combat::{CombatState, GuardLevel};
 use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
-use avian3d::dynamics::rigid_body::LinearVelocity;
-use avian3d::dynamics::rigid_body::RigidBody;
-use avian3d::prelude::*;
 use bevy::prelude::*;
 
 // ============================================================================
@@ -28,6 +25,8 @@ const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
 const SWORD_ATTACK_RETURN_START: f32 = 0.8;
 /// Hit radius of each homing sword (around the sword position).
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
+
+// Sword entities are transform-driven hit-zone visuals, not physics bodies.
 
 #[derive(Component)]
 pub struct HomingSword {
@@ -161,9 +160,6 @@ pub fn spawn_homing_sword(
                 targets: Vec::new(),
             },
         },
-        RigidBody::Dynamic,
-        Collider::cuboid(0.2, 0.2, 0.8),
-        LinearVelocity::default(),
     ));
 }
 
@@ -181,12 +177,7 @@ pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut sword_query: Query<(
-        Entity,
-        &mut Transform,
-        &mut HomingSword,
-        &mut LinearVelocity,
-    )>,
+    mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
@@ -195,7 +186,7 @@ pub fn update_homing_swords(
         return;
     }
 
-    for (entity, mut transform, mut homing, mut linear_velocity) in sword_query.iter_mut() {
+    for (entity, mut transform, mut homing) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
 
         // --------------------------------------------------------
@@ -260,12 +251,6 @@ pub fn update_homing_swords(
             + 2.0 * one_minus_t * progress * p1
             + progress * progress * p2;
 
-        // Calculate velocity from position change
-        let delta_time = time.delta_secs();
-        if delta_time > 0.0 {
-            linear_velocity.0 = (position - transform.translation) / delta_time;
-        }
-
         transform.translation = position;
 
         // --------------------------------------------------------
@@ -312,7 +297,6 @@ pub fn update_homing_swords(
         if homing.timer.is_finished() {
             // Make sure the sword reaches the target exactly.
             transform.translation = target_position;
-            linear_velocity.0 = Vec3::ZERO;
 
             commands.entity(entity).despawn();
         }
@@ -323,9 +307,9 @@ pub fn update_homing_swords(
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
+    mut query: Query<(Entity, &mut Character), With<crate::gameplay::Player>>,
     mut commands: Commands,
-    asset_server: Res<AssetServer>,
+    held_swords: Query<(Entity, &super::weapon::HeldSword)>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -335,13 +319,19 @@ pub fn handle_normal_attack(
         return;
     }
 
-    for (mut character, transform) in &mut query {
+    for (player, mut character) in &mut query {
         // Only allow attack if idle and cooldown is ready
         if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
             continue;
         }
 
         if mouse_buttons.just_pressed(MouseButton::Left) {
+            let Some((sword, _)) = held_swords.iter().find(|(_, held)| held.player == player)
+            else {
+                warn!("[Attack] Cannot attack before the right-hand sword is attached");
+                continue;
+            };
+
             character.combo_step = (character.combo_step + 1).min(3);
             character.combo_timer = COMBO_WINDOW;
             character.combat_state = CombatState::Attacking;
@@ -351,37 +341,18 @@ pub fn handle_normal_attack(
             // Play sword swing sound
             play_sword_swing(&sound_assets, &sound_settings, &audio);
 
-            // 剣の振り始めをプレイヤーの左前方に配置する。
-            let sword_scene =
-                asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
-
-            commands.spawn((
-                WorldAssetRoot(sword_scene),
-                GameplayEntity,
-                Transform {
-                    translation: transform.translation
-                        + transform.rotation * sword_attack_offset(0.0),
-                    rotation: transform.rotation * Quat::from_rotation_y(-0.8),
-                    scale: Vec3::splat(0.5),
-                    ..default()
+            commands.entity(sword).insert(SwordAttack {
+                duration: SWORD_ATTACK_DURATION,
+                timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
+                damage: match character.combo_step {
+                    1 => SWORD_ATTACK_DAMAGE,
+                    2 => 18,
+                    _ => 22,
                 },
-                GlobalTransform::default(),
-                SwordAttack {
-                    duration: SWORD_ATTACK_DURATION,
-                    timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
-                    damage: match character.combo_step {
-                        1 => SWORD_ATTACK_DAMAGE,
-                        2 => 18,
-                        _ => 22,
-                    },
-                    hit: AttackHits {
-                        targets: Vec::new(),
-                    },
+                hit: AttackHits {
+                    targets: Vec::new(),
                 },
-                RigidBody::Dynamic,
-                Collider::cuboid(0.2, 0.2, 0.8),
-                LinearVelocity::default(),
-            ));
+            });
         }
     }
 }
@@ -391,13 +362,23 @@ pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut attack_query: Query<(
-        Entity,
-        &mut Transform,
-        &mut SwordAttack,
-        &mut LinearVelocity,
-    )>,
-    player_query: Query<&Transform, (With<crate::gameplay::Player>, Without<SwordAttack>)>,
+    mut attack_query: Query<
+        (
+            Entity,
+            &mut Transform,
+            &mut SwordAttack,
+            &super::weapon::HeldSword,
+        ),
+        Without<HomingSword>,
+    >,
+    player_query: Query<
+        &Transform,
+        (
+            With<crate::gameplay::Player>,
+            Without<SwordAttack>,
+            Without<super::weapon::HeldSword>,
+        ),
+    >,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
     // Game world time is stopped while the pause menu is open ([B3]): the
@@ -407,40 +388,29 @@ pub fn update_sword_attacks(
         return;
     }
 
-    // The player is the anchor of the zone. Without one the swing is a pure
-    // visual (it still expires through its timer below).
-    let player_transform = player_query.single().ok().copied();
-
-    for (entity, mut transform, mut attack, mut linear_velocity) in attack_query.iter_mut() {
+    for (entity, mut transform, mut attack, held_sword) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
         let progress = attack.timer.fraction();
         let is_swinging = progress <= SWORD_ATTACK_RETURN_START;
 
-        // 剣の斬りつけ軌道に合わせて当たり判定と見た目を移動させる。
-        let zone_center = if let Some(player_transform) = player_transform {
+        let zone_center = if let Ok(player_transform) = player_query.get(held_sword.player) {
             let local_offset = sword_attack_offset(progress);
             let center = player_transform.translation + player_transform.rotation * local_offset;
-            transform.translation = center;
-
             let swing_progress = (progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0);
             let swing_angle = if is_swinging {
-                (swing_progress - 0.5) * 1.6
+                (swing_progress - 0.5) * super::weapon::SWORD_SWING_ANGLE * 2.0
             } else {
                 let return_progress = ((progress - SWORD_ATTACK_RETURN_START)
                     / (1.0 - SWORD_ATTACK_RETURN_START))
                     .clamp(0.0, 1.0);
-                0.8 * (1.0 - return_progress)
+                (1.0 - return_progress) * (super::weapon::SWORD_SWING_ANGLE * 0.5)
             };
-            transform.rotation = player_transform.rotation * Quat::from_rotation_y(swing_angle);
+            transform.rotation = Quat::from_rotation_y(swing_angle);
             center
         } else {
             transform.translation
         };
-
-        // The sword entity is physics driven; keep it on the zone during the
-        // short swing instead of letting gravity/physics move it away.
-        linear_velocity.0 = Vec3::ZERO;
 
         // 斬りつけ中に剣の周囲へいる敵全員に、それぞれ一度だけダメージを与える。
         if is_swinging {
@@ -456,12 +426,11 @@ pub fn update_sword_attacks(
         }
 
         if attack.timer.is_finished() {
-            commands.entity(entity).despawn();
+            commands.entity(entity).remove::<SwordAttack>();
+            transform.rotation = Quat::IDENTITY;
 
             // Reset combat state to Idle.
-            // (Player is also a Character, so this is handled by the same
-            // characters query to avoid a Bevy B0001 query conflict.)
-            for (_, mut character, _) in characters.iter_mut() {
+            if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
                 if character.combat_state == CombatState::Attacking {
                     character.combat_state = CombatState::Idle;
                 }

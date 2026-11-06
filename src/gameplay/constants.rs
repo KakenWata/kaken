@@ -5,13 +5,13 @@ use bevy::prelude::*;
 // ============================================================================
 
 // Movement Constants
-pub const MOVE_SPEED: f32 = 8.0;
-pub const DASH_SPEED: f32 = 14.0;
+pub const MOVE_SPEED: f32 = 6.0;
+pub const DASH_SPEED: f32 = 10.0;
 pub const JUMP_SPEED: f32 = 6.0;
 pub const PLAYER_HEIGHT: f32 = 2.0;
-pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.3;
+pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.546;
 pub const PLAYER_GROUND_PROBE_START: f32 = 0.1;
-pub const PLAYER_GROUND_PROBE_DISTANCE: f32 = 0.22;
+pub const PLAYER_GROUND_PROBE_DISTANCE: f32 = 0.4;
 pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;

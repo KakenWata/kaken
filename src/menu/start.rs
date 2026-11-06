@@ -6,20 +6,63 @@ use super::settings::{
     settings_tab_buttons, sync_settings_ui_labels, terrain_colors_toggle_button,
     update_settings_content, volume_stepper_buttons,
 };
+use crate::{AppState, UiFont};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
-use crate::gameplay::sound::play_ui_menu_decide;
-use crate::{AppState, UiFont};
+const CLOCK_GLB: &str = "3d/clock.glb";
+const MENU_TEXT_GLB: &str = "3d/selectText.glb";
+const MENU_ITEM_COUNT: usize = 3;
+const CLOCK_NUMBER_NODE_PREFIX: &str = "number";
+// Both GLBs face +X; this yaw turns their faces toward the +Z camera.
+const CLOCK_FACE_YAW_RADIANS: f32 = -std::f32::consts::FRAC_PI_2;
+const CLOCK_POSITION: Vec3 = Vec3::new(-4.4, -3.0, 0.0);
+const CLOCK_SCALE: f32 = 3.0;
+const HAND_ROTATION_OFFSET_RADIANS: f32 = 0.0;
+// Gear meshes spin around their local Y axle; use -1.0 to reverse the spin.
+const GEAR_ROTATION_RADIANS_PER_SECOND: f32 = 0.35;
+const GEAR_ROTATION_DIRECTION: f32 = -1.0;
+// Menu items and the hand turn around the clock face's local X axis.
+const MENU_SELECTION_ROTATION_DIRECTION: f32 = -1.0;
+const MENU_ROTATION_SPEED: f32 = 3.0;
+
+const MENU_INTRO_DURATION_SECONDS: f32 = 3.8;
+const CLOCK_NUMBER_FADE_START_SECONDS: f32 = 0.45;
+const CLOCK_NUMBER_FADE_DURATION_SECONDS: f32 = 1.35;
+const MENU_TEXT_REVEAL_DELAY_SECONDS: f32 = 2.05;
+const MENU_TEXT_REVEAL_DURATION_SECONDS: f32 = 1.25;
+const MENU_INTRO_CAMERA_START: Vec3 = Vec3::new(4.0, 2.4, 17.0);
+const MENU_INTRO_CAMERA_TARGET: Vec3 = Vec3::new(-0.4, -0.5, 0.0);
+const MENU_CAMERA_FINAL: Vec3 = Vec3::new(0.0, 0.0, 9.0);
+const CLOCK_INTRO_OFFSET: Vec3 = Vec3::new(0.0, 1.2, -1.2);
+const CLOCK_INTRO_TILT_RADIANS: f32 = -0.22;
+
+const KEY_LIGHT_COLOR: Color = Color::WHITE;
+const CLOCK_NUMBER_COLOR: Color = Color::srgb(0.12, 0.16, 0.22);
+
+const ACCENT: Color = Color::srgb(0.12, 0.24, 0.38);
+const SUBTLE: Color = Color::srgba(0.2, 0.24, 0.3, 0.85);
+
 pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
+        app.init_resource::<MenuSelection>()
+            .init_resource::<MenuIntro>()
+            .add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
+            .add_systems(
+                Update,
+                (initialize_clock_numbers, animate_clock_numbers)
+                    .chain()
+                    .run_if(in_state(AppState::StartMenu))
+                    .after(animate_menu_intro),
+            )
             .add_systems(
                 Update,
                 (
-                    menu_buttons,
+                    menu_input,
+                    animate_clock_and_menu,
+                    update_selection_label,
                     settings_back_button,
                     settings_tab_buttons,
                     update_settings_content,
@@ -37,29 +80,16 @@ impl Plugin for StartMenuPlugin {
                     settings_reset_button,
                     settings_save_button,
                     sync_settings_ui_labels,
-                    animate_bg_video,
                 )
-                    .run_if(in_state(AppState::StartMenu)),
+                    .run_if(in_state(AppState::StartMenu))
+                    .after(animate_menu_intro),
+            )
+            .add_systems(
+                Update,
+                animate_menu_intro.run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
-}
-
-const TOTAL_VIDEO_FRAMES: usize = 60;
-
-const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
-const PANEL_BG: Color = Color::srgba(0.04, 0.05, 0.09, 0.82);
-const BTN_IDLE: Color = Color::srgba(0.12, 0.14, 0.2, 0.92);
-const BTN_HOVER: Color = Color::srgba(0.18, 0.22, 0.32, 0.95);
-const BTN_PRESS: Color = Color::srgba(0.1, 0.45, 0.65, 0.98);
-const BTN_PRIMARY_IDLE: Color = Color::srgba(0.15, 0.35, 0.55, 0.95);
-const BTN_PRIMARY_HOVER: Color = Color::srgba(0.2, 0.48, 0.72, 0.98);
-
-#[derive(Component)]
-struct BgVideoPlayer {
-    timer: Timer,
-    frames: Vec<Handle<Image>>,
-    current_frame: usize,
 }
 
 #[derive(Component)]
@@ -69,22 +99,211 @@ struct StartMenuRoot;
 struct MainMenuPanel;
 
 #[derive(Component)]
-struct SoloButton;
+struct SelectionLabel;
 
 #[derive(Component)]
-struct SettingsButton;
+struct StartMenuCamera;
 
 #[derive(Component)]
-struct CloseButton;
+struct ClockRoot;
 
-fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>, ui_font: Res<UiFont>) {
-    commands.spawn((StartMenuRoot, Camera2d::default()));
+#[derive(Component)]
+struct MenuTextRoot;
 
-    let mut video_frames = Vec::new();
-    for i in 1..=TOTAL_VIDEO_FRAMES {
-        let path = format!("videos/frames/frame_{:04}.png", i);
-        video_frames.push(asset_server.load::<Image>(path));
+#[derive(Component)]
+struct ClockNumber {
+    material: Handle<StandardMaterial>,
+    base_color: Color,
+}
+
+#[derive(Resource)]
+struct MenuIntro {
+    elapsed: f32,
+    finished: bool,
+}
+
+impl Default for MenuIntro {
+    fn default() -> Self {
+        Self {
+            elapsed: 0.0,
+            finished: false,
+        }
     }
+}
+
+#[derive(Resource, Default)]
+struct MenuSelection {
+    index: usize,
+    clock_base_rotation: Option<Quat>,
+    text_base_rotation: Option<Quat>,
+}
+
+fn smooth_cinematic_curve(progress: f32) -> f32 {
+    let t = progress.clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn clock_number_alpha(elapsed: f32) -> f32 {
+    let progress = ((elapsed - CLOCK_NUMBER_FADE_START_SECONDS)
+        / CLOCK_NUMBER_FADE_DURATION_SECONDS)
+        .clamp(0.0, 1.0);
+    1.0 - smooth_cinematic_curve(progress)
+}
+
+fn menu_text_reveal_scale(elapsed: f32) -> f32 {
+    let progress = ((elapsed - MENU_TEXT_REVEAL_DELAY_SECONDS) / MENU_TEXT_REVEAL_DURATION_SECONDS)
+        .clamp(0.0, 1.0);
+    CLOCK_SCALE * smooth_cinematic_curve(progress)
+}
+
+fn setup_start_menu(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    ui_font: Res<UiFont>,
+    mut selection: ResMut<MenuSelection>,
+    mut intro: ResMut<MenuIntro>,
+) {
+    *selection = MenuSelection::default();
+    *intro = MenuIntro::default();
+
+    let clock_rotation = Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS);
+
+    commands.spawn((
+        StartMenuRoot,
+        StartMenuCamera,
+        Camera3d::default(),
+        Camera::default(),
+        AmbientLight {
+            color: Color::WHITE,
+            brightness: 2_500.0,
+            ..default()
+        },
+        Transform::from_translation(MENU_INTRO_CAMERA_START)
+            .looking_at(MENU_INTRO_CAMERA_TARGET, Vec3::Y),
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        Camera2d,
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::None,
+            ..default()
+        },
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        DirectionalLight {
+            color: KEY_LIGHT_COLOR,
+            illuminance: 4_200.0,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.72, -0.58, 0.0)),
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        PointLight {
+            color: Color::srgb(0.76, 0.86, 1.0),
+            intensity: 1_100.0,
+            range: 11.0,
+            radius: 0.8,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_xyz(3.0, 2.0, -2.0),
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        PointLight {
+            color: Color::srgb(1.0, 0.82, 0.68),
+            intensity: 350.0,
+            range: 9.0,
+            radius: 0.7,
+            ..default()
+        },
+        Transform::from_xyz(-4.0, -2.0, 3.0),
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        ClockRoot,
+        WorldAssetRoot(asset_server.load(format!("{CLOCK_GLB}#Scene0"))),
+        Transform {
+            translation: CLOCK_POSITION + CLOCK_INTRO_OFFSET,
+            rotation: clock_rotation * Quat::from_rotation_z(CLOCK_INTRO_TILT_RADIANS),
+            scale: Vec3::splat(CLOCK_SCALE * 0.72),
+        },
+    ));
+
+    commands.spawn((
+        StartMenuRoot,
+        MenuTextRoot,
+        WorldAssetRoot(asset_server.load(format!("{MENU_TEXT_GLB}#Scene0"))),
+        Transform {
+            translation: CLOCK_POSITION,
+            rotation: clock_rotation,
+            scale: Vec3::splat(CLOCK_SCALE * 0.08),
+        },
+    ));
+
+    commands
+        .spawn((
+            StartMenuRoot,
+            MainMenuPanel,
+            SettingsReturnMenu,
+            Visibility::Hidden,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                padding: UiRect {
+                    left: Val::Px(48.0),
+                    right: Val::Px(48.0),
+                    top: Val::Px(36.0),
+                    bottom: Val::Px(36.0),
+                },
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.65)),
+        ))
+        .with_children(|panel| {
+            panel.spawn((
+                Text::new("COLD COLOSSEUM"),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(38.0),
+                    ..default()
+                },
+                TextColor(ACCENT),
+            ));
+
+            panel.spawn((
+                SelectionLabel,
+                Text::new("START"),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(28.0),
+                    ..default()
+                },
+                TextColor(ACCENT),
+            ));
+
+            panel.spawn((
+                Text::new("W / S or UP / DOWN   •   ENTER TO SELECT"),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(SUBTLE),
+            ));
+        });
 
     commands
         .spawn((
@@ -92,231 +311,231 @@ fn setup_start_menu(mut commands: Commands, asset_server: Res<AssetServer>, ui_f
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                display: Display::Flex,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
                 ..default()
             },
         ))
-        .with_children(|parent| {
-            if !video_frames.is_empty() {
-                parent.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        position_type: PositionType::Absolute,
-                        ..default()
-                    },
-                    ImageNode::new(video_frames[0].clone()),
-                    BgVideoPlayer {
-                        timer: Timer::from_seconds(1.0 / 30.0, TimerMode::Repeating),
-                        frames: video_frames,
-                        current_frame: 0,
-                    },
-                ));
-            }
-
-            parent.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    position_type: PositionType::Absolute,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.55)),
-            ));
-
-            parent
-                .spawn((
-                    MainMenuPanel,
-                    SettingsReturnMenu,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::all(Val::Px(32.0)),
-                        ..default()
-                    },
-                ))
-                .with_children(|root| {
-                    root.spawn((
-                        Node {
-                            width: Val::Px(480.0),
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Stretch,
-                            row_gap: Val::Px(28.0),
-                            padding: UiRect::all(Val::Px(36.0)),
-                            border: UiRect::all(Val::Px(1.0)),
-                            ..default()
-                        },
-                        BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
-                        BackgroundColor(PANEL_BG),
-                    ))
-                    .with_children(|panel| {
-                        panel.spawn((
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::FlexStart,
-                                row_gap: Val::Px(6.0),
-                                margin: UiRect::bottom(Val::Px(8.0)),
-                                ..default()
-                            },
-                            children![(
-                                Text::new("COLD COLOSSEUM"),
-                                TextFont {
-                                    font_size: FontSize::Px(38.0),
-                                    ..default()
-                                },
-                                TextColor(ACCENT),
-                            ),],
-                        ));
-
-                        panel.spawn((
-                            Node {
-                                width: Val::Percent(100.0),
-                                height: Val::Px(1.0),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgba(0.35, 0.72, 0.95, 0.25)),
-                        ));
-
-                        panel.spawn((
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(10.0),
-                                ..default()
-                            },
-                            children![menu_button::<SoloButton>("Play Solo", true, &ui_font),],
-                        ));
-
-                        panel.spawn((
-                            Node {
-                                flex_direction: FlexDirection::Row,
-                                justify_content: JustifyContent::SpaceBetween,
-                                column_gap: Val::Px(10.0),
-                                margin: UiRect::top(Val::Px(4.0)),
-                                ..default()
-                            },
-                            children![
-                                menu_button_row::<SettingsButton>("Settings", &ui_font),
-                                menu_button_row::<CloseButton>("Quit", &ui_font),
-                            ],
-                        ));
-                    });
-                });
-
-            create_settings_panel(parent, &ui_font);
-        });
+        .with_children(|parent| create_settings_panel(parent, &ui_font));
 }
 
-fn animate_bg_video(time: Res<Time>, mut query: Query<(&mut BgVideoPlayer, &mut ImageNode)>) {
-    for (mut player, mut image_node) in &mut query {
-        player.timer.tick(time.delta());
-        if player.timer.just_finished() && !player.frames.is_empty() {
-            player.current_frame = (player.current_frame + 1) % player.frames.len();
-            image_node.image = player.frames[player.current_frame].clone();
+fn initialize_clock_numbers(
+    mut commands: Commands,
+    clock_roots: Query<&Children, With<ClockRoot>>,
+    children_query: Query<&Children>,
+    named_meshes: Query<(
+        Entity,
+        &Name,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+        Option<&ClockNumber>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let mut stack = Vec::new();
+    for children in &clock_roots {
+        stack.extend(children.iter());
+    }
+
+    while let Some(entity) = stack.pop() {
+        if let Ok(children) = children_query.get(entity) {
+            stack.extend(children.iter());
+        }
+
+        let Ok((entity, name, existing_material, number)) = named_meshes.get(entity) else {
+            continue;
+        };
+        if !name.as_str().starts_with(CLOCK_NUMBER_NODE_PREFIX) || number.is_some() {
+            continue;
+        }
+
+        let mut material = existing_material
+            .and_then(|handle| materials.get(&handle.0))
+            .cloned()
+            .unwrap_or_default();
+        material.base_color = CLOCK_NUMBER_COLOR;
+        material.metallic = 0.55;
+        material.perceptual_roughness = 0.32;
+        material.alpha_mode = AlphaMode::Blend;
+
+        let handle = materials.add(material);
+        commands.entity(entity).insert((
+            ClockNumber {
+                material: handle.clone(),
+                base_color: CLOCK_NUMBER_COLOR,
+            },
+            MeshMaterial3d(handle),
+        ));
+    }
+}
+
+fn animate_clock_numbers(
+    intro: Res<MenuIntro>,
+    numbers: Query<&ClockNumber>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let alpha = clock_number_alpha(intro.elapsed);
+
+    for number in &numbers {
+        if let Some(mut material) = materials.get_mut(&number.material) {
+            let color = number.base_color.to_srgba();
+            material.base_color = Color::srgba(color.red, color.green, color.blue, alpha);
         }
     }
 }
 
-fn menu_button<T: DefaultMarker>(label: &str, primary: bool, ui_font: &UiFont) -> impl Bundle {
-    let (idle, hover, press) = if primary {
-        (BTN_PRIMARY_IDLE, BTN_PRIMARY_HOVER, BTN_PRESS)
-    } else {
-        (BTN_IDLE, BTN_HOVER, BTN_PRESS)
-    };
+fn animate_menu_intro(
+    time: Res<Time>,
+    mut intro: ResMut<MenuIntro>,
+    mut cameras: Query<&mut Transform, With<StartMenuCamera>>,
+    mut clocks: Query<&mut Transform, (With<ClockRoot>, Without<StartMenuCamera>)>,
+    mut menu_texts: Query<
+        &mut Transform,
+        (
+            With<MenuTextRoot>,
+            Without<ClockRoot>,
+            Without<StartMenuCamera>,
+        ),
+    >,
+    mut menu_panels: Query<&mut Visibility, With<MainMenuPanel>>,
+) {
+    if intro.finished {
+        return;
+    }
 
-    (
-        T::default_marker(),
-        Button,
-        Node {
-            width: Val::Percent(100.0),
-            height: Val::Px(48.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        BorderColor::all(Color::srgba(
-            0.35,
-            0.72,
-            0.95,
-            if primary { 0.45 } else { 0.25 },
-        )),
-        BackgroundColor(idle),
-        MenuButtonColors { idle, hover, press },
-        children![(
-            Text::new(label),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: if primary {
-                    FontSize::Px(20.0)
-                } else {
-                    FontSize::Px(17.0)
-                },
-                ..default()
-            },
-            TextColor(Color::WHITE),
-        )],
-    )
+    intro.elapsed = (intro.elapsed + time.delta_secs()).min(MENU_INTRO_DURATION_SECONDS);
+    let progress = intro.elapsed / MENU_INTRO_DURATION_SECONDS;
+    let eased = smooth_cinematic_curve(progress);
+    let camera_arc = (progress * std::f32::consts::PI).sin();
+
+    for mut camera in &mut cameras {
+        let camera_position = MENU_INTRO_CAMERA_START.lerp(MENU_CAMERA_FINAL, eased)
+            + Vec3::new(-1.3 * camera_arc, 0.65 * camera_arc, 0.0);
+        let camera_target = MENU_INTRO_CAMERA_TARGET.lerp(Vec3::ZERO, eased);
+        *camera = Transform::from_translation(camera_position).looking_at(camera_target, Vec3::Y);
+    }
+
+    for mut clock in &mut clocks {
+        clock.translation = (CLOCK_POSITION + CLOCK_INTRO_OFFSET).lerp(CLOCK_POSITION, eased);
+        clock.rotation = (Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS)
+            * Quat::from_rotation_z(CLOCK_INTRO_TILT_RADIANS))
+        .slerp(Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS), eased);
+        clock.scale = Vec3::splat(CLOCK_SCALE * (0.72 + 0.28 * eased));
+    }
+
+    for mut menu_text in &mut menu_texts {
+        menu_text.scale = Vec3::splat(menu_text_reveal_scale(intro.elapsed));
+    }
+
+    if progress >= 1.0 {
+        intro.finished = true;
+        for mut visibility in &mut menu_panels {
+            *visibility = Visibility::Inherited;
+        }
+    }
 }
 
-fn menu_button_row<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
-    menu_button::<T>(label, false, ui_font)
-}
-
-#[derive(Component, Clone, Copy)]
-struct MenuButtonColors {
-    idle: Color,
-    hover: Color,
-    press: Color,
-}
-
-fn menu_buttons(
+fn menu_input(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    mut selection: ResMut<MenuSelection>,
+    mut intro: ResMut<MenuIntro>,
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
         Query<&mut Visibility, With<MainMenuPanel>>,
     )>,
-    mut buttons: Query<
-        (
-            &Interaction,
-            &mut BackgroundColor,
-            &MenuButtonColors,
-            Option<&SoloButton>,
-            Option<&SettingsButton>,
-            Option<&CloseButton>,
-        ),
-        (With<Button>, Changed<Interaction>),
-    >,
-    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
-    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
-    audio: Res<bevy_kira_audio::Audio>,
 ) {
-    for (interaction, mut color, colors, solo, settings, close) in &mut buttons {
-        match *interaction {
-            Interaction::Pressed => {
-                *color = BackgroundColor(colors.press);
-                play_ui_menu_decide(&sound_assets, &sound_settings, &audio);
+    if !intro.finished {
+        if keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
+            intro.elapsed = MENU_INTRO_DURATION_SECONDS;
+        }
+        return;
+    }
 
-                if solo.is_some() {
-                    next_state.set(AppState::Loading);
-                } else if settings.is_some() {
-                    if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
-                        *visibility = Visibility::Inherited;
-                    }
-                    if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
-                        *visibility = Visibility::Hidden;
-                    }
-                } else if close.is_some() {
-                    app_exit.write(AppExit::Success);
+    if visibility_queries
+        .p0()
+        .single()
+        .is_ok_and(|visibility| *visibility != Visibility::Hidden)
+    {
+        return;
+    }
+
+    if keyboard.just_pressed(KeyCode::ArrowUp) || keyboard.just_pressed(KeyCode::KeyW) {
+        selection.index = (selection.index + MENU_ITEM_COUNT - 1) % MENU_ITEM_COUNT;
+    } else if keyboard.just_pressed(KeyCode::ArrowDown) || keyboard.just_pressed(KeyCode::KeyS) {
+        selection.index = (selection.index + 1) % MENU_ITEM_COUNT;
+    }
+
+    if keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
+        match selection.index {
+            0 => next_state.set(AppState::Loading),
+            1 => {
+                if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
+                    *visibility = Visibility::Inherited;
+                }
+                if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
+                    *visibility = Visibility::Hidden;
                 }
             }
-            Interaction::Hovered => *color = BackgroundColor(colors.hover),
-            Interaction::None => *color = BackgroundColor(colors.idle),
+            2 => {
+                app_exit.write(AppExit::Success);
+            }
+            _ => unreachable!("menu selection is always a valid index"),
+        }
+    }
+}
+
+fn animate_clock_and_menu(
+    time: Res<Time>,
+    mut named_transforms: Query<(&Name, &mut Transform)>,
+    mut menu_selection: ResMut<MenuSelection>,
+) {
+    let delta_seconds = time.delta_secs();
+    let selected_angle =
+        MENU_SELECTION_ROTATION_DIRECTION * menu_selection.index as f32 * std::f32::consts::TAU
+            / MENU_ITEM_COUNT as f32;
+    let selection_rotation = Quat::from_rotation_x(selected_angle);
+    let interpolation = 1.0 - (-MENU_ROTATION_SPEED * delta_seconds).exp();
+
+    for (name, mut transform) in &mut named_transforms {
+        let lower_name = name.as_str().to_ascii_lowercase();
+
+        if lower_name.contains("gear") {
+            transform.rotate_local_y(
+                GEAR_ROTATION_DIRECTION * GEAR_ROTATION_RADIANS_PER_SECOND * delta_seconds,
+            );
+        } else if lower_name == "texts" {
+            let base_rotation = *menu_selection
+                .text_base_rotation
+                .get_or_insert(transform.rotation);
+            transform.rotation = transform
+                .rotation
+                .slerp(base_rotation * selection_rotation, interpolation);
+        } else if lower_name == "hand" {
+            let base_rotation = *menu_selection
+                .clock_base_rotation
+                .get_or_insert(transform.rotation);
+            let hand_offset = Quat::from_rotation_x(HAND_ROTATION_OFFSET_RADIANS);
+            transform.rotation = transform.rotation.slerp(
+                base_rotation * selection_rotation * hand_offset,
+                interpolation,
+            );
+        }
+    }
+}
+
+fn update_selection_label(
+    selection: Res<MenuSelection>,
+    mut labels: Query<&mut Text, With<SelectionLabel>>,
+) {
+    let label = match selection.index {
+        0 => "START",
+        1 => "CONFIG",
+        2 => "QUIT",
+        _ => unreachable!("menu selection is always a valid index"),
+    };
+
+    for mut text in &mut labels {
+        if text.0 != label {
+            text.0 = label.to_owned();
         }
     }
 }
@@ -334,7 +553,7 @@ fn settings_back_button(
     for (interaction, mut color) in &mut back_button {
         match *interaction {
             Interaction::Pressed => {
-                *color = BackgroundColor(BTN_PRESS);
+                *color = BackgroundColor(Color::srgb(0.1, 0.45, 0.65));
                 if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
                     *visibility = Visibility::Hidden;
                 }
@@ -342,8 +561,8 @@ fn settings_back_button(
                     *visibility = Visibility::Inherited;
                 }
             }
-            Interaction::Hovered => *color = BackgroundColor(BTN_HOVER),
-            Interaction::None => *color = BackgroundColor(BTN_IDLE),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.18, 0.22, 0.32)),
+            Interaction::None => *color = BackgroundColor(Color::srgb(0.12, 0.14, 0.2)),
         }
     }
 }
@@ -354,22 +573,33 @@ fn cleanup_start_menu(mut commands: Commands, roots: Query<Entity, With<StartMen
     }
 }
 
-trait DefaultMarker: Component {
-    fn default_marker() -> Self;
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl DefaultMarker for SoloButton {
-    fn default_marker() -> Self {
-        Self
+    #[test]
+    fn cinematic_curve_starts_and_finishes_smoothly() {
+        assert_eq!(smooth_cinematic_curve(0.0), 0.0);
+        assert_eq!(smooth_cinematic_curve(1.0), 1.0);
+        assert!(smooth_cinematic_curve(0.5) > 0.0);
+        assert!(smooth_cinematic_curve(0.5) < 1.0);
     }
-}
-impl DefaultMarker for SettingsButton {
-    fn default_marker() -> Self {
-        Self
-    }
-}
-impl DefaultMarker for CloseButton {
-    fn default_marker() -> Self {
-        Self
+
+    #[test]
+    fn clock_numbers_fade_out_before_selection_text_appears() {
+        let number_fade_end = CLOCK_NUMBER_FADE_START_SECONDS + CLOCK_NUMBER_FADE_DURATION_SECONDS;
+
+        assert_eq!(clock_number_alpha(0.0), 1.0);
+        assert!(clock_number_alpha(CLOCK_NUMBER_FADE_START_SECONDS) > 0.99);
+        assert!(clock_number_alpha(number_fade_end) < 0.001);
+        assert_eq!(menu_text_reveal_scale(number_fade_end), 0.0);
+        assert_eq!(menu_text_reveal_scale(MENU_TEXT_REVEAL_DELAY_SECONDS), 0.0);
+        assert!(
+            (menu_text_reveal_scale(
+                MENU_TEXT_REVEAL_DELAY_SECONDS + MENU_TEXT_REVEAL_DURATION_SECONDS
+            ) - CLOCK_SCALE)
+                .abs()
+                < f32::EPSILON
+        );
     }
 }
