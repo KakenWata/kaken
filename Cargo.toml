@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 avian3d = { version = "0.7.0", features = ["debug-plugin"] }
-bevy = { version = "0.19", features = ["exr", "bevy_scene"] }
+bevy = { version = "0.19", features = ["exr", "bevy_scene", "jpeg"] }
 bevy-inspector-egui = "0.37.0"
 bevy_embedded_assets = "0.16.0"
 bevy_kira_audio = { version = "0.26", features = ["wav"] }

@@ -7,7 +7,6 @@ mod camera;
 pub mod character;
 pub use character::Character;
 mod combat;
-pub use combat::*;
 mod combat_selftest;
 mod constants;
 pub use constants::*;
@@ -15,9 +14,8 @@ mod components;
 pub use components::*;
 mod dragon;
 mod map;
-pub use map::{MapChunkCulling, MapColliderRoot, MapColliderScene, MapSceneRoot};
+pub use map::{MapColliderScene, MapSceneRoot};
 mod mesh;
-pub use mesh::mesh_to_trimesh;
 pub mod cursor;
 
 pub mod elevator;
@@ -27,12 +25,6 @@ pub mod player;
 mod scene;
 pub mod sound;
 use crate::gameplay::scene::initialize_player_collider;
-use crate::menu::settings::{
-    cooldown_debug_toggle_button, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
-    keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
-    player_position_toggle_button, settings_reset_button, settings_save_button,
-    settings_tab_buttons, sync_settings_ui_labels, update_settings_content, volume_stepper_buttons,
-};
 use camera::GameCameraPlugin;
 use ik::IkPlugin;
 pub use sound::SoundPlugin;
@@ -65,6 +57,7 @@ impl Plugin for GameplayPlugin {
             .init_state::<player::skill::PlayerSkillBind>()
             .init_resource::<elevator::ElevatorState>()
             .init_resource::<elevator::ElevatorGuideState>()
+            .init_resource::<elevator::ElevatorDestinationGuideState>()
             .init_resource::<player::weapon::WeaponAttachmentDiagnostics>()
             .init_resource::<scene::DragonEncounterSpawn>()
             .add_systems(
@@ -96,6 +89,7 @@ impl Plugin for GameplayPlugin {
                     pause::toggle_pause_menu,
                     pause::pause_menu_buttons,
                     elevator::update_elevator_guide.run_if(in_state(AppState::InGame)),
+                    elevator::update_elevator_destination_guide.run_if(in_state(AppState::InGame)),
                     scene::spawn_dragon_after_elevator_arrival
                         .run_if(in_state(AppState::InGame))
                         .before(dragon::update_dragon_behavior),
@@ -218,6 +212,12 @@ impl Plugin for GameplayPlugin {
                     .run_if(in_state(AppState::InGame))
                     .after(PhysicsSystems::StepSimulation)
                     .after(elevator::sync_elevator_rider),
+            )
+            .add_systems(
+                FixedUpdate,
+                player::recover_players_from_falls
+                    .run_if(in_state(AppState::InGame))
+                    .after(player::stabilize_grounded_vertical_motion),
             )
             .add_systems(
                 Update,

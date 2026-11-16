@@ -49,6 +49,7 @@ pub fn update_dragon_behavior(
                         behavior.state_timer = pattern.telegraph_duration;
                         cues.telegraph_done = false;
                         cues.attack_done = false;
+                        cues.locked_target = None;
                     }
                 }
             }

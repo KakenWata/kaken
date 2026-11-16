@@ -30,7 +30,6 @@ use crate::gameplay::sound::{
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::Position;
 use bevy::prelude::*;
-use bevy::render::render_resource::Face;
 
 // ============================================================================
 // 攻撃の数値（根拠コメント付き・[C6]）
@@ -153,6 +152,14 @@ pub fn spawn_dragon_attacks(
                 }
                 cues.telegraph_done = true;
 
+                if act == DragonAct::Breath {
+                    cues.locked_target = Some(breath_target(origin, player_position));
+                }
+                let telegraph_player_position = if act == DragonAct::Breath {
+                    cues.locked_target
+                } else {
+                    player_position
+                };
                 spawn_telegraph_marker(
                     &mut commands,
                     &mut meshes,
@@ -160,7 +167,7 @@ pub fn spawn_dragon_attacks(
                     act,
                     behavior,
                     origin,
-                    player_position,
+                    telegraph_player_position,
                 );
                 // 予兆はアニメーション非依存の手段で出す（[C1]）: 地面マーカー＋音。
                 match act {
@@ -175,6 +182,15 @@ pub fn spawn_dragon_attacks(
                 }
                 cues.attack_done = true;
 
+                let attack_player_position = if act == DragonAct::Breath {
+                    Some(breath_attack_target(
+                        cues.locked_target,
+                        origin,
+                        player_position,
+                    ))
+                } else {
+                    player_position
+                };
                 spawn_attack_entity(
                     &mut commands,
                     &asset_server,
@@ -183,7 +199,7 @@ pub fn spawn_dragon_attacks(
                     act,
                     behavior,
                     origin,
-                    player_position,
+                    attack_player_position,
                 );
 
                 match act {
@@ -227,6 +243,25 @@ fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     Vec3::new(origin.x, y, origin.z)
 }
 
+/// Breath targets the point selected when its telegraph is first shown.
+fn breath_target(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
+    player_position.unwrap_or_else(|| ground_level_center(origin, None))
+}
+
+/// Keep the telegraph-selected target through launch; use the live position only
+/// when an attack is started without a preceding telegraph.
+fn breath_attack_target(
+    locked_target: Option<Vec3>,
+    origin: Vec3,
+    player_position: Option<Vec3>,
+) -> Vec3 {
+    locked_target.unwrap_or_else(|| breath_target(origin, player_position))
+}
+
+fn breath_aim_position(target: Vec3) -> Vec3 {
+    target + Vec3::Y * 0.9
+}
+
 /// `AttackPattern` の攻撃持続時間（見つからなければ既定値）。
 fn behavior_attack_duration(behavior: &DragonBehavior, act: DragonAct, fallback: f32) -> f32 {
     super::get_pattern_by_act(behavior, act)
@@ -254,12 +289,10 @@ fn telegraph_target(
 ) -> (Vec3, f32) {
     let ground_center = ground_level_center(origin, player_position);
     match act {
-        DragonAct::Breath => {
-            let center = player_position
-                .map(|target| Vec3::new(target.x, target.y, target.z))
-                .unwrap_or(ground_center);
-            (center, BREATH_HIT_RADIUS + 1.0)
-        }
+        DragonAct::Breath => (
+            breath_target(origin, player_position),
+            BREATH_HIT_RADIUS + 1.0,
+        ),
         DragonAct::Charge => (ground_center, CHARGE_HIT_RADIUS + 1.0),
         _ => (
             ground_center,
@@ -376,7 +409,7 @@ fn spawn_attack_entity(
         DragonAttackKind::Breath => {
             // 発射位置は胴体前面（リギング後は口のボーン位置へ差し替える）。
             let aim = player_position
-                .map(|target| target + Vec3::Y * 0.9)
+                .map(breath_aim_position)
                 .unwrap_or(origin + Vec3::NEG_Z);
             let direction = (aim - origin).normalize_or_zero();
             let direction = if direction == Vec3::ZERO {
@@ -606,5 +639,31 @@ pub fn update_telegraph_markers(
         if marker.timer.is_finished() {
             commands.entity(entity).despawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breath_projectile_keeps_the_telegraphed_target_when_player_moves() {
+        let origin = Vec3::new(2.0, 10.0, -3.0);
+        let player_at_telegraph = Vec3::new(12.0, 0.0, 8.0);
+        let player_at_launch = Vec3::new(-7.0, 0.0, 4.0);
+        let behavior = DragonBehavior::default();
+
+        let locked_target = breath_target(origin, Some(player_at_telegraph));
+        let (marker_center, _) =
+            telegraph_target(DragonAct::Breath, &behavior, origin, Some(locked_target));
+        let projectile_target =
+            breath_attack_target(Some(locked_target), origin, Some(player_at_launch));
+        let projectile_aim = breath_aim_position(projectile_target);
+
+        assert_eq!(marker_center, player_at_telegraph);
+        assert_eq!(projectile_target, marker_center);
+        assert_eq!(projectile_aim.x, marker_center.x);
+        assert_eq!(projectile_aim.z, marker_center.z);
+        assert_ne!(projectile_target, player_at_launch);
     }
 }

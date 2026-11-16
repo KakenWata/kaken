@@ -32,7 +32,7 @@ pub(crate) struct HpBarFillClip;
 
 pub(crate) fn setup_hp_bars(
     mut commands: Commands,
-    ui_font: Res<UiFont>,
+    _ui_font: Res<UiFont>,
     asset_server: Res<AssetServer>,
 ) {
     commands.spawn((

@@ -8,61 +8,54 @@ use super::settings::{
 };
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+use bevy::pbr::MeshMaterial3d;
 use bevy::prelude::*;
+use rand::{Rng, seq::SliceRandom};
 
 const CLOCK_GLB: &str = "3d/clock.glb";
-const MENU_TEXT_GLB: &str = "3d/selectText.glb";
 const MENU_ITEM_COUNT: usize = 3;
-const CLOCK_NUMBER_NODE_PREFIX: &str = "number";
-// Both GLBs face +X; this yaw turns their faces toward the +Z camera.
+// The clock faces +X; this yaw turns it toward the +Z camera.
 const CLOCK_FACE_YAW_RADIANS: f32 = -std::f32::consts::FRAC_PI_2;
 const CLOCK_POSITION: Vec3 = Vec3::new(-4.4, -3.0, 0.0);
 const CLOCK_SCALE: f32 = 3.0;
-const HAND_ROTATION_OFFSET_RADIANS: f32 = 0.0;
+const CLOCK_BREAK_DISTANCE_MIN: f32 = 0.0;
+const CLOCK_BREAK_DISTANCE_MAX: f32 = 0.0;
+const CLOCK_MAX_MESH_SHARDS: usize = 0;
+const CLOCK_SHARD_BREAK_DISTANCE_MIN: f32 = 0.0;
+const CLOCK_SHARD_BREAK_DISTANCE_MAX: f32 = 0.0;
+const CLOCK_BREAK_DURATION_SECONDS: f32 = 0.0;
+const HAND_ROTATION_OFFSET_DEGREES: f32 = 0.0;
+const HAND_SELECTION_ANGLES_DEGREES: [f32; MENU_ITEM_COUNT] = [31.5, 59.0, 88.0];
+const HAND_ROTATION_EXTRA_TURNS: f32 = 0.0;
+const HAND_ROTATION_DURATION_SECONDS: f32 = 0.3;
 // Gear meshes spin around their local Y axle; use -1.0 to reverse the spin.
 const GEAR_ROTATION_RADIANS_PER_SECOND: f32 = 0.35;
 const GEAR_ROTATION_DIRECTION: f32 = -1.0;
-// Menu items and the hand turn around the clock face's local X axis.
-const MENU_SELECTION_ROTATION_DIRECTION: f32 = -1.0;
-const MENU_ROTATION_SPEED: f32 = 3.0;
-
-const MENU_INTRO_DURATION_SECONDS: f32 = 3.8;
-const CLOCK_NUMBER_FADE_START_SECONDS: f32 = 0.45;
-const CLOCK_NUMBER_FADE_DURATION_SECONDS: f32 = 1.35;
-const MENU_TEXT_REVEAL_DELAY_SECONDS: f32 = 2.05;
-const MENU_TEXT_REVEAL_DURATION_SECONDS: f32 = 1.25;
-const MENU_INTRO_CAMERA_START: Vec3 = Vec3::new(4.0, 2.4, 17.0);
-const MENU_INTRO_CAMERA_TARGET: Vec3 = Vec3::new(-0.4, -0.5, 0.0);
-const MENU_CAMERA_FINAL: Vec3 = Vec3::new(0.0, 0.0, 9.0);
-const CLOCK_INTRO_OFFSET: Vec3 = Vec3::new(0.0, 1.2, -1.2);
-const CLOCK_INTRO_TILT_RADIANS: f32 = -0.22;
+const MENU_CAMERA_POSITION: Vec3 = Vec3::new(0.0, 0.0, 12.0);
 
 const KEY_LIGHT_COLOR: Color = Color::WHITE;
-const CLOCK_NUMBER_COLOR: Color = Color::srgb(0.12, 0.16, 0.22);
 
 const ACCENT: Color = Color::srgb(0.12, 0.24, 0.38);
 const SUBTLE: Color = Color::srgba(0.2, 0.24, 0.3, 0.85);
+const MENU_BUTTON_BACKGROUND: Color = Color::srgba(0.08, 0.12, 0.18, 0.82);
+const MENU_BUTTON_SELECTED_BACKGROUND: Color = Color::srgb(0.12, 0.24, 0.38);
+const MENU_BUTTON_HOVER_BACKGROUND: Color = Color::srgb(0.1, 0.45, 0.65);
 
 pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MenuSelection>()
-            .init_resource::<MenuIntro>()
+            .init_resource::<ClockBreakAnimation>()
             .add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
-            .add_systems(
-                Update,
-                (initialize_clock_numbers, animate_clock_numbers)
-                    .chain()
-                    .run_if(in_state(AppState::StartMenu))
-                    .after(animate_menu_intro),
-            )
             .add_systems(
                 Update,
                 (
                     menu_input,
                     animate_clock_and_menu,
-                    update_selection_label,
+                    update_main_menu_buttons,
                     settings_back_button,
                     settings_tab_buttons,
                     update_settings_content,
@@ -81,12 +74,7 @@ impl Plugin for StartMenuPlugin {
                     settings_save_button,
                     sync_settings_ui_labels,
                 )
-                    .run_if(in_state(AppState::StartMenu))
-                    .after(animate_menu_intro),
-            )
-            .add_systems(
-                Update,
-                animate_menu_intro.run_if(in_state(AppState::StartMenu)),
+                    .run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
@@ -99,43 +87,40 @@ struct StartMenuRoot;
 struct MainMenuPanel;
 
 #[derive(Component)]
-struct SelectionLabel;
-
-#[derive(Component)]
-struct StartMenuCamera;
+struct MainMenuButton {
+    index: usize,
+}
 
 #[derive(Component)]
 struct ClockRoot;
 
 #[derive(Component)]
-struct MenuTextRoot;
-
-#[derive(Component)]
-struct ClockNumber {
-    material: Handle<StandardMaterial>,
-    base_color: Color,
+struct ClockFragment {
+    base_translation: Vec3,
+    break_offset: Vec3,
 }
 
-#[derive(Resource)]
-struct MenuIntro {
-    elapsed: f32,
-    finished: bool,
+struct ClockMeshShard {
+    mesh: Mesh,
+    center: Vec3,
+    break_direction: Vec3,
 }
 
-impl Default for MenuIntro {
-    fn default() -> Self {
-        Self {
-            elapsed: 0.0,
-            finished: false,
-        }
-    }
+#[derive(Resource, Default)]
+struct ClockBreakAnimation {
+    progress: f32,
+    reversing: bool,
 }
 
 #[derive(Resource, Default)]
 struct MenuSelection {
     index: usize,
     clock_base_rotation: Option<Quat>,
-    text_base_rotation: Option<Quat>,
+    hand_rotation_selection: Option<usize>,
+    hand_rotation_start_degrees: f32,
+    hand_rotation_target_degrees: f32,
+    hand_rotation_elapsed_seconds: f32,
+    hand_rotation_current_degrees: f32,
 }
 
 fn smooth_cinematic_curve(progress: f32) -> f32 {
@@ -143,17 +128,33 @@ fn smooth_cinematic_curve(progress: f32) -> f32 {
     t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
-fn clock_number_alpha(elapsed: f32) -> f32 {
-    let progress = ((elapsed - CLOCK_NUMBER_FADE_START_SECONDS)
-        / CLOCK_NUMBER_FADE_DURATION_SECONDS)
-        .clamp(0.0, 1.0);
-    1.0 - smooth_cinematic_curve(progress)
+fn hand_selection_angle_degrees(selection_index: usize) -> f32 {
+    HAND_SELECTION_ANGLES_DEGREES[selection_index]
 }
 
-fn menu_text_reveal_scale(elapsed: f32) -> f32 {
-    let progress = ((elapsed - MENU_TEXT_REVEAL_DELAY_SECONDS) / MENU_TEXT_REVEAL_DURATION_SECONDS)
-        .clamp(0.0, 1.0);
-    CLOCK_SCALE * smooth_cinematic_curve(progress)
+fn hand_local_angle_degrees(selection_index: usize, base_rotation: Quat) -> f32 {
+    let base_x_degrees = base_rotation.to_euler(EulerRot::XYZ).0.to_degrees();
+    -hand_selection_angle_degrees(selection_index) - base_x_degrees - HAND_ROTATION_OFFSET_DEGREES
+}
+
+fn hand_display_angle_degrees(local_angle_degrees: f32, base_rotation: Quat) -> f32 {
+    let base_x_degrees = base_rotation.to_euler(EulerRot::XYZ).0.to_degrees();
+    (-(base_x_degrees + local_angle_degrees + HAND_ROTATION_OFFSET_DEGREES)).rem_euclid(360.0)
+}
+
+fn hand_rotation_target_degrees(
+    current_degrees: f32,
+    selection_index: usize,
+    base_rotation: Quat,
+) -> f32 {
+    let current_display_angle = hand_display_angle_degrees(current_degrees, base_rotation);
+    let clockwise_delta =
+        (hand_selection_angle_degrees(selection_index) - current_display_angle).rem_euclid(360.0);
+    current_degrees - clockwise_delta - HAND_ROTATION_EXTRA_TURNS * 360.0
+}
+
+fn interpolate_hand_rotation_degrees(start: f32, target: f32, progress: f32) -> f32 {
+    start + (target - start) * smooth_cinematic_curve(progress)
 }
 
 fn setup_start_menu(
@@ -161,16 +162,15 @@ fn setup_start_menu(
     asset_server: Res<AssetServer>,
     ui_font: Res<UiFont>,
     mut selection: ResMut<MenuSelection>,
-    mut intro: ResMut<MenuIntro>,
+    mut break_animation: ResMut<ClockBreakAnimation>,
 ) {
     *selection = MenuSelection::default();
-    *intro = MenuIntro::default();
+    *break_animation = ClockBreakAnimation::default();
 
     let clock_rotation = Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS);
 
     commands.spawn((
         StartMenuRoot,
-        StartMenuCamera,
         Camera3d::default(),
         Camera::default(),
         AmbientLight {
@@ -178,8 +178,7 @@ fn setup_start_menu(
             brightness: 2_500.0,
             ..default()
         },
-        Transform::from_translation(MENU_INTRO_CAMERA_START)
-            .looking_at(MENU_INTRO_CAMERA_TARGET, Vec3::Y),
+        Transform::from_translation(MENU_CAMERA_POSITION).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
     commands.spawn((
@@ -233,20 +232,9 @@ fn setup_start_menu(
         ClockRoot,
         WorldAssetRoot(asset_server.load(format!("{CLOCK_GLB}#Scene0"))),
         Transform {
-            translation: CLOCK_POSITION + CLOCK_INTRO_OFFSET,
-            rotation: clock_rotation * Quat::from_rotation_z(CLOCK_INTRO_TILT_RADIANS),
-            scale: Vec3::splat(CLOCK_SCALE * 0.72),
-        },
-    ));
-
-    commands.spawn((
-        StartMenuRoot,
-        MenuTextRoot,
-        WorldAssetRoot(asset_server.load(format!("{MENU_TEXT_GLB}#Scene0"))),
-        Transform {
             translation: CLOCK_POSITION,
             rotation: clock_rotation,
-            scale: Vec3::splat(CLOCK_SCALE * 0.08),
+            scale: Vec3::splat(CLOCK_SCALE),
         },
     ));
 
@@ -255,54 +243,89 @@ fn setup_start_menu(
             StartMenuRoot,
             MainMenuPanel,
             SettingsReturnMenu,
-            Visibility::Hidden,
+            Visibility::Inherited,
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::FlexEnd,
                 align_items: AlignItems::Center,
                 padding: UiRect {
                     left: Val::Px(48.0),
-                    right: Val::Px(48.0),
+                    right: Val::Px(80.0),
                     top: Val::Px(36.0),
                     bottom: Val::Px(36.0),
                 },
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.65)),
+            BackgroundColor(Color::NONE),
         ))
         .with_children(|panel| {
-            panel.spawn((
-                Text::new("COLD COLOSSEUM"),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(38.0),
+            panel
+                .spawn(Node {
+                    width: Val::Px(300.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(20.0),
                     ..default()
-                },
-                TextColor(ACCENT),
-            ));
+                })
+                .with_children(|menu| {
+                    menu.spawn((
+                        Text::new("COLD COLOSSEUM"),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(30.0),
+                            ..default()
+                        },
+                        TextColor(ACCENT),
+                    ));
 
-            panel.spawn((
-                SelectionLabel,
-                Text::new("START"),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(28.0),
-                    ..default()
-                },
-                TextColor(ACCENT),
-            ));
+                    menu.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(14.0),
+                        ..default()
+                    })
+                    .with_children(|buttons| {
+                        for (index, label) in ["START", "CONFIG", "QUIT"].into_iter().enumerate() {
+                            buttons
+                                .spawn((
+                                    MainMenuButton { index },
+                                    Button,
+                                    Node {
+                                        width: Val::Px(210.0),
+                                        height: Val::Px(58.0),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(MENU_BUTTON_BACKGROUND),
+                                ))
+                                .with_children(|button| {
+                                    button.spawn((
+                                        Text::new(label),
+                                        TextFont {
+                                            font: FontSource::Handle(ui_font.0.clone()),
+                                            font_size: FontSize::Px(22.0),
+                                            ..default()
+                                        },
+                                        TextColor(ACCENT),
+                                    ));
+                                });
+                        }
+                    });
 
-            panel.spawn((
-                Text::new("W / S or UP / DOWN   •   ENTER TO SELECT"),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(16.0),
-                    ..default()
-                },
-                TextColor(SUBTLE),
-            ));
+                    menu.spawn((
+                        Text::new("W / S or UP / DOWN\nENTER / CLICK TO SELECT"),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(14.0),
+                            ..default()
+                        },
+                        TextColor(SUBTLE),
+                        TextLayout::justify(Justify::Center),
+                    ));
+                });
         });
 
     commands
@@ -317,137 +340,318 @@ fn setup_start_menu(
         .with_children(|parent| create_settings_panel(parent, &ui_font));
 }
 
-fn initialize_clock_numbers(
+fn initialize_clock_fragments(
     mut commands: Commands,
     clock_roots: Query<&Children, With<ClockRoot>>,
-    children_query: Query<&Children>,
-    named_meshes: Query<(
+    clock_nodes: Query<(
         Entity,
-        &Name,
+        Option<&Children>,
+        Option<&Transform>,
+        Option<&ClockFragment>,
+        Option<&Mesh3d>,
         Option<&MeshMaterial3d<StandardMaterial>>,
-        Option<&ClockNumber>,
     )>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let mut stack = Vec::new();
+    let mut rng = rand::thread_rng();
     for children in &clock_roots {
         stack.extend(children.iter());
     }
 
     while let Some(entity) = stack.pop() {
-        if let Ok(children) = children_query.get(entity) {
+        let Ok((entity, children, transform, fragment, mesh_handle, material)) =
+            clock_nodes.get(entity)
+        else {
+            continue;
+        };
+
+        if let Some(children) = children {
             stack.extend(children.iter());
         }
 
-        let Ok((entity, name, existing_material, number)) = named_meshes.get(entity) else {
+        if fragment.is_some() {
+            continue;
+        }
+        let Some(transform) = transform else {
             continue;
         };
-        if !name.as_str().starts_with(CLOCK_NUMBER_NODE_PREFIX) || number.is_some() {
+
+        if let (Some(mesh_handle), Some(material)) = (mesh_handle, material) {
+            let Some(source_mesh) = meshes.get(&mesh_handle.0) else {
+                continue;
+            };
+            if let Some(shards) = split_clock_mesh(source_mesh, &mut rng) {
+                for shard in shards {
+                    let break_offset =
+                        random_clock_shard_break_offset(&mut rng, shard.break_direction);
+                    commands.spawn((
+                        Mesh3d(meshes.add(shard.mesh)),
+                        MeshMaterial3d(material.0.clone()),
+                        Transform::from_translation(shard.center),
+                        ClockFragment {
+                            base_translation: shard.center,
+                            break_offset,
+                        },
+                        ChildOf(entity),
+                    ));
+                }
+                commands
+                    .entity(entity)
+                    .remove::<Mesh3d>()
+                    .insert(ClockFragment {
+                        base_translation: transform.translation,
+                        break_offset: random_clock_break_offset(
+                            &mut rng,
+                            CLOCK_BREAK_DISTANCE_MIN,
+                            CLOCK_BREAK_DISTANCE_MAX,
+                        ),
+                    });
+                continue;
+            }
+        }
+
+        commands.entity(entity).insert(ClockFragment {
+            base_translation: transform.translation,
+            break_offset: random_clock_break_offset(
+                &mut rng,
+                CLOCK_BREAK_DISTANCE_MIN,
+                CLOCK_BREAK_DISTANCE_MAX,
+            ),
+        });
+    }
+}
+
+fn random_clock_break_offset(rng: &mut impl Rng, min_distance: f32, max_distance: f32) -> Vec3 {
+    let random_direction = Vec3::new(
+        rng.gen_range(-1.0_f32..1.0),
+        rng.gen_range(-1.0_f32..1.0),
+        rng.gen_range(-1.0_f32..1.0),
+    )
+    .normalize_or_zero();
+    let break_direction = if random_direction == Vec3::ZERO {
+        Vec3::Y
+    } else {
+        random_direction
+    };
+    break_direction * rng.gen_range(min_distance..max_distance)
+}
+
+fn random_clock_shard_break_offset(rng: &mut impl Rng, radial_direction: Vec3) -> Vec3 {
+    let jitter = Vec3::new(
+        rng.gen_range(-0.4_f32..0.4),
+        rng.gen_range(-0.4_f32..0.4),
+        rng.gen_range(-0.4_f32..0.4),
+    );
+    let direction = (radial_direction + jitter).normalize_or_zero();
+    let direction = if direction == Vec3::ZERO {
+        random_clock_break_offset(rng, 1.0, 2.0).normalize_or_zero()
+    } else {
+        direction
+    };
+    direction * rng.gen_range(CLOCK_SHARD_BREAK_DISTANCE_MIN..CLOCK_SHARD_BREAK_DISTANCE_MAX)
+}
+
+fn split_clock_mesh(mesh: &Mesh, rng: &mut impl Rng) -> Option<Vec<ClockMeshShard>> {
+    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let triangles = match mesh.indices() {
+        Some(Indices::U16(indices)) => indices
+            .chunks_exact(3)
+            .map(|triangle| {
+                [
+                    triangle[0] as usize,
+                    triangle[1] as usize,
+                    triangle[2] as usize,
+                ]
+            })
+            .collect::<Vec<_>>(),
+        Some(Indices::U32(indices)) => indices
+            .chunks_exact(3)
+            .map(|triangle| {
+                [
+                    triangle[0] as usize,
+                    triangle[1] as usize,
+                    triangle[2] as usize,
+                ]
+            })
+            .collect::<Vec<_>>(),
+        None => (0..positions.len() / 3)
+            .map(|triangle| {
+                let first = triangle * 3;
+                [first, first + 1, first + 2]
+            })
+            .collect(),
+    };
+    let triangles = triangles
+        .into_iter()
+        .filter(|triangle| triangle.iter().all(|index| *index < positions.len()))
+        .collect::<Vec<_>>();
+    if triangles.len() < 2 {
+        return None;
+    }
+
+    let shard_count = triangles.len().min(CLOCK_MAX_MESH_SHARDS);
+    let mut seeds = (0..triangles.len()).collect::<Vec<_>>();
+    seeds.shuffle(rng);
+    seeds.truncate(shard_count);
+    let triangle_centers = triangles
+        .iter()
+        .map(|triangle| {
+            triangle
+                .iter()
+                .map(|index| Vec3::from_array(positions[*index]))
+                .sum::<Vec3>()
+                / 3.0
+        })
+        .collect::<Vec<_>>();
+    let mesh_center =
+        triangle_centers.iter().copied().sum::<Vec3>() / triangle_centers.len() as f32;
+    let mut groups = vec![Vec::new(); shard_count];
+    let mut is_seed = vec![false; triangles.len()];
+    for (group_index, seed) in seeds.iter().copied().enumerate() {
+        groups[group_index].push(seed);
+        is_seed[seed] = true;
+    }
+    for (triangle_index, center) in triangle_centers.iter().enumerate() {
+        if is_seed[triangle_index] {
             continue;
         }
-
-        let mut material = existing_material
-            .and_then(|handle| materials.get(&handle.0))
-            .cloned()
-            .unwrap_or_default();
-        material.base_color = CLOCK_NUMBER_COLOR;
-        material.metallic = 0.55;
-        material.perceptual_roughness = 0.32;
-        material.alpha_mode = AlphaMode::Blend;
-
-        let handle = materials.add(material);
-        commands.entity(entity).insert((
-            ClockNumber {
-                material: handle.clone(),
-                base_color: CLOCK_NUMBER_COLOR,
-            },
-            MeshMaterial3d(handle),
-        ));
+        let nearest_group = seeds
+            .iter()
+            .enumerate()
+            .min_by(|(_, left), (_, right)| {
+                center
+                    .distance_squared(triangle_centers[**left])
+                    .total_cmp(&center.distance_squared(triangle_centers[**right]))
+            })
+            .map(|(group_index, _)| group_index)?;
+        groups[nearest_group].push(triangle_index);
     }
+
+    let source_normals = mesh
+        .attribute(Mesh::ATTRIBUTE_NORMAL)
+        .and_then(|attribute| attribute.as_float3());
+    let source_uvs = match mesh.attribute(Mesh::ATTRIBUTE_UV_0) {
+        Some(VertexAttributeValues::Float32x2(uvs)) => Some(uvs.as_slice()),
+        _ => None,
+    };
+    let source_colors = match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+        Some(VertexAttributeValues::Float32x4(colors)) => Some(colors.as_slice()),
+        _ => None,
+    };
+    let source_tangents = match mesh.attribute(Mesh::ATTRIBUTE_TANGENT) {
+        Some(VertexAttributeValues::Float32x4(tangents)) => Some(tangents.as_slice()),
+        _ => None,
+    };
+
+    groups
+        .into_iter()
+        .map(|group| {
+            let center = group
+                .iter()
+                .flat_map(|triangle_index| triangles[*triangle_index])
+                .map(|index| Vec3::from_array(positions[index]))
+                .sum::<Vec3>()
+                / (group.len() * 3) as f32;
+            let break_direction = (center - mesh_center).normalize_or_zero();
+            let mut shard_positions = Vec::with_capacity(group.len() * 3);
+            let mut shard_normals = Vec::with_capacity(group.len() * 3);
+            let mut shard_uvs = Vec::with_capacity(group.len() * 3);
+            let mut shard_colors = Vec::with_capacity(group.len() * 3);
+            let mut shard_tangents = Vec::with_capacity(group.len() * 3);
+
+            for triangle_index in group {
+                let triangle = triangles[triangle_index];
+                let a = Vec3::from_array(positions[triangle[0]]);
+                let b = Vec3::from_array(positions[triangle[1]]);
+                let c = Vec3::from_array(positions[triangle[2]]);
+                let face_normal = (b - a).cross(c - a).normalize_or_zero();
+                for index in triangle {
+                    shard_positions.push((Vec3::from_array(positions[index]) - center).to_array());
+                    let normal = source_normals
+                        .and_then(|normals| normals.get(index).copied())
+                        .unwrap_or_else(|| {
+                            if face_normal == Vec3::ZERO {
+                                Vec3::Y.to_array()
+                            } else {
+                                face_normal.to_array()
+                            }
+                        });
+                    shard_normals.push(normal);
+                    if let Some(uvs) = source_uvs.and_then(|uvs| uvs.get(index)) {
+                        shard_uvs.push(*uvs);
+                    }
+                    if let Some(colors) = source_colors.and_then(|colors| colors.get(index)) {
+                        shard_colors.push(*colors);
+                    }
+                    if let Some(tangents) = source_tangents.and_then(|tangents| tangents.get(index))
+                    {
+                        shard_tangents.push(*tangents);
+                    }
+                }
+            }
+
+            let mut shard_mesh = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+            );
+            shard_mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, shard_positions);
+            shard_mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, shard_normals);
+            if !shard_uvs.is_empty() {
+                shard_mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, shard_uvs);
+            }
+            if !shard_colors.is_empty() {
+                shard_mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, shard_colors);
+            }
+            if !shard_tangents.is_empty() {
+                shard_mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, shard_tangents);
+            }
+            ClockMeshShard {
+                mesh: shard_mesh,
+                center,
+                break_direction,
+            }
+        })
+        .collect::<Vec<_>>()
+        .into()
 }
 
-fn animate_clock_numbers(
-    intro: Res<MenuIntro>,
-    numbers: Query<&ClockNumber>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let alpha = clock_number_alpha(intro.elapsed);
-
-    for number in &numbers {
-        if let Some(mut material) = materials.get_mut(&number.material) {
-            let color = number.base_color.to_srgba();
-            material.base_color = Color::srgba(color.red, color.green, color.blue, alpha);
-        }
-    }
-}
-
-fn animate_menu_intro(
+fn animate_clock_fragments(
     time: Res<Time>,
-    mut intro: ResMut<MenuIntro>,
-    mut cameras: Query<&mut Transform, With<StartMenuCamera>>,
-    mut clocks: Query<&mut Transform, (With<ClockRoot>, Without<StartMenuCamera>)>,
-    mut menu_texts: Query<
-        &mut Transform,
-        (
-            With<MenuTextRoot>,
-            Without<ClockRoot>,
-            Without<StartMenuCamera>,
-        ),
-    >,
-    mut menu_panels: Query<&mut Visibility, With<MainMenuPanel>>,
+    mut animation: ResMut<ClockBreakAnimation>,
+    mut fragments: Query<(&ClockFragment, &mut Transform)>,
 ) {
-    if intro.finished {
-        return;
-    }
+    let direction = if animation.reversing { -1.0 } else { 1.0 };
+    animation.progress = (animation.progress
+        + direction * time.delta_secs() / CLOCK_BREAK_DURATION_SECONDS)
+        .clamp(0.0, 1.0);
+    let eased_progress = smooth_cinematic_curve(animation.progress);
 
-    intro.elapsed = (intro.elapsed + time.delta_secs()).min(MENU_INTRO_DURATION_SECONDS);
-    let progress = intro.elapsed / MENU_INTRO_DURATION_SECONDS;
-    let eased = smooth_cinematic_curve(progress);
-    let camera_arc = (progress * std::f32::consts::PI).sin();
-
-    for mut camera in &mut cameras {
-        let camera_position = MENU_INTRO_CAMERA_START.lerp(MENU_CAMERA_FINAL, eased)
-            + Vec3::new(-1.3 * camera_arc, 0.65 * camera_arc, 0.0);
-        let camera_target = MENU_INTRO_CAMERA_TARGET.lerp(Vec3::ZERO, eased);
-        *camera = Transform::from_translation(camera_position).looking_at(camera_target, Vec3::Y);
-    }
-
-    for mut clock in &mut clocks {
-        clock.translation = (CLOCK_POSITION + CLOCK_INTRO_OFFSET).lerp(CLOCK_POSITION, eased);
-        clock.rotation = (Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS)
-            * Quat::from_rotation_z(CLOCK_INTRO_TILT_RADIANS))
-        .slerp(Quat::from_rotation_y(CLOCK_FACE_YAW_RADIANS), eased);
-        clock.scale = Vec3::splat(CLOCK_SCALE * (0.72 + 0.28 * eased));
-    }
-
-    for mut menu_text in &mut menu_texts {
-        menu_text.scale = Vec3::splat(menu_text_reveal_scale(intro.elapsed));
-    }
-
-    if progress >= 1.0 {
-        intro.finished = true;
-        for mut visibility in &mut menu_panels {
-            *visibility = Visibility::Inherited;
-        }
+    for (fragment, mut transform) in &mut fragments {
+        transform.translation = fragment.base_translation + fragment.break_offset * eased_progress;
     }
 }
 
 fn menu_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut selection: ResMut<MenuSelection>,
-    mut intro: ResMut<MenuIntro>,
+    mut break_animation: ResMut<ClockBreakAnimation>,
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
+    mut menu_buttons: Query<(&Interaction, &MainMenuButton), Changed<Interaction>>,
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
         Query<&mut Visibility, With<MainMenuPanel>>,
     )>,
 ) {
-    if !intro.finished {
-        if keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
-            intro.elapsed = MENU_INTRO_DURATION_SECONDS;
+    let previous_index = selection.index;
+    let mut clicked_index = None;
+    for (interaction, button) in &mut menu_buttons {
+        match *interaction {
+            Interaction::Hovered => selection.index = button.index,
+            Interaction::Pressed => clicked_index = Some(button.index),
+            Interaction::None => {}
         }
-        return;
     }
 
     if visibility_queries
@@ -458,13 +662,22 @@ fn menu_input(
         return;
     }
 
-    if keyboard.just_pressed(KeyCode::ArrowUp) || keyboard.just_pressed(KeyCode::KeyW) {
+    if let Some(index) = clicked_index {
+        selection.index = index;
+    } else if keyboard.just_pressed(KeyCode::ArrowUp) || keyboard.just_pressed(KeyCode::KeyW) {
         selection.index = (selection.index + MENU_ITEM_COUNT - 1) % MENU_ITEM_COUNT;
     } else if keyboard.just_pressed(KeyCode::ArrowDown) || keyboard.just_pressed(KeyCode::KeyS) {
         selection.index = (selection.index + 1) % MENU_ITEM_COUNT;
     }
 
-    if keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
+    if selection.index != previous_index {
+        break_animation.reversing = true;
+    }
+
+    if clicked_index.is_some()
+        || keyboard.just_pressed(KeyCode::Enter)
+        || keyboard.just_pressed(KeyCode::Space)
+    {
         match selection.index {
             0 => next_state.set(AppState::Loading),
             1 => {
@@ -483,17 +696,26 @@ fn menu_input(
     }
 }
 
+fn update_main_menu_buttons(
+    selection: Res<MenuSelection>,
+    mut buttons: Query<(&MainMenuButton, &Interaction, &mut BackgroundColor)>,
+) {
+    for (button, interaction, mut background) in &mut buttons {
+        let color = match *interaction {
+            Interaction::Pressed | Interaction::Hovered => MENU_BUTTON_HOVER_BACKGROUND,
+            Interaction::None if button.index == selection.index => MENU_BUTTON_SELECTED_BACKGROUND,
+            Interaction::None => MENU_BUTTON_BACKGROUND,
+        };
+        *background = BackgroundColor(color);
+    }
+}
+
 fn animate_clock_and_menu(
     time: Res<Time>,
     mut named_transforms: Query<(&Name, &mut Transform)>,
     mut menu_selection: ResMut<MenuSelection>,
 ) {
     let delta_seconds = time.delta_secs();
-    let selected_angle =
-        MENU_SELECTION_ROTATION_DIRECTION * menu_selection.index as f32 * std::f32::consts::TAU
-            / MENU_ITEM_COUNT as f32;
-    let selection_rotation = Quat::from_rotation_x(selected_angle);
-    let interpolation = 1.0 - (-MENU_ROTATION_SPEED * delta_seconds).exp();
 
     for (name, mut transform) in &mut named_transforms {
         let lower_name = name.as_str().to_ascii_lowercase();
@@ -502,40 +724,43 @@ fn animate_clock_and_menu(
             transform.rotate_local_y(
                 GEAR_ROTATION_DIRECTION * GEAR_ROTATION_RADIANS_PER_SECOND * delta_seconds,
             );
-        } else if lower_name == "texts" {
-            let base_rotation = *menu_selection
-                .text_base_rotation
-                .get_or_insert(transform.rotation);
-            transform.rotation = transform
-                .rotation
-                .slerp(base_rotation * selection_rotation, interpolation);
         } else if lower_name == "hand" {
             let base_rotation = *menu_selection
                 .clock_base_rotation
                 .get_or_insert(transform.rotation);
-            let hand_offset = Quat::from_rotation_x(HAND_ROTATION_OFFSET_RADIANS);
-            transform.rotation = transform.rotation.slerp(
-                base_rotation * selection_rotation * hand_offset,
-                interpolation,
+            if menu_selection.hand_rotation_selection.is_none() {
+                menu_selection.hand_rotation_current_degrees =
+                    hand_local_angle_degrees(menu_selection.index, base_rotation);
+                menu_selection.hand_rotation_start_degrees =
+                    menu_selection.hand_rotation_current_degrees;
+                menu_selection.hand_rotation_target_degrees =
+                    menu_selection.hand_rotation_current_degrees;
+                menu_selection.hand_rotation_selection = Some(menu_selection.index);
+            } else if menu_selection.hand_rotation_selection != Some(menu_selection.index) {
+                menu_selection.hand_rotation_selection = Some(menu_selection.index);
+                menu_selection.hand_rotation_start_degrees =
+                    menu_selection.hand_rotation_current_degrees;
+                menu_selection.hand_rotation_target_degrees = hand_rotation_target_degrees(
+                    menu_selection.hand_rotation_current_degrees,
+                    menu_selection.index,
+                    base_rotation,
+                );
+                menu_selection.hand_rotation_elapsed_seconds = 0.0;
+            }
+            menu_selection.hand_rotation_elapsed_seconds =
+                (menu_selection.hand_rotation_elapsed_seconds + delta_seconds)
+                    .min(HAND_ROTATION_DURATION_SECONDS);
+            let progress =
+                menu_selection.hand_rotation_elapsed_seconds / HAND_ROTATION_DURATION_SECONDS;
+            menu_selection.hand_rotation_current_degrees = interpolate_hand_rotation_degrees(
+                menu_selection.hand_rotation_start_degrees,
+                menu_selection.hand_rotation_target_degrees,
+                progress,
             );
-        }
-    }
-}
-
-fn update_selection_label(
-    selection: Res<MenuSelection>,
-    mut labels: Query<&mut Text, With<SelectionLabel>>,
-) {
-    let label = match selection.index {
-        0 => "START",
-        1 => "CONFIG",
-        2 => "QUIT",
-        _ => unreachable!("menu selection is always a valid index"),
-    };
-
-    for mut text in &mut labels {
-        if text.0 != label {
-            text.0 = label.to_owned();
+            let hand_selection_rotation =
+                Quat::from_rotation_x(menu_selection.hand_rotation_current_degrees.to_radians());
+            let hand_offset = Quat::from_rotation_x(HAND_ROTATION_OFFSET_DEGREES.to_radians());
+            transform.rotation = base_rotation * hand_selection_rotation * hand_offset;
         }
     }
 }
@@ -576,6 +801,7 @@ fn cleanup_start_menu(mut commands: Commands, roots: Query<Entity, With<StartMen
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn cinematic_curve_starts_and_finishes_smoothly() {
@@ -586,20 +812,187 @@ mod tests {
     }
 
     #[test]
-    fn clock_numbers_fade_out_before_selection_text_appears() {
-        let number_fade_end = CLOCK_NUMBER_FADE_START_SECONDS + CLOCK_NUMBER_FADE_DURATION_SECONDS;
+    fn clock_fragments_reverse_to_their_original_positions_without_hiding_numbers() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Assets<Mesh>>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::ZERO,
+            ))
+            .init_resource::<ClockBreakAnimation>()
+            .add_systems(
+                Update,
+                (initialize_clock_fragments, animate_clock_fragments).chain(),
+            );
 
-        assert_eq!(clock_number_alpha(0.0), 1.0);
-        assert!(clock_number_alpha(CLOCK_NUMBER_FADE_START_SECONDS) > 0.99);
-        assert!(clock_number_alpha(number_fade_end) < 0.001);
-        assert_eq!(menu_text_reveal_scale(number_fade_end), 0.0);
-        assert_eq!(menu_text_reveal_scale(MENU_TEXT_REVEAL_DELAY_SECONDS), 0.0);
-        assert!(
-            (menu_text_reveal_scale(
-                MENU_TEXT_REVEAL_DELAY_SECONDS + MENU_TEXT_REVEAL_DURATION_SECONDS
-            ) - CLOCK_SCALE)
-                .abs()
-                < f32::EPSILON
+        let clock = app.world_mut().spawn((ClockRoot, Transform::IDENTITY)).id();
+        let number = app
+            .world_mut()
+            .spawn((
+                Name::new("number"),
+                Visibility::Inherited,
+                Transform {
+                    translation: Vec3::Y,
+                    scale: Vec3::splat(1.7),
+                    ..default()
+                },
+                ChildOf(clock),
+            ))
+            .id();
+
+        app.update();
+        assert_eq!(
+            app.world().get::<Transform>(number).unwrap().translation,
+            Vec3::Y
         );
+
+        *app.world_mut()
+            .resource_mut::<bevy::time::TimeUpdateStrategy>() =
+            bevy::time::TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+                CLOCK_BREAK_DURATION_SECONDS / 2.0,
+            ));
+        app.update();
+
+        let halfway_position = app.world().get::<Transform>(number).unwrap().translation;
+        assert_ne!(halfway_position, Vec3::Y);
+        assert_eq!(
+            app.world().get::<Transform>(number).unwrap().scale,
+            Vec3::splat(1.7)
+        );
+        assert_eq!(
+            app.world().get::<Visibility>(number),
+            Some(&Visibility::Inherited)
+        );
+        let fragment = app.world().get::<ClockFragment>(number).unwrap();
+        assert!(
+            (CLOCK_BREAK_DISTANCE_MIN..CLOCK_BREAK_DISTANCE_MAX)
+                .contains(&fragment.break_offset.length())
+        );
+
+        app.world_mut()
+            .resource_mut::<ClockBreakAnimation>()
+            .reversing = true;
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Transform>(number).unwrap().translation,
+            Vec3::Y
+        );
+        assert_eq!(
+            app.world().get::<Transform>(number).unwrap().scale,
+            Vec3::splat(1.7)
+        );
+        assert_eq!(
+            app.world().get::<Visibility>(number),
+            Some(&Visibility::Inherited)
+        );
+    }
+
+    #[test]
+    fn clock_mesh_splits_into_randomized_triangle_shards() {
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+        );
+        mesh.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [2.0, 0.0, 0.0],
+                [3.0, 0.0, 0.0],
+                [2.0, 1.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [5.0, 0.0, 0.0],
+                [4.0, 1.0, 0.0],
+            ],
+        );
+
+        let shards = split_clock_mesh(&mesh, &mut rand::thread_rng()).unwrap();
+
+        assert!(shards.len() >= 2);
+        assert_eq!(shards.len(), 3);
+        assert!(shards.iter().all(|shard| {
+            shard
+                .mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .unwrap()
+                .len()
+                == 3
+        }));
+    }
+
+    #[test]
+    fn hand_targets_are_exact_and_rotate_clockwise_with_a_full_turn() {
+        let base_rotation = Quat::from_rotation_x((-43.7_f32).to_radians());
+        let angles = (0..MENU_ITEM_COUNT)
+            .map(hand_selection_angle_degrees)
+            .collect::<Vec<_>>();
+
+        assert_eq!(angles, vec![0.0, 45.0, 85.0]);
+        assert!(angles.iter().all(|angle| (0.0..90.0).contains(angle)));
+
+        let first = hand_local_angle_degrees(0, base_rotation);
+        assert!((hand_display_angle_degrees(first, base_rotation) - 0.0).abs() < 0.001);
+
+        let second = hand_rotation_target_degrees(first, 1, base_rotation);
+        assert!((second - first + 405.0).abs() < 0.001);
+        assert!((hand_display_angle_degrees(second, base_rotation) - 45.0).abs() < 0.001);
+
+        let third = hand_rotation_target_degrees(second, 2, base_rotation);
+        assert!((third - second + 400.0).abs() < 0.001);
+        assert!((hand_display_angle_degrees(third, base_rotation) - 85.0).abs() < 0.001);
+
+        let wrapped = hand_rotation_target_degrees(third, 0, base_rotation);
+        assert!((wrapped - third + 635.0).abs() < 0.001);
+        assert!((hand_display_angle_degrees(wrapped, base_rotation) - 0.0).abs() < 0.001);
+        assert!((interpolate_hand_rotation_degrees(third, wrapped, 1.0) - wrapped).abs() < 0.001);
+    }
+
+    #[test]
+    fn clicking_the_start_button_starts_the_game() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<NextState<AppState>>()
+            .init_resource::<MenuSelection>()
+            .init_resource::<ClockBreakAnimation>()
+            .add_message::<AppExit>()
+            .add_systems(Update, menu_input);
+
+        app.update();
+        let button = app
+            .world_mut()
+            .spawn((MainMenuButton { index: 0 }, Button, Interaction::None))
+            .id();
+        app.update();
+        *app.world_mut().get_mut::<Interaction>(button).unwrap() = Interaction::Pressed;
+        app.update();
+
+        assert!(matches!(
+            app.world().resource::<NextState<AppState>>(),
+            NextState::Pending(AppState::Loading)
+        ));
+    }
+
+    #[test]
+    fn changing_the_keyboard_selection_reverses_the_clock_break_animation() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<NextState<AppState>>()
+            .init_resource::<MenuSelection>()
+            .init_resource::<ClockBreakAnimation>()
+            .add_message::<AppExit>()
+            .add_systems(Update, menu_input);
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowDown);
+        app.update();
+
+        assert_eq!(app.world().resource::<MenuSelection>().index, 1);
+        assert!(app.world().resource::<ClockBreakAnimation>().reversing);
     }
 }

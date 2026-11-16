@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::gameplay::components::PauseMenuState;
 use bevy::prelude::*;
-use bevy::window::CursorOptions;
+use bevy::window::{CursorGrabMode, CursorOptions};
 
 pub struct CursorPlugin;
 impl Plugin for CursorPlugin {
@@ -18,13 +18,13 @@ impl Plugin for CursorPlugin {
 
 fn cursor_hide(mut cursor_options: Query<&mut CursorOptions>) {
     if let Ok(mut cursor_option) = cursor_options.single_mut() {
-        cursor_option.visible = false;
+        set_gameplay_cursor_mode(&mut cursor_option, false);
     }
 }
 
 fn cursor_show(mut cursor_options: Query<&mut CursorOptions>) {
     if let Ok(mut cursor_option) = cursor_options.single_mut() {
-        cursor_option.visible = true;
+        set_menu_cursor_mode(&mut cursor_option);
     }
 }
 
@@ -33,6 +33,42 @@ fn update_cursor_visible(
     pause: Res<PauseMenuState>,
 ) {
     if let Ok(mut cursor_option) = cursor_options.single_mut() {
-        cursor_option.visible = pause.open;
+        set_gameplay_cursor_mode(&mut cursor_option, pause.open);
+    }
+}
+
+fn set_gameplay_cursor_mode(cursor_options: &mut CursorOptions, pause_open: bool) {
+    cursor_options.visible = pause_open;
+    cursor_options.grab_mode = if pause_open {
+        CursorGrabMode::None
+    } else {
+        CursorGrabMode::Locked
+    };
+}
+
+fn set_menu_cursor_mode(cursor_options: &mut CursorOptions) {
+    cursor_options.visible = true;
+    cursor_options.grab_mode = CursorGrabMode::None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gameplay_cursor_stays_in_window_and_restores_menu_behavior() {
+        let mut cursor_options = CursorOptions::default();
+
+        set_gameplay_cursor_mode(&mut cursor_options, false);
+        assert!(!cursor_options.visible);
+        assert_eq!(cursor_options.grab_mode, CursorGrabMode::Locked);
+
+        set_gameplay_cursor_mode(&mut cursor_options, true);
+        assert!(cursor_options.visible);
+        assert_eq!(cursor_options.grab_mode, CursorGrabMode::None);
+
+        set_menu_cursor_mode(&mut cursor_options);
+        assert!(cursor_options.visible);
+        assert_eq!(cursor_options.grab_mode, CursorGrabMode::None);
     }
 }

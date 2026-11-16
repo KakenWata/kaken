@@ -3,9 +3,7 @@ use super::*;
 pub mod attack;
 mod behavior;
 pub mod presentation;
-pub(crate) use behavior::{
-    cooldown_scale, get_pattern_by_act, select_attack_pattern, update_dragon_behavior,
-};
+pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior};
 pub use presentation::{PlaceholderAnimator, update_placeholder_animator};
 
 // ============================================================================
@@ -137,6 +135,8 @@ pub struct DragonActCues {
     pub telegraph_done: bool,
     /// この Attack で攻撃エンティティ・攻撃音を出したか。
     pub attack_done: bool,
+    /// Breath のテレグラフ開始時に固定した着弾位置。
+    pub locked_target: Option<Vec3>,
 }
 
 impl Default for DragonBehavior {

@@ -3,8 +3,7 @@ pub mod damage;
 
 // Re-export combat types for backward compatibility
 pub use super::combat::{
-    ATTACK_MAX_COOLDOWN, CombatState, DODGE_MAX_COOLDOWN, GUARD_LEVEL1_REDUCTION,
-    GUARD_LEVEL2_REDUCTION, GUARD_LEVEL3_REDUCTION, GUARD_MAX_COOLDOWN, GuardLevel,
+    ATTACK_MAX_COOLDOWN, CombatState, DODGE_MAX_COOLDOWN, GUARD_MAX_COOLDOWN, GuardLevel,
     MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_DAMAGE_MULTIPLIER, SPRINT_MAX_COOLDOWN,
     calculate_guard_damage_reduction,
 };
@@ -45,8 +44,8 @@ impl Character {
     pub fn new(
         hp: i32,
         max_hp: i32,
-        mp: i32,
-        max_mp: i32,
+        _mp: i32,
+        _max_mp: i32,
         skill_num: usize,
         damage_detection_scale: Vec3,
         team: damage::Team,

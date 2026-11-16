@@ -279,17 +279,21 @@ pub fn setup_game(
     // Player Spawn (Solo)
     // ---------------------------------------------------------------------------
 
+    let player_spawn_position = Vec3::new(0.0, -7.98, 5.0);
     let player_entity = commands
         .spawn((
             GameplayEntity,
             Player,
             LocalPlayer,
+            super::player::PlayerRecoveryCheckpoint {
+                position: player_spawn_position,
+            },
             LookAngles {
                 yaw: 0.0,
                 pitch: 0.0,
             },
             // Match the collider bottom to the arena floor at the spawn point.
-            Transform::from_xyz(0.0, -7.98, 5.0),
+            Transform::from_translation(player_spawn_position),
             GlobalTransform::default(), // world position for attack zone checks
             RigidBody::Dynamic,
             Collider::capsule(

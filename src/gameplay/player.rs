@@ -32,12 +32,21 @@ const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
 const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
 const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
 const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.28;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.8;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.015;
 const PLAYER_STEP_PROBE_HEIGHT: f32 = 0.04;
-const PLAYER_STEP_PROBE_FORWARD: f32 = 0.42;
+const PLAYER_STEP_PROBE_FORWARD: f32 = 0.9;
 const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.75;
-const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.05;
+const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.3;
+const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.9;
+const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 1.0;
+const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
+const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
+
+#[derive(Component)]
+pub(super) struct PlayerRecoveryCheckpoint {
+    pub(super) position: Vec3,
+}
 
 fn is_player_walkable_surface(name: &Name) -> bool {
     super::map::is_floor(name) || name.as_str() == "ElevatorTransport"
@@ -146,6 +155,88 @@ pub(super) fn stabilize_grounded_vertical_motion(
             velocity.y = 0.0;
         }
     }
+}
+
+pub(super) fn recover_players_from_falls(
+    mut players: ParamSet<(
+        Query<
+            (
+                Entity,
+                &mut Position,
+                &mut Transform,
+                &mut LinearVelocity,
+                &mut PlayerRecoveryCheckpoint,
+                Option<&super::scene::PlayerColliderInitialized>,
+            ),
+            With<Player>,
+        >,
+        SpatialQuery,
+    )>,
+    names: Query<&Name>,
+) {
+    let player_states = players
+        .p0()
+        .iter()
+        .map(|(entity, position, _, _, checkpoint, collider_info)| {
+            (
+                entity,
+                position.0,
+                checkpoint.position,
+                collider_info.map(|info| info.half_height),
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut recoveries = Vec::new();
+    let mut checkpoint_updates = Vec::new();
+
+    for (entity, current_position, checkpoint, collider_half_height) in player_states {
+        if should_recover_player_from_fall(current_position, checkpoint) {
+            recoveries.push((entity, checkpoint));
+            continue;
+        }
+
+        let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let ray_origin = player_ground_ray_origin_with_height(current_position, half_height);
+        let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+        let grounded = players
+            .p1()
+            .cast_ray_predicate(
+                ray_origin,
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &filter,
+                &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+            )
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+
+        if grounded && current_position.y >= checkpoint.y - PLAYER_CHECKPOINT_MAX_DROP {
+            checkpoint_updates.push((entity, current_position));
+        }
+    }
+
+    for (entity, target) in recoveries {
+        if let Ok((_, mut position, mut transform, mut velocity, _, _)) =
+            players.p0().get_mut(entity)
+        {
+            position.0 = target;
+            transform.translation = target;
+            velocity.x = 0.0;
+            velocity.y = 0.0;
+            velocity.z = 0.0;
+        }
+    }
+
+    for (entity, safe_position) in checkpoint_updates {
+        if let Ok((_, _, _, _, mut checkpoint, _)) = players.p0().get_mut(entity) {
+            checkpoint.position = safe_position;
+        }
+    }
+}
+
+fn should_recover_player_from_fall(current_position: Vec3, checkpoint: Vec3) -> bool {
+    !current_position.is_finite()
+        || current_position.y < checkpoint.y - PLAYER_FALL_RECOVERY_DISTANCE
 }
 
 pub(super) fn step_up_small_obstacles(
@@ -396,7 +487,16 @@ impl Default for PlayerFootstepTimer {
 }
 
 fn is_stone_surface(name: &str) -> bool {
-    name.to_ascii_lowercase().contains("stone")
+    let name_lower = name.to_ascii_lowercase();
+    // stone_rockはstoneの足音を再生
+    name_lower.contains("stone") || name_lower.contains("stone_rock")
+}
+
+fn is_ground_surface(name: &str) -> bool {
+    let name_lower = name.to_ascii_lowercase();
+    // ground_grassはgroundの足音を再生
+    // grass_cardもgroundとして扱う
+    name_lower.contains("ground") || name_lower.contains("ground_grass") || name_lower.contains("grass")
 }
 
 pub(super) fn player_footsteps(
@@ -465,13 +565,23 @@ pub(super) fn player_footsteps(
         return;
     }
 
-    let is_stone = name_query
-        .get(hit.entity)
-        .is_ok_and(|name| is_stone_surface(name.as_str()));
+    let surface_name = name_query.get(hit.entity).ok().map(|n| n.as_str().to_string());
+    let is_stone = surface_name
+        .as_ref()
+        .is_some_and(|name| is_stone_surface(name));
+
+    let is_ground = surface_name
+        .as_ref()
+        .is_some_and(|name| is_ground_surface(name.as_str()));
+
+    info!("[Footstep] Surface: {:?}, is_stone: {}, is_ground: {}", surface_name, is_stone, is_ground);
 
     if is_stone {
         play_footstep_stone(&sound_assets, &sound_settings, &audio);
+    } else if is_ground {
+        play_footstep_ground(&sound_assets, &sound_settings, &audio);
     } else {
+        // デフォルトはgroundの足音
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     }
 }
@@ -585,7 +695,13 @@ fn apply_network_input_with_delta(
     };
 
     if grounded && input.jump {
-        velocity.y = JUMP_SPEED;
+        let horizontal_speed = (velocity.x * velocity.x + velocity.z * velocity.z).sqrt();
+        let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
+            JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
+        } else {
+            JUMP_SPEED
+        };
+        velocity.y = jump_speed;
     }
 }
 
@@ -883,6 +999,41 @@ mod tests {
     }
 
     #[test]
+    fn falling_player_returns_to_last_safe_position() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+            PhysicsPlugins::default(),
+        ))
+        .init_asset::<Mesh>()
+        .add_systems(Update, recover_players_from_falls);
+        let checkpoint = Vec3::new(10.0, 8.0, 4.0);
+        let entity = app
+            .world_mut()
+            .spawn((
+                Player,
+                Position(Vec3::new(2.0, 1.0, 3.0)),
+                Transform::from_xyz(2.0, 1.0, 3.0),
+                LinearVelocity(Vec3::new(1.0, -2.0, 3.0)),
+                PlayerRecoveryCheckpoint {
+                    position: checkpoint,
+                },
+            ))
+            .id();
+
+        app.update();
+
+        let world = app.world();
+        assert_eq!(world.get::<Position>(entity).unwrap().0, checkpoint);
+        assert_eq!(
+            world.get::<Transform>(entity).unwrap().translation,
+            checkpoint
+        );
+        assert_eq!(world.get::<LinearVelocity>(entity).unwrap().0, Vec3::ZERO);
+    }
+
+    #[test]
     fn movement_chooses_idle_walk_or_sprint_regardless_of_direction() {
         assert_eq!(
             select_player_animation(CombatState::Idle, 0.0, true,),
@@ -1036,10 +1187,31 @@ mod tests {
     }
 
     #[test]
-    fn elevator_top_is_ground_but_its_vertical_rim_is_not() {
+    fn elevator_and_dragon_island_surfaces_are_walkable_but_the_rim_is_not() {
         assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
         assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
+        assert!(is_player_walkable_surface(&Name::new("平面.027")));
+        assert!(is_player_walkable_surface(&Name::new("円柱.001")));
+        assert!(is_player_walkable_surface(&Name::new("goal")));
         assert!(!is_player_walkable_surface(&Name::new("elevator")));
         assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));
+    }
+
+    #[test]
+    fn fall_recovery_waits_until_the_player_is_well_below_the_checkpoint() {
+        let checkpoint = Vec3::new(4.0, 12.0, 7.0);
+
+        assert!(!should_recover_player_from_fall(
+            Vec3::new(4.0, 6.1, 7.0),
+            checkpoint,
+        ));
+        assert!(should_recover_player_from_fall(
+            Vec3::new(4.0, 5.9, 7.0),
+            checkpoint,
+        ));
+        assert!(should_recover_player_from_fall(
+            Vec3::new(f32::NAN, 0.0, 0.0),
+            checkpoint,
+        ));
     }
 }

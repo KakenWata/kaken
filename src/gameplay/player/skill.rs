@@ -5,6 +5,7 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_combat_wind_cut, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
+use avian3d::prelude::Position;
 
 // ============================================================================
 // Skill Constants
@@ -28,7 +29,7 @@ pub fn act_player_skill(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
-    mut query: Query<(Entity, &mut Transform, &mut Character), With<Player>>,
+    mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
     dragon_query: Query<Entity, With<crate::gameplay::Dragon>>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -45,7 +46,8 @@ pub fn act_player_skill(
 
     let bindings = &settings.key_bindings;
 
-    for (player_entity, transform, mut character_data) in &mut query {
+    for (player_entity, position, transform, mut character_data) in &mut query {
+        let skill_transform = skill_origin_transform(position, transform);
         // ============================================================
         // Skill A - Homing Ice Swords
         // ============================================================
@@ -71,7 +73,7 @@ pub fn act_player_skill(
                 attack::spawn_homing_sword(
                     &mut commands,
                     &asset_server,
-                    &transform,
+                    &skill_transform,
                     target_entity,
                     sword_index,
                 );
@@ -104,7 +106,7 @@ pub fn act_player_skill(
                 &mut commands,
                 &mut meshes,
                 &mut materials,
-                &transform,
+                &skill_transform,
                 player_entity,
             );
 
@@ -151,6 +153,12 @@ pub fn act_player_skill(
             _ => {}
         }
     }
+}
+
+fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
+    let mut skill_transform = *transform;
+    skill_transform.translation = position.0;
+    skill_transform
 }
 
 /// Advances combat cooldowns and returns expired attack combos to Idle.
@@ -312,6 +320,18 @@ mod tests {
         assert_eq!(character.guard_cooldown, 0.0);
         assert_eq!(character.sprint_cooldown, 0.0);
         assert_eq!(character.dodge_cooldown, 0.25);
+    }
+
+    #[test]
+    fn skill_spawn_transform_uses_physics_position() {
+        let physics_position = Vec3::new(4.0, 7.0, -2.0);
+        let transform =
+            Transform::from_xyz(1.0, 2.0, 3.0).with_rotation(Quat::from_rotation_y(0.5));
+
+        let skill_transform = skill_origin_transform(&Position(physics_position), &transform);
+
+        assert_eq!(skill_transform.translation, physics_position);
+        assert_eq!(skill_transform.rotation, transform.rotation);
     }
 
     #[test]

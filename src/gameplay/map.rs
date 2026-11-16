@@ -28,7 +28,20 @@ pub(super) struct MapColliderSourceProcessed;
 
 pub(super) fn is_floor(name: &Name) -> bool {
     let n = name.as_str();
-    n.contains("geometry_520") || n.contains("geometry_521") || n.starts_with("Landscape")
+    // grass_cardは当たり判定を無効化
+    if n.contains("grass_card") {
+        return false;
+    }
+    // goalは当たり判定を無効化
+    if n == "goal" {
+        return false;
+    }
+    n.contains("geometry_520")
+        || n.contains("geometry_521")
+        || n.starts_with("Landscape")
+        || n.starts_with("平面")
+        || n.contains("ground")
+        || n == "円柱.001"
 }
 
 fn is_moving_platform_collider(name: &Name) -> bool {
@@ -342,6 +355,12 @@ pub(super) fn manage_map_proximity_colliders(
         let Some(name) = name else {
             continue;
         };
+
+        // grass_cardは当たり判定を生成しない
+        if name.as_str().to_ascii_lowercase().contains("grass_card") {
+            commands.entity(entity).insert(MapColliderSourceProcessed);
+            continue;
+        }
 
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
