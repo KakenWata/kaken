@@ -32,14 +32,16 @@ const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
 const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
 const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
 const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.8;
-const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.015;
-const PLAYER_STEP_PROBE_HEIGHT: f32 = 0.04;
-const PLAYER_STEP_PROBE_FORWARD: f32 = 0.9;
-const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.75;
-const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.3;
-const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.9;
-const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 1.0;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 1.2;
+const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.05;
+const PLAYER_STEP_PROBE_HEIGHT: f32 = 0.08;
+const PLAYER_STEP_PROBE_FORWARD: f32 = 1.3;
+const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.9;
+const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.8;
+const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
+const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
+const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.3;
+const PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER: f32 = 1.5;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
 
@@ -408,7 +410,28 @@ pub(super) fn player_move(
             look_pitch_delta: 0.0,
         };
 
-        if input.jump
+        // Dash jump: jump + dash + movement = higher jump with dash speed
+        if input.jump && input.dash && (input.forward || input.backward || input.left || input.right) && character.combat_state == CombatState::Idle && character.dodge_cooldown <= 0.0 {
+            let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
+            velocity.y = jump_speed;
+            
+            // Apply dash impulse to existing velocity instead of replacing it
+            let camera_rotation = Quat::from_rotation_y(look.yaw);
+            let forward = camera_rotation * Vec3::NEG_Z;
+            let right = camera_rotation * Vec3::X;
+            
+            let mut move_dir = Vec3::ZERO;
+            if input.forward { move_dir += forward; }
+            if input.backward { move_dir -= forward; }
+            if input.left { move_dir -= right; }
+            if input.right { move_dir += right; }
+            
+            let dir = move_dir.normalize_or_zero();
+            velocity.x += dir.x * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
+            velocity.z += dir.z * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
+        }
+        // JUST dodge: jump + movement (without dash) = roll
+        else if input.jump
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
@@ -695,7 +718,11 @@ fn apply_network_input_with_delta(
     };
 
     if grounded && input.jump {
-        let horizontal_speed = (velocity.x * velocity.x + velocity.z * velocity.z).sqrt();
+        let horizontal_speed = if move_dir.length() > 0.0 {
+            speed
+        } else {
+            0.0
+        };
         let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
             JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
         } else {
