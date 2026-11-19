@@ -394,9 +394,10 @@ pub fn initialize_elevator(
         return;
     };
 
-    // goalオブジェクトを見えなくして当たり判定を無効にする
     if let Some(goal_entity) = nodes.iter().find_map(|(entity, name, _)| {
-        if name.as_str() == ELEVATOR_END_VISUAL && !is_under_root(entity, collider_scene.0, &parents) {
+        if name.as_str() == ELEVATOR_END_VISUAL
+            && !is_under_root(entity, collider_scene.0, &parents)
+        {
             Some(entity)
         } else {
             None
@@ -407,7 +408,6 @@ pub fn initialize_elevator(
     }
 
     let start = visual_global.translation();
-    // goalオブジェクトの位置を目的地として使用
     let destination = end_visual.map_or_else(
         || {
             log_missing_nodes_once(

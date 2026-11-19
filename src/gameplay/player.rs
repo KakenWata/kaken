@@ -24,7 +24,6 @@ pub(super) mod walking_bob_test;
 
 const PLAYER_MOVEMENT_ACCELERATION: f32 = 18.0;
 const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
-const PLAYER_DODGE_JUMP_MULTIPLIER: f32 = 0.5;
 const PLAYER_GROUND_STICK_RAY_START: f32 = 0.1;
 const PLAYER_GROUND_STICK_MAX_GAP: f32 = 0.3;
 const PLAYER_GROUND_STICK_MAX_PENETRATION: f32 = 0.02;
@@ -40,7 +39,7 @@ const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.9;
 const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.8;
 const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
 const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
-const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.3;
+const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.7;
 const PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER: f32 = 1.5;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
@@ -337,7 +336,6 @@ pub(super) fn step_up_small_obstacles(
         {
             position.0.y = target_y;
             transform.translation.y = target_y;
-            velocity.y = 0.0;
         }
     }
 }
@@ -411,21 +409,34 @@ pub(super) fn player_move(
         };
 
         // Dash jump: jump + dash + movement = higher jump with dash speed
-        if input.jump && input.dash && (input.forward || input.backward || input.left || input.right) && character.combat_state == CombatState::Idle && character.dodge_cooldown <= 0.0 {
+        if input.jump
+            && input.dash
+            && (input.forward || input.backward || input.left || input.right)
+            && character.combat_state == CombatState::Idle
+            && character.dodge_cooldown <= 0.0
+        {
             let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
             velocity.y = jump_speed;
-            
+
             // Apply dash impulse to existing velocity instead of replacing it
             let camera_rotation = Quat::from_rotation_y(look.yaw);
             let forward = camera_rotation * Vec3::NEG_Z;
             let right = camera_rotation * Vec3::X;
-            
+
             let mut move_dir = Vec3::ZERO;
-            if input.forward { move_dir += forward; }
-            if input.backward { move_dir -= forward; }
-            if input.left { move_dir -= right; }
-            if input.right { move_dir += right; }
-            
+            if input.forward {
+                move_dir += forward;
+            }
+            if input.backward {
+                move_dir -= forward;
+            }
+            if input.left {
+                move_dir -= right;
+            }
+            if input.right {
+                move_dir += right;
+            }
+
             let dir = move_dir.normalize_or_zero();
             velocity.x += dir.x * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
             velocity.z += dir.z * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
@@ -465,32 +476,37 @@ pub(super) fn player_move(
 
                 velocity.z = dir.z * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
 
-                velocity.y = JUMP_SPEED * PLAYER_DODGE_JUMP_MULTIPLIER;
+                // JUST dodge is an intentional evasion entry (jump + movement), so keep it
+                // distinct from the dash jump. Give it the same full upward strength as a
+                // normal jump so that jumping while moving no longer turns into a weak hop.
+                velocity.y = JUMP_SPEED;
             }
         }
 
-        if character.combat_state != CombatState::Dodging {
-            let half_height = collider_info
-                .map(|info| info.half_height)
-                .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
-            let movement_speed = walking_bob_test
-                .as_deref()
-                .and_then(walking_bob_test::WalkingBobTest::movement_speed)
-                .unwrap_or(MOVE_SPEED);
+        // Keep calling apply_network_input_with_delta after the JUST dodge branch so that
+        // the grounded jump (velocity.y setting) is still applied based on ground detection.
+        // This ensures the player jumps upward properly even when touching a wall from the front,
+        // as long as they are grounded.
+        let half_height = collider_info
+            .map(|info| info.half_height)
+            .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let movement_speed = walking_bob_test
+            .as_deref()
+            .and_then(walking_bob_test::WalkingBobTest::movement_speed)
+            .unwrap_or(MOVE_SPEED);
 
-            apply_network_input_with_delta(
-                player_entity,
-                &mut transform,
-                &mut velocity,
-                &mut look,
-                input,
-                &spatial_query,
-                delta_secs,
-                half_height,
-                movement_speed,
-                Some(&names),
-            );
-        }
+        apply_network_input_with_delta(
+            player_entity,
+            &mut transform,
+            &mut velocity,
+            &mut look,
+            input,
+            &spatial_query,
+            delta_secs,
+            half_height,
+            movement_speed,
+            Some(&names),
+        );
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
             let target_rotation = Quat::from_rotation_y(target_yaw);
 
@@ -511,15 +527,17 @@ impl Default for PlayerFootstepTimer {
 
 fn is_stone_surface(name: &str) -> bool {
     let name_lower = name.to_ascii_lowercase();
-    // stone_rockはstoneの足音を再生
+    // stone_rock produces stone footstep sounds
     name_lower.contains("stone") || name_lower.contains("stone_rock")
 }
 
 fn is_ground_surface(name: &str) -> bool {
     let name_lower = name.to_ascii_lowercase();
-    // ground_grassはgroundの足音を再生
-    // grass_cardもgroundとして扱う
-    name_lower.contains("ground") || name_lower.contains("ground_grass") || name_lower.contains("grass")
+    // ground_grass produces ground footstep sounds
+    // grass_card is also treated as ground
+    name_lower.contains("ground")
+        || name_lower.contains("ground_grass")
+        || name_lower.contains("grass")
 }
 
 pub(super) fn player_footsteps(
@@ -588,7 +606,10 @@ pub(super) fn player_footsteps(
         return;
     }
 
-    let surface_name = name_query.get(hit.entity).ok().map(|n| n.as_str().to_string());
+    let surface_name = name_query
+        .get(hit.entity)
+        .ok()
+        .map(|n| n.as_str().to_string());
     let is_stone = surface_name
         .as_ref()
         .is_some_and(|name| is_stone_surface(name));
@@ -597,14 +618,17 @@ pub(super) fn player_footsteps(
         .as_ref()
         .is_some_and(|name| is_ground_surface(name.as_str()));
 
-    info!("[Footstep] Surface: {:?}, is_stone: {}, is_ground: {}", surface_name, is_stone, is_ground);
+    info!(
+        "[Footstep] Surface: {:?}, is_stone: {}, is_ground: {}",
+        surface_name, is_stone, is_ground
+    );
 
     if is_stone {
         play_footstep_stone(&sound_assets, &sound_settings, &audio);
     } else if is_ground {
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     } else {
-        // デフォルトはgroundの足音
+        // Default is ground footstep sound
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     }
 }
@@ -718,11 +742,7 @@ fn apply_network_input_with_delta(
     };
 
     if grounded && input.jump {
-        let horizontal_speed = if move_dir.length() > 0.0 {
-            speed
-        } else {
-            0.0
-        };
+        let horizontal_speed = if move_dir.length() > 0.0 { speed } else { 0.0 };
         let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
             JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
         } else {
@@ -1218,7 +1238,7 @@ mod tests {
         assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
         assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
         assert!(is_player_walkable_surface(&Name::new("平面.027")));
-        assert!(is_player_walkable_surface(&Name::new("円柱.001")));
+        assert!(is_player_walkable_surface(&Name::new("�?柱.001")));
         assert!(is_player_walkable_surface(&Name::new("goal")));
         assert!(!is_player_walkable_surface(&Name::new("elevator")));
         assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));

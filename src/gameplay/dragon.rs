@@ -31,10 +31,6 @@ pub const TAIL_SWEEP_COOLDOWN: f32 = 4.0;
 pub const TAIL_SWEEP_DAMAGE: i32 = 25;
 pub const TAIL_SWEEP_RANGE: f32 = 8.0;
 
-// ============================================================================
-// DragonAct: 挙動の宣言（将来の RiggedAnimator 差し替え用）
-// ============================================================================
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragonAct {
     Idle,
@@ -47,7 +43,7 @@ pub enum DragonAct {
 }
 
 // ============================================================================
-// AttackPattern: 攻撃パターンデータ
+// AttackPattern
 // ============================================================================
 
 #[derive(Clone, Debug)]
