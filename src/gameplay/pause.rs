@@ -10,11 +10,11 @@ use crate::menu::settings::{
 };
 
 // ---------------------------------------------------------------------------
-// Pause Menu Setup
+// ポーズメニューのセットアップ
 // ---------------------------------------------------------------------------
 
 pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
-    // Settings panel
+    // 設定パネル
     commands
         .spawn((
             GameplayEntity,
@@ -29,7 +29,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
             create_settings_panel(parent, &ui_font);
         });
 
-    // Pause menu
+    // ポーズメニュー
     commands
         .spawn((
             GameplayEntity,
@@ -61,7 +61,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                     BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.6)),
                 ))
                 .with_children(|panel| {
-                    // Title
+                    // タイトル
                     panel.spawn((
                         Text::new("PAUSED"),
                         TextFont {
@@ -76,7 +76,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                         },
                     ));
 
-                    // Resume
+                    // 再開
                     panel.spawn((
                         PauseResumeButton,
                         Button,
@@ -99,7 +99,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                         )],
                     ));
 
-                    // Settings
+                    // 設定
                     panel.spawn((
                         PauseSettingsButton,
                         Button,
@@ -122,7 +122,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                         )],
                     ));
 
-                    // Home
+                    // ホーム
                     panel.spawn((
                         PauseHomeButton,
                         Button,
@@ -145,7 +145,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
                         )],
                     ));
 
-                    // Quit
+                    // 終了
                     panel.spawn((
                         PauseQuitButton,
                         Button,
@@ -172,7 +172,7 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
 }
 
 // ---------------------------------------------------------------------------
-// Gameplay Cleanup
+// ゲームプレイのクリーンアップ
 // ---------------------------------------------------------------------------
 
 pub(super) fn cleanup_gameplay(
@@ -199,7 +199,7 @@ pub(super) fn cleanup_gameplay(
 }
 
 // ---------------------------------------------------------------------------
-// Pause Toggle
+// ポーズ切り替え
 // ---------------------------------------------------------------------------
 
 pub(super) fn toggle_pause_menu(
@@ -213,7 +213,7 @@ pub(super) fn toggle_pause_menu(
         return;
     }
 
-    // If settings are open, return to pause menu.
+    // 設定が開いている場合はポーズメニューに戻る。
     if let Some(mut settings_visibility) = settings_query
         .iter_mut()
         .find(|visibility| **visibility != Visibility::Hidden)
@@ -224,7 +224,7 @@ pub(super) fn toggle_pause_menu(
             *visibility = Visibility::Visible;
         }
 
-        // Still paused.
+        // ポーズ継続中。
         pause_menu.open = true;
 
         if let Ok(mut camera) = camera_query.single_mut() {
@@ -234,7 +234,7 @@ pub(super) fn toggle_pause_menu(
         return;
     }
 
-    // Toggle pause.
+    // ポーズを切り替える。
     pause_menu.open = !pause_menu.open;
 
     if let Ok(mut visibility) = menu_query.single_mut() {
@@ -245,7 +245,7 @@ pub(super) fn toggle_pause_menu(
         };
     }
 
-    // true = paused, false = gameplay active.
+    // true = ポーズ中、false = ゲームプレイ中。
     if let Ok(mut camera) = camera_query.single_mut() {
         camera.cursor_lock_active = pause_menu.open;
     }
@@ -263,7 +263,7 @@ pub(super) fn sync_physics_with_pause_menu(
 }
 
 // ---------------------------------------------------------------------------
-// Pause Menu Buttons
+// ポーズメニューのボタン
 // ---------------------------------------------------------------------------
 
 pub(super) fn pause_menu_buttons(
@@ -304,14 +304,14 @@ pub(super) fn pause_menu_buttons(
                 if resume.is_some() {
                     *color = BackgroundColor(Color::srgb(0.15, 0.55, 0.3));
 
-                    // Close pause menu.
+                    // ポーズメニューを閉じる。
                     pause_menu.open = false;
 
                     if let Ok(mut visibility) = menu_query.single_mut() {
                         *visibility = Visibility::Hidden;
                     }
 
-                    // Resume camera control.
+                    // カメラ操作を再開する。
                     if let Ok(mut camera) = camera_query.single_mut() {
                         camera.cursor_lock_active = false;
                     }
@@ -326,7 +326,7 @@ pub(super) fn pause_menu_buttons(
                         *visibility = Visibility::Visible;
                     }
 
-                    // Keep gameplay paused while settings are open.
+                    // 設定を開いている間もゲームプレイはポーズしたままにする。
                     if let Ok(mut camera) = camera_query.single_mut() {
                         camera.cursor_lock_active = true;
                     }
@@ -363,7 +363,7 @@ pub(super) fn pause_menu_buttons(
 }
 
 // ---------------------------------------------------------------------------
-// Settings Back Button
+// 設定の戻るボタン
 // ---------------------------------------------------------------------------
 
 pub(super) fn pause_settings_back_button(
@@ -386,7 +386,7 @@ pub(super) fn pause_settings_back_button(
             *visibility = Visibility::Visible;
         }
 
-        // Returning from settings does not resume gameplay.
+        // 設定から戻ってもゲームプレイは再開しない。
         pause_menu.open = true;
 
         if let Ok(mut camera) = camera_query.single_mut() {
@@ -396,7 +396,7 @@ pub(super) fn pause_settings_back_button(
 }
 
 // ---------------------------------------------------------------------------
-// Tests
+// テスト
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]

@@ -22,19 +22,19 @@ pub struct PlayerColliderInitialized {
 const PLAYER_INITIAL_COLLIDER_RADIUS: f32 = 0.153;
 const PLAYER_INITIAL_COLLIDER_LENGTH: f32 = 0.786;
 
-/// When true, all StandardMaterials render double-sided to work around
-/// inconsistently oriented map normals. Set to `false` to restore backface
-/// culling (cheaper fragment shading, but some faces may become invisible).
+/// true の場合、マップの法線の向きが不揃いな問題を回避するため
+/// すべてのStandardMaterialを両面描画にする。`false` にすると背面カリングが
+/// 復活する（フラグメント負荷は減るが、一部の面が見えなくなる可能性がある）。
 const DOUBLE_SIDED_MAP_MATERIALS: bool = true;
 
-/// Disable backface culling for map materials to fix rendering issues
-/// when normals are not consistently oriented
+/// 法線の向きが一貫しないことによる描画不具合を修正するため、
+/// マップマテリアルの背面カリングを無効化する
 pub fn fix_map_materials(mut materials: ResMut<Assets<StandardMaterial>>) {
     if !DOUBLE_SIDED_MAP_MATERIALS {
         return;
     }
-    // Disable backface culling for all StandardMaterials
-    // This fixes the issue where some faces are not visible due to incorrect normals
+    // すべてのStandardMaterialの背面カリングを無効化する
+    // 法線が不正なために一部の面が見えなくなる問題を修正する
     for (_handle, material) in materials.iter_mut() {
         material.cull_mode = None;
     }
@@ -106,7 +106,7 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     info!("[Dragon] Spawned at elevator destination");
 }
 
-/// Creates the map, boss, player, and shared animation resources.
+/// マップ・ボス・プレイヤー・共有アニメーションリソースを生成する。
 pub fn setup_game(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -120,7 +120,7 @@ pub fn setup_game(
     pause_menu.open = false;
     dragon_encounter.spawned = false;
 
-    // Visual map
+    // 見た目用マップ
     commands.spawn((
         GameplayEntity,
         MapSceneRoot,
@@ -128,7 +128,7 @@ pub fn setup_game(
         Transform::IDENTITY,
     ));
 
-    // Collision map
+    // 当たり判定用マップ
     let collider_entity = commands
         .spawn((
             GameplayEntity,
@@ -141,7 +141,7 @@ pub fn setup_game(
 
     commands.insert_resource(MapColliderScene(collider_entity));
 
-    // Keep the automated combat harness independent of the elevator journey.
+    // 自動戦闘ハーネスをエレベーターの移動に依存させない。
     if selftest.is_some() {
         let _dragon_entity = commands
             .spawn((
@@ -149,7 +149,7 @@ pub fn setup_game(
                 Dragon,
                 WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
                 Transform::from_translation(SELFTEST_DRAGON_POSITION).with_scale(Vec3::splat(0.5)),
-                GlobalTransform::default(), // world position for attack zone checks
+                GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
                 RigidBody::Static,
                 dragon_collision_shape(),
                 super::character::Character::new(
@@ -158,11 +158,11 @@ pub fn setup_game(
                     100,
                     100,
                     2,
-                    // Hit volume (full size: width, height, depth) used by the attack
-                    // zone checks in damage.rs. The boss entity hovers at y = 10 and its
-                    // mesh is several units across, so the volume is tall enough to be
-                    // reached from the arena floor: it spans y = 0..20 around the
-                    // entity origin. See [B1] / [B5] in memo2.txt.
+                    // 攻撃判定ゾーンのチェック（damage.rs）で使うヒットボリューム
+                    // （全幅・全高・全奥行）。ボスのエンティティはy=10に浮いており、
+                    // メッシュは数ユニット四方あるため、アリーナの床から届くよう
+                    // 十分な高さを確保する：エンティティ原点の周囲y=0..20をカバー。
+                    // 詳細はmemo2.txtの[B1] / [B5]を参照。
                     Vec3::new(6.0, 20.0, 6.0),
                     super::character::damage::Team::Enemy,
                 ),
@@ -174,7 +174,7 @@ pub fn setup_game(
         dragon_encounter.spawned = true;
     }
 
-    // Sky
+    // 空
     let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
     commands.spawn((
         GameplayEntity,
@@ -193,7 +193,7 @@ pub fn setup_game(
         )),
     ));
 
-    // Lights
+    // ライト
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.6, 0.7, 1.0),
         brightness: 100.0,
@@ -210,7 +210,7 @@ pub fn setup_game(
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Player FBX clips are converted to GLB and share the Siroino/Mixamo rig.
+    // プレイヤーのFBXクリップはGLBに変換済みで、Siroino/Mixamoリグを共有する。
     let mut player_graph = AnimationGraph::new();
     let player_idle_node = player_graph.add_clip(
         asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_IDLE_ANIMATION_GLB)),
@@ -284,7 +284,7 @@ pub fn setup_game(
         player_idle_node, player_walk_node, player_sprint_node
     );
     // ---------------------------------------------------------------------------
-    // Player Spawn (Solo)
+    // プレイヤーのスポーン（ソロ）
     // ---------------------------------------------------------------------------
 
     let player_spawn_position = Vec3::new(0.0, -7.98, 5.0);
@@ -300,9 +300,9 @@ pub fn setup_game(
                 yaw: 0.0,
                 pitch: 0.0,
             },
-            // Match the collider bottom to the arena floor at the spawn point.
+            // コライダーの底面をスポーン地点のアリーナ床に合わせる。
             Transform::from_translation(player_spawn_position),
-            GlobalTransform::default(), // world position for attack zone checks
+            GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
             RigidBody::Dynamic,
             Collider::capsule(
                 PLAYER_INITIAL_COLLIDER_RADIUS,
@@ -321,17 +321,17 @@ pub fn setup_game(
                 100,
                 100,
                 2,
-                // Hit volume (full size: width, height, depth) used by the
-                // attack zone checks in damage.rs. Roughly a capsule around the
-                // player model, so boss attacks can reach the player body and
-                // not just its exact origin. See [B1] / [B5] in memo2.txt.
+                // 攻撃判定ゾーンのチェック（damage.rs）で使うヒットボリューム
+                // （全幅・全高・全奥行）。プレイヤーモデルをおおよそカプセル状に
+                // 囲む大きさで、ボスの攻撃がプレイヤーの原点だけでなく
+                // 体全体に届くようにする。詳細はmemo2.txtの[B1] / [B5]を参照。
                 Vec3::new(0.8, 1.8, 0.8),
                 super::character::damage::Team::Player,
             ),
         ))
         .id();
 
-    // Keep the imported armature upright while preserving its original model origin.
+    // 読み込んだアーマチュアを正立させつつ、元のモデル原点を維持する。
     commands.entity(player_entity).with_child((
         GameplayEntity,
         super::ik::PlayerVisualRoot,
@@ -342,7 +342,7 @@ pub fn setup_game(
 
     info!("[Scene] Player model spawned with animation graph");
 
-    // Camera is spawned by GameCameraPlugin
+    // カメラはGameCameraPluginがスポーンする
 }
 
 pub fn initialize_player_collider(

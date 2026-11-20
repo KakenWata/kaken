@@ -6,7 +6,7 @@ use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
 use bevy::prelude::*;
 
 // ============================================================================
-// Attack Constants
+// 攻撃定数
 // ============================================================================
 
 pub const HOMING_SWORD_DAMAGE: i32 = 25;
@@ -15,45 +15,44 @@ pub const COMBO_WINDOW: f32 = 0.9;
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
 pub const SWORD_ATTACK_DURATION: f32 = 0.3;
 
-/// Hit radius of the melee attack zone (around the sword position).
+/// 近接攻撃ゾーンのヒット半径（剣の位置を中心とする）。
 pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
-/// Distance in front of the player where the melee zone (and the sword mesh)
-/// is placed.
+/// 近接ゾーン（と剣メッシュ）をプレイヤーの前方に配置する距離。
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
 pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
 const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
 const SWORD_ATTACK_RETURN_START: f32 = 0.8;
-/// Hit radius of each homing sword (around the sword position).
+/// 各追尾剣のヒット半径（剣の位置を中心とする）。
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 
-// Sword entities are transform-driven hit-zone visuals, not physics bodies.
+// 剣エンティティはトランスフォーム駆動のヒットゾーン表示であり、物理ボディではない。
 
 #[derive(Component)]
 pub struct HomingSword {
     pub target: Entity,
 
-    /// Animation timer
+    /// アニメーションタイマー
     pub timer: Timer,
 
-    /// Total flight duration
+    /// 飛行の全時間
     pub duration: f32,
 
-    /// Height of the arc
+    /// 弧の高さ
     pub arc_radius: f32,
 
-    /// Position where the sword was spawned
+    /// 剣がスポーンした位置
     pub start_position: Vec3,
 
-    /// Control point used for the Bezier curve
+    /// ベジェ曲線に使う制御点
     pub control_position: Vec3,
 
-    /// Side offset (-1 / 0 / +1)
+    /// 左右のオフセット（-1 / 0 / +1）
     pub side_offset: f32,
 
-    /// Damage value
+    /// ダメージ値
     pub damage: i32,
 
-    /// Enemies already hit by this sword (one hit per target).
+    /// この剣がすでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
 }
 
@@ -63,7 +62,7 @@ pub struct SwordAttack {
     pub timer: Timer,
     pub damage: i32,
 
-    /// Enemies already hit by this attack (one hit per target).
+    /// この攻撃がすでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
 }
 
@@ -88,13 +87,13 @@ fn sword_attack_offset(progress: f32) -> Vec3 {
     }
 }
 
-/// Spawn a homing ice sword.
+/// 追尾する氷の剣を1本スポーンする。
 ///
-/// The sword:
-/// 1. Appears behind the player.
-/// 2. Is slightly offset to the left/right depending on index.
-/// 3. Moves along a curved Bezier trajectory.
-/// 4. Ends at the target.
+/// 剣は：
+/// 1. プレイヤーの後方に現れる。
+/// 2. インデックスに応じて左右にわずかにオフセットされる。
+/// 3. 曲線のベジェ軌道に沿って移動する。
+/// 4. ターゲットで終わる。
 ///
 pub fn spawn_homing_sword(
     commands: &mut Commands,
@@ -106,7 +105,7 @@ pub fn spawn_homing_sword(
     let sword_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
 
     // ------------------------------------------------------------
-    // Sword position around the player
+    // プレイヤー周りの剣の位置
     // ------------------------------------------------------------
 
     let side_offset = match sword_index {
@@ -116,15 +115,15 @@ pub fn spawn_homing_sword(
         _ => 0.0,
     };
 
-    // Spawn behind player
+    // プレイヤーの後方にスポーン
     let spawn_position = player_transform.translation
         + player_transform.back() * 1.5
         + player_transform.right() * side_offset
         + player_transform.up() * 0.6;
     commands.spawn((
-        // IMPORTANT:
-        // Without this the GLTF scene is loaded but not actually
-        // attached to the spawned entity.
+        // 重要：
+        // これがないとGLTFシーンは読み込まれるが、
+        // スポーンしたエンティティに実際には取り付けられない。
         WorldAssetRoot(sword_scene),
         GameplayEntity,
         Transform {
@@ -140,22 +139,22 @@ pub fn spawn_homing_sword(
 
             duration: HOMING_SWORD_DURATION,
 
-            // Height of the arc
+            // 弧の高さ
             arc_radius: 2.5,
 
             start_position: spawn_position,
 
-            // Temporary control position.
+            // 一時的な制御位置。
             //
-            // The actual target position is calculated during update.
+            // 実際のターゲット位置は更新時に計算される。
             control_position: spawn_position,
 
             side_offset,
 
             damage: HOMING_SWORD_DAMAGE,
 
-            // Damage is applied via the attack zone check in update_homing_swords
-            // (apply_zone_damage), not through physics collision. See damage.rs.
+            // ダメージは物理コリジョンではなく update_homing_swords 内の
+            // 攻撃ゾーンチェック（apply_zone_damage）で適用される。damage.rs を参照。
             hit: AttackHits {
                 targets: Vec::new(),
             },
@@ -163,16 +162,16 @@ pub fn spawn_homing_sword(
     ));
 }
 
-/// Update all homing ice swords.
+/// すべての追尾する氷の剣を更新する。
 ///
-/// Uses a quadratic Bezier curve:
+/// 二次ベジェ曲線を使う：
 ///
-/// P0 = start position
-/// P1 = control position
-/// P2 = target position
+/// P0 = 開始位置
+/// P1 = 制御点
+/// P2 = ターゲット位置
 ///
-/// This creates a visible arc instead of simply moving
-/// directly toward the target.
+/// これにより、ターゲットへ直進するのではなく
+/// 見た目の弧を描く動きになる。
 pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
@@ -181,7 +180,7 @@ pub fn update_homing_swords(
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
-    // Homing swords freeze with the rest of the game world ([B3]).
+    // 追尾剣は他のゲームワールドと共に凍結する（[B3]）。
     if pause_menu.open {
         return;
     }
@@ -190,7 +189,7 @@ pub fn update_homing_swords(
         homing.timer.tick(time.delta());
 
         // --------------------------------------------------------
-        // Get target transform
+        // ターゲットのトランスフォームを取得
         // --------------------------------------------------------
 
         let Ok(target_transform) = transform_query.get(homing.target) else {
@@ -201,44 +200,43 @@ pub fn update_homing_swords(
         let target_position = target_transform.translation;
 
         // --------------------------------------------------------
-        // Progress: 0.0 -> 1.0
+        // 進行度：0.0 -> 1.0
         // --------------------------------------------------------
 
         let progress = homing.timer.fraction();
 
         // --------------------------------------------------------
-        // Build Bezier control point
+        // ベジェの制御点を構築
         // --------------------------------------------------------
 
         //
-        // Direction from sword start to target.
+        // 剣の開始位置からターゲットへの方向。
         //
         let travel_direction = (target_position - homing.start_position).normalize_or_zero();
 
-        // Up direction
+        // 上方向
         let up = Vec3::Y;
 
-        // Side direction.
+        // 横方向。
         //
-        // This is used to make the 3 swords have slightly
-        // different trajectories.
+        // 3本の剣がわずかに異なる軌道を描くようにするために使う。
         let side = if travel_direction.length_squared() > 0.001 {
             travel_direction.cross(up).normalize_or_zero()
         } else {
             Vec3::X
         };
 
-        // Middle point between start and target
+        // 開始とターゲットの中間点
         let middle = homing.start_position + (target_position - homing.start_position) * 0.5;
 
-        // Create an arc.
+        // 弧を作る。
         //
-        // The center sword goes mostly upward.
-        // The side swords also get a sideways offset.
+        // 中央の剣は主に上向きに進む。
+        // 両側の剣にはさらに横方向のオフセットが加わる。
         homing.control_position = middle + up * homing.arc_radius + side * homing.side_offset * 1.5;
 
         // --------------------------------------------------------
-        // Quadratic Bezier
+        // 二次ベジェ
         // --------------------------------------------------------
 
         let p0 = homing.start_position;
@@ -254,10 +252,10 @@ pub fn update_homing_swords(
         transform.translation = position;
 
         // --------------------------------------------------------
-        // Attack zone check
+        // 攻撃ゾーンチェック
         // --------------------------------------------------------
-        // Damage enemies within reach of the sword position.
-        // One hit per target per sword (see damage.rs apply_zone_damage).
+        // 剣の位置の届く範囲にいる敵にダメージ。
+        // 剣ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
         let damage = homing.damage;
         apply_zone_damage(
             &mut homing.hit,
@@ -269,13 +267,12 @@ pub fn update_homing_swords(
         );
 
         // --------------------------------------------------------
-        // Sword rotation
+        // 剣の回転
         // --------------------------------------------------------
 
-        // Calculate the next point on the curve.
+        // 曲線上の次の点を計算する。
         //
-        // This allows the sword to rotate in the direction
-        // in which it is actually flying.
+        // これにより剣は実際に飛んでいる方向へ回転できる。
         let next_progress = (progress + 0.01).min(1.0);
 
         let next_one_minus_t = 1.0 - next_progress;
@@ -291,11 +288,11 @@ pub fn update_homing_swords(
         }
 
         // --------------------------------------------------------
-        // Finished
+        // 完了
         // --------------------------------------------------------
 
         if homing.timer.is_finished() {
-            // Make sure the sword reaches the target exactly.
+            // 剣がターゲットに正確に到達するようにする。
             transform.translation = target_position;
 
             commands.entity(entity).despawn();
@@ -314,13 +311,13 @@ pub fn handle_normal_attack(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
-    // No attacks while the pause menu is open ([B3]).
+    // ポーズメニュー中は攻撃しない（[B3]）。
     if pause_menu.open {
         return;
     }
 
     for (player, mut character) in &mut query {
-        // Only allow attack if idle and cooldown is ready
+        // アイドル状態かつクールダウン完了時のみ攻撃を許可
         if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
             continue;
         }
@@ -338,7 +335,7 @@ pub fn handle_normal_attack(
 
             character.attack_cooldown = character.attack_max_cooldown;
 
-            // Play sword swing sound
+            // 剣を振る音を再生
             play_sword_swing(&sound_assets, &sound_settings, &audio);
 
             commands.entity(sword).insert(SwordAttack {
@@ -381,9 +378,9 @@ pub fn update_sword_attacks(
     >,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
-    // Game world time is stopped while the pause menu is open ([B3]): the
-    // attack timer must not keep running (the swing would expire behind the
-    // pause menu).
+    // ポーズメニュー中はゲームワールド時間が止まる（[B3]）：
+    // 攻撃タイマーを動かし続けてはいけない（振りモーションが
+    // ポーズメニューの裏で期限切れになる）。
     if pause_menu.open {
         return;
     }
@@ -429,7 +426,7 @@ pub fn update_sword_attacks(
             commands.entity(entity).remove::<SwordAttack>();
             transform.rotation = Quat::IDENTITY;
 
-            // Reset combat state to Idle.
+            // 戦闘状態をIdleにリセットする。
             if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
                 if character.combat_state == CombatState::Attacking {
                     character.combat_state = CombatState::Idle;
@@ -459,8 +456,8 @@ mod sword_attack_tests {
     }
 }
 
-/// Handle player guard.
-/// Charges guard while held and clears the guard state on release.
+/// プレイヤーのガードを処理する。
+/// 押している間ガードをチャージし、離すとガード状態を解除する。
 pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
@@ -470,13 +467,13 @@ pub fn handle_guard(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
-    // Guard charge is game world time, so it stops with the pause menu ([B3]).
+    // ガードチャージはゲームワールド時間なので、ポーズメニューで止まる（[B3]）。
     if pause_menu.open {
         return;
     }
 
     for mut character in &mut query {
-        // Only allow guard if idle or already guarding
+        // アイドル状態かすでにガード中の場合のみガードを許可
         if character.combat_state != CombatState::Idle
             && character.combat_state != CombatState::Guarding
         {
@@ -486,13 +483,13 @@ pub fn handle_guard(
         if mouse_buttons.pressed(MouseButton::Right) {
             character.combat_state = CombatState::Guarding;
 
-            // Charge guard over time
+            // 時間経過でガードをチャージ
             character.guard_charge_time += time.delta_secs();
 
             character.guard_level =
                 super::super::combat::guard_level_for_charge(character.guard_charge_time);
         } else {
-            // Release guard
+            // ガードを解除
             if character.combat_state == CombatState::Guarding {
                 character.combat_state = CombatState::Idle;
 

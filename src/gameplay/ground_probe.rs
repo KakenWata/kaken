@@ -10,14 +10,14 @@ use super::ray_debug;
 use super::scene::PlayerColliderInitialized;
 use super::Player;
 
-/// Per-entity result of the shared downward ground probe raycast.
+/// 共有グラウンドプローブのレイキャスト結果（エンティティごと）。
 #[derive(Resource, Default)]
 pub struct PlayerGroundProbe {
     hits: Vec<(Entity, Option<RayHitData>)>,
 }
 
 impl PlayerGroundProbe {
-    /// Returns this frame's shared ground hit for `entity`, if any.
+    /// 今フレームの共有グラウンドヒットを `entity` 分だけ返す。
     pub fn hit_for(&self, entity: Entity) -> Option<RayHitData> {
         self.hits
             .iter()
@@ -26,13 +26,14 @@ impl PlayerGroundProbe {
     }
 }
 
-/// Casts the shared downward ground ray once per player per frame.
+/// プレイヤーごとに、共有の下向きグラウンドレイを1フレーム1回だけ飛ばす。
 ///
-/// `update_ik_grounding`, `player_animation`, and `player_footsteps` all issue
-/// the exact same ray (same origin, direction, distance, and exclusion
-/// filter), so running it here keeps the results identical while reducing
-/// three raycasts to one. Set `SHARED_GROUND_PROBE` to `false` in
-/// `constants.rs` to restore the per-system casts.
+/// `update_ik_grounding`、`player_animation`、`player_footsteps` は
+/// まったく同じレイ（同一起点・方向・距離・除外フィルタ）を発行しているため、
+/// ここで1回だけ実行して結果を共有すれば、結果は同一のまま
+/// レイキャストを3回から1回に削減できる。
+/// 従来のシステムごとのキャストに戻すには `constants.rs` の
+/// `SHARED_GROUND_PROBE` を `false` にする。
 pub fn probe_player_ground(
     mut probe: ResMut<PlayerGroundProbe>,
     players: Query<

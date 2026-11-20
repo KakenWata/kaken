@@ -26,8 +26,8 @@ pub struct SoundSettings {
 }
 
 impl SoundSettings {
-    /// Volume at which SFX are played. Master volume is baked in so play
-    /// functions only need to read `sfx_volume`.
+    /// SFXの再生音量。マスター音量は焼き込み済みなので、
+    /// 再生関数は `sfx_volume` だけを読めばよい。
     pub fn from_game_settings(settings: &GameSettings) -> Self {
         Self {
             master_volume: settings.master_volume,

@@ -7,7 +7,7 @@ pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior};
 pub use presentation::{PlaceholderAnimator, update_placeholder_animator};
 
 // ============================================================================
-// Dragon Attack Constants
+// ドラゴン攻撃の定数
 // ============================================================================
 
 pub const BREATH_TELEGRAPH_DURATION: f32 = 1.5;
@@ -43,7 +43,7 @@ pub enum DragonAct {
 }
 
 // ============================================================================
-// AttackPattern
+// 攻撃パターン
 // ============================================================================
 
 #[derive(Clone, Debug)]
@@ -96,7 +96,7 @@ impl AttackPattern {
 }
 
 // ============================================================================
-// DragonBehavior: 状態機械
+// DragonBehavior：状態機械
 // ============================================================================
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

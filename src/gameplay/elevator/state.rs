@@ -15,9 +15,9 @@ pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 48;
 pub(crate) const GUIDE_PARTICLE_RADIUS: f32 = 0.14;
 pub(crate) const GUIDE_PARTICLE_GROUND_OFFSET: f32 = 0.65;
 pub(crate) const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
-// The GLB elevator collider's highest local vertex is Y=1.0 and its Y scale is
-// 0.101197585, so the walkable top is about 0.1012m above the transport origin.
-// Keep this separate from the collider's lower skirt/shaft geometry.
+// GLBエレベーターコライダーの最上部頂点はローカルY=1.0で、Yスケールは
+// 0.101197585のため、乗り場の天面はトランスポート原点から約0.1012m上にある。
+// コライダーの下部スカート/シャフト形状とは分けて扱う。
 pub(crate) const PLATFORM_TOP_OFFSET: f32 = 0.101197585;
 pub(crate) const PLATFORM_RADIUS: f32 = 2.0;
 pub(crate) const PLAYER_HALF_EXTENT: f32 = 0.3;
@@ -71,7 +71,7 @@ pub(crate) struct ElevatorDestinationParticle {
 #[derive(Component)]
 pub struct ElevatorTransport;
 
-/// Marks the GLB collider mesh reparented onto the moving platform.
+/// 移動プラットフォームに付け替えられたGLBコライダーメッシュを示す。
 #[derive(Component)]
 pub(crate) struct ElevatorPlatformCollider;
 

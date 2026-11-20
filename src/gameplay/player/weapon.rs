@@ -6,13 +6,12 @@ use std::collections::HashSet;
 
 const RIGHT_HAND_BONE_NAME: &str = "Hand_R";
 
-// The sword handle is at the positive-Z end of the GLB; the long blade extends
-// toward negative Z. Align this handle center, rather than the model midpoint,
-// with the center of the palm.
+// 剣の柄はGLBの正のZ端にあり、長い刃は負のZ方向へ伸びている。
+// モデルの中点ではなく、この柄の中心を手のひらの中心に合わせる。
 const SWORD_GRIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, 1.2);
 const SWORD_MODEL_SCALE: f32 = 0.15;
 
-// The player visual root turns the imported armature to face gameplay -Z.
+// プレイヤーの視覚ルートは、読み込んだアーマチュアをゲームプレイの-Z方向へ向ける。
 fn sword_model_rotation() -> Quat {
     Quat::IDENTITY
 }

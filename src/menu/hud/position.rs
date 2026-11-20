@@ -84,7 +84,8 @@ pub(crate) fn update_position_overlay(
         .unwrap_or_else(|| "Position: --".to_string());
 
     for mut text in &mut text_query {
-        // Skip unchanged writes so the text is not re-laid-out every frame.
+        // 変更のない書き込みをスキップし、テキストが毎フレーム
+        // 再レイアウトされないようにする。
         if text.0 != position_text {
             **text = position_text.clone();
         }

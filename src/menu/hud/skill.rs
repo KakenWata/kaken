@@ -176,7 +176,7 @@ pub(crate) fn skill_button_interaction(
             SkillType::MagicB => keys.pressed(settings.key_bindings.skill_secondary),
         };
 
-        // Check if skill is on cooldown
+        // スキルがクールダウン中か確認
         let is_on_cooldown = match skill_button.skill_type {
             SkillType::Attack => character.attack_cooldown > 0.0,
             SkillType::Guard => character.guard_cooldown > 0.0,
@@ -238,8 +238,8 @@ pub(crate) fn update_skill_cooldown_display(
                 (String::new(), Visibility::Hidden)
             };
 
-            // Skip unchanged writes: mutating Text/Visibility every frame would
-            // retrigger UI text layout and render extraction each frame.
+            // 変更のない書き込みをスキップ：Text/Visibilityを毎フレーム
+            // 変更するとUIテキストのレイアウトと描画抽出が毎フレーム再実行される。
             if text.0 != cooldown_text {
                 *text = Text::new(cooldown_text);
             }

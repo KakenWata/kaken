@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-/// Convert a Bevy mesh to trimesh data for physics colliders
+/// Bevyメッシュを物理コライダー用のトライメッシュデータへ変換する
 pub fn mesh_to_trimesh(mesh: &Mesh) -> Option<(Vec<Vec3>, Vec<[u32; 3]>, Vec3, Vec3)> {
     let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?;
     let positions = match positions {

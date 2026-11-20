@@ -146,9 +146,9 @@ fn build_mesh_collider(
     }
 }
 
-/// How often the embedded-player terrain recovery raycast runs, in fixed
-/// ticks. `1` checks every tick (original behavior); higher values trade a
-/// small recovery delay for fewer raycasts on slow machines.
+/// 埋め込まれたプレイヤーの地形回復レイが実行される間隔（固定tick数）。
+/// `1` は毎tickチェック（従来の動作）。大きい値ほど低速マシンでの
+/// レイキャストを減らせるが、回復検出がわずかに遅れる。
 const TERRAIN_RECOVERY_INTERVAL_TICKS: u32 = 4;
 
 pub(super) fn recover_players_inside_terrain(
@@ -290,14 +290,14 @@ pub(super) fn update_terrain_debug_colors(
     mut colors_applied: Local<bool>,
 ) {
     let Ok(map_root) = map_roots.single() else {
-        // Markers die with their entities, so a missing map root means nothing
-        // can still be tinted.
+        // マーカーはエンティティと共に消えるため、マップルートが無ければ
+        // 色付けされたままのものは残っていない。
         *colors_applied = false;
         return;
     };
 
-    // When the feature is off and nothing was tinted, skip the per-frame scan
-    // of every mesh material under the map root.
+    // 機能がオフで色付けも残っていない場合、マップルート配下の
+    // 全メッシュマテリアルを毎フレーム走査するのをスキップする。
     if !settings.show_terrain_colors && !*colors_applied {
         return;
     }
@@ -411,8 +411,8 @@ pub(super) fn manage_map_proximity_colliders(
             continue;
         }
 
-        // Bake every transform between the mesh and collision-scene root into
-        // vertices. GLTF nodes may place the mesh transform on an ancestor.
+        // メッシュと衝突シーンルートの間の全トランスフォームを頂点に
+        // ベイクする。GLTFノードはメッシュのトランスフォームを祖先に置くことがある。
         transform_vertices_to_root(&mut vertices, entity_to_root);
         let triangle_count = indices.len();
         let bounds = vertices.iter().fold(

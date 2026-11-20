@@ -1,26 +1,28 @@
-//! Automated combat verification harness ([C8] in memo2.txt).
+//! 自動戦闘検証ハーネス（memo2.txt の [C8]）。
 //!
-//! The combat path "attack input -> sword spawn -> attack zone -> HP loss ->
-//! AppState transition" cannot be checked by hand here (the game is a windowed
-//! Windows app and the editor session has no player), so this dev-only harness
-//! drives the *real* systems:
+//! 「攻撃入力 -> 剣スポーン -> 攻撃ゾーン -> HP減少 ->
+//! AppState遷移」という戦闘経路は、ここでは手動で確認できない
+//! （ゲームはウィンドウ付きWindowsアプリで、エディタセッションには
+//! プレイヤーがいない）ため、この開発者専用ハーネスが
+//! *実際の* システムを駆動する：
 //!
-//! * it holds the player in front of the boss (`Transform` + avian `Position`),
-//! * it injects `MouseButton::Left` presses into `ButtonInput`, exactly like a
-//!   human click, so `handle_normal_attack` -> `update_sword_attacks` ->
-//!   `apply_zone_damage` -> `damage_detection` all run unchanged,
-//! * it logs the boss HP once per second and closes the app when the run is
-//!   over: success = the boss died and the state left `InGame` (GameClear),
-//!   failure = the boss lost no HP within [`SELFTEST_TIMEOUT_SECS`].
+//! * プレイヤーをボスの前に固定する（`Transform` + avian `Position`）、
+//! * `MouseButton::Left` の押下を `ButtonInput` に注入し、人間の
+//!   クリックとまったく同じように `handle_normal_attack` ->
+//!   `update_sword_attacks` -> `apply_zone_damage` -> `damage_detection`
+//!   がすべて無変更で動く、
+//! * ボスHPを1秒ごとにログ出力し、ラン終了時にアプリを閉じる：
+//!   成功 = ボスが死亡しステートが `InGame` を離れた（GameClear）、
+//!   失敗 = [`SELFTEST_TIMEOUT_SECS`] 以内にボスがHPを失わなかった。
 //!
-//! Enable it with the environment variable `KAKEN_COMBAT_SELFTEST=1`:
+//! 環境変数 `KAKEN_COMBAT_SELFTEST=1` で有効化：
 //!
 //! ```text
 //! $env:KAKEN_COMBAT_SELFTEST = "1"; cargo run
 //! ```
 //!
-//! Without that variable the resource does not exist, nothing is scheduled and
-//! normal gameplay is unaffected.
+//! その変数がなければリソースは存在せず、何もスケジュールされず、
+//! 通常のゲームプレイに影響しない。
 
 use avian3d::prelude::{LinearVelocity, Position};
 use bevy::app::AppExit;
@@ -29,45 +31,46 @@ use bevy::prelude::*;
 use super::*;
 use crate::AppState;
 
-/// Where the harness holds the player: on the arena floor, in front of the
-/// boss (`scene.rs` spawns the dragon at (-3, 10, 5)).
+/// ハーネスがプレイヤーを固定する場所：アリーナの床、ボスの前
+/// （`scene.rs` はドラゴンを (-3, 10, 5) にスポーンする）。
 const SELFTEST_PLAYER_POSITION: Vec3 = Vec3::new(0.0, 1.0, 5.0);
 
-/// Yaw of the player while the harness runs.
-/// `Quat::from_rotation_y(FRAC_PI_2)` makes `Transform::forward()` point to -X,
-/// i.e. straight at the boss.
+/// ハーネス実行中のプレイヤーのヨー角。
+/// `Quat::from_rotation_y(FRAC_PI_2)` で `Transform::forward()` が
+/// -X を向き、つまりボスの真正面を向く。
 const SELFTEST_PLAYER_YAW: f32 = std::f32::consts::FRAC_PI_2;
 
-/// Fail the run if the boss did not lose HP within this many seconds of game
-/// time (the boss has 1000 HP and a swing does 15 damage every ~0.5s, so a
-/// working setup needs well under a minute).
+/// このゲーム時間内にボスがHPを失わなければランを失敗とする
+/// （ボスはHP1000で、振り1回あたり約0.5秒ごとに15ダメージなので、
+/// 正常なら1分もかからない）。
 const SELFTEST_TIMEOUT_SECS: f32 = 180.0;
 
-/// Time to wait in the start menu before leaving it. The start menu needs a
-/// mouse click on the Start button, which the harness cannot do, so it performs
-/// the same state transition that button handler performs
-/// (`start.rs`: Start -> `AppState::Loading`).
+/// スタートメニューを離れるまでの待機時間。スタートメニューは
+/// Startボタンへのマウスクリックを必要とし、ハーネスにはそれが
+/// できないため、ボタンハンドラと同じステート遷移を実行する
+/// （`start.rs`：Start -> `AppState::Loading`）。
 const SELFTEST_START_MENU_WAIT_SECS: f32 = 2.0;
 
-/// Player HP forced in [`CombatSelfTestMode::Boss`] so the run always ends with
-/// the boss dying (the dragon attacks the pinned player, so a normal 100 HP
-/// player would die first and the result would be non-deterministic).
+/// [`CombatSelfTestMode::Boss`] で強制するプレイヤーHP。
+/// ランが必ずボスの死亡で終わるようにするため
+/// （ドラゴンは固定されたプレイヤーを攻撃するため、通常の100HPだと
+/// 先にプレイヤーが死に、結果が非決定的になる）。
 const BOSS_MODE_PLAYER_HP: i32 = 10_000;
 
-/// Which path the harness verifies.
+/// ハーネスが検証する経路。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CombatSelfTestMode {
-    /// The player kills the boss -> expect `AppState::GameClear` ([B1] / [P0-4]).
+    /// プレイヤーがボスを倒す -> `AppState::GameClear` を期待（[B1] / [P0-4]）。
     #[default]
     Boss,
-    /// The dragon kills the player -> expect `AppState::GameOver` ([P0-1] / [P0-3]).
+    /// ドラゴンがプレイヤーを倒す -> `AppState::GameOver` を期待（[P0-1] / [P0-3]）。
     Player,
 }
 
-/// Reads the mode from `KAKEN_COMBAT_SELFTEST`, which is inserted by
-/// `GameplayPlugin` as the resource payload:
-/// `"player"` (or any value containing it) selects the player-death run,
-/// anything else selects the boss run.
+/// `GameplayPlugin` がリソースのペイロードとして挿入する
+/// `KAKEN_COMBAT_SELFTEST` からモードを読む：
+/// `"player"`（またはそれを含む値）はプレイヤー死亡ランを選び、
+/// それ以外はボスランを選ぶ。
 impl CombatSelfTest {
     pub fn from_env() -> Self {
         let value = std::env::var("KAKEN_COMBAT_SELFTEST").unwrap_or_default();
@@ -81,15 +84,15 @@ impl CombatSelfTest {
         Self { mode, ..default() }
     }
 
-    /// Which path this run verifies.
+    /// このランが検証する経路。
     pub fn mode(&self) -> CombatSelfTestMode {
         self.mode
     }
 }
 
-/// Returns true only when the environment variable is set to an explicit truthy
-/// value. This prevents normal launches (including stale/empty env vars) from
-/// auto-enabling the automated combat harness.
+/// 環境変数が明示的な真値に設定されている時だけtrueを返す。
+/// 通常起動（古い/空の環境変数を含む）で自動戦闘ハーネスが
+/// 有効にならないようにする。
 pub fn selftest_enabled() -> bool {
     let Ok(value) = std::env::var("KAKEN_COMBAT_SELFTEST") else {
         return false;
@@ -103,31 +106,32 @@ pub fn selftest_enabled() -> bool {
         && normalized != "disable"
 }
 
-/// Opt-in harness state. Inserted by `GameplayPlugin` only when
-/// `KAKEN_COMBAT_SELFTEST` is set.
+/// オプトインのハーネス状態。
+/// `KAKEN_COMBAT_SELFTEST` が設定されている時だけ
+/// `GameplayPlugin` が挿入する。
 #[derive(Resource, Default)]
 pub struct CombatSelfTest {
-    /// Which path is being verified.
+    /// 検証中の経路。
     mode: CombatSelfTestMode,
-    /// Game time spent inside `InGame`.
+    /// `InGame` 内でのゲーム時間。
     elapsed: f32,
-    /// Time since the last HP log line.
+    /// 前回のHPログ行からの経過時間。
     log_timer: f32,
-    /// Frame counter used to press/release the attack button.
+    /// 攻撃ボタンの押下/解放に使うフレームカウンタ。
     frame: u32,
-    /// `InGame` has been entered at least once.
+    /// `InGame` に少なくとも1回入った。
     entered_in_game: bool,
-    /// Time spent in the start menu.
+    /// スタートメニューでの経過時間。
     start_menu_timer: f32,
-    /// The start menu transition has been requested.
+    /// スタートメニューの遷移が要求済み。
     start_requested: bool,
-    /// The boss HP has dropped below its initial value.
+    /// ボスHPが初期値を下回った。
     damage_seen: bool,
-    /// The player HP has dropped below its initial value ([P0-1] verification).
+    /// プレイヤーHPが初期値を下回った（[P0-1] 検証）。
     player_damage_seen: bool,
-    /// The boss entity has been despawned (HP reached 0).
+    /// ボスエンティティがデスポーンされた（HPが0に到達）。
     boss_defeated: bool,
-    /// The run is over and `AppExit` has been requested.
+    /// ランが終了し `AppExit` が要求済み。
     finished: bool,
 }
 
@@ -153,8 +157,8 @@ pub fn drive_combat_selftest(
     let in_game = *state.get() == AppState::InGame;
 
     if !in_game {
-        // The start menu waits for a mouse click; perform the same transition
-        // the Start button does so the harness can run unattended.
+        // スタートメニューはマウスクリックを待つ；ハーネスが
+        // 無人で動けるよう、Startボタンと同じ遷移を実行する。
         if *state.get() == AppState::StartMenu {
             selftest.start_menu_timer += time.delta_secs();
             if !selftest.start_requested
@@ -166,7 +170,7 @@ pub fn drive_combat_selftest(
             }
         }
 
-        // Leaving InGame is the result the harness was waiting for.
+        // InGame を離れることがハーネスの待っていた結果。
         if selftest.entered_in_game && !selftest.finished {
             selftest.finished = true;
             info!(
@@ -190,7 +194,7 @@ pub fn drive_combat_selftest(
     selftest.log_timer += dt;
     selftest.frame = selftest.frame.wrapping_add(1);
 
-    // 1. Keep the player in front of the boss, facing it.
+    // 1. プレイヤーをボスの前に、ボスの方を向かせて固定する。
     let mut player_hp = None;
     for (mut transform, mut look, mut position, mut velocity, mut character) in
         player_query.iter_mut()
@@ -198,20 +202,20 @@ pub fn drive_combat_selftest(
         transform.translation = SELFTEST_PLAYER_POSITION;
         transform.rotation = Quat::from_rotation_y(SELFTEST_PLAYER_YAW);
         look.yaw = SELFTEST_PLAYER_YAW;
-        // Keep avian's source of truth in sync so the physics step does not
-        // pull the body back to where it was.
+        // 物理ステップが体を元の位置へ引き戻さないよう、
+        // avian側の正と同期させる。
         position.0 = SELFTEST_PLAYER_POSITION;
         velocity.0 = Vec3::ZERO;
 
         match selftest.mode {
-            // The boss run only verifies "the boss can be damaged": keep the
-            // player alive (the dragon now attacks, so 100 HP would end the
-            // run with GameOver before the boss dies).
+            // ボスランは「ボスがダメージを受けられる」ことだけを検証する：
+            // プレイヤーを生かしておく（ドラゴンは攻撃するため、
+            // 100HPだとボスが死ぬ前にGameOverでランが終わる）。
             CombatSelfTestMode::Boss => {
                 character.hp = BOSS_MODE_PLAYER_HP;
                 character.max_hp = BOSS_MODE_PLAYER_HP;
             }
-            // The player run only verifies "the player can be damaged".
+            // プレイヤーランは「プレイヤーがダメージを受けられる」ことだけを検証する。
             CombatSelfTestMode::Player => {}
         }
 
@@ -224,10 +228,11 @@ pub fn drive_combat_selftest(
         }
     }
 
-    // 2. Click the attack button: press on even frames, release on odd frames.
-    //    (`ButtonInput::clear` only resets `just_pressed`/`just_released`, so
-    //    the button has to be released again for the next click to register.)
-    //    The player-death run never attacks: the boss has to survive.
+    // 2. 攻撃ボタンをクリック：偶数フレームで押し、奇数フレームで離す。
+    //    （`ButtonInput::clear` は `just_pressed`/`just_released` だけを
+    //    リセットするため、次のクリックが認識されるには
+    //    ボタンを再度離す必要がある。）
+    //    プレイヤー死亡ランは攻撃しない：ボスが生き残る必要がある。
     if selftest.mode == CombatSelfTestMode::Boss {
         if selftest.frame % 2 == 0 {
             mouse.press(MouseButton::Left);
@@ -236,7 +241,7 @@ pub fn drive_combat_selftest(
         }
     }
 
-    // 3. Track the boss.
+    // 3. ボスを追跡する。
     let boss_hp = boss_query.single().ok().map(|character| character.hp);
 
     if let Some(boss_hp) = boss_hp {
@@ -251,7 +256,7 @@ pub fn drive_combat_selftest(
         );
     }
 
-    // 4. Report once per second.
+    // 4. 1秒ごとに報告する。
     if selftest.log_timer >= 1.0 {
         selftest.log_timer = 0.0;
         info!(
@@ -260,7 +265,7 @@ pub fn drive_combat_selftest(
         );
     }
 
-    // 5. Watchdog: the mode's damage path must actually work.
+    // 5. ウォッチドッグ：モードのダメージ経路が実際に機能している必要がある。
     let damage_missing = match selftest.mode {
         CombatSelfTestMode::Boss => !selftest.damage_seen,
         CombatSelfTestMode::Player => !selftest.player_damage_seen,

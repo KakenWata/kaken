@@ -5,8 +5,8 @@ use crate::gameplay::{PauseMenuState, Player};
 
 use super::state::*;
 
-/// Keeps an acquired rider aligned with the platform across both ascent and descent.
-/// This system runs AFTER physics simulation to correct any drift.
+/// 上昇・下降の両方で、確保済みライダーをプラットフォームに合わせ続ける。
+/// このシステムは物理シミュレーションの後に実行し、ずれを補正する。
 pub(crate) fn sync_elevator_rider(
     mut state: ResMut<ElevatorState>,
     mut platforms: Query<(&Position, &LinearVelocity), With<ElevatorTransport>>,
@@ -34,7 +34,7 @@ pub(crate) fn sync_elevator_rider(
 
     let ride_in_progress = state.phase == Some(ElevatorPhase::Moving);
     if !ride_in_progress {
-        // When elevator arrives, release the rider completely so they can jump freely
+        // エレベーター到着時はライダーを完全に解放し、自由にジャンプできるようにする
         state.rider = None;
         state.last_platform_position = None;
         return;
@@ -46,9 +46,9 @@ pub(crate) fn sync_elevator_rider(
     let feet_gap =
         player_position.0.y - PLAYER_HALF_HEIGHT - (platform_position.y + PLATFORM_TOP_OFFSET);
 
-    // Once acquired, keep the same player attached throughout the ride. This
-    // prevents a fast step or collision from dropping the rider before we can
-    // constrain them to the platform surface.
+    // 一度確保したら、乗車中は同じプレイヤーを付け続ける。
+    // 素早いステップや衝突で、プラットフォーム面に拘束する前に
+    // ライダーが外れてしまうのを防ぐ。
     let already_riding = state.rider == Some(player_entity);
     let is_riding = already_riding
         || (horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT
@@ -62,9 +62,9 @@ pub(crate) fn sync_elevator_rider(
 
     state.rider = Some(player_entity);
 
-    // Carry the player by the platform's actual frame-to-frame displacement,
-    // rather than blending away their own movement velocity. This lets the
-    // player walk around while the elevator is ascending or moving sideways.
+    // プレイヤー自身の移動速度をブレンドして消すのではなく、
+    // プラットフォームの実際のフレーム間変位で運ぶ。
+    // これにより、上昇中や横移動中でもプレイヤーはプラットフォーム上を歩ける。
     if let Some(previous_platform_position) = state.last_platform_position {
         let platform_delta = platform_position - previous_platform_position;
         player_position.0.x += platform_delta.x;
@@ -72,9 +72,9 @@ pub(crate) fn sync_elevator_rider(
     }
     state.last_platform_position = Some(platform_position);
 
-    // Keep the player's feet on the platform top while preserving their X/Z
-    // movement. The allowed center radius leaves room for half the player
-    // collider, so the collider cannot cross the platform edge.
+    // X/Z移動を保ったまま、プレイヤーの足をプラットフォーム天面に合わせる。
+    // 許容される中心半径にはプレイヤーコライダー半分の余裕があり、
+    // コライダーがプラットフォーム縁を越えられないようにしている。
     let max_center_distance = (PLATFORM_RADIUS - PLAYER_HALF_EXTENT).max(0.0);
     let current_offset = Vec2::new(
         player_position.0.x - platform_position.x,
@@ -86,8 +86,8 @@ pub(crate) fn sync_elevator_rider(
         player_position.0.x = platform_position.x + direction.x * max_center_distance;
         player_position.0.z = platform_position.z + direction.y * max_center_distance;
 
-        // Cancel only velocity directed out through the edge; tangential and
-        // inward movement remain available to the player.
+        // 縁の外へ向かう速度成分だけを打ち消す。
+        // 接線方向と内向きの移動はプレイヤーが使えるよう残す。
         let outward_speed = player_velocity.0.x * direction.x + player_velocity.0.z * direction.y;
         if outward_speed > 0.0 {
             player_velocity.0.x -= direction.x * outward_speed;
@@ -96,17 +96,18 @@ pub(crate) fn sync_elevator_rider(
     }
 
     player_position.0.y = platform_position.y + PLATFORM_TOP_OFFSET + PLAYER_HALF_HEIGHT;
-    // Keep Bevy's transform view in sync with Avian's authoritative position.
-    // Skill casts temporarily suppress player movement updates, so they cannot
-    // be relied on to refresh this transform while the elevator carries the rider.
+    // BevyのTransformビューをAvianの権威ある位置と同期させる。
+    // スキル発動中はプレイヤーの移動更新が一時的に抑制されるため、
+    // エレベーターがライダーを運んでいる間このTransformの更新を
+    // それらに依存することはできない。
     player_transform.translation = player_position.0;
-    // Match only the elevator's vertical velocity. Keep the player's horizontal
-    // velocity intact so normal movement controls continue to work.
+    // エレベーターの鉛直速度だけを合わせる。
+    // プレイヤーの水平速度はそのまま残し、通常の移動操作を使えるようにする。
     player_velocity.0.y = platform_velocity.y;
 }
 
-/// Drives the kinematic platform along its route by direct position
-/// integration, so movement cannot stall on physics velocity lag.
+/// キネマティックプラットフォームを経路上で直接位置積分して駆動し、
+/// 物理速度の遅れで動きが止まらないようにする。
 pub(crate) fn elevator_system(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -142,15 +143,15 @@ pub(crate) fn elevator_system(
     let (mut transform, mut position, mut linear_velocity) = platform;
     let platform_position = position.0;
 
-    // Freeze the platform's physics velocity while the pause menu is open.
-    // Keep the current phase and position unchanged; when the menu closes,
-    // the normal phase logic below calculates the velocity toward the same target.
+    // ポーズメニュー中はプラットフォームの物理速度を凍結する。
+    // 現在のフェーズと位置は変えず、メニューを閉じた後は
+    // 下の通常のフェーズロジックが同じ目標への速度を計算する。
     if pause_menu.open {
         *linear_velocity = LinearVelocity::ZERO;
         return;
     }
 
-    // Log platform position during Moving phase for debugging (once per second)
+    // デバッグ用にMovingフェーズ中のプラットフォーム位置をログ出力（1秒ごと）
     if state.phase == Some(ElevatorPhase::Moving) {
         state.moving_log_timer += time.delta_secs();
         if state.moving_log_timer >= 1.0 {
@@ -178,16 +179,16 @@ pub(crate) fn elevator_system(
         let feet_gap =
             player_pos.y - PLAYER_HALF_HEIGHT - (platform_position.y + PLATFORM_TOP_OFFSET);
 
-        // Start only after the player's feet are actually at platform height.
-        // The previous 5m activation radius could start the elevator before
-        // Avian had established a stable contact with the platform.
+        // プレイヤーの足が実際にプラットフォームの高さに達してから開始する。
+        // 以前の5m起動半径では、Avianがプラットフォームと安定して
+        // 接触する前にエレベーターが動き始めることがあった。
         let is_standing_on_platform = horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT
             && (-0.25..=0.5).contains(&feet_gap);
 
         if is_standing_on_platform {
-            // Acquire the rider BEFORE setting the platform velocity. This
-            // avoids losing the first movement frame while waiting for the
-            // post-physics rider detector to acquire the player.
+            // プラットフォーム速度を設定する「前に」ライダーを確保する。
+            // 物理後のライダー検出がプレイヤーを拾うのを待つ間に
+            // 最初の移動フレームを失うのを防ぐ。
             state.rider = Some(player_entity);
             state.last_platform_position = Some(platform_position);
             state.phase = Some(ElevatorPhase::Moving);
@@ -200,7 +201,7 @@ pub(crate) fn elevator_system(
 
     if state.phase == Some(ElevatorPhase::Arrived) {
         *linear_velocity = LinearVelocity::ZERO;
-        // Force position snap to destination to prevent overshoot
+        // 行き過ぎを防ぐため目的地へ位置をスナップする
         if let Some(dest) = state.destination {
             let dist = position.0.distance(dest);
             if dist > 0.01 {
@@ -222,13 +223,14 @@ pub(crate) fn elevator_system(
     let offset = target - current;
     let distance = offset.length();
     let dt = time.delta_secs().max(f32::EPSILON);
-    // Cap a single frame's travel so a large delta-time spike cannot
-    // teleport the platform into the rider.
+    // 1フレームの移動量に上限を設け、delta-timeの急増で
+    // プラットフォームがライダーの中へテレポートしないようにする。
     let step = (ELEVATOR_SPEED * dt).min(ARRIVAL_DISTANCE);
 
-    // Arrive only when the remaining distance fits inside a single movement
-    // step. Snapping from up to ARRIVAL_DISTANCE away teleported the platform
-    // into the rider and left the player penetrating the floor on arrival.
+    // 残り距離が1回の移動ステップに収まる場合のみ到着とする。
+    // ARRIVAL_DISTANCE以内からスナップするとプラットフォームが
+    // ライダーの中へテレポートし、到着時にプレイヤーが床に
+    // めり込んだままになることがあった。
     if distance <= step {
         transform.translation = target;
         position.0 = target;
@@ -238,12 +240,12 @@ pub(crate) fn elevator_system(
         return;
     }
 
-    // Drive the platform by direct position integration for the whole route.
-    // Relying on LinearVelocity let physics stall near the destination: the
-    // engine's velocity-to-position lag could freeze the platform for a few
-    // frames (visible as a sudden stop that only player movement seemed to
-    // resume). Writing Position/Transform directly is deterministic and is
-    // the same mechanism the old stall-recovery path used.
+    // 経路全体を直接の位置積分で駆動する。
+    // LinearVelocityに頼ると物理が目的地付近で停滞した：
+    // エンジンの速度→位置変換の遅れでプラットフォームが数フレーム
+    // 凍結し（プレイヤーの移動だけが再開したように見える急停止）、
+    // Position/Transformへ直接書き込む方が決定的であり、
+    // かつての停滞回復パスと同じ仕組みである。
     let next_position = current + offset.normalize_or_zero() * step.min(distance);
     position.0 = next_position;
     transform.translation = next_position;

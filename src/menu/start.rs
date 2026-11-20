@@ -18,7 +18,7 @@ use rand::{Rng, seq::SliceRandom};
 
 const CLOCK_GLB: &str = "3d/clock.glb";
 const MENU_ITEM_COUNT: usize = 3;
-// The clock faces +X; this yaw turns it toward the +Z camera.
+// 時計は+Xを向いている。このヨー角で+Z方向のカメラへ向ける。
 const CLOCK_FACE_YAW_RADIANS: f32 = -std::f32::consts::FRAC_PI_2;
 const CLOCK_POSITION: Vec3 = Vec3::new(-4.4, -3.0, 0.0);
 const CLOCK_SCALE: f32 = 3.0;
@@ -32,7 +32,7 @@ const HAND_ROTATION_OFFSET_DEGREES: f32 = 0.0;
 const HAND_SELECTION_ANGLES_DEGREES: [f32; MENU_ITEM_COUNT] = [31.5, 59.0, 88.0];
 const HAND_ROTATION_EXTRA_TURNS: f32 = 0.0;
 const HAND_ROTATION_DURATION_SECONDS: f32 = 0.3;
-// Gear meshes spin around their local Y axle; use -1.0 to reverse the spin.
+// 歯車メッシュはローカルY軸を中心に回転する。-1.0で回転を逆転する。
 const GEAR_ROTATION_RADIANS_PER_SECOND: f32 = 0.35;
 const GEAR_ROTATION_DIRECTION: f32 = -1.0;
 const MENU_CAMERA_POSITION: Vec3 = Vec3::new(0.0, 0.0, 12.0);

@@ -10,29 +10,29 @@ use super::ground_stick::{
     player_ground_ray_origin_with_height, step_up_debug_enabled,
 };
 
-// Step-up tuning constants.
+// ステップアップ調整用定数。
 const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 3.0;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
-// Height above feet for the forward wall-detection ray (chest height).
+// 前方壁検出レイの足元からの高さ（胸の高さ）。
 const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 14.0; // 1.4
-// How far the forward wall-detection ray looks (a little beyond the vertical probe).
+// 前方壁検出レイの射程（鉛直プローブより少し先まで）。
 const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 3.0; //0.3
-// Ignore vertical probe hits whose distance is almost zero: the probe origin
-// is already embedded in a solid (e.g. pushed into a tall wall), so it is not
-// standing before a climbable step top.
+// 鉛直プローブのヒット距離がほぼゼロのものは無視する：
+// プローブ原点がすでに固体に埋まっている（例：高い壁に押し込まれた）ため、
+// 登れるステップの天面の手前に立っているわけではない。
 const PLAYER_STEP_PROBE_MIN_HIT_DISTANCE: f32 = 0.001;
-// When the step-up probe fails (no surface, too steep, embedded in a wall),
-// cool down this long before probing again so the physics/position-snap fight
-// does not run every fixed frame and degrade FPS.
+// ステップアップのプローブが失敗した場合（面なし・急すぎ・壁に埋まり）、
+// この時間だけプローブを休止する。物理/位置スナップの争いが
+// 毎固定フレーム走ってFPSを悪化させるのを防ぐ。
 const PLAYER_STEP_UP_FAIL_COOLDOWN_SEC: f32 = 0.3;
 
-// Step climb velocity time constant: time (in seconds) for the player to reach
-// the target step height via vertical velocity. Larger values = slower, smoother climb.
+// ステップ登りの速度時定数：プレイヤーが目標ステップ高へ
+// 鉛直速度で到達するまでの時間（秒）。大きいほど遅く滑らかな登り。
 const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
-// When the player is within this height delta of the target step height, the
-// climb is considered complete and stabilization begins.
+// プレイヤーが目標ステップ高との差がこの高さ以内になったら、
+// 登りは完了とみなし安定化を開始する。
 const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 100.0; //0.02;
 
 fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
@@ -59,9 +59,10 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         SpatialQuery,
     )>,
     names: Query<&Name>,
-    // Shared by all players (there is only one player). Cooldown step-up
-    // probing after repeated failures so the player does not raycast and
-    // position-snap every fixed frame while pushing into an unclimbable wall.
+    // 全プレイヤーで共有（プレイヤーは1人のみ）。登れない壁に
+    // 押し付けられ続けた時にステップアップのプローブを休止する
+    // クールダウン。毎固定フレームでレイキャストと位置スナップを
+    // 繰り返さないようにする。
     mut step_up_fail_cooldown: Local<f32>,
 ) {
     if pause_menu.open {
@@ -70,10 +71,10 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
 
     let delta_secs = time.delta_secs();
 
-    // Back off from probing while we keep failing to find a climbable step
-    // (e.g. the player is walking into a tall wall). Probing every fixed frame
-    // while nothing can change wastes time, and snapping the player into a
-    // wall makes the physics engine fight back, which caused FPS degradation.
+    // 登れるステップが見つからないまま失敗し続ける間（例：高い壁に
+    // 向かって歩いている）はプローブを休止する。何も変わらないのに
+    // 毎固定フレームでプローブするのは無駄であり、壁の中へ
+    // スナップすると物理エンジンが押し返し、FPS悪化の原因になった。
     if *step_up_fail_cooldown > 0.0 {
         *step_up_fail_cooldown = (*step_up_fail_cooldown - delta_secs).max(0.0);
         if step_up_debug_enabled() {
@@ -131,13 +132,12 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             continue;
         }
 
-        // Only step up when actually moving horizontally into the obstacle.
-        // Prevents fighting the physics engine every frame when standing still,
-        // which caused FPS degradation.
-        // Step detection is always enabled - no speed check
-        // (FPS prevention handled by cooldown system)
+        // 実際に障害物へ水平移動している時だけステップアップする。
+        // 静止中に毎フレーム物理エンジンと争うのを防ぐ（FPS悪化の原因だった）。
+        // ステップ検出は常に有効 - 速度チェックなし
+        // （FPS対策はクールダウンシステムが担当）
 
-        // 1. Detect a wall/step in front at chest height.
+        // 1. 胸の高さで前方の壁/段を検出する。
         let chest_y = feet_y + PLAYER_STEP_WALL_PROBE_HEIGHT;
         let chest_origin = Vec3::new(player_position.x, chest_y, player_position.z);
         if step_up_debug_enabled() {
@@ -158,7 +158,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             PLAYER_STEP_WALL_PROBE_DISTANCE,
             true,
             &filter,
-            &|_| true, // any collider: wall or step side
+            &|_| true, // 任意のコライダー：壁または段の側面
         ) else {
             if step_up_debug_enabled() {
                 info!(
@@ -180,7 +180,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             );
         }
 
-        // 2. From the hit point, raycast upward to find a walkable step top.
+        // 2. ヒット地点から上向きにレイを飛ばし、乗れるステップの天面を探す。
         let wall_point = chest_origin + direction.as_vec3() * wall_hit.distance;
         let ceiling_origin = wall_point + Vec3::Y * 0.05;
         let Some(ceiling_hit) = ray_debug::cast_ray_predicate(
@@ -210,7 +210,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             );
         }
 
-        // 3. Validate the step rise and accept/reject.
+        // 3. ステップの高さを検証し、受理/拒否する。
         let surface_y = ceiling_origin.y + ceiling_hit.distance;
         let rise = surface_y - feet_y;
         if step_up_debug_enabled() {
@@ -291,26 +291,26 @@ mod tests {
 
     #[test]
     fn step_up_boundary_rises_are_handled_strictly() {
-        // Exactly at min height -> accepted
+        // 最小高さちょうど -> 受理
         assert_eq!(
             step_up_target_y(0.0, PLAYER_STEP_UP_MIN_HEIGHT, 0.5),
             Some(0.5 + PLAYER_STEP_UP_MIN_HEIGHT)
         );
-        // Exactly at max height -> accepted
+        // 最大高さちょうど -> 受理
         assert_eq!(
             step_up_target_y(0.0, PLAYER_STEP_UP_MAX_HEIGHT, 0.5),
             Some(0.5 + PLAYER_STEP_UP_MAX_HEIGHT)
         );
-        // Just below min -> rejected
+        // 最小をわずかに下回る -> 拒否
         assert_eq!(step_up_target_y(0.0, 0.005, 0.5), None);
-        // Just above max -> rejected
+        // 最大をわずかに超える -> 拒否
         assert_eq!(
             step_up_target_y(0.0, PLAYER_STEP_UP_MAX_HEIGHT + 0.001, 0.5),
             None
         );
-        // Negative rise -> rejected
+        // 負の上昇 -> 拒否
         assert_eq!(step_up_target_y(0.0, -0.1, 0.5), None);
-        // Zero rise -> rejected
+        // 上昇ゼロ -> 拒否
         assert_eq!(step_up_target_y(0.0, 0.0, 0.5), None);
     }
 
@@ -319,7 +319,7 @@ mod tests {
         let feet_y = -8.805;
         let half_height = 0.546;
 
-        // Step rise of 2.0m: surface at -6.805, probe at feet + max_height
+        // 2.0mのステップ上昇：面は-6.805、プローブは足元+最大高さ
         let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
         let surface_y = -6.805;
         let hit_distance = probe_origin_y - surface_y; // 0.5
@@ -330,10 +330,10 @@ mod tests {
         assert!((rise - 2.0).abs() < 0.0001);
         assert!(step_up_target_y(feet_y, computed_surface, half_height).is_some());
 
-        // Step rise of 2.5m (max): should still be accepted
+        // 2.5mのステップ上昇（最大）：受理されるはず
         let surface_y_max = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
         let hit_distance_max = probe_origin_y - surface_y_max; // 0.0
-        // hit_distance ~ 0.0 is now allowed (min hit distance = 0.001)
+        // hit_distance が ~0.0 でも現在は許可される（最小ヒット距離 = 0.001）
         assert!(
             hit_distance_max < PLAYER_STEP_PROBE_MIN_HIT_DISTANCE
                 || hit_distance_max.abs() < f32::EPSILON
@@ -341,7 +341,7 @@ mod tests {
         let computed_surface_max = probe_origin_y - hit_distance_max;
         assert!(step_up_target_y(feet_y, computed_surface_max, half_height).is_some());
 
-        // Step rise of 2.6m (above max): rejected
+        // 2.6mのステップ上昇（最大超過）：拒否される
         let surface_y_over = feet_y + PLAYER_STEP_UP_MAX_HEIGHT + 0.1;
         assert!(step_up_target_y(feet_y, surface_y_over, half_height).is_none());
     }

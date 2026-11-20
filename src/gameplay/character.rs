@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 pub mod damage;
 
-// Re-export combat types for backward compatibility
+// 後方互換のため戦闘型を再エクスポート
 pub use super::combat::{
     ATTACK_MAX_COOLDOWN, CombatState, DODGE_MAX_COOLDOWN, GUARD_MAX_COOLDOWN, GuardLevel,
     MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_DAMAGE_MULTIPLIER, SPRINT_MAX_COOLDOWN,
@@ -17,9 +17,9 @@ pub struct Character {
     pub damage_detection_scale: Vec3,
     pub team: damage::Team,
     pub invincibility_timer: Timer,
-    pub damage_detection_total: i32, // Total damage of hitting damage detections.
+    pub damage_detection_total: i32, // ダメージ検出へのヒットによる累計ダメージ。
 
-    // Combat system fields
+    // 戦闘システム用フィールド
     pub combat_state: CombatState,
     pub guard_level: GuardLevel,
     pub guard_charge_time: f32,
@@ -63,7 +63,7 @@ impl Character {
             invincibility_timer: Timer::new(std::time::Duration::new(0, 0), TimerMode::Once),
             damage_detection_total: 0,
 
-            // Combat system initialization
+            // 戦闘システムの初期化
             combat_state: CombatState::Idle,
             guard_level: GuardLevel::None,
             guard_charge_time: 0.0,

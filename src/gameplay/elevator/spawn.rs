@@ -59,8 +59,9 @@ pub(crate) fn record_elevator_visual(
     }
 }
 
-/// Finds elevator nodes in the loaded map and builds a single kinematic platform entity
-/// that owns both the start visual mesh and the moving collider mesh.
+/// ロード済みマップ内のエレベーターノードを探し、出発側ビジュアルメッシュと
+/// 移動コライダーメッシュの両方を持つ単一のキネマティックプラットフォーム
+/// エンティティを構築する
 pub fn initialize_elevator(
     mut commands: Commands,
     collider_scene: Res<MapColliderScene>,
@@ -162,9 +163,9 @@ pub fn initialize_elevator(
         Visibility::Hidden,
         ElevatorPlatformCollider,
     ));
-    // The imported convex hull contains the shaft geometry as well as the
-    // walkable top. Keep its visual node for hierarchy consistency, but use
-    // only the smooth transport cylinder for collision to avoid snagging.
+    // インポートされた凸包コライダーは乗り場の天面だけでなくシャフト形状も
+    // 含んでいる。階層の一貫性のためビジュアルノードは残すが、衝突判定には
+    // 引っかかりにくい滑らかなトランスポート円柱のみを使う。
     commands.entity(collider_entity).remove::<Collider>();
 
     state.start = Some(start);

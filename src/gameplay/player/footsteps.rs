@@ -18,14 +18,14 @@ impl Default for PlayerFootstepTimer {
 
 fn is_stone_surface(name: &str) -> bool {
     let name_lower = name.to_ascii_lowercase();
-    // stone_rock produces stone footstep sounds
+    // stone_rock は石の足音を鳴らす
     name_lower.contains("stone") || name_lower.contains("stone_rock")
 }
 
 fn is_ground_surface(name: &str) -> bool {
     let name_lower = name.to_ascii_lowercase();
-    // ground_grass produces ground footstep sounds
-    // grass_card is also treated as ground
+    // ground_grass は土の足音を鳴らす
+    // grass_card も土として扱う
     name_lower.contains("ground")
         || name_lower.contains("ground_grass")
         || name_lower.contains("grass")
@@ -127,7 +127,7 @@ pub(in crate::gameplay) fn player_footsteps(
     } else if is_ground {
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     } else {
-        // Default is ground footstep sound
+        // デフォルトは土の足音
         play_footstep_ground(&sound_assets, &sound_settings, &audio);
     }
 }

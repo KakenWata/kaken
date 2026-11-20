@@ -84,9 +84,10 @@ pub fn apply_camera_fov(
     }
 }
 
-/// Applies the graphics quality preset to render resources and per-entity
-/// components. Every write is guarded by an equality check so entities that
-/// already match are not marked dirty (which would retrigger extraction).
+/// 画質プリセットをレンダーリソースとエンティティごとの
+/// コンポーネントへ適用する。すべての書き込みは等値チェックで
+/// ガードし、すでに一致しているエンティティをdirtyにしない
+/// （dirtyになると抽出処理が再実行される）。
 pub fn apply_graphics_quality(
     settings: Res<GameSettings>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
@@ -106,8 +107,8 @@ pub fn apply_graphics_quality(
         if config.bounds.len() == cascade_count {
             continue;
         }
-        // CascadeShadowConfig stores the computed bounds, so rebuild it via the
-        // builder while preserving the existing distances and overlap.
+        // CascadeShadowConfig は計算済みのboundsを保持するため、
+        // 既存の距離とオーバーラップを保ったままビルダーで再構築する。
         let (Some(&first_far_bound), Some(&max_distance)) =
             (config.bounds.first(), config.bounds.last())
         else {
@@ -599,8 +600,8 @@ pub fn sync_settings_ui_labels(
         Option<&KeybindValueText>,
     )>,
 ) {
-    // The settings panel is rebuilt with placeholder "..." labels whenever the
-    // menu is re-entered, so also sync when its visibility changes.
+    // 設定パネルはメニューへ再入するたびに "..." のプレースホルダー
+    // ラベルで再構築されるため、表示状態の変化でも同期する。
     if !settings.is_changed() && !rebind_state.is_changed() && panel_visibility.is_empty() {
         return;
     }

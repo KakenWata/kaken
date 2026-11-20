@@ -21,11 +21,11 @@ struct GameOverScreenRoot;
 #[derive(Component)]
 struct GameOverText;
 
-/// Retry: rebuild the arena through the Loading state ([B8]).
+/// リトライ：Loadingステート経由でアリーナを再構築する（[B8]）。
 #[derive(Component)]
 struct GameOverRetryButton;
 
-/// Back to the title screen.
+/// タイトル画面へ戻る。
 #[derive(Component)]
 struct GameOverTitleButton;
 
@@ -114,9 +114,9 @@ fn setup_game_over_screen(mut commands: Commands, ui_font: Res<UiFont>) {
                         )],
                     ));
 
-                    // Retry / title buttons ([B8]). Retry goes through the
-                    // Loading state so that `setup_game` rebuilds the arena
-                    // (dragon, colliders, HUD) from scratch.
+                    // リトライ / タイトルボタン（[B8]）。リトライは
+                    // Loadingステートを経由し、`setup_game` がアリーナ
+                    // （ドラゴン・コライダー・HUD）を最初から再構築する。
                     panel.spawn((
                         Node {
                             flex_direction: FlexDirection::Column,
@@ -198,10 +198,10 @@ fn handle_game_over_input(
     }
 }
 
-/// Retry / title buttons ([B8]).
+/// リトライ / タイトルボタン（[B8]）。
 ///
-/// Retry goes through `AppState::Loading`, which runs `setup_game` again and
-/// then enters `InGame` with a freshly built arena.
+/// リトライは `AppState::Loading` を経由し、`setup_game` が再度実行されて
+/// アリーナが新しく構築されてから `InGame` に入る。
 fn handle_game_over_buttons(
     mut next_state: ResMut<NextState<AppState>>,
     mut buttons: Query<

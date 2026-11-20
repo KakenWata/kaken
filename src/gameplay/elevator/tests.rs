@@ -102,9 +102,9 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
 
 #[test]
 fn elevator_guide_is_not_dismissed_before_initialization_completes() {
-    // phase stays None until initialize_elevator runs, which can happen a
-    // few frames after the player starts the game. The guide must survive
-    // that gap instead of being permanently dismissed.
+    // initialize_elevator が走るまでは数フレーム phase が None のまま
+    // になり得る（ゲーム開始直後）。ガイドはその隙間を耐えて
+    // 永久に消えないようにする必要がある。
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -201,7 +201,7 @@ fn elevator_physics_app() -> (App, Entity, Entity, Entity, Entity) {
     )))
     .insert_resource(PauseMenuState::default());
 
-    // Match the elevator node and collider bounds in assets/3d/map/mainMap.glb.
+    // assets/3d/map/mainMap.glb 内のエレベーターノードとコライダー範囲に合わせる。
     let start = Vec3::new(22.4166126, -8.4821758, -57.3067627);
     let goal = Vec3::new(34.4170074, 11.9376793, -106.043602);
     let elevator_rotation = Quat::from_xyzw(0.0, 0.928003, 0.0, 0.37257272);
@@ -320,7 +320,7 @@ fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
     let mut worst_rider_gap = (0, ElevatorPhase::Idle, Vec3::ZERO, Vec3::ZERO);
     let mut visited_phases = Vec::new();
 
-    // Add initial phase
+    // 初期フェーズを設定
     visited_phases.push(
         app.world()
             .resource::<ElevatorState>()
@@ -418,8 +418,8 @@ fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
     assert_eq!(state.phase, Some(ElevatorPhase::Arrived));
     assert_eq!(
         visited_phases,
-        // initialize_elevator and rider activation run in the same first
-        // FixedPostUpdate pass, so Idle is never observed between frames.
+        // initialize_elevator とライダー起動は同じ最初の
+        // FixedPostUpdate パスで走るため、フレーム間で Idle は観測されない。
         vec![ElevatorPhase::Moving, ElevatorPhase::Arrived]
     );
     assert_eq!(state.rider, None);
@@ -456,9 +456,9 @@ fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
 
 #[test]
 fn elevator_no_phasing_strict_validation() {
-    // This test validates that the player NEVER falls through the elevator
-    // during the entire journey from start to goal, with strict tolerances
-    // AND simulates the player actively walking onto the elevator
+    // このテストは、厳しい許容誤差のもとでスタートからゴールまでの
+    // 全行程を通じてプレイヤーがエレベーターをすり抜けないことを検証し、
+    // さらにプレイヤーが実際にエレベーターへ歩いて乗る動作もシミュレートする
     let (mut app, _collider_root, _visual, _collider, player) = elevator_physics_app();
     app.world_mut().run_schedule(FixedPostUpdate);
     let platform = app
@@ -472,23 +472,23 @@ fn elevator_no_phasing_strict_validation() {
     let mut worst_gap_frame = 0;
     let mut max_horizontal_drift = 0.0f32;
 
-    // Phase 1: Player walks to elevator (first 120 frames = 2 seconds)
+    // フェーズ1：プレイヤーがエレベーターへ歩いて近づく（最初の120フレーム=2秒）
     for frame in 0..120 {
         app.update();
 
-        // Walk towards elevator platform
+        // エレベータープラットフォームへ向かって歩く
         let platform_position = app.world().get::<Position>(platform).unwrap().0;
         let to_platform = platform_position - app.world().get::<Position>(player).unwrap().0;
         let distance = to_platform.length();
         let mut player_vel = app.world_mut().get_mut::<LinearVelocity>(player).unwrap();
         if distance > 0.1 {
-            player_vel.0 = to_platform.normalize() * 3.0; // Walk speed
+            player_vel.0 = to_platform.normalize() * 3.0; // 歩行速度
         } else {
             player_vel.0 = Vec3::ZERO;
         }
     }
 
-    // Phase 2: Player rides elevator to goal (wait for completion)
+    // フェーズ2：プレイヤーがエレベーターに乗ってゴールへ（完了を待つ）
     let mut elevator_started = false;
     for frame in 120..(60 * 60) {
         app.update();
@@ -497,23 +497,23 @@ fn elevator_no_phasing_strict_validation() {
         let platform_position = app.world().get::<Position>(platform).unwrap().0;
         let player_position = app.world().get::<Position>(player).unwrap().0;
 
-        // Check if elevator has started
+        // エレベーターが動き始めたか確認
         if phase == Some(ElevatorPhase::Moving) {
             elevator_started = true;
         }
 
-        // If elevator is moving, player should be riding
+        // エレベーターが動いている間、プレイヤーは乗車しているはず
         if elevator_started {
-            // Zero out player velocity to simulate standing still on elevator
+            // じっと立っている状態をシミュレートするためプレイヤー速度をゼロにする
             let mut player_vel = app.world_mut().get_mut::<LinearVelocity>(player).unwrap();
             player_vel.0 = Vec3::ZERO;
 
-            // Calculate vertical gap (player feet to platform top)
+            // 鉛直方向の隙間を計算（プレイヤーの足元からプラットフォーム天面まで）
             let feet_gap = player_position.y
                 - PLAYER_HALF_HEIGHT
                 - (platform_position.y + PLATFORM_TOP_OFFSET);
 
-            // Strict check: player should be ON the platform, not sinking through
+            // 厳密チェック：プレイヤーは沈み込まずプラットフォーム上にいるはず
             if feet_gap < -0.02 {
                 violations.push((
                     frame,
@@ -524,7 +524,7 @@ fn elevator_no_phasing_strict_validation() {
                 ));
             }
 
-            // Also check for being too far above (jumping too high)
+            // 高すぎる場合（ジャンプしすぎ）もチェック
             if feet_gap > 0.5 {
                 violations.push((
                     frame,
@@ -535,13 +535,13 @@ fn elevator_no_phasing_strict_validation() {
                 ));
             }
 
-            // Track worst gap
+            // 最悪の隙間を記録
             if feet_gap.abs() > max_feet_gap.abs() {
                 max_feet_gap = feet_gap;
                 worst_gap_frame = frame;
             }
 
-            // Check horizontal drift
+            // 水平方向のずれをチェック
             let horizontal_drift = Vec2::new(
                 player_position.x - platform_position.x,
                 player_position.z - platform_position.z,
@@ -551,7 +551,7 @@ fn elevator_no_phasing_strict_validation() {
                 max_horizontal_drift = horizontal_drift;
             }
 
-            // Player should stay within platform bounds
+            // プレイヤーはプラットフォーム境界内に留まるはず
             if horizontal_drift > PLATFORM_RADIUS - PLAYER_HALF_EXTENT + 0.001 {
                 violations.push((
                     frame,
@@ -563,18 +563,18 @@ fn elevator_no_phasing_strict_validation() {
             }
         }
 
-        // Break if elevator arrived
+        // エレベーター到着で抜ける
         if phase == Some(ElevatorPhase::Arrived) {
             break;
         }
     }
 
-    // Final assertions
+    // 最終アサーション
     let state = app.world().resource::<ElevatorState>();
     let platform_position = app.world().get::<Position>(platform).unwrap().0;
     let player_position = app.world().get::<Position>(player).unwrap().0;
 
-    // Must complete the journey
+    // 行程を完了しているはず
     assert_eq!(
         state.phase,
         Some(ElevatorPhase::Arrived),
@@ -582,7 +582,7 @@ fn elevator_no_phasing_strict_validation() {
         state.phase
     );
 
-    // No violations allowed
+    // 違反は一切許可しない
     assert!(
         violations.is_empty(),
         "Player phased through elevator or drifted off:\nViolations: {:#?}\nMax feet gap: {} at frame {}\nMax horizontal drift: {}",
@@ -592,7 +592,7 @@ fn elevator_no_phasing_strict_validation() {
         max_horizontal_drift
     );
 
-    // Final position should be correct
+    // 最終位置が正しいはず
     let final_feet_gap =
         player_position.y - PLAYER_HALF_HEIGHT - (platform_position.y + PLATFORM_TOP_OFFSET);
     assert!(
@@ -606,11 +606,11 @@ fn elevator_no_phasing_strict_validation() {
 
 #[test]
 fn jumping_releases_elevator_rider_sync() {
-    // This test is no longer applicable with the gravity-locking approach.
-    // The new mechanism locks the player to the elevator by disabling gravity,
-    // preventing phasing. Player release is handled by horizontal movement
-    // exceeding platform bounds, which is tested implicitly in the main
-    // elevator test through the rider tracking logic.
+    // このテストは重力ロック方式ではもはや適用されない。
+    // 新しい仕組みは重力を無効化してプレイヤーをエレベーターに
+    // 固定し、すり抜けを防ぐ。プレイヤーの解放は水平移動が
+    // プラットフォーム境界を超えた場合に処理され、これはメインの
+    // エレベーターテスト内でライダー追跡ロジック経由で暗黙的に検証される。
 }
 
 #[test]
@@ -938,11 +938,11 @@ fn pause_menu_freezes_elevator_state() {
         Vec3::ZERO
     );
 
-    // Closing the pause menu lets the elevator logic run again.
+    // ポーズメニューを閉じるとエレベーターロジックが再び動く。
     app.world_mut().resource_mut::<PauseMenuState>().open = false;
     app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Moving);
-    // Use a destination inside the direct-move range so the platform
-    // position advances without a physics step in this test app.
+    // 物理ステップなしでもプラットフォーム位置が進むよう、
+    // 直進範囲内の目的地を使う。
     app.world_mut()
         .resource_mut::<ElevatorState>()
         .destination = Some(Vec3::new(0.0, 1.5, 0.0));

@@ -13,7 +13,7 @@ use super::ground_stick::{is_player_walkable_surface, player_ground_ray_origin_w
 use super::input::PlayerNetworkInput;
 use super::walking_bob_test::WalkingBobTest;
 
-// Movement tuning constants.
+// 移動調整用定数。
 pub(crate) const PLAYER_MOVEMENT_ACCELERATION: f32 = 18.0;
 pub(crate) const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
@@ -76,8 +76,8 @@ pub(in crate::gameplay) fn player_move(
             Some(&names),
         );
 
-        // Dash jump: jump + dash + movement = higher jump with dash speed
-        // Only allow dash jump when player is grounded (fix: prevent infinite jumping in air)
+        // ダッシュジャンプ：ジャンプ＋ダッシュ＋移動 = ダッシュ速度での高いジャンプ
+        // 地上にいる時のみ許可（修正：空中での無限ジャンプを防止）
         if input.jump
             && input.dash
             && (input.forward || input.backward || input.left || input.right)
@@ -89,7 +89,7 @@ pub(in crate::gameplay) fn player_move(
             let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
             velocity.y = jump_speed;
 
-            // Apply dash impulse to existing velocity instead of replacing it
+            // 速度を置き換えるのではなく、既存の速度にダッシュの力を加える
             let camera_rotation = Quat::from_rotation_y(look.yaw);
             let forward = camera_rotation * Vec3::NEG_Z;
             let right = camera_rotation * Vec3::X;
@@ -112,7 +112,7 @@ pub(in crate::gameplay) fn player_move(
             velocity.x += dir.x * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
             velocity.z += dir.z * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
         }
-        // JUST dodge: jump + movement (without dash) = roll
+        // JUST回避：ジャンプ＋移動（ダッシュなし）= ロール
         else if input.jump
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
@@ -149,17 +149,18 @@ pub(in crate::gameplay) fn player_move(
 
                 velocity.z = dir.z * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
 
-                // JUST dodge is an intentional evasion entry (jump + movement), so keep it
-                // distinct from the dash jump. Give it the same full upward strength as a
-                // normal jump so that jumping while moving no longer turns into a weak hop.
+                // JUST回避は意図的な回避入り（ジャンプ＋移動）なので、
+                // ダッシュジャンプとは区別する。通常ジャンプと同じ
+                // 上向きの強さを与え、移動しながらのジャンプが
+                // 弱いホップにならないようにする。
                 velocity.y = JUMP_SPEED;
             }
         }
 
-        // Keep calling apply_network_input_with_delta after the JUST dodge branch so that
-        // the grounded jump (velocity.y setting) is still applied based on ground detection.
-        // This ensures the player jumps upward properly even when touching a wall from the front,
-        // as long as they are grounded.
+        // JUST回避分岐の後でも apply_network_input_with_delta を呼び続け、
+        // 接地判定に基づく地上ジャンプ（速度.yの設定）が適用されるようにする。
+        // これにより、壁に正面から触れていても接地していれば
+        // プレイヤーが正しく上へジャンプできる。
         let movement_speed = walking_bob_test
             .as_deref()
             .and_then(WalkingBobTest::movement_speed)

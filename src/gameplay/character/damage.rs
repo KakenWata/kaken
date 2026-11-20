@@ -22,7 +22,7 @@ pub const INVINCIBILITY_DURATION: std::time::Duration = std::time::Duration::fro
 
 pub const MIN_HIT_HALF_SIZE: f32 = 0.2;
 
-// Return health damage and reflected damage for one hit.
+// 1ヒット分のHPダメージと反射ダメージを返す。
 fn calculate_damage(
     incoming_damage: i32,
     damage_reduction: f32,
@@ -41,7 +41,7 @@ fn calculate_damage(
     }
 }
 
-/// Full character hit-box size converted into half extents.
+/// キャラクターのヒットボックス全体サイズを半幅に変換したもの。
 pub fn hit_half_size(character: &Character) -> Vec3 {
     let half = character.damage_detection_scale * 0.5;
 
@@ -58,7 +58,7 @@ fn is_just_dodge(team: Team, character: &Character) -> bool {
         && character.combat_state == super::CombatState::Dodging
 }
 
-/// Primary attack-zone damage path.
+/// 主たる攻撃判定ゾーンのダメージ経路。
 pub fn apply_zone_damage(
     hits: &mut AttackHits,
     center: Vec3,
@@ -122,7 +122,7 @@ pub fn apply_zone_damage(
 }
 
 // ============================================================================
-// Hit feedback components
+// ヒットフィードバック用コンポーネント
 // ============================================================================
 
 #[derive(Component)]
@@ -144,8 +144,8 @@ pub enum Team {
     Enemy,
 }
 
-/// Physics collision fallback damage route.
-/// Adds damage to opposing characters when their colliders touch.
+/// 物理コリジョンによるフォールバックダメージ経路。
+/// コライダーが接触した敵対キャラクターにダメージを与える。
 pub fn damage_detection_collision_start(
     event: On<collision_events::CollisionStart>,
     mut characters: Query<&mut Character>,
@@ -183,7 +183,7 @@ pub fn damage_detection_collision_start(
     }
 }
 
-/// Applies accumulated damage, handles invincibility and death transitions.
+/// 累積ダメージを適用し、無敵処理と死亡遷移を行う。
 pub fn damage_detection(
     mut characters: Query<(Entity, &mut Character, &mut Transform)>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
@@ -205,7 +205,7 @@ pub fn damage_detection(
         let incoming_damage = character.damage_detection_total;
         let invincibility_remaining = character.invincibility_timer.remaining_secs();
 
-        // Only log when damage is pending, so ordinary frames stay quiet.
+        // ダメージ保留中のみログ出力し、通常フレームは静かに保つ。
         if incoming_damage != 0 {
             info!(
                 "[DAMAGE CHECK] entity={:?}, team={:?}, \
@@ -279,7 +279,7 @@ pub fn damage_detection(
 
         crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, 0.035);
 
-        // Consume this hit so it cannot be applied again after invincibility.
+        // このヒットを消費し、無敵期間後に再適用されないようにする。
         character.damage_detection_total = 0;
 
         if character.hp <= 0 && character.team == Team::Enemy {
@@ -320,8 +320,8 @@ pub fn damage_detection(
     }
 }
 
-/// Counts down character invincibility timers.
-/// Timer progress pauses while the pause menu is open.
+/// キャラクターの無敵タイマーをカウントダウンする。
+/// ポーズメニュー中はタイマーの進行を止める。
 pub fn tick_invincibility_timers(
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
@@ -370,7 +370,7 @@ fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: V
     });
 }
 
-/// Moves damage labels upward and removes them after one second.
+/// ダメージ数値を上に移動させ、1秒後に削除する。
 pub fn update_damage_numbers(
     time: Res<Time>,
     mut commands: Commands,
@@ -387,7 +387,7 @@ pub fn update_damage_numbers(
     }
 }
 
-/// Animates the hit scale pulse and restores the entity when it ends.
+/// ヒット時のスケールパルスをアニメーションさせ、終了時に元に戻す。
 pub fn update_hit_flashes(
     time: Res<Time>,
     mut commands: Commands,

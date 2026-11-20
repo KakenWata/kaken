@@ -64,7 +64,7 @@ struct LoadingVideo {
     scratch: Vec<u8>,
 }
 
-/// Creates the loading UI and requests all assets needed for gameplay.
+/// ゲームプレイに必要な全アセットを要求し、読み込みUIを生成する。
 fn setup_loading_screen(
     mut commands: Commands,
     ui_font: Res<UiFont>,
@@ -172,7 +172,7 @@ fn setup_loading_screen(
     });
 }
 
-/// Displays the number of required assets that have finished loading.
+/// 読み込みが完了した必須アセットの数を表示する。
 fn update_loading_progress(
     loading_progress: Res<LoadingProgress>,
     mut progress_text_query: Query<&mut Text, With<ProgressText>>,
@@ -244,7 +244,7 @@ fn update_loading_video(
     }
 }
 
-/// Removes the loading UI when the app leaves the Loading state.
+/// Loadingステートを離れた時に読み込みUIを削除する。
 fn cleanup_loading_screen(mut commands: Commands, roots: Query<Entity, With<LoadingScreenRoot>>) {
     commands.remove_resource::<LoadingVideo>();
     for entity in &roots {
@@ -252,7 +252,7 @@ fn cleanup_loading_screen(mut commands: Commands, roots: Query<Entity, With<Load
     }
 }
 
-/// Keeps the app in Loading until every requested scene asset is available.
+/// 要求したシーンアセットがすべて利用可能になるまでアプリをLoadingに留める。
 fn check_asset_loading(
     asset_handles: Res<LoadingAssetHandles>,
     mut loading_progress: ResMut<LoadingProgress>,
@@ -312,9 +312,9 @@ fn check_asset_loading(
 
     loading_progress.loaded_assets = loaded_count;
 
-    // The video loops until the assets are ready, so once every required
-    // asset has arrived we stop it explicitly instead of waiting for its
-    // (possibly never-ending) playback to finish.
+    // 動画はアセット準備完了までループするため、必須アセットが
+    // すべて揃ったら、（終わらない可能性のある）再生完了を
+    // 待たずに明示的に止める。
     if loaded_count >= loading_progress.total_assets
         && let Some(video) = video.as_mut()
     {

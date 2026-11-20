@@ -1,5 +1,5 @@
 // ============================================================================
-// Combat Constants
+// 戦闘定数
 // ============================================================================
 
 pub const ATTACK_MAX_COOLDOWN: f32 = 0.5;
@@ -27,12 +27,12 @@ pub enum CombatState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuardLevel {
     None,
-    Level1, // 20% damage reduction
-    Level2, // 50% damage reduction
-    Level3, // 100% damage reduction
+    Level1, // ダメージ20%軽減
+    Level2, // ダメージ50%軽減
+    Level3, // ダメージ100%軽減
 }
 
-/// Returns the guard level reached at the given charge time.
+/// 指定したチャージ時間で到達するガードレベルを返す。
 pub fn guard_level_for_charge(charge_time: f32) -> GuardLevel {
     if charge_time < 0.5 {
         GuardLevel::None

@@ -1,10 +1,10 @@
-// Settings module - re-exports everything from subdirectory for backward compatibility
+// 設定モジュール - 後方互換のためサブディレクトリのすべてを再エクスポート
 pub mod components;
 pub mod handlers;
 pub mod panel;
 pub mod persistence;
 
-// Re-export core types and resources (for backward compatibility with crate::menu::settings::*)
+// コアな型とリソースを再エクスポート（crate::menu::settings::* との後方互換のため）
 #[allow(unused_imports)]
 pub use persistence::{
     GameSettings, adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name,

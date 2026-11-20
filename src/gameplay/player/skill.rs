@@ -8,7 +8,7 @@ use crate::menu::settings::GameSettings;
 use avian3d::prelude::Position;
 
 // ============================================================================
-// Skill Constants
+// スキル定数
 // ============================================================================
 
 pub const ICE_CONE_DAMAGE: i32 = 25;
@@ -22,7 +22,7 @@ pub enum PlayerSkillBind {
     NotBinding,
 }
 
-/// Starts available player skills and advances their action states.
+/// 使用可能なプレイヤースキルを開始し、アクション状態を進める。
 pub fn act_player_skill(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
@@ -39,7 +39,7 @@ pub fn act_player_skill(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
-    // Skills (and their bind state machine) freeze with the game world ([B3]).
+    // スキル（とそのバインド状態機械）はゲームワールドと共に凍結する（[B3]）。
     if pause_menu.open {
         return;
     }
@@ -49,7 +49,7 @@ pub fn act_player_skill(
     for (player_entity, position, transform, mut character_data) in &mut query {
         let skill_transform = skill_origin_transform(position, transform);
         // ============================================================
-        // Skill A - Homing Ice Swords
+        // スキルA：追尾する氷の剣
         // ============================================================
         if keys.just_pressed(bindings.skill_primary)
             && character_data.magic_a_cooldown <= 0.0
@@ -58,17 +58,17 @@ pub fn act_player_skill(
             character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillA;
 
-            // Play sword summon sound
+            // 剣召喚音を再生
             play_sword_summon(&sound_assets, &sound_settings, &audio);
 
-            // Find Dragon target.
-            // If there is no Dragon, use the player as a fallback.
+            // ドラゴンを探す。
+            // ドラゴンがいなければプレイヤーをフォールバックに使う。
             let target_entity = dragon_query.single().unwrap_or(player_entity);
 
-            // Spawn 3 homing ice swords.
+            // 追尾する氷の剣を3本スポーンする。
             //
-            // Each sword gets a different index so that
-            // they can spawn at slightly different positions.
+            // 各剣に異なるインデックスを持たせ、
+            // 少しずつ違う位置にスポーンできるようにする。
             for sword_index in 0..3 {
                 attack::spawn_homing_sword(
                     &mut commands,
@@ -88,7 +88,7 @@ pub fn act_player_skill(
         }
 
         // ============================================================
-        // Skill B - Ice Range Attack
+        // スキルB：氷の範囲攻撃
         // ============================================================
         if keys.just_pressed(bindings.skill_secondary)
             && character_data.magic_b_cooldown <= 0.0
@@ -97,11 +97,11 @@ pub fn act_player_skill(
             character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillB;
 
-            // Play ice sound
+            // 氷の音を再生
             play_combat_ice(&sound_assets, &sound_settings, &audio);
             play_combat_wind_cut(&sound_assets, &sound_settings, &audio);
 
-            // Spawn ice cone attack in front of player
+            // プレイヤーの前方に氷の範囲攻撃をスポーン
             spawn_ice_cone_attack(
                 &mut commands,
                 &mut meshes,
@@ -119,11 +119,11 @@ pub fn act_player_skill(
         }
 
         // ============================================================
-        // Handle skill states
+        // スキル状態を処理
         // ============================================================
         match character_data.skill_condition.skill_index {
             Some(1) => {
-                // Skill A - Homing Ice Swords
+                // スキルA：追尾する氷の剣
                 let delta_time = time.delta_secs_f64();
 
                 character_data.skill_condition.time += delta_time;
@@ -137,7 +137,7 @@ pub fn act_player_skill(
             }
 
             Some(2) => {
-                // Skill B - Ice Range
+                // スキルB：氷の範囲
                 let delta_time = time.delta_secs_f64();
 
                 character_data.skill_condition.time += delta_time;
@@ -155,9 +155,10 @@ pub fn act_player_skill(
     }
 }
 
-/// Resets the skill bind state machine when a run starts. A skill interrupted
-/// by game clear leaves the state at `Binding`, which gates `player_move` and
-/// would leave the player unable to move on the next run.
+/// ラン開始時にスキルバインド状態機械をリセットする。
+/// クリアで中断されたスキルは `Binding` 状態のまま残り、
+/// `player_move` をゲートして次のランでプレイヤーが
+/// 動けなくなるのを防ぐ。
 pub fn reset_player_skill_bind(mut next_state: ResMut<NextState<PlayerSkillBind>>) {
     next_state.set(PlayerSkillBind::NotBinding);
 }
@@ -168,13 +169,13 @@ fn skill_origin_transform(position: &Position, transform: &Transform) -> Transfo
     skill_transform
 }
 
-/// Advances combat cooldowns and returns expired attack combos to Idle.
+/// 戦闘クールダウンを進め、期限切れの攻撃コンボをIdleへ戻す。
 pub fn decrease_cooltimes(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut query: Query<&mut Character, With<Player>>,
 ) {
-    // Cooldowns are game world time: they stop while paused ([B3]).
+    // クールダウンはゲームワールド時間：ポーズ中は止まる（[B3]）。
     if pause_menu.open {
         return;
     }
@@ -192,7 +193,7 @@ fn tick_character_cooldowns(character: &mut Character, delta_time: f32) {
     }
 
     character.attack_cooldown = (character.attack_cooldown - delta_time).max(0.0);
-    // Expiring the combo window resets both its step and attack state.
+    // コンボ時間切れはその段数と攻撃状態の両方をリセットする。
     character.combo_timer = (character.combo_timer - delta_time).max(0.0);
     if character.combo_timer <= 0.0 {
         character.combo_step = 0;
@@ -208,7 +209,7 @@ fn tick_character_cooldowns(character: &mut Character, delta_time: f32) {
 }
 
 // ============================================================================
-// Skill B: Ice Cone Attack
+// スキルB：氷の範囲攻撃
 // ============================================================================
 
 #[derive(Component)]
@@ -216,11 +217,11 @@ pub struct IceConeAttack {
     pub duration: f32,
     pub damage: i32,
 
-    /// Enemies already hit by this attack (one hit per target).
+    /// この攻撃ですでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
 }
 
-/// Creates the visible area attack and its timed damage zone.
+/// 見た目の範囲攻撃と、それに対応する時間制限付きダメージゾーンを生成する。
 pub fn spawn_ice_cone_attack(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -228,12 +229,12 @@ pub fn spawn_ice_cone_attack(
     player_transform: &Transform,
     _owner: Entity,
 ) {
-    // Get player's forward direction
+    // プレイヤーの前方方向を取得
     let forward = player_transform.forward();
     let position = player_transform.translation + forward * 2.0;
 
-    // Spawn ice cone as a sphere collider (simplified cone representation)
-    // Range: 8.0 units, damage: 25
+    // 氷の範囲を球コライダーとしてスポーン（円錐の簡略表現）
+    // 射程：8.0ユニット、ダメージ：25
     commands.spawn((
         IceConeAttack {
             duration: ICE_CONE_DURATION,
@@ -242,11 +243,11 @@ pub fn spawn_ice_cone_attack(
                 targets: Vec::new(),
             },
         },
-        // Damage is applied by the zone check in update_ice_cone_attacks,
-        // not through physics collision. See damage.rs apply_zone_damage.
+        // ダメージは物理コリジョンではなく update_ice_cone_attacks の
+        // ゾーンチェックで適用される。damage.rs の apply_zone_damage を参照。
         Transform::from_translation(position),
         GlobalTransform::default(),
-        Collider::sphere(ICE_CONE_RANGE), // 8.0 diameter range
+        Collider::sphere(ICE_CONE_RANGE), // 直径8.0の範囲
         RigidBody::Static,
         GameplayEntity,
         Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(16, 8))),
@@ -261,7 +262,7 @@ pub fn spawn_ice_cone_attack(
     ));
 }
 
-/// Applies each ice cone hit once per target and removes expired attacks.
+/// 氷の範囲内の敵に対象ごと1回ずつダメージを与え、期限切れの攻撃を削除する。
 pub fn update_ice_cone_attacks(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -269,7 +270,7 @@ pub fn update_ice_cone_attacks(
     mut query: Query<(Entity, &GlobalTransform, &mut IceConeAttack)>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
-    // The ice cone lifetime is game world time ([B3]).
+    // 氷の範囲の寿命はゲームワールド時間（[B3]）。
     if pause_menu.open {
         return;
     }
@@ -277,8 +278,8 @@ pub fn update_ice_cone_attacks(
     let dt = time.delta_secs();
 
     for (entity, transform, mut ice_cone) in query.iter_mut() {
-        // Attack zone check: damage enemies inside the ice cone.
-        // One hit per target per attack (see damage.rs apply_zone_damage).
+        // 攻撃ゾーンチェック：氷の範囲内の敵にダメージ。
+        // 攻撃ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
         let damage = ice_cone.damage;
         apply_zone_damage(
             &mut ice_cone.hit,

@@ -12,7 +12,7 @@ pub mod step_up;
 pub mod weapon;
 pub(super) mod walking_bob_test;
 
-// Re-export player systems and helpers so `player::player_move` etc. keep working.
+// `player::player_move` などがそのまま使えるよう、プレイヤーのシステムとヘルパーを再エクスポート。
 pub(in crate::gameplay) use animation::*;
 pub(in crate::gameplay) use footsteps::*;
 pub(in crate::gameplay) use ground_stick::*;

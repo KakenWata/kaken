@@ -61,7 +61,7 @@ pub(crate) fn setup_hp_bars(
             },
         ))
         .with_children(|root| {
-            // Dragon HP bar (top center).
+            // ドラゴンHPバー（上中央）。
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -79,8 +79,8 @@ pub(crate) fn setup_hp_bars(
                 DragonHpBar,
             ))
             .with_children(|bar| {
-                // Same mechanism as the player bar:
-                // darkened copy of the same PNG -> clipped original-color fill -> frame.
+                // プレイヤーバーと同じ仕組み：
+                // 同じPNGを暗くしたコピー -> クリップされた元色の塗り -> フレーム。
                 bar.spawn((Node {
                     width: Val::Px(DRAGON_HP_BAR_WIDTH),
                     height: Val::Px(DRAGON_HP_BAR_HEIGHT),
@@ -89,8 +89,8 @@ pub(crate) fn setup_hp_bars(
                     ..default()
                 },))
                     .with_children(|container| {
-                        // Darkened image for the part where HP has been lost.
-                        // Keep the image dimensions identical to the fill image.
+                        // HPが減った部分用の暗い画像。
+                        // 画像サイズは塗り画像とまったく同じに保つ。
                         container.spawn((
                             ImageNode::new(asset_server.load("hud/DRAGON_HP_BAR.png"))
                                 .with_color(Color::srgb(0.18, 0.0, 0.0)),
@@ -105,8 +105,8 @@ pub(crate) fn setup_hp_bars(
                             DragonHpBar,
                         ));
 
-                        // Stretch the image to the HP-sized node, anchored at the
-                        // frame's left edge so the bar shortens toward the right.
+                        // HPサイズのノードへ引き伸ばし、フレームの左端を
+                        // アンカーにしてバーが右へ向かって縮むようにする。
                         container.spawn((
                             ImageNode::new(asset_server.load("hud/DRAGON_HP_BAR.png"))
                                 .with_mode(NodeImageMode::Stretch),
@@ -122,7 +122,7 @@ pub(crate) fn setup_hp_bars(
                             DragonHpBar,
                         ));
 
-                        // The frame uses exactly the same bounds as the fill.
+                        // フレームは塗りとまったく同じ範囲を使う。
                         container.spawn((
                             ImageNode::new(asset_server.load("hud/DRAGON_HP_BAR_BOADER.png")),
                             Node {
@@ -137,7 +137,7 @@ pub(crate) fn setup_hp_bars(
                     });
             });
 
-            // Player HP bar (bottom center).
+            // プレイヤーHPバー（下中央）。
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -160,9 +160,9 @@ pub(crate) fn setup_hp_bars(
                     ..default()
                 },))
                     .with_children(|container| {
-                        // Darkened copy behind the fill. Because it uses the same PNG,
-                        // transparent pixels stay transparent. The original-color fill
-                        // is drawn above it, so the remaining HP keeps its original color.
+                        // 塗りの後ろに置く暗いコピー。同じPNGを使うため
+                        // 透明ピクセルは透明のまま。元色の塗りがその上に
+                        // 描かれるので、残りHPは元の色を保つ。
                         container.spawn((
                             ImageNode::new(asset_server.load("hud/HP_BAR.png"))
                                 .with_color(Color::srgb(0.18, 0.0, 0.0)),
@@ -177,7 +177,7 @@ pub(crate) fn setup_hp_bars(
                             PlayerHpBar,
                         ));
 
-                        // Fill clip and source image use the full container size.
+                        // 塗りのクリップとソース画像はコンテナ全体サイズを使う。
                         container
                             .spawn((
                                 Node {
@@ -196,8 +196,8 @@ pub(crate) fn setup_hp_bars(
                                 clip.spawn((
                                     ImageNode::new(asset_server.load("hud/HP_BAR.png")),
                                     Node {
-                                        // Keep the texture at the full bar size; only the
-                                        // parent clip window changes with current HP.
+                                        // テクスチャはバー全体サイズのままにし、
+                                        // 親のクリップウィンドウだけを現在HPに合わせて変える。
                                         width: Val::Px(PLAYER_HP_BAR_WIDTH),
                                         height: Val::Px(PLAYER_HP_BAR_HEIGHT),
                                         position_type: PositionType::Absolute,
@@ -210,7 +210,7 @@ pub(crate) fn setup_hp_bars(
                                 ));
                             });
 
-                        // The frame uses exactly the same bounds as the fill.
+                        // フレームは塗りとまったく同じ範囲を使う。
                         container.spawn((
                             ImageNode::new(asset_server.load("hud/HP_BAR_BOADER.png")),
                             Node {
@@ -246,7 +246,7 @@ pub(crate) fn update_hp_bars(
         let hp_ratio = health_ratio(character);
         let width = Val::Percent(hp_ratio * 100.0);
         if let Ok(mut clip_node) = bar_nodes.p0().single_mut() {
-            // Avoid marking the node dirty when the value is unchanged.
+            // 値が変わっていない時はノードをdirtyにしない。
             if clip_node.width != width {
                 clip_node.width = width;
             }

@@ -9,7 +9,7 @@ use crate::gameplay::constants::{
 
 use super::walking_bob_test::WalkingBobTest;
 
-// Ground-stick tuning constants.
+// 接地維持の調整用定数。
 const PLAYER_GROUND_STICK_RAY_START: f32 = 0.1;
 const PLAYER_GROUND_STICK_MAX_GAP: f32 = 0.3;
 const PLAYER_GROUND_STICK_MAX_PENETRATION: f32 = 0.02;
@@ -28,17 +28,17 @@ pub(crate) struct PlayerRecoveryCheckpoint {
 
 pub(crate) fn is_player_walkable_surface(name: &Name) -> bool {
     let n = name.as_str();
-    // Explicitly non-walkable (should never be stepped onto).
+    // 明示的に乗れない床（決して上に乗るべきでないもの）。
     if n == "goal" || n.contains("grass_card") || n == "elevator_wall" || n.contains("elevator") {
         return false;
     }
-    // Map floors and elevator transport are walkable.
+    // マップの床とエレベーターの移動床は乗れる。
     if is_floor(name) || n == "ElevatorTransport" {
         return true;
     }
-    // Everything else is treated as walkable for step-up purposes:
-    // pillars, blocks, dirt, stone, and unknown geometry. The physics
-    // engine will reject non-walkable surfaces at collision time.
+    // それ以外はすべて、ステップアップのために乗れる床として扱う：
+    // 柱・ブロック・土・石・不明な形状。乗れない面は
+    // 衝突時に物理エンジンが拒否する。
     true
 }
 
@@ -83,8 +83,8 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
         SpatialQuery,
     )>,
     names: Query<&Name>,
-    // Cooldown when we cannot find a valid floor (e.g. pushed into a wall).
-    // Prevents per-frame position-snap fights with the physics engine.
+    // 有効な床が見つからない場合（壁に押し込まれた等）のクールダウン。
+    // 物理エンジンとの位置スナップの奪い合いが毎フレーム起きるのを防ぐ。
     mut stabilize_fail_cooldown: Local<f32>,
 ) {
     if pause_menu.open {
@@ -93,9 +93,8 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
 
     let delta_secs = time.delta_secs();
 
-    // Back off from stabilizing when we cannot find valid floor (e.g. pushed
-    // into a wall). Prevents per-frame position-snap fights with the physics
-    // engine that degrade FPS.
+    // 有効な床が見つからない間（壁に押し込まれた等）は安定化から退く。
+    // 毎フレームの位置スナップが物理エンジンと争い、FPSを悪化させるのを防ぐ。
     if *stabilize_fail_cooldown > 0.0 {
         *stabilize_fail_cooldown = (*stabilize_fail_cooldown - delta_secs).max(0.0);
         if step_up_debug_enabled() {
@@ -134,8 +133,9 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
             &filter,
             &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
         ) else {
-            // No walkable floor found (e.g. pushed into a wall). Back off so we
-            // don't position-snap every fixed frame and fight the physics engine.
+            // 乗れる床が見つからない（壁に押し込まれた等）。
+            // 毎固定フレームで位置スナップして物理エンジンと争うのを
+            // 避けるため後退する。
             if step_up_debug_enabled() {
                 info!(
                     "[Stabilize] no walkable floor found at ray_origin=({:.2},{:.2},{:.2})",
@@ -310,18 +310,18 @@ mod tests {
 
     #[test]
     fn walkable_surface_names_for_steps_and_elevator() {
-        // Map geometry floors
+        // マップ形状の床
         assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
         assert!(is_player_walkable_surface(&Name::new("ground_grass")));
         assert!(is_player_walkable_surface(&Name::new("geometry_520")));
         assert!(is_player_walkable_surface(&Name::new("geometry_521")));
-        // Elevator transport
+        // エレベーターの移動床
         assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
-        // Goal is NOT walkable for step-up
+        // ゴールはステップアップでは乗れない
         assert!(!is_player_walkable_surface(&Name::new("goal")));
-        // grass_card is NOT walkable
+        // grass_card は乗れない
         assert!(!is_player_walkable_surface(&Name::new("grass_card.001")));
-        // Elevator itself (shaft) is NOT walkable as a step
+        // エレベーター本体（シャフト）はステップとして乗れない
         assert!(!is_player_walkable_surface(&Name::new("elevator")));
         assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));
         assert!(is_player_walkable_surface(&Name::new("small_pillar.001")));

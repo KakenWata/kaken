@@ -13,14 +13,14 @@ use super::{
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
-// Limit visual-root correction by speed rather than a large per-frame jump.
-// At 60 FPS this allows about 3 mm per frame, avoiding visible stepping.
+// 視覚ルートの補正は、1フレームあたりの大きなジャンプではなく速度で制限する。
+// 60FPSでは1フレーム約3mmまで許容し、見た目のガタつきを防ぐ。
 const MAX_VISUAL_ROOT_CORRECTION_SPEED: f32 = 0.18;
-// Do not move the whole character when the feet are on noticeably different
-// elevations (for example, one foot on a small step and the other below it).
+// 片足が小さな段の上、もう片方がその下にあるなど、
+// 足の高さが明らかに異なる場合はキャラクター全体を動かさない。
 const FLOATING_FEET_TOLERANCE: f32 = 0.05;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
-// Ignore tiny ray/animation noise to prevent continuous micro-corrections.
+// 微小なレイ/アニメーションのノイズを無視し、連続した微補正を防ぐ。
 const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
 const PLAYER_VISUAL_CENTER_OFFSET_Y: f32 = 0.484;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
@@ -381,9 +381,9 @@ pub fn update_foot_grounding(
         }
     }
 
-    // Foot rays are diagnostic only. Do not translate the entire visual root:
-    // accumulating small per-frame corrections causes model drift and visible
-    // bobbing because the ray follows animated toe positions.
+    // 足のレイは診断専用。視覚ルート全体を平行移動してはいけない：
+    // ごく小さなフレームごとの補正を積み重ねると、レイがアニメーションした
+    // つま先位置を追従するため、モデルのドリフトと目に見える上下動が発生する。
 }
 
 fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {

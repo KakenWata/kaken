@@ -33,8 +33,9 @@ pub use sound::SoundPlugin;
 
 pub struct GameplayPlugin;
 
-/// Fixed-update rate in Hz. Lower values reduce physics substeps and the
-/// FixedUpdate raycast load; set back to `64.0` to restore the Bevy default.
+/// 固定更新レート（Hz）。小さい値ほど物理サブステップと
+/// FixedUpdateのレイキャスト負荷が減る。Bevyのデフォルトに戻すには
+/// `64.0` にする。
 const FIXED_UPDATE_HZ: f64 = 50.0;
 
 #[derive(Resource, Clone)]
@@ -165,7 +166,7 @@ impl Plugin for GameplayPlugin {
                         .after(player::player_animation),
                 ),
             )
-            // Settings UI: active in-game as well as in the start menu.
+            // 設定UI：ゲーム中だけでなくスタートメニューでも有効
             .add_systems(
                 Update,
                 (
@@ -269,7 +270,7 @@ impl Plugin for GameplayPlugin {
                 PostUpdate,
                 initialize_player_collider.after(TransformSystems::Propagate),
             );
-        // Optional automated combat verification.
+        // 任意の自動戦闘検証。
         if combat_selftest::selftest_enabled() {
             let selftest = combat_selftest::CombatSelfTest::from_env();
 

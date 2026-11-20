@@ -32,7 +32,7 @@ pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) 
         .collect()
 }
 
-/// Displays a temporary line of glowing motes from the player to the elevator.
+/// プレイヤーからエレベーターまで、一時的な発光粒子の列を表示する。
 pub(crate) fn update_elevator_guide(
     mut commands: Commands,
     _time: Res<Time>,
@@ -49,9 +49,9 @@ pub(crate) fn update_elevator_guide(
         return;
     }
 
-    // Don't dismiss the guide before the elevator has been initialized.
-    // phase is None until initialize_elevator runs; treating that as
-    // "not idle" would permanently hide the guide particles.
+    // エレベーターの初期化前にガイドを消さない。
+    // initialize_elevator が走るまでは phase が None であり、
+    // それを「アイドル以外」と扱うとガイド粒子が永久に隠れてしまう。
     if elevator.phase.is_none() {
         return;
     }
@@ -88,7 +88,7 @@ pub(crate) fn update_elevator_guide(
         return;
     }
 
-    // Always recreate particles to follow player in real-time
+    // プレイヤーに常に追従するよう粒子を毎回作り直す
     for (entity, _, _) in &particles {
         commands.entity(entity).despawn();
     }
@@ -137,7 +137,7 @@ pub(crate) fn update_elevator_guide(
     guide.created = true;
 }
 
-/// Displays glowing motes at the elevator destination during movement.
+/// 移動中、エレベーターの目的地に発光粒子を表示する。
 pub(crate) fn update_elevator_destination_guide(
     mut commands: Commands,
     time: Res<Time>,
@@ -181,7 +181,7 @@ pub(crate) fn update_elevator_destination_guide(
         .clone();
 
     if !dest_guide.created {
-        // Create destination particles
+        // 目的地の粒子を生成
         for i in 0..3 {
             let angle = (i as f32 / 3.0) * std::f32::consts::PI * 2.0;
             let radius = 1.5;
@@ -202,7 +202,7 @@ pub(crate) fn update_elevator_destination_guide(
         }
         dest_guide.created = true;
     } else {
-        // Animate existing particles
+        // 既存の粒子をアニメーション
         for (_, mut transform, particle) in &mut particles {
             let bob = (time.elapsed_secs() * 3.0 + particle.phase).sin() * 0.3;
             let pulse = 0.9 + (time.elapsed_secs() * 4.0 + particle.phase).sin().abs() * 0.4;

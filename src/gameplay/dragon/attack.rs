@@ -243,13 +243,13 @@ fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     Vec3::new(origin.x, y, origin.z)
 }
 
-/// Breath targets the point selected when its telegraph is first shown.
+/// ブレスはテレグラフが最初に表示された時点で選ばれた地点を狙う。
 fn breath_target(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     player_position.unwrap_or_else(|| ground_level_center(origin, None))
 }
 
-/// Keep the telegraph-selected target through launch; use the live position only
-/// when an attack is started without a preceding telegraph.
+/// 発射までテレグラフで選ばれたターゲットを維持する。
+/// 先行するテレグラフなしで攻撃が始まった場合のみ現在位置を使う。
 fn breath_attack_target(
     locked_target: Option<Vec3>,
     origin: Vec3,

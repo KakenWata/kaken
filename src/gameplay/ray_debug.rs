@@ -18,8 +18,8 @@ struct DebugRay {
 static RAY_DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 static DEBUG_RAYS: Mutex<Vec<DebugRay>> = Mutex::new(Vec::new());
 
-/// Clears the recorded rays and syncs the enabled flag from settings.
-/// Runs in `First` so every cast during the frame is captured.
+/// 記録済みレイをクリアし、設定から有効フラグを同期する。
+/// `First` で実行し、フレーム中の全キャストを捕捉する。
 pub fn prepare_ray_debug(settings: Res<GameSettings>) {
     RAY_DEBUG_ENABLED.store(settings.show_ray_debug, Ordering::Relaxed);
     if let Ok(mut rays) = DEBUG_RAYS.lock() {
@@ -27,8 +27,9 @@ pub fn prepare_ray_debug(settings: Res<GameSettings>) {
     }
 }
 
-/// Draws every raycast recorded this frame. Runs in `Last` so casts from
-/// `Update`, `FixedUpdate`, and `PostUpdate` systems are all included.
+/// 今フレームに記録された全レイを描画する。
+/// `Last` で実行するため、`Update`・`FixedUpdate`・`PostUpdate` の
+/// システムからのキャストもすべて含まれる。
 pub fn draw_ray_debug(mut gizmos: Gizmos) {
     let Ok(rays) = DEBUG_RAYS.lock() else {
         return;

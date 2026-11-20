@@ -68,7 +68,7 @@ impl GraphicsQuality {
         }
     }
 
-    /// MSAA sample count applied to every camera.
+    /// すべてのカメラに適用するMSAAサンプル数。
     pub fn msaa(self) -> Msaa {
         match self {
             Self::Low => Msaa::Off,
@@ -77,7 +77,7 @@ impl GraphicsQuality {
         }
     }
 
-    /// Resolution of each directional-light shadow map.
+    /// 各平行光源シャドウマップの解像度。
     pub fn shadow_map_size(self) -> usize {
         match self {
             Self::Low => 512,
@@ -86,7 +86,7 @@ impl GraphicsQuality {
         }
     }
 
-    /// Number of cascaded shadow map passes per directional light.
+    /// 平行光源ごとのカスケードシャドウマップパス数。
     pub fn cascade_count(self) -> usize {
         match self {
             Self::Low => 1,
@@ -95,7 +95,7 @@ impl GraphicsQuality {
         }
     }
 
-    /// Whether directional lights render shadow maps at all.
+    /// 平行光源がシャドウマップを描画するかどうか。
     pub fn shadows_enabled(self) -> bool {
         !matches!(self, Self::Low)
     }

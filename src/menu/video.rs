@@ -122,9 +122,9 @@ impl LoadingVideoStream {
         }
         self.playhead += delta_secs * speed;
         if self.playhead >= self.duration {
-            // Loop the video: loading can outlast the clip, and stopping at the
-            // last frame (or finishing instantly on fast loads) leaves a black
-            // screen. ffmpeg pipes are sequential, so restart the decoder.
+            // 動画をループ：読み込みがクリップより長引くと、最後の
+            // フレームで止まる（または高速ロードで即終了して）
+            // 画面が黒くなる。ffmpegパイプは逐次なのでデコーダを再起動する。
             if !self.restart() {
                 self.finished = true;
                 return;
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn stream_decodes_non_black_frames() {
         let Some(mut stream) = start_loading_video() else {
-            // ffmpeg/ffprobe unavailable on this machine; nothing to verify.
+            // このマシンではffmpeg/ffprobeが使えない。検証するものがない。
             return;
         };
         let mut frame = vec![0u8; stream.width as usize * stream.height as usize * 4];
