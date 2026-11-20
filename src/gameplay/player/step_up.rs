@@ -16,9 +16,9 @@ const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
 // 前方壁検出レイの足元からの高さ（胸の高さ）。
-const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 14.0; // 1.4
+const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 1.4;
 // 前方壁検出レイの射程（鉛直プローブより少し先まで）。
-const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 3.0; //0.3
+const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 0.3;
 // 鉛直プローブのヒット距離がほぼゼロのものは無視する：
 // プローブ原点がすでに固体に埋まっている（例：高い壁に押し込まれた）ため、
 // 登れるステップの天面の手前に立っているわけではない。

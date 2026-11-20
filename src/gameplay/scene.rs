@@ -116,6 +116,7 @@ pub fn setup_game(
     mut graphs: ResMut<Assets<AnimationGraph>>,
     mut dragon_encounter: ResMut<DragonEncounterSpawn>,
     selftest: Option<Res<super::combat_selftest::CombatSelfTest>>,
+    settings: Res<crate::menu::settings::GameSettings>,
 ) {
     pause_menu.open = false;
     dragon_encounter.spawned = false;
@@ -196,7 +197,7 @@ pub fn setup_game(
     // ライト
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.6, 0.7, 1.0),
-        brightness: 100.0,
+        brightness: settings.graphics_quality.ambient_brightness(),
         ..default()
     });
     commands.insert_resource(ClearColor(Color::srgb(0.5, 0.7, 1.0)));

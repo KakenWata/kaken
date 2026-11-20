@@ -99,6 +99,25 @@ impl GraphicsQuality {
     pub fn shadows_enabled(self) -> bool {
         !matches!(self, Self::Low)
     }
+
+    /// 画質に応じたアンビエント光の明るさ。
+    /// シャドウが有効な画質では影になった部分の指向性ライトの
+    /// 寄与がほぼ0になるため、Lowより明るくして影の中でも
+    /// マップが見えるようにする。
+    pub fn ambient_brightness(self) -> f32 {
+        match self {
+            Self::Low => 100.0,
+            Self::Medium => 1_200.0,
+            Self::High => 2_000.0,
+        }
+    }
+
+    /// 2カスケード以上のときの先頭カスケード遠端。
+    /// Low(1カスケード)ではboundsに残らず復元できないため、
+    /// 画質側で既定値を持つ。
+    pub fn first_cascade_far_bound(self) -> f32 {
+        10.0
+    }
 }
 
 #[derive(Resource, Clone, Debug, PartialEq)]

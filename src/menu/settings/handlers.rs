@@ -94,6 +94,7 @@ pub fn apply_graphics_quality(
     mut cascades: Query<&mut CascadeShadowConfig>,
     mut lights: Query<&mut DirectionalLight>,
     mut cameras: Query<&mut Msaa>,
+    mut ambient_light: ResMut<GlobalAmbientLight>,
 ) {
     let quality = settings.graphics_quality;
 
@@ -109,9 +110,9 @@ pub fn apply_graphics_quality(
         }
         // CascadeShadowConfig は計算済みのboundsを保持するため、
         // 既存の距離とオーバーラップを保ったままビルダーで再構築する。
-        let (Some(&first_far_bound), Some(&max_distance)) =
-            (config.bounds.first(), config.bounds.last())
-        else {
+        // 先頭カスケード遠端は1カスケード(=Low)を経由するとboundsから
+        // 復元できないため、画質側の既定値を使う。
+        let Some(&max_distance) = config.bounds.last() else {
             continue;
         };
         let minimum_distance = config.minimum_distance;
@@ -120,7 +121,7 @@ pub fn apply_graphics_quality(
             num_cascades: cascade_count,
             minimum_distance,
             maximum_distance: max_distance,
-            first_cascade_far_bound: first_far_bound,
+            first_cascade_far_bound: quality.first_cascade_far_bound(),
             overlap_proportion,
         }
         .build();
@@ -138,6 +139,13 @@ pub fn apply_graphics_quality(
         if *camera_msaa != msaa {
             *camera_msaa = msaa;
         }
+    }
+
+    // シャドウが有効な画質では影の中が暗くなりすぎるため、
+    // 画質に応じてアンビエント光を強める。
+    let ambient_brightness = quality.ambient_brightness();
+    if ambient_light.brightness != ambient_brightness {
+        ambient_light.brightness = ambient_brightness;
     }
 }
 
