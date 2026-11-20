@@ -1,4 +1,5 @@
 use super::camera::TpsCamera;
+use avian3d::prelude::*;
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
@@ -179,8 +180,10 @@ pub(super) fn cleanup_gameplay(
     entities: Query<(Entity, Option<&ChildOf>), With<GameplayEntity>>,
     gameplay_parents: Query<(), With<GameplayEntity>>,
     mut pause_menu: ResMut<PauseMenuState>,
+    mut physics_time: ResMut<Time<Physics>>,
 ) {
     pause_menu.open = false;
+    physics_time.unpause();
 
     for (entity, parent) in &entities {
         if let Some(parent) = parent {
@@ -243,6 +246,17 @@ pub(super) fn toggle_pause_menu(
     // true = paused, false = gameplay active.
     if let Ok(mut camera) = camera_query.single_mut() {
         camera.cursor_lock_active = pause_menu.open;
+    }
+}
+
+pub(super) fn sync_physics_with_pause_menu(
+    pause_menu: Res<PauseMenuState>,
+    mut physics_time: ResMut<Time<Physics>>,
+) {
+    if pause_menu.open {
+        physics_time.pause();
+    } else if physics_time.is_paused() {
+        physics_time.unpause();
     }
 }
 

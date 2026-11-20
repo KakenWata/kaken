@@ -2,9 +2,12 @@ use crate::gameplay::{
     DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_PMREM_EXR,
     SWORD_GLB, UI_FONT,
 };
+use crate::menu::video::{self, LoadingVideoStream};
 use crate::{AppState, UiFont};
+use bevy::asset::RenderAssetUsages;
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages};
 #[cfg(test)]
 use bevy::state::app::StatesPlugin;
 
@@ -15,11 +18,13 @@ impl Plugin for LoadingPlugin {
         app.add_systems(OnEnter(AppState::Loading), setup_loading_screen)
             .add_systems(
                 Update,
-                update_loading_progress.run_if(in_state(AppState::Loading)),
-            )
-            .add_systems(
-                Update,
-                check_asset_loading.run_if(in_state(AppState::Loading)),
+                (
+                    update_loading_progress,
+                    update_loading_video,
+                    check_asset_loading,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::Loading)),
             )
             .add_systems(OnExit(AppState::Loading), cleanup_loading_screen);
     }
@@ -48,24 +53,55 @@ pub struct LoadingAssetHandles {
 struct LoadingScreenRoot;
 
 #[derive(Component)]
-struct ProgressBar;
-
-#[derive(Component)]
-struct ProgressFill;
-
-#[derive(Component)]
 struct ProgressText;
+
+#[derive(Resource)]
+struct LoadingVideo {
+    image: Handle<Image>,
+    stream: Option<LoadingVideoStream>,
+    started_at: f32,
+    finished: bool,
+    scratch: Vec<u8>,
+}
 
 /// Creates the loading UI and requests all assets needed for gameplay.
 fn setup_loading_screen(
     mut commands: Commands,
     ui_font: Res<UiFont>,
     asset_server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+    time: Res<Time>,
 ) {
     commands.spawn((LoadingScreenRoot, Camera2d::default()));
 
     const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
-    const PANEL_BG: Color = Color::srgba(0.04, 0.05, 0.09, 0.82);
+
+    let stream = video::start_loading_video();
+    let (width, height) = stream
+        .as_ref()
+        .map(|stream| (stream.width, stream.height))
+        .unwrap_or((16, 16));
+    let mut image = Image::new_fill(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[0, 0, 0, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST;
+    let image_handle = images.add(image);
+    let scratch = vec![0; width as usize * height as usize * 4];
+    commands.insert_resource(LoadingVideo {
+        image: image_handle.clone(),
+        finished: stream.is_none(),
+        stream,
+        started_at: time.elapsed_secs(),
+        scratch,
+    });
 
     commands
         .spawn((
@@ -78,98 +114,38 @@ fn setup_loading_screen(
                 align_items: AlignItems::Center,
                 ..default()
             },
+            BackgroundColor(Color::BLACK),
         ))
         .with_children(|parent| {
             parent.spawn((
+                ImageNode::new(image_handle).with_mode(NodeImageMode::Stretch),
                 Node {
                     width: Val::Percent(100.0),
                     height: Val::Percent(100.0),
                     position_type: PositionType::Absolute,
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.02, 0.04, 0.08, 0.55)),
             ));
 
-            parent
-                .spawn((
-                    Node {
-                        width: Val::Px(400.0),
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Stretch,
-                        row_gap: Val::Px(24.0),
-                        padding: UiRect::all(Val::Px(36.0)),
-                        border: UiRect::all(Val::Px(1.0)),
+            parent.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(36.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![(
+                    Text::new("0%"),
+                    TextFont {
+                        font: FontSource::Handle(ui_font.0.clone()),
+                        font_size: FontSize::Px(18.0),
                         ..default()
                     },
-                    BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
-                    BackgroundColor(PANEL_BG),
-                ))
-                .with_children(|panel| {
-                    panel.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(8.0),
-                            ..default()
-                        },
-                        children![(
-                            Text::new("LOADING"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(32.0),
-                                ..default()
-                            },
-                            TextColor(ACCENT),
-                        )],
-                    ));
-
-                    panel.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(12.0),
-                            ..default()
-                        },
-                        children![
-                            (
-                                Node {
-                                    width: Val::Percent(100.0),
-                                    height: Val::Px(6.0),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    ..default()
-                                },
-                                BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.25)),
-                                BackgroundColor(Color::srgba(0.1, 0.12, 0.18, 0.8)),
-                                ProgressBar,
-                            ),
-                            (
-                                Node {
-                                    width: Val::Percent(0.0),
-                                    height: Val::Percent(100.0),
-                                    ..default()
-                                },
-                                BackgroundColor(ACCENT),
-                                ProgressFill,
-                            ),
-                        ],
-                    ));
-
-                    panel.spawn((
-                        Node {
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                        children![(
-                            Text::new("0%"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(18.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                            ProgressText,
-                        )],
-                    ));
-                });
+                    TextColor(ACCENT),
+                    ProgressText,
+                )],
+            ));
         });
 
     const BASE_ASSET_COUNT: usize = 8;
@@ -199,7 +175,6 @@ fn setup_loading_screen(
 /// Displays the number of required assets that have finished loading.
 fn update_loading_progress(
     loading_progress: Res<LoadingProgress>,
-    mut progress_fill_query: Query<&mut Node, With<ProgressFill>>,
     mut progress_text_query: Query<&mut Text, With<ProgressText>>,
 ) {
     if loading_progress.total_assets == 0 {
@@ -210,17 +185,68 @@ fn update_loading_progress(
         (loading_progress.loaded_assets as f32 / loading_progress.total_assets as f32) * 100.0;
     let percentage = percentage.min(100.0);
 
-    if let Ok(mut node) = progress_fill_query.single_mut() {
-        node.width = Val::Percent(percentage);
-    }
-
     if let Ok(mut text) = progress_text_query.single_mut() {
         text.0 = format!("{:.0}%", percentage);
     }
 }
 
+fn update_loading_video(
+    time: Res<Time>,
+    loading_progress: Res<LoadingProgress>,
+    mut images: ResMut<Assets<Image>>,
+    mut video: Option<ResMut<LoadingVideo>>,
+) {
+    let Some(video) = video.as_mut() else {
+        return;
+    };
+    if video.finished {
+        return;
+    }
+
+    // stream が None なら終了フラグだけ立てる
+    if video.stream.is_none() {
+        video.finished = true;
+        return;
+    }
+
+    // stream の借用スコープを限定し、advance に必要な値を計算する
+    let started_at = video.started_at;
+    let elapsed = (time.elapsed_secs() - started_at).max(0.0);
+    let (duration, playhead) = {
+        let s = video.stream.as_ref().unwrap();
+        (s.duration, s.playhead)
+    };
+    let remaining_video = (duration - playhead).max(0.0);
+    let remaining_load = video::remaining_load_seconds(
+        loading_progress.loaded_assets,
+        loading_progress.total_assets,
+        elapsed,
+        duration,
+    );
+    let speed = video::playback_speed(remaining_video, remaining_load);
+
+    // scratch を swap して stream の可変借用と分離する
+    let mut scratch = std::mem::take(&mut video.scratch);
+    {
+        let stream = video.stream.as_mut().unwrap();
+        stream.advance(time.delta_secs(), speed, &mut scratch);
+        video.finished = stream.finished;
+    }
+    video.scratch = scratch;
+
+    // image にフレームデータを書き込む
+    let image_handle = video.image.clone();
+    if let Some(mut image) = images.get_mut(&image_handle)
+        && let Some(data) = image.data.as_mut()
+        && data.len() == video.scratch.len()
+    {
+        data.copy_from_slice(&video.scratch);
+    }
+}
+
 /// Removes the loading UI when the app leaves the Loading state.
 fn cleanup_loading_screen(mut commands: Commands, roots: Query<Entity, With<LoadingScreenRoot>>) {
+    commands.remove_resource::<LoadingVideo>();
     for entity in &roots {
         commands.entity(entity).despawn();
     }
@@ -234,6 +260,7 @@ fn check_asset_loading(
     gltfs: Res<Assets<Gltf>>,
     images: Res<Assets<Image>>,
     fonts: Res<Assets<Font>>,
+    video: Option<Res<LoadingVideo>>,
 ) {
     let mut loaded_count = 0;
 
@@ -285,7 +312,8 @@ fn check_asset_loading(
 
     loading_progress.loaded_assets = loaded_count;
 
-    if loaded_count >= loading_progress.total_assets {
+    let video_finished = video.as_ref().is_none_or(|video| video.finished);
+    if loaded_count >= loading_progress.total_assets && video_finished {
         next_state.set(AppState::InGame);
     }
 }

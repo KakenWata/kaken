@@ -87,6 +87,7 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (
                     pause::toggle_pause_menu,
+                    pause::sync_physics_with_pause_menu.after(pause::toggle_pause_menu),
                     pause::pause_menu_buttons,
                     elevator::update_elevator_guide.run_if(in_state(AppState::InGame)),
                     elevator::update_elevator_destination_guide.run_if(in_state(AppState::InGame)),
@@ -103,6 +104,11 @@ impl Plugin for GameplayPlugin {
                     dragon::attack::update_dragon_attacks
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::attack::update_dragon_lunge),
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
                     dragon::update_placeholder_animator.run_if(in_state(AppState::InGame)),
                     player::player_look.run_if(in_state(AppState::InGame)),
@@ -200,11 +206,16 @@ impl Plugin for GameplayPlugin {
                 (
                     manage_map_proximity_colliders,
                     map::recover_players_inside_terrain,
-                    player::step_up_small_obstacles,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))
                     .before(PhysicsSystems::StepSimulation),
+            )
+            .add_systems(
+                FixedUpdate,
+                player::step_up_small_obstacles
+                    .run_if(in_state(AppState::InGame))
+                    .after(PhysicsSystems::StepSimulation),
             )
             .add_systems(
                 FixedUpdate,

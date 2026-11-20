@@ -140,6 +140,13 @@ pub(super) fn update_elevator_guide(
         return;
     }
 
+    // Don't dismiss the guide before the elevator has been initialized.
+    // phase is None until initialize_elevator runs; treating that as
+    // "not idle" would permanently hide the guide particles.
+    if elevator.phase.is_none() {
+        return;
+    }
+
     if elevator.phase != Some(ElevatorPhase::Idle) {
         for (entity, _, _) in &particles {
             commands.entity(entity).despawn();
@@ -733,6 +740,21 @@ pub fn elevator_system(
     }
 
     if state.manual_recovery {
+        let next_position =
+            current + offset.normalize_or_zero() * (ELEVATOR_SPEED * dt).min(distance);
+        position.0 = next_position;
+        transform.translation = next_position;
+        *linear_velocity = LinearVelocity::ZERO;
+        state.last_progress_position = Some(next_position);
+        return;
+    }
+
+    // Near the destination, physics-driven velocity can stall due to floating-
+    // point precision and the physics engine's velocity-to-position lag.
+    // Switch to direct position updates when close enough to prevent the
+    // visible stop-and-go pattern described in bugs.txt.
+    const DIRECT_MOVE_THRESHOLD: f32 = ARRIVAL_DISTANCE * 8.0;
+    if distance <= DIRECT_MOVE_THRESHOLD {
         let next_position =
             current + offset.normalize_or_zero() * (ELEVATOR_SPEED * dt).min(distance);
         position.0 = next_position;

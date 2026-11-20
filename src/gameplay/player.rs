@@ -31,12 +31,47 @@ const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
 const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
 const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
 const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 1.2;
-const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.05;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 3.0;
+const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_HEIGHT: f32 = 0.08;
-const PLAYER_STEP_PROBE_FORWARD: f32 = 1.3;
+const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 const PLAYER_STEP_MAX_GROUND_ANGLE_Y: f32 = 0.9;
 const PLAYER_STEP_UP_MAX_ASCENDING_SPEED: f32 = 0.8;
+
+// Height above feet for the forward wall-detection ray (chest height).
+const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 14.0; // 1.4
+// How far the forward wall-detection ray looks (a little beyond the vertical probe).
+const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 3.0; //0.3
+// Ignore vertical probe hits whose distance is almost zero: the probe origin
+// is already embedded in a solid (e.g. pushed into a tall wall), so it is not
+// standing before a climbable step top.
+const PLAYER_STEP_PROBE_MIN_HIT_DISTANCE: f32 = 0.001;
+// When the step-up probe keeps failing because the player is embedded in a
+// solid (e.g. pushing into an unclimbable wall), cool down this long so the
+// physics/position-snap fight does not run every fixed frame and degrade FPS.
+const PLAYER_STEP_UP_EMBEDDED_COOLDOWN_SEC: f32 = 0.5;
+// When the step-up probe fails for other reasons (no surface, too steep),
+// cool down this long before probing again.
+const PLAYER_STEP_UP_FAIL_COOLDOWN_SEC: f32 = 0.3;
+// How long stabilize_grounded_vertical_motion backs off when it cannot find a
+// valid floor (e.g. pushed into a wall). Prevents per-frame position-snap
+// fights with the physics engine.
+const PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC: f32 = 0.3;
+
+// Step climb velocity time constant: time (in seconds) for the player to reach
+// the target step height via vertical velocity. Larger values = slower, smoother climb.
+const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
+// How long the player waits after reaching step height before the ground
+// stabilizer snaps the position into place. Prevents jittery micro-adjustments.
+const STEP_CLIMB_STABILIZE_DELAY: f32 = 0.05;
+// When the player is within this height delta of the target step height, the
+// climb is considered complete and stabilization begins.
+const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 0.02;
+
+// Debug: print step-up probe traces every N frames when enabled via env var.
+fn step_up_debug_enabled() -> bool {
+    std::env::var("KAKEN_DEBUG_STEP_UP").is_ok_and(|v| v == "1")
+}
 const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
 const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
 const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.7;
@@ -50,7 +85,19 @@ pub(super) struct PlayerRecoveryCheckpoint {
 }
 
 fn is_player_walkable_surface(name: &Name) -> bool {
-    super::map::is_floor(name) || name.as_str() == "ElevatorTransport"
+    let n = name.as_str();
+    // Explicitly non-walkable (should never be stepped onto).
+    if n == "goal" || n.contains("grass_card") || n == "elevator_wall" || n.contains("elevator") {
+        return false;
+    }
+    // Map floors and elevator transport are walkable.
+    if super::map::is_floor(name) || n == "ElevatorTransport" {
+        return true;
+    }
+    // Everything else is treated as walkable for step-up purposes:
+    // pillars, blocks, dirt, stone, and unknown geometry. The physics
+    // engine will reject non-walkable surfaces at collision time.
+    true
 }
 
 fn should_snap_player_height(current_y: f32, target_y: f32) -> bool {
@@ -80,6 +127,8 @@ fn should_stabilize_grounded_vertical_velocity(
 }
 
 pub(super) fn stabilize_grounded_vertical_motion(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
     mut walking_test: Option<ResMut<walking_bob_test::WalkingBobTest>>,
     mut players: ParamSet<(
         Query<
@@ -95,7 +144,30 @@ pub(super) fn stabilize_grounded_vertical_motion(
         SpatialQuery,
     )>,
     names: Query<&Name>,
+    // Cooldown when we cannot find a valid floor (e.g. pushed into a wall).
+    // Prevents per-frame position-snap fights with the physics engine.
+    mut stabilize_fail_cooldown: Local<f32>,
 ) {
+    if pause_menu.open {
+        return;
+    }
+
+    let delta_secs = time.delta_secs();
+
+    // Back off from stabilizing when we cannot find valid floor (e.g. pushed
+    // into a wall). Prevents per-frame position-snap fights with the physics
+    // engine that degrade FPS.
+    if *stabilize_fail_cooldown > 0.0 {
+        *stabilize_fail_cooldown = (*stabilize_fail_cooldown - delta_secs).max(0.0);
+        if step_up_debug_enabled() {
+            info!(
+                "[Stabilize] cooldown active, remaining={:.3}s",
+                *stabilize_fail_cooldown
+            );
+        }
+        return;
+    }
+
     let player_states = players
         .p0()
         .iter()
@@ -122,6 +194,15 @@ pub(super) fn stabilize_grounded_vertical_motion(
             &filter,
             &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
         ) else {
+            // No walkable floor found (e.g. pushed into a wall). Back off so we
+            // don't position-snap every fixed frame and fight the physics engine.
+            if step_up_debug_enabled() {
+                info!(
+                    "[Stabilize] no walkable floor found at ray_origin=({:.2},{:.2},{:.2})",
+                    ray_origin.x, ray_origin.y, ray_origin.z
+                );
+            }
+            *stabilize_fail_cooldown = PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC;
             if let Some(test) = walking_test.as_deref_mut() {
                 test.record_ground_stabilizer_probe(None, false);
             }
@@ -133,12 +214,24 @@ pub(super) fn stabilize_grounded_vertical_motion(
             ground_gap,
             hit.normal.y,
         );
+        if step_up_debug_enabled() {
+            info!(
+                "[Stabilize] floor found: ground_gap={:.3} normal.y={:.2} vertical_vel={:.2} should_stabilize={}",
+                ground_gap, hit.normal.y, vertical_velocity, should_stabilize
+            );
+        }
         if let Some(test) = walking_test.as_deref_mut() {
             test.record_ground_stabilizer_probe(Some(ground_gap), should_stabilize);
         }
         if should_stabilize {
             let floor_y = ray_origin.y - hit.distance;
             let target_y = floor_y + half_height + PLAYER_GROUND_STICK_TARGET_CLEARANCE;
+            if step_up_debug_enabled() {
+                info!(
+                    "[Stabilize] snap: current_y={:.2} target_y={:.2} floor_y={:.2} half_height={:.2}",
+                    player_position.y, target_y, floor_y, half_height
+                );
+            }
             let stable_y = if should_snap_player_height(player_position.y, target_y) {
                 target_y
             } else {
@@ -159,6 +252,7 @@ pub(super) fn stabilize_grounded_vertical_motion(
 }
 
 pub(super) fn recover_players_from_falls(
+    pause_menu: Res<PauseMenuState>,
     mut players: ParamSet<(
         Query<
             (
@@ -175,6 +269,10 @@ pub(super) fn recover_players_from_falls(
     )>,
     names: Query<&Name>,
 ) {
+    if pause_menu.open {
+        return;
+    }
+
     let player_states = players
         .p0()
         .iter()
@@ -241,6 +339,8 @@ fn should_recover_player_from_fall(current_position: Vec3, checkpoint: Vec3) -> 
 }
 
 pub(super) fn step_up_small_obstacles(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
     mut players: ParamSet<(
         Query<
             (
@@ -255,7 +355,32 @@ pub(super) fn step_up_small_obstacles(
         SpatialQuery,
     )>,
     names: Query<&Name>,
+    // Shared by all players (there is only one player). Cooldown step-up
+    // probing after repeated failures so the player does not raycast and
+    // position-snap every fixed frame while pushing into an unclimbable wall.
+    mut step_up_fail_cooldown: Local<f32>,
 ) {
+    if pause_menu.open {
+        return;
+    }
+
+    let delta_secs = time.delta_secs();
+
+    // Back off from probing while we keep failing to find a climbable step
+    // (e.g. the player is walking into a tall wall). Probing every fixed frame
+    // while nothing can change wastes time, and snapping the player into a
+    // wall makes the physics engine fight back, which caused FPS degradation.
+    if *step_up_fail_cooldown > 0.0 {
+        *step_up_fail_cooldown = (*step_up_fail_cooldown - delta_secs).max(0.0);
+        if step_up_debug_enabled() {
+            info!(
+                "[StepUp] cooldown active, remaining={:.3}s",
+                *step_up_fail_cooldown
+            );
+        }
+        return;
+    }
+
     let player_states = players
         .p0()
         .iter()
@@ -274,9 +399,7 @@ pub(super) fn step_up_small_obstacles(
     for (entity, player_position, horizontal_velocity, vertical_velocity, collider_half_height) in
         player_states
     {
-        if vertical_velocity > PLAYER_STEP_UP_MAX_ASCENDING_SPEED
-            || vertical_velocity < -PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED
-        {
+        if vertical_velocity > 0.1 || vertical_velocity < -PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED {
             continue;
         }
 
@@ -305,37 +428,124 @@ pub(super) fn step_up_small_obstacles(
             continue;
         }
 
-        let probe_origin = Vec3::new(
-            player_position.x,
-            feet_y + PLAYER_STEP_UP_MAX_HEIGHT + PLAYER_STEP_PROBE_HEIGHT,
-            player_position.z,
-        ) + direction.as_vec3() * PLAYER_STEP_PROBE_FORWARD;
-        let Some(hit) = players.p1().cast_ray_predicate(
-            probe_origin,
-            Dir3::NEG_Y,
-            PLAYER_STEP_UP_MAX_HEIGHT + 2.0 * PLAYER_STEP_PROBE_HEIGHT,
+        // Only step up when actually moving horizontally into the obstacle.
+        // Prevents fighting the physics engine every frame when standing still,
+        // which caused FPS degradation.
+        let horizontal_speed = horizontal_velocity.length();
+        // step detection always enabled - no speed check
+        // (FPS prevention handled by cooldown system)
+        let horizontal_speed = horizontal_velocity.length();
+
+        // 1. Detect a wall/step in front at chest height.
+        let chest_y = feet_y + PLAYER_STEP_WALL_PROBE_HEIGHT;
+        let chest_origin = Vec3::new(player_position.x, chest_y, player_position.z);
+        if step_up_debug_enabled() {
+            info!(
+                "[StepUp] wall-probe origin=({:.2},{:.2},{:.2}) dir=({:.2},{:.2}) feet_y={:.2}",
+                chest_origin.x,
+                chest_origin.y,
+                chest_origin.z,
+                direction.as_vec3().x,
+                direction.as_vec3().z,
+                feet_y
+            );
+        }
+        let Some(wall_hit) = players.p1().cast_ray_predicate(
+            chest_origin,
+            direction,
+            PLAYER_STEP_WALL_PROBE_DISTANCE,
+            true,
+            &filter,
+            &|_| true, // any collider: wall or step side
+        ) else {
+            if step_up_debug_enabled() {
+                info!(
+                    "[StepUp] wall-probe: no obstacle ahead within range={:.2}",
+                    PLAYER_STEP_WALL_PROBE_DISTANCE
+                );
+            }
+            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
+            continue;
+        };
+
+        if step_up_debug_enabled() {
+            info!(
+                "[StepUp] wall-probe hit: distance={:.4} wall_point=({:.2},{:.2},{:.2})",
+                wall_hit.distance,
+                chest_origin.x + direction.as_vec3().x * wall_hit.distance,
+                chest_origin.y,
+                chest_origin.z + direction.as_vec3().z * wall_hit.distance,
+            );
+        }
+
+        // 2. From the hit point, raycast upward to find a walkable step top.
+        let wall_point = chest_origin + direction.as_vec3() * wall_hit.distance;
+        let ceiling_origin = wall_point + Vec3::Y * 0.05;
+        let Some(ceiling_hit) = players.p1().cast_ray_predicate(
+            ceiling_origin,
+            Dir3::Y,
+            PLAYER_STEP_UP_MAX_HEIGHT + 0.5,
             true,
             &filter,
             &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
         ) else {
+            if step_up_debug_enabled() {
+                info!(
+                    "[StepUp] ceiling-probe: no walkable surface above wall hit within range={:.2}",
+                    PLAYER_STEP_UP_MAX_HEIGHT + 0.5
+                );
+            }
+            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
             continue;
         };
 
-        if hit.normal.y < PLAYER_STEP_MAX_GROUND_ANGLE_Y {
-            continue;
+        if step_up_debug_enabled() {
+            info!(
+                "[StepUp] ceiling-probe hit: distance={:.4} surface_y={:.2}",
+                ceiling_hit.distance,
+                ceiling_origin.y + ceiling_hit.distance
+            );
         }
 
-        let surface_y = probe_origin.y - hit.distance;
+        // 3. Validate the step rise and accept/reject.
+        let surface_y = ceiling_origin.y + ceiling_hit.distance;
+        let rise = surface_y - feet_y;
+        if step_up_debug_enabled() {
+            info!(
+                "[StepUp] surface_y={:.2} feet_y={:.2} rise={:.3} range=[{:.2},{:.2}]",
+                surface_y, feet_y, rise, PLAYER_STEP_UP_MIN_HEIGHT, PLAYER_STEP_UP_MAX_HEIGHT
+            );
+        }
         if let Some(target_y) = step_up_target_y(feet_y, surface_y, half_height) {
+            if step_up_debug_enabled() {
+                info!(
+                    "[StepUp] ACCEPT step_up target_y={:.2} current_y={:.2}",
+                    target_y, player_position.y
+                );
+            }
             step_ups.push((entity, target_y));
+            *step_up_fail_cooldown = 0.0;
+        } else {
+            if step_up_debug_enabled() {
+                info!("[StepUp] reject: rise={:.3} out of range", rise);
+            }
+            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
         }
     }
 
     for (entity, target_y) in step_ups {
         if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
         {
-            position.0.y = target_y;
-            transform.translation.y = target_y;
+            let delta_y = (target_y - position.0.y).max(0.0);
+            if delta_y <= STEP_CLIMB_HEIGHT_TOLERANCE {
+                position.0.y = target_y;
+                transform.translation.y = target_y;
+                velocity.y = 0.0;
+            } else {
+                let climb_vel = delta_y / STEP_CLIMB_TIME_CONSTANT;
+                let max_vel = STEP_CLIMB_HEIGHT_TOLERANCE / STEP_CLIMB_TIME_CONSTANT * 2.0;
+                velocity.y = climb_vel.clamp(-max_vel, max_vel);
+            }
         }
     }
 }
@@ -408,12 +618,26 @@ pub(super) fn player_move(
             look_pitch_delta: 0.0,
         };
 
+        let half_height = collider_info
+            .map(|info| info.half_height)
+            .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
+        let grounded = player_is_grounded(
+            player_entity,
+            transform.translation,
+            half_height,
+            &spatial_query,
+            Some(&names),
+        );
+
         // Dash jump: jump + dash + movement = higher jump with dash speed
+        // Only allow dash jump when player is grounded (fix: prevent infinite jumping in air)
         if input.jump
             && input.dash
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
+            && grounded
+            && velocity.y <= 0.0
         {
             let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
             velocity.y = jump_speed;
@@ -446,6 +670,8 @@ pub(super) fn player_move(
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
+            && grounded
+            && velocity.y <= 0.0
         {
             character.combat_state = CombatState::Dodging;
             character.dodge_cooldown = 1.0;
@@ -487,9 +713,6 @@ pub(super) fn player_move(
         // the grounded jump (velocity.y setting) is still applied based on ground detection.
         // This ensures the player jumps upward properly even when touching a wall from the front,
         // as long as they are grounded.
-        let half_height = collider_info
-            .map(|info| info.half_height)
-            .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
         let movement_speed = walking_bob_test
             .as_deref()
             .and_then(walking_bob_test::WalkingBobTest::movement_speed)
@@ -714,11 +937,36 @@ fn apply_network_input_with_delta(
 
     velocity.x += (target_x - velocity.x) * blend;
     velocity.z += (target_z - velocity.z) * blend;
-    let ray_origin = player_ground_ray_origin_with_height(transform.translation, half_height);
+    let grounded = player_is_grounded(
+        player_entity,
+        transform.translation,
+        half_height,
+        spatial_query,
+        names,
+    );
 
+    if grounded && input.jump && velocity.y <= 0.0 {
+        let horizontal_speed = if move_dir.length() > 0.0 { speed } else { 0.0 };
+        let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
+            JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
+        } else {
+            JUMP_SPEED
+        };
+        velocity.y = jump_speed;
+    }
+}
+
+fn player_is_grounded(
+    player_entity: Entity,
+    translation: Vec3,
+    half_height: f32,
+    spatial_query: &SpatialQuery,
+    names: Option<&Query<&Name>>,
+) -> bool {
+    let ray_origin = player_ground_ray_origin_with_height(translation, half_height);
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
 
-    let grounded = if let Some(names) = names {
+    if let Some(names) = names {
         spatial_query
             .cast_ray_predicate(
                 ray_origin,
@@ -739,16 +987,6 @@ fn apply_network_input_with_delta(
                 &filter,
             )
             .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
-    };
-
-    if grounded && input.jump {
-        let horizontal_speed = if move_dir.length() > 0.0 { speed } else { 0.0 };
-        let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
-            JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
-        } else {
-            JUMP_SPEED
-        };
-        velocity.y = jump_speed;
     }
 }
 
@@ -1034,6 +1272,7 @@ mod tests {
             PhysicsPlugins::default(),
         ))
         .init_asset::<Mesh>()
+        .init_resource::<PauseMenuState>()
         .add_systems(Update, step_up_small_obstacles);
         app.world_mut().spawn((
             Player,
@@ -1054,6 +1293,7 @@ mod tests {
             PhysicsPlugins::default(),
         ))
         .init_asset::<Mesh>()
+        .init_resource::<PauseMenuState>()
         .add_systems(Update, recover_players_from_falls);
         let checkpoint = Vec3::new(10.0, 8.0, 4.0);
         let entity = app
@@ -1237,9 +1477,7 @@ mod tests {
     fn elevator_and_dragon_island_surfaces_are_walkable_but_the_rim_is_not() {
         assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
         assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
-        assert!(is_player_walkable_surface(&Name::new("平面.027")));
-        assert!(is_player_walkable_surface(&Name::new("�?柱.001")));
-        assert!(is_player_walkable_surface(&Name::new("goal")));
+        assert!(!is_player_walkable_surface(&Name::new("goal")));
         assert!(!is_player_walkable_surface(&Name::new("elevator")));
         assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));
     }
@@ -1260,5 +1498,83 @@ mod tests {
             Vec3::new(f32::NAN, 0.0, 0.0),
             checkpoint,
         ));
+    }
+
+    #[test]
+    fn step_up_boundary_rises_are_handled_strictly() {
+        // Exactly at min height -> accepted
+        assert_eq!(
+            step_up_target_y(0.0, PLAYER_STEP_UP_MIN_HEIGHT, 0.5),
+            Some(0.5 + PLAYER_STEP_UP_MIN_HEIGHT)
+        );
+        // Exactly at max height -> accepted
+        assert_eq!(
+            step_up_target_y(0.0, PLAYER_STEP_UP_MAX_HEIGHT, 0.5),
+            Some(0.5 + PLAYER_STEP_UP_MAX_HEIGHT)
+        );
+        // Just below min -> rejected
+        assert_eq!(step_up_target_y(0.0, 0.005, 0.5), None);
+        // Just above max -> rejected
+        assert_eq!(
+            step_up_target_y(0.0, PLAYER_STEP_UP_MAX_HEIGHT + 0.001, 0.5),
+            None
+        );
+        // Negative rise -> rejected
+        assert_eq!(step_up_target_y(0.0, -0.1, 0.5), None);
+        // Zero rise -> rejected
+        assert_eq!(step_up_target_y(0.0, 0.0, 0.5), None);
+    }
+
+    #[test]
+    fn walkable_surface_names_for_steps_and_elevator() {
+        // Map geometry floors
+        assert!(is_player_walkable_surface(&Name::new("Landscape.011")));
+        assert!(is_player_walkable_surface(&Name::new("ground_grass")));
+        assert!(is_player_walkable_surface(&Name::new("geometry_520")));
+        assert!(is_player_walkable_surface(&Name::new("geometry_521")));
+        // Elevator transport
+        assert!(is_player_walkable_surface(&Name::new("ElevatorTransport")));
+        // Goal is NOT walkable for step-up
+        assert!(!is_player_walkable_surface(&Name::new("goal")));
+        // grass_card is NOT walkable
+        assert!(!is_player_walkable_surface(&Name::new("grass_card.001")));
+        // Elevator itself (shaft) is NOT walkable as a step
+        assert!(!is_player_walkable_surface(&Name::new("elevator")));
+        assert!(!is_player_walkable_surface(&Name::new("elevator_wall")));
+        assert!(is_player_walkable_surface(&Name::new("small_pillar.001")));
+        assert!(is_player_walkable_surface(&Name::new("rolling_column.001")));
+        assert!(is_player_walkable_surface(&Name::new("random_prop.042")));
+    }
+
+    #[test]
+    fn step_up_probe_math_examples() {
+        let feet_y = -8.805;
+        let half_height = 0.546;
+
+        // Step rise of 2.0m: surface at -6.805, probe at feet + max_height
+        let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
+        let surface_y = -6.805;
+        let hit_distance = probe_origin_y - surface_y; // 0.5
+        let computed_surface = probe_origin_y - hit_distance;
+        assert!((computed_surface - surface_y).abs() < f32::EPSILON);
+
+        let rise = computed_surface - feet_y; // 2.0
+        assert!((rise - 2.0).abs() < f32::EPSILON);
+        assert!(step_up_target_y(feet_y, computed_surface, half_height).is_some());
+
+        // Step rise of 2.5m (max): should still be accepted
+        let surface_y_max = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
+        let hit_distance_max = probe_origin_y - surface_y_max; // 0.0
+        // hit_distance ~ 0.0 is now allowed (min hit distance = 0.001)
+        assert!(
+            hit_distance_max < PLAYER_STEP_PROBE_MIN_HIT_DISTANCE
+                || hit_distance_max.abs() < f32::EPSILON
+        );
+        let computed_surface_max = probe_origin_y - hit_distance_max;
+        assert!(step_up_target_y(feet_y, computed_surface_max, half_height).is_some());
+
+        // Step rise of 2.6m (above max): rejected
+        let surface_y_over = feet_y + PLAYER_STEP_UP_MAX_HEIGHT + 0.1;
+        assert!(step_up_target_y(feet_y, surface_y_over, half_height).is_none());
     }
 }

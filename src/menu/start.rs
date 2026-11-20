@@ -271,13 +271,13 @@ fn setup_start_menu(
                 })
                 .with_children(|menu| {
                     menu.spawn((
-                        Text::new("COLD COLOSSEUM"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(30.0),
+                        ImageNode::new(asset_server.load("logo.png")),
+                        Node {
+                            width: Val::Px(280.0),
+                            height: Val::Px(218.0),
+                            margin: UiRect::bottom(Val::Px(8.0)),
                             ..default()
                         },
-                        TextColor(ACCENT),
                     ));
 
                     menu.spawn(Node {

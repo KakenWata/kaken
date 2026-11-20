@@ -1,0 +1,52 @@
+
+debug_log.txt:438:2026-11-19T13:26:53.233515Z  INFO kaken::gameplay::player: [StepUp] wall-probe origin=(0.00,5.19,5.00) dir=(-0.37,0.93) feet_y=-8.81
+debug_log.txt:439:2026-11-19T13:26:53.233524Z  INFO kaken::gameplay::player: [StepUp] wall-probe: no obstacle ahead within range=3.40
+debug_log.txt:442:2026-11-19T13:26:53.234612Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.284s
+debug_log.txt:445:2026-11-19T13:26:53.235736Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.269s
+debug_log.txt:448:2026-11-19T13:26:53.244107Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.253s
+debug_log.txt:451:2026-11-19T13:26:53.406054Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.238s
+debug_log.txt:454:2026-11-19T13:26:53.407449Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.222s
+debug_log.txt:457:2026-11-19T13:26:53.409028Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.206s
+debug_log.txt:460:2026-11-19T13:26:53.410691Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.191s
+debug_log.txt:463:2026-11-19T13:26:53.412248Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.175s
+debug_log.txt:466:2026-11-19T13:26:53.413546Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.159s
+debug_log.txt:469:2026-11-19T13:26:53.414639Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.144s
+debug_log.txt:472:2026-11-19T13:26:53.415784Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.128s
+debug_log.txt:475:2026-11-19T13:26:53.417180Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.113s
+debug_log.txt:478:2026-11-19T13:26:53.418936Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.097s
+debug_log.txt:481:2026-11-19T13:26:53.420145Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.081s
+debug_log.txt:484:2026-11-19T13:26:53.421350Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.066s
+debug_log.txt:487:2026-11-19T13:26:53.422567Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.050s
+debug_log.txt:490:2026-11-19T13:26:53.423639Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.034s
+debug_log.txt:493:2026-11-19T13:26:53.424669Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.019s
+debug_log.txt:496:2026-11-19T13:26:53.428670Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.003s
+debug_log.txt:499:2026-11-19T13:26:53.434812Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.000s
+debug_log.txt:502:2026-11-19T13:26:53.436886Z  INFO kaken::gameplay::player: [StepUp] wall-probe origin=(0.00,5.20,5.00) dir=(0.97,0.22) feet_y=-8.80
+debug_log.txt:503:2026-11-19T13:26:53.436895Z  INFO kaken::gameplay::player: [StepUp] wall-probe: no obstacle ahead within range=3.40
+debug_log.txt:506:2026-11-19T13:26:53.438296Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.284s
+debug_log.txt:509:2026-11-19T13:26:53.439427Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.269s
+debug_log.txt:512:2026-11-19T13:26:53.440774Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.253s
+debug_log.txt:515:2026-11-19T13:26:53.442054Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.238s
+debug_log.txt:518:2026-11-19T13:26:53.443256Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.222s
+debug_log.txt:521:2026-11-19T13:26:53.444422Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.206s
+debug_log.txt:524:2026-11-19T13:26:53.445452Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.191s
+debug_log.txt:527:2026-11-19T13:26:53.446674Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.175s
+debug_log.txt:530:2026-11-19T13:26:53.448153Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.159s
+debug_log.txt:533:2026-11-19T13:26:53.449705Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.144s
+debug_log.txt:536:2026-11-19T13:26:53.458840Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.128s
+debug_log.txt:539:2026-11-19T13:26:53.469161Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.113s
+debug_log.txt:542:2026-11-19T13:26:53.480296Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.097s
+debug_log.txt:545:2026-11-19T13:26:53.495887Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.081s
+debug_log.txt:548:2026-11-19T13:26:53.512861Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.066s
+debug_log.txt:551:2026-11-19T13:26:53.528795Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.050s
+debug_log.txt:554:2026-11-19T13:26:53.546056Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.034s
+debug_log.txt:557:2026-11-19T13:26:53.561943Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.019s
+debug_log.txt:560:2026-11-19T13:26:53.578107Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.003s
+debug_log.txt:563:2026-11-19T13:26:53.594899Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.000s
+debug_log.txt:568:2026-11-19T13:26:53.627639Z  INFO kaken::gameplay::player: [StepUp] wall-probe origin=(0.00,5.20,5.00) dir=(-0.55,0.84) feet_y=-8.80
+debug_log.txt:569:2026-11-19T13:26:53.627654Z  INFO kaken::gameplay::player: [StepUp] wall-probe: no obstacle ahead within range=3.40
+debug_log.txt:572:2026-11-19T13:26:53.644302Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.284s
+debug_log.txt:575:2026-11-19T13:26:53.661653Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.269s
+debug_log.txt:578:2026-11-19T13:26:53.680135Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.253s
+debug_log.txt:581:2026-11-19T13:26:53.694778Z  INFO kaken::gameplay::player: [StepUp] cooldown active, remaining=0.238s
+
