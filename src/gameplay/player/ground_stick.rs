@@ -77,6 +77,7 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
                 &mut Transform,
                 &mut LinearVelocity,
                 Option<&crate::gameplay::scene::PlayerColliderInitialized>,
+                Option<&PlayerStepClimb>,
             ),
             With<Player>,
         >,
@@ -109,18 +110,23 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
     let player_states = players
         .p0()
         .iter()
-        .map(|(entity, position, _, velocity, collider_info)| {
+        .map(|(entity, position, _, velocity, collider_info, climb)| {
             (
                 entity,
                 position.0,
                 velocity.y,
                 collider_info.map(|info| info.half_height),
+                climb.is_some(),
             )
         })
         .collect::<Vec<_>>();
     let mut corrections = Vec::new();
 
-    for (entity, player_position, vertical_velocity, collider_half_height) in player_states {
+    for (entity, player_position, vertical_velocity, collider_half_height, climbing) in player_states {
+        // ステップ登り中や上昇中は接地スナップで登りを打ち消さない。
+        if climbing || vertical_velocity > 0.1 {
+            continue;
+        }
         let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
         let ray_origin = player_position - Vec3::Y * (half_height - PLAYER_GROUND_STICK_RAY_START);
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
@@ -182,7 +188,8 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
     }
 
     for (entity, target_y) in corrections {
-        if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
+        if let Ok((_, mut position, mut transform, mut velocity, _, _)) =
+            players.p0().get_mut(entity)
         {
             position.0.y = target_y;
             transform.translation.y = target_y;

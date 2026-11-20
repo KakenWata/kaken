@@ -5,7 +5,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 const LOADING_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/loading/load.mp4");
 const MIN_PLAYBACK_SPEED: f32 = 0.005;
 // 再生速度は遅くするだけで、早送りはしない（最大等倍）。
-const MAX_PLAYBACK_SPEED: f32 = 0.6;
+const MAX_PLAYBACK_SPEED: f32 = 0.2;
 
 pub(super) struct LoadingVideoStream {
     child: Child,

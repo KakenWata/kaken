@@ -19,6 +19,13 @@ pub struct LocalPlayer;
 #[derive(Component, Default)]
 pub struct PlayerMoveIntent(pub Vec2);
 
+/// ステップアップ登り中の目標高さ（カプセル中心のY座標）。
+/// 登り中は `stabilize_grounded_vertical_motion` の接地スナップを止める。
+#[derive(Component)]
+pub struct PlayerStepClimb {
+    pub target_y: f32,
+}
+
 #[derive(Component)]
 pub struct ThirdPersonCamera;
 

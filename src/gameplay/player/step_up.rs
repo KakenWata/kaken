@@ -15,10 +15,13 @@ const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 12.0;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
-// 前方壁検出レイの足元からの高さ。低くしすぎると地面の凹凸を
-// 壁と誤検出するため、足首〜膝の間あたりに置く。1.4mのような
-// 胸の高さだと小さな段差の上をレイが通り過ぎて検出できない。
-const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 0.30;
+// 前方壁検出レイを足元から飛ばす高さの候補。低い段差は胸の高さの
+// レイを素通りするため、足首〜膝にかけて複数高さで検出する。
+// 地面の凹凸を壁と誤検出しないよう、最も低いプローブは足首より少し上に置く。
+const PLAYER_STEP_PROBE_HEIGHTS: [f32; 4] = [0.04, 0.12, 0.28, 0.55];
+// 天面を探す上向きレイの開始オフセット。壁ヒット点ちょうどから
+// 始めると丸みを帯びた角で側面を拾うことがあるため、わずかに上げる。
+const PLAYER_STEP_CEILING_PROBE_OFFSET: f32 = 0.01;
 // 前方壁検出レイの射程（鉛直プローブより少し先まで）。
 const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 0.3;
 // 鉛直プローブのヒット距離がほぼゼロのものは無視する：
@@ -35,7 +38,9 @@ const PLAYER_STEP_UP_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
 // プレイヤーが目標ステップ高との差がこの高さ以内になったら、
 // 登りは完了とみなし安定化を開始する。
-const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 10.0; //0.02;
+const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 0.02;
+// 登り速度の上限。大きな段差でも不自然な瞬間移動にならないよう抑える。
+const PLAYER_STEP_CLIMB_MAX_SPEED: f32 = 2.5;
 
 fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
     let rise = surface_y - feet_y;
@@ -47,6 +52,7 @@ fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32
 pub(in crate::gameplay) fn step_up_small_obstacles(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
+    mut commands: Commands,
     mut players: ParamSet<(
         Query<
             (
@@ -56,6 +62,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 &mut LinearVelocity,
                 Option<&crate::gameplay::scene::PlayerColliderInitialized>,
                 Option<&PlayerMoveIntent>,
+                Option<&mut PlayerStepClimb>,
             ),
             With<Player>,
         >,
@@ -93,7 +100,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         .p0()
         .iter()
         .map(
-            |(entity, position, _, velocity, collider_info, move_intent)| {
+            |(entity, position, _, velocity, collider_info, move_intent, climb)| {
                 (
                     entity,
                     position.0,
@@ -101,11 +108,13 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     velocity.y,
                     collider_info.map(|info| info.half_height),
                     move_intent.map(|intent| intent.0),
+                    climb.as_ref().map(|climb| climb.target_y),
                 )
             },
         )
         .collect::<Vec<_>>();
     let mut step_ups = Vec::new();
+    let mut climbs = Vec::new();
 
     for (
         entity,
@@ -114,8 +123,14 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         vertical_velocity,
         collider_half_height,
         move_intent,
+        climb_target_y,
     ) in player_states
     {
+        if let Some(target_y) = climb_target_y {
+            climbs.push((entity, target_y));
+            continue;
+        }
+
         if vertical_velocity > 0.1 || vertical_velocity < -PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED {
             continue;
         }
@@ -170,89 +185,113 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         // ステップ検出は常に有効 - 速度チェックなし
         // （FPS対策はクールダウンシステムが担当）
 
-        // 1. 胸の高さで前方の壁/段を検出する。
-        let chest_y = feet_y + PLAYER_STEP_WALL_PROBE_HEIGHT;
-        let chest_origin = Vec3::new(player_position.x, chest_y, player_position.z);
-        if step_up_debug_enabled() {
-            info!(
-                "[StepUp] wall-probe origin=({:.2},{:.2},{:.2}) dir=({:.2},{:.2}) feet_y={:.2}",
-                chest_origin.x,
-                chest_origin.y,
-                chest_origin.z,
-                direction.as_vec3().x,
-                direction.as_vec3().z,
-                feet_y
+        // 1. 複数の高さで前方の壁/段を検出し、登れる天面を探す。
+        // 小さな段差は高い位置のレイを通り過ぎるため、足首に近い高さから試す。
+        let mut best_target_y: Option<f32> = None;
+        let mut found_obstacle = false;
+
+        for &probe_height in &PLAYER_STEP_PROBE_HEIGHTS {
+            let probe_origin = Vec3::new(
+                player_position.x,
+                feet_y + probe_height,
+                player_position.z,
             );
-        }
-        let Some(wall_hit) = ray_debug::cast_ray_predicate(
-            &players.p1(),
-            chest_origin,
-            direction,
-            PLAYER_STEP_WALL_PROBE_DISTANCE,
-            true,
-            &filter,
-            &|_| true, // 任意のコライダー：壁または段の側面
-        ) else {
             if step_up_debug_enabled() {
                 info!(
-                    "[StepUp] wall-probe: no obstacle ahead within range={:.2}",
-                    PLAYER_STEP_WALL_PROBE_DISTANCE
+                    "[StepUp] wall-probe h={:.2} origin=({:.2},{:.2},{:.2}) dir=({:.2},{:.2}) feet_y={:.2}",
+                    probe_height,
+                    probe_origin.x,
+                    probe_origin.y,
+                    probe_origin.z,
+                    direction.as_vec3().x,
+                    direction.as_vec3().z,
+                    feet_y
                 );
             }
-            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
-            continue;
-        };
+            let Some(wall_hit) = ray_debug::cast_ray_predicate(
+                &players.p1(),
+                probe_origin,
+                direction,
+                PLAYER_STEP_WALL_PROBE_DISTANCE,
+                true,
+                &filter,
+                &|_| true, // 任意のコライダー：壁または段の側面
+            ) else {
+                continue;
+            };
+            found_obstacle = true;
 
-        if step_up_debug_enabled() {
-            info!(
-                "[StepUp] wall-probe hit: distance={:.4} wall_point=({:.2},{:.2},{:.2})",
-                wall_hit.distance,
-                chest_origin.x + direction.as_vec3().x * wall_hit.distance,
-                chest_origin.y,
-                chest_origin.z + direction.as_vec3().z * wall_hit.distance,
-            );
-        }
-
-        // 2. ヒット地点から上向きにレイを飛ばし、乗れるステップの天面を探す。
-        let wall_point = chest_origin + direction.as_vec3() * wall_hit.distance;
-        let ceiling_origin = wall_point + Vec3::Y * 0.05;
-        let Some(ceiling_hit) = ray_debug::cast_ray_predicate(
-            &players.p1(),
-            ceiling_origin,
-            Dir3::Y,
-            PLAYER_STEP_UP_MAX_HEIGHT + 0.5,
-            true,
-            &filter,
-            &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
-        ) else {
             if step_up_debug_enabled() {
                 info!(
-                    "[StepUp] ceiling-probe: no walkable surface above wall hit within range={:.2}",
-                    PLAYER_STEP_UP_MAX_HEIGHT + 0.5
+                    "[StepUp] wall-probe h={:.2} hit: distance={:.4} normal.y={:.2}",
+                    probe_height,
+                    wall_hit.distance,
+                    wall_hit.normal.y
                 );
             }
-            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
-            continue;
-        };
 
-        if step_up_debug_enabled() {
-            info!(
-                "[StepUp] ceiling-probe hit: distance={:.4} surface_y={:.2}",
-                ceiling_hit.distance,
-                ceiling_origin.y + ceiling_hit.distance
-            );
+            // 上向きの面（歩ける床や緩斜面）は段差の側面ではないので除外する。
+            if wall_hit.normal.y >= MIN_GROUND_NORMAL_Y {
+                if step_up_debug_enabled() {
+                    info!(
+                        "[StepUp] wall-probe h={:.2}: hit walkable surface, skip",
+                        probe_height
+                    );
+                }
+                continue;
+            }
+
+            // ヒット地点から上向きにレイを飛ばし、乗れるステップの天面を探す。
+            let wall_point = probe_origin + direction.as_vec3() * wall_hit.distance;
+            let ceiling_origin = wall_point + Vec3::Y * PLAYER_STEP_CEILING_PROBE_OFFSET;
+            let Some(ceiling_hit) = ray_debug::cast_ray_predicate(
+                &players.p1(),
+                ceiling_origin,
+                Dir3::Y,
+                PLAYER_STEP_UP_MAX_HEIGHT + 0.5,
+                true,
+                &filter,
+                &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+            ) else {
+                if step_up_debug_enabled() {
+                    info!(
+                        "[StepUp] h={:.2} ceiling-probe: no walkable surface above wall hit",
+                        probe_height
+                    );
+                }
+                continue;
+            };
+
+            let surface_y = ceiling_origin.y + ceiling_hit.distance;
+            let rise = surface_y - feet_y;
+            if step_up_debug_enabled() {
+                info!(
+                    "[StepUp] h={:.2} surface_y={:.2} feet_y={:.2} rise={:.3} range=[{:.2},{:.2}]",
+                    probe_height,
+                    surface_y,
+                    feet_y,
+                    rise,
+                    PLAYER_STEP_UP_MIN_HEIGHT,
+                    PLAYER_STEP_UP_MAX_HEIGHT
+                );
+            }
+            if let Some(target_y) = step_up_target_y(feet_y, surface_y, half_height) {
+                if step_up_debug_enabled() {
+                    info!(
+                        "[StepUp] h={:.2} candidate target_y={:.2} current_y={:.2}",
+                        probe_height, target_y, player_position.y
+                    );
+                }
+                if best_target_y.is_none_or(|best| target_y < best) {
+                    best_target_y = Some(target_y);
+                }
+            } else if step_up_debug_enabled() {
+                info!("[StepUp] h={:.2} reject: rise={:.3} out of range", probe_height, rise);
+            }
         }
 
-        // 3. ステップの高さを検証し、受理/拒否する。
-        let surface_y = ceiling_origin.y + ceiling_hit.distance;
-        let rise = surface_y - feet_y;
-        if step_up_debug_enabled() {
-            info!(
-                "[StepUp] surface_y={:.2} feet_y={:.2} rise={:.3} range=[{:.2},{:.2}]",
-                surface_y, feet_y, rise, PLAYER_STEP_UP_MIN_HEIGHT, PLAYER_STEP_UP_MAX_HEIGHT
-            );
-        }
-        if let Some(target_y) = step_up_target_y(feet_y, surface_y, half_height) {
+        // 3. 見つかった候補のうち最も低い天面を採用する。
+        if let Some(target_y) = best_target_y {
             if step_up_debug_enabled() {
                 info!(
                     "[StepUp] ACCEPT step_up target_y={:.2} current_y={:.2}",
@@ -263,7 +302,14 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             *step_up_fail_cooldown = 0.0;
         } else {
             if step_up_debug_enabled() {
-                info!("[StepUp] reject: rise={:.3} out of range", rise);
+                if found_obstacle {
+                    info!("[StepUp] no climbable step surface found");
+                } else {
+                    info!(
+                        "[StepUp] no obstacle ahead within range={:.2}",
+                        PLAYER_STEP_WALL_PROBE_DISTANCE
+                    );
+                }
             }
             *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
         }
@@ -277,6 +323,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             mut velocity,
             _,
             _,
+            _,
         )) = players.p0().get_mut(entity)
         {
             let delta_y = (target_y - position.0.y).max(0.0);
@@ -285,9 +332,36 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 transform.translation.y = target_y;
                 velocity.y = 0.0;
             } else {
-                let climb_vel = delta_y / STEP_CLIMB_TIME_CONSTANT;
-                let max_vel = STEP_CLIMB_HEIGHT_TOLERANCE / STEP_CLIMB_TIME_CONSTANT * 2.0;
-                velocity.y = climb_vel.clamp(-max_vel, max_vel);
+                let climb_vel = (delta_y / STEP_CLIMB_TIME_CONSTANT)
+                    .clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
+                commands
+                    .entity(entity)
+                    .insert(PlayerStepClimb { target_y });
+                velocity.y = climb_vel;
+            }
+        }
+    }
+
+    for (entity, target_y) in climbs {
+        if let Ok((
+            _,
+            mut position,
+            mut transform,
+            mut velocity,
+            _,
+            _,
+            _,
+        )) = players.p0().get_mut(entity)
+        {
+            let remaining = target_y - position.0.y;
+            if remaining <= STEP_CLIMB_HEIGHT_TOLERANCE {
+                position.0.y = target_y;
+                transform.translation.y = target_y;
+                velocity.y = 0.0;
+                commands.entity(entity).remove::<PlayerStepClimb>();
+            } else {
+                velocity.y = (remaining / STEP_CLIMB_TIME_CONSTANT)
+                    .clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
             }
         }
     }
