@@ -37,6 +37,7 @@ pub(in crate::gameplay) fn player_move(
             &mut LookAngles,
             &mut Character,
             Option<&crate::gameplay::scene::PlayerColliderInitialized>,
+            Option<&mut PlayerMoveIntent>,
         ),
         With<Player>,
     >,
@@ -47,8 +48,15 @@ pub(in crate::gameplay) fn player_move(
 
     let bindings = &settings.key_bindings;
     let delta_secs = time.delta_secs();
-    for (player_entity, mut transform, mut velocity, mut look, mut character, collider_info) in
-        &mut query
+    for (
+        player_entity,
+        mut transform,
+        mut velocity,
+        mut look,
+        mut character,
+        collider_info,
+        mut move_intent,
+    ) in &mut query
     {
         let test_input = walking_bob_test
             .as_deref()
@@ -166,7 +174,7 @@ pub(in crate::gameplay) fn player_move(
             .and_then(WalkingBobTest::movement_speed)
             .unwrap_or(MOVE_SPEED);
 
-        apply_network_input_with_delta(
+        let desired_velocity = apply_network_input_with_delta(
             player_entity,
             &mut transform,
             &mut velocity,
@@ -178,6 +186,9 @@ pub(in crate::gameplay) fn player_move(
             movement_speed,
             Some(&names),
         );
+        if let Some(intent) = move_intent.as_deref_mut() {
+            intent.0 = desired_velocity;
+        }
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
             let target_rotation = Quat::from_rotation_y(target_yaw);
 
@@ -221,7 +232,7 @@ fn apply_network_input_with_delta(
     half_height: f32,
     movement_speed: f32,
     names: Option<&Query<&Name>>,
-) {
+) -> Vec2 {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
         look.yaw -= input.look_yaw_delta;
 
@@ -280,6 +291,8 @@ fn apply_network_input_with_delta(
         };
         velocity.y = jump_speed;
     }
+
+    Vec2::new(target_x, target_z)
 }
 
 fn player_is_grounded(

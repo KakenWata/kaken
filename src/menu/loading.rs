@@ -312,16 +312,15 @@ fn check_asset_loading(
 
     loading_progress.loaded_assets = loaded_count;
 
-    // 動画はアセット準備完了までループするため、必須アセットが
-    // すべて揃ったら、（終わらない可能性のある）再生完了を
-    // 待たずに明示的に止める。
+    // 必須アセットがすべて揃ったら動画のループを止める。
+    // 動画は残りを高速で再生しきってから finished になり、
+    // その時点で初めて InGame へ遷移する（mp4 の途中で
+    // マップへ行かない）。
     if loaded_count >= loading_progress.total_assets
         && let Some(video) = video.as_mut()
+        && let Some(stream) = video.stream.as_mut()
     {
-        video.finished = true;
-        if let Some(stream) = video.stream.as_mut() {
-            stream.finished = true;
-        }
+        stream.loop_playback = false;
     }
 
     let video_finished = video.as_ref().is_none_or(|video| video.finished);

@@ -310,6 +310,7 @@ pub fn setup_game(
                 PLAYER_INITIAL_COLLIDER_LENGTH,
             ),
             IkState::default(),
+            PlayerMoveIntent::default(),
         ))
         .insert((
             SweptCcd::default(),

@@ -2,9 +2,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-const LOADING_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/pause/load.mp4");
-const MIN_PLAYBACK_SPEED: f32 = 0.1;
-const MAX_PLAYBACK_SPEED: f32 = 8.0;
+const LOADING_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/loading/load.mp4");
+const MIN_PLAYBACK_SPEED: f32 = 0.005;
+// 再生速度は遅くするだけで、早送りはしない（最大等倍）。
+const MAX_PLAYBACK_SPEED: f32 = 0.6;
 
 pub(super) struct LoadingVideoStream {
     child: Child,
@@ -18,6 +19,9 @@ pub(super) struct LoadingVideoStream {
     pub playhead: f32,
     pub frame_index: u32,
     pub finished: bool,
+    /// 読み込み中は動画がアセットより短い場合にループする。
+    /// アセット読み込み完了後は false にして最後まで再生しきる。
+    pub loop_playback: bool,
     frame_bytes: usize,
 }
 
@@ -52,6 +56,7 @@ pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
         playhead: 0.0,
         frame_index: 0,
         finished: false,
+        loop_playback: true,
         frame_bytes: width as usize * height as usize * 4,
     })
 }
@@ -122,6 +127,12 @@ impl LoadingVideoStream {
         }
         self.playhead += delta_secs * speed;
         if self.playhead >= self.duration {
+            if !self.loop_playback {
+                // 読み込み完了後：ループせず終了して遷移を許可する。
+                self.playhead = self.duration;
+                self.finished = true;
+                return;
+            }
             // 動画をループ：読み込みがクリップより長引くと、最後の
             // フレームで止まる（または高速ロードで即終了して）
             // 画面が黒くなる。ffmpegパイプは逐次なのでデコーダを再起動する。
@@ -252,7 +263,7 @@ mod tests {
         assert!((playback_speed(2.0, 4.0) - 0.5).abs() < f32::EPSILON);
         assert_eq!(playback_speed(0.0, 1.0), 0.0);
         assert_eq!(playback_speed(2.0, 0.01), MAX_PLAYBACK_SPEED);
-        assert_eq!(playback_speed(2.0, 40.0), MIN_PLAYBACK_SPEED);
+        assert_eq!(playback_speed(0.04, 40.0), MIN_PLAYBACK_SPEED);
     }
 
     #[test]

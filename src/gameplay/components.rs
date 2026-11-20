@@ -13,6 +13,12 @@ pub struct Player;
 #[derive(Component)]
 pub struct LocalPlayer;
 
+/// プレイヤーの「意図した」水平方向の移動速度（物理衝突前の入力由来）。
+/// 壁に押し付けられるとソルバーが LinearVelocity を殺すため、
+/// ステップアップ等の前方プローブはこちらから移動方向を取る。
+#[derive(Component, Default)]
+pub struct PlayerMoveIntent(pub Vec2);
+
 #[derive(Component)]
 pub struct ThirdPersonCamera;
 

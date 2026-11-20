@@ -11,12 +11,14 @@ use super::ground_stick::{
 };
 
 // ステップアップ調整用定数。
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 3.0;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 12.0;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
-// 前方壁検出レイの足元からの高さ（胸の高さ）。
-const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 1.4;
+// 前方壁検出レイの足元からの高さ。低くしすぎると地面の凹凸を
+// 壁と誤検出するため、足首〜膝の間あたりに置く。1.4mのような
+// 胸の高さだと小さな段差の上をレイが通り過ぎて検出できない。
+const PLAYER_STEP_WALL_PROBE_HEIGHT: f32 = 0.30;
 // 前方壁検出レイの射程（鉛直プローブより少し先まで）。
 const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 0.3;
 // 鉛直プローブのヒット距離がほぼゼロのものは無視する：
@@ -33,7 +35,7 @@ const PLAYER_STEP_UP_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
 // プレイヤーが目標ステップ高との差がこの高さ以内になったら、
 // 登りは完了とみなし安定化を開始する。
-const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 100.0; //0.02;
+const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 10.0; //0.02;
 
 fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
     let rise = surface_y - feet_y;
@@ -53,6 +55,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 &mut Transform,
                 &mut LinearVelocity,
                 Option<&crate::gameplay::scene::PlayerColliderInitialized>,
+                Option<&PlayerMoveIntent>,
             ),
             With<Player>,
         >,
@@ -89,28 +92,58 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
     let player_states = players
         .p0()
         .iter()
-        .map(|(entity, position, _, velocity, collider_info)| {
-            (
-                entity,
-                position.0,
-                Vec2::new(velocity.x, velocity.z),
-                velocity.y,
-                collider_info.map(|info| info.half_height),
-            )
-        })
+        .map(
+            |(entity, position, _, velocity, collider_info, move_intent)| {
+                (
+                    entity,
+                    position.0,
+                    Vec2::new(velocity.x, velocity.z),
+                    velocity.y,
+                    collider_info.map(|info| info.half_height),
+                    move_intent.map(|intent| intent.0),
+                )
+            },
+        )
         .collect::<Vec<_>>();
     let mut step_ups = Vec::new();
 
-    for (entity, player_position, horizontal_velocity, vertical_velocity, collider_half_height) in
-        player_states
+    for (
+        entity,
+        player_position,
+        horizontal_velocity,
+        vertical_velocity,
+        collider_half_height,
+        move_intent,
+    ) in player_states
     {
         if vertical_velocity > 0.1 || vertical_velocity < -PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED {
             continue;
         }
 
-        let Some(direction) =
-            Dir3::new(Vec3::new(horizontal_velocity.x, 0.0, horizontal_velocity.y)).ok()
+        // 移動方向は「意図した」入力由来の速度から取る。
+        // 壁に押し付けられると物理ソルバーが LinearVelocity を殺すため、
+        // 衝突後の速度からは進行方向を復元できず、ステップアップが
+        // 永遠に発動しない。
+        let intent_direction = move_intent
+            .map(|intent| Vec3::new(intent.x, 0.0, intent.y))
+            .filter(|v| v.length_squared() > 1e-6);
+        let Some(direction) = intent_direction
+            .and_then(|v| Dir3::new(v).ok())
+            .or_else(|| {
+                Dir3::new(Vec3::new(
+                    horizontal_velocity.x,
+                    0.0,
+                    horizontal_velocity.y,
+                ))
+                .ok()
+            })
         else {
+            if step_up_debug_enabled() {
+                info!(
+                    "[StepUp] skip: no movement direction intent={:?} velocity={:?}",
+                    move_intent, horizontal_velocity
+                );
+            }
             continue;
         };
 
@@ -237,7 +270,14 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
     }
 
     for (entity, target_y) in step_ups {
-        if let Ok((_, mut position, mut transform, mut velocity, _)) = players.p0().get_mut(entity)
+        if let Ok((
+            _,
+            mut position,
+            mut transform,
+            mut velocity,
+            _,
+            _,
+        )) = players.p0().get_mut(entity)
         {
             let delta_y = (target_y - position.0.y).max(0.0);
             if delta_y <= STEP_CLIMB_HEIGHT_TOLERANCE {
