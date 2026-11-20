@@ -70,6 +70,12 @@ pub struct RayDebugToggleButton;
 pub struct RayDebugToggleValueText;
 
 #[derive(Component)]
+pub struct QualityCycleButton;
+
+#[derive(Component)]
+pub struct QualityValueText;
+
+#[derive(Component)]
 pub struct FullscreenToggleButton;
 
 #[derive(Component)]
@@ -201,6 +207,8 @@ macro_rules! impl_default_marker {
 }
 
 impl_default_marker!(
+    QualityCycleButton,
+    QualityValueText,
     FullscreenToggleButton,
     FullscreenToggleValueText,
     FovDecreaseButton,

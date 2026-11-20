@@ -13,6 +13,7 @@ pub use constants::*;
 mod components;
 pub use components::*;
 mod dragon;
+mod ground_probe;
 mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
 mod mesh;
@@ -31,6 +32,11 @@ use ik::IkPlugin;
 pub use sound::SoundPlugin;
 
 pub struct GameplayPlugin;
+
+/// Fixed-update rate in Hz. Lower values reduce physics substeps and the
+/// FixedUpdate raycast load; set back to `64.0` to restore the Bevy default.
+const FIXED_UPDATE_HZ: f64 = 50.0;
+
 #[derive(Resource, Clone)]
 pub struct PlayerAnimations {
     pub graph: AnimationGraphHandle,
@@ -48,7 +54,8 @@ pub struct PlayerAnimations {
 
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(PhysicsPlugins::default())
+        app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
+            .add_plugins(PhysicsPlugins::default())
             .add_systems(First, ray_debug::prepare_ray_debug)
             .add_systems(Last, ray_debug::draw_ray_debug)
             .add_plugins(GameCameraPlugin)
@@ -63,6 +70,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<elevator::ElevatorDestinationGuideState>()
             .init_resource::<player::weapon::WeaponAttachmentDiagnostics>()
             .init_resource::<scene::DragonEncounterSpawn>()
+            .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
                 (
@@ -90,6 +98,14 @@ impl Plugin for GameplayPlugin {
                 player::skill::reset_player_skill_bind,
             )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
+            .add_systems(
+                Update,
+                ground_probe::probe_player_ground
+                    .run_if(in_state(AppState::InGame))
+                    .before(ik::update_ik_grounding)
+                    .before(player::player_animation)
+                    .before(player::player_footsteps),
+            )
             .add_systems(
                 Update,
                 (
@@ -161,6 +177,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::ik_debug_toggle_button,
                     crate::menu::settings::ray_debug_toggle_button,
                     crate::menu::settings::terrain_colors_toggle_button,
+                    crate::menu::settings::quality_cycle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     crate::menu::settings::fov_stepper_buttons,
                     crate::menu::settings::mouse_sensitivity_stepper_buttons,

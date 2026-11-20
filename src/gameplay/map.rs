@@ -146,6 +146,11 @@ fn build_mesh_collider(
     }
 }
 
+/// How often the embedded-player terrain recovery raycast runs, in fixed
+/// ticks. `1` checks every tick (original behavior); higher values trade a
+/// small recovery delay for fewer raycasts on slow machines.
+const TERRAIN_RECOVERY_INTERVAL_TICKS: u32 = 4;
+
 pub(super) fn recover_players_inside_terrain(
     mut players: ParamSet<(
         Query<
@@ -161,7 +166,13 @@ pub(super) fn recover_players_inside_terrain(
         SpatialQuery,
     )>,
     names: Query<&Name>,
+    mut recovery_tick: Local<u32>,
 ) {
+    *recovery_tick = recovery_tick.wrapping_add(1);
+    if *recovery_tick % TERRAIN_RECOVERY_INTERVAL_TICKS != 0 {
+        return;
+    }
+
     let player_positions = players
         .p0()
         .iter()
@@ -276,11 +287,22 @@ pub(super) fn update_terrain_debug_colors(
     )>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
+    mut colors_applied: Local<bool>,
 ) {
     let Ok(map_root) = map_roots.single() else {
+        // Markers die with their entities, so a missing map root means nothing
+        // can still be tinted.
+        *colors_applied = false;
         return;
     };
 
+    // When the feature is off and nothing was tinted, skip the per-frame scan
+    // of every mesh material under the map root.
+    if !settings.show_terrain_colors && !*colors_applied {
+        return;
+    }
+
+    let mut any_applied = false;
     for (entity, material_handle, original_material) in &mut meshes {
         if !is_under_map_root(entity, map_root, &parents) {
             continue;
@@ -288,6 +310,7 @@ pub(super) fn update_terrain_debug_colors(
 
         if settings.show_terrain_colors {
             if original_material.is_some() {
+                any_applied = true;
                 continue;
             }
 
@@ -300,6 +323,7 @@ pub(super) fn update_terrain_debug_colors(
                 OriginalTerrainMaterial(original_handle),
                 MeshMaterial3d(materials.add(material)),
             ));
+            any_applied = true;
         } else if let Some(original_material) = original_material {
             commands
                 .entity(entity)
@@ -307,6 +331,8 @@ pub(super) fn update_terrain_debug_colors(
             commands.entity(entity).remove::<OriginalTerrainMaterial>();
         }
     }
+
+    *colors_applied = any_applied;
 }
 
 pub(super) fn manage_map_proximity_colliders(

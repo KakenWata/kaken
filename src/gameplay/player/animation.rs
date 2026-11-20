@@ -12,6 +12,7 @@ use crate::gameplay::constants::{
 
 use super::animation_test::PlayerAnimationTest;
 use super::ground_stick::player_ground_ray_origin_with_height;
+use super::super::ground_probe::PlayerGroundProbe;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlayerAnimationKind {
@@ -109,6 +110,7 @@ pub(in crate::gameplay) fn player_animation(
     pause_menu: Res<PauseMenuState>,
     time: Res<Time>,
     spatial_query: SpatialQuery,
+    ground_probe: Res<PlayerGroundProbe>,
     mut last_test_restart: Local<Option<u64>>,
     mut last_grounded_time: Local<HashMap<Entity, f32>>,
     mut player_query: Query<
@@ -149,15 +151,21 @@ pub(in crate::gameplay) fn player_animation(
             .map(|info| info.half_height)
             .unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
 
-        let ground_hit = ray_debug::cast_ray(
-            &spatial_query,
-            player_ground_ray_origin_with_height(transform.translation, half_height),
-            Dir3::NEG_Y,
-            PLAYER_GROUND_PROBE_DISTANCE,
-            true,
-            &SpatialQueryFilter::from_excluded_entities([player_entity]),
-        )
-        .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+        let ground_hit = if SHARED_GROUND_PROBE {
+            ground_probe
+                .hit_for(player_entity)
+                .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+        } else {
+            ray_debug::cast_ray(
+                &spatial_query,
+                player_ground_ray_origin_with_height(transform.translation, half_height),
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &SpatialQueryFilter::from_excluded_entities([player_entity]),
+            )
+            .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+        };
 
         let now = time.elapsed_secs();
 

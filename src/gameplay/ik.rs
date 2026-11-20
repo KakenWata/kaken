@@ -4,8 +4,12 @@ use bevy::app::AnimationSystems;
 use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
 
+use super::ground_probe::PlayerGroundProbe;
 use super::ray_debug;
-use super::{MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player};
+use super::{
+    MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START,
+    SHARED_GROUND_PROBE, Player,
+};
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
@@ -147,6 +151,7 @@ pub fn update_ik_grounding(
         With<Player>,
     >,
     spatial_query: SpatialQuery,
+    ground_probe: Res<PlayerGroundProbe>,
 ) {
     for (entity, transform, mut ik_state, collider_info) in &mut query {
         let half_height = collider_info
@@ -155,14 +160,18 @@ pub fn update_ik_grounding(
         let ray_origin =
             transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
-        let ground = ray_debug::cast_ray(
-            &spatial_query,
-            ray_origin,
-            Dir3::NEG_Y,
-            PLAYER_GROUND_PROBE_DISTANCE,
-            true,
-            &filter,
-        );
+        let ground = if SHARED_GROUND_PROBE {
+            ground_probe.hit_for(entity)
+        } else {
+            ray_debug::cast_ray(
+                &spatial_query,
+                ray_origin,
+                Dir3::NEG_Y,
+                PLAYER_GROUND_PROBE_DISTANCE,
+                true,
+                &filter,
+            )
+        };
 
         if let Some(hit) = ground.filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y) {
             let gap = hit.distance - PLAYER_GROUND_PROBE_START;

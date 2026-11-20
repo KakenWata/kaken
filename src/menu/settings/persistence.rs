@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 6;
+const FORMAT_VERSION: u32 = 7;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -44,6 +44,63 @@ impl Default for KeyBindings {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphicsQuality {
+    Low,
+    Medium,
+    High,
+}
+
+impl GraphicsQuality {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Low => Self::Medium,
+            Self::Medium => Self::High,
+            Self::High => Self::Low,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
+
+    /// MSAA sample count applied to every camera.
+    pub fn msaa(self) -> Msaa {
+        match self {
+            Self::Low => Msaa::Off,
+            Self::Medium => Msaa::Sample2,
+            Self::High => Msaa::Sample4,
+        }
+    }
+
+    /// Resolution of each directional-light shadow map.
+    pub fn shadow_map_size(self) -> usize {
+        match self {
+            Self::Low => 512,
+            Self::Medium => 1024,
+            Self::High => 2048,
+        }
+    }
+
+    /// Number of cascaded shadow map passes per directional light.
+    pub fn cascade_count(self) -> usize {
+        match self {
+            Self::Low => 1,
+            Self::Medium => 2,
+            Self::High => 4,
+        }
+    }
+
+    /// Whether directional lights render shadow maps at all.
+    pub fn shadows_enabled(self) -> bool {
+        !matches!(self, Self::Low)
+    }
+}
+
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct GameSettings {
     pub show_fps: bool,
@@ -59,6 +116,7 @@ pub struct GameSettings {
     pub bgm_volume: f32,
     pub sfx_volume: f32,
     pub sound_enabled: bool,
+    pub graphics_quality: GraphicsQuality,
     pub key_bindings: KeyBindings,
 }
 
@@ -78,6 +136,7 @@ impl Default for GameSettings {
             bgm_volume: 1.0,
             sfx_volume: 1.0,
             sound_enabled: true,
+            graphics_quality: GraphicsQuality::High,
             key_bindings: KeyBindings::default(),
         }
     }
@@ -191,6 +250,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     write_key_binding(&mut bytes, settings.key_bindings.skill_secondary);
     bytes.push(u8::from(settings.show_ik_debug));
     bytes.push(u8::from(settings.show_ray_debug));
+    bytes.push(settings.graphics_quality as u8);
     bytes
 }
 
@@ -274,6 +334,16 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_ray_debug
     };
+    let graphics_quality = if version >= 7 {
+        match read_u8(bytes, &mut cursor) {
+            Some(0) => GraphicsQuality::Low,
+            Some(1) => GraphicsQuality::Medium,
+            Some(2) => GraphicsQuality::High,
+            _ => defaults.graphics_quality,
+        }
+    } else {
+        defaults.graphics_quality
+    };
 
     Some(GameSettings {
         show_fps,
@@ -289,6 +359,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         bgm_volume,
         sfx_volume,
         sound_enabled,
+        graphics_quality,
         key_bindings,
     })
 }
@@ -519,6 +590,7 @@ mod tests {
             bgm_volume: 0.25,
             sfx_volume: 0.75,
             sound_enabled: true,
+            graphics_quality: GraphicsQuality::Medium,
             key_bindings: KeyBindings {
                 forward: KeyCode::KeyT,
                 backward: KeyCode::KeyG,

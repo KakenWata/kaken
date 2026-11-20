@@ -22,9 +22,17 @@ pub struct PlayerColliderInitialized {
 const PLAYER_INITIAL_COLLIDER_RADIUS: f32 = 0.153;
 const PLAYER_INITIAL_COLLIDER_LENGTH: f32 = 0.786;
 
+/// When true, all StandardMaterials render double-sided to work around
+/// inconsistently oriented map normals. Set to `false` to restore backface
+/// culling (cheaper fragment shading, but some faces may become invisible).
+const DOUBLE_SIDED_MAP_MATERIALS: bool = true;
+
 /// Disable backface culling for map materials to fix rendering issues
 /// when normals are not consistently oriented
 pub fn fix_map_materials(mut materials: ResMut<Assets<StandardMaterial>>) {
+    if !DOUBLE_SIDED_MAP_MATERIALS {
+        return;
+    }
     // Disable backface culling for all StandardMaterials
     // This fixes the issue where some faces are not visible due to incorrect normals
     for (_handle, material) in materials.iter_mut() {

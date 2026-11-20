@@ -13,6 +13,11 @@ pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.546;
 pub const PLAYER_GROUND_PROBE_START: f32 = 0.1;
 pub const PLAYER_GROUND_PROBE_DISTANCE: f32 = 0.4;
 pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
+
+/// When true, the shared ground probe in `ground_probe.rs` casts the downward
+/// player ray once per frame for IK, animation, and footsteps. Set to `false`
+/// to restore the original per-system raycasts.
+pub const SHARED_GROUND_PROBE: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 

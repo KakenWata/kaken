@@ -52,6 +52,9 @@ impl Plugin for GameSettingsPlugin {
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()
             .add_systems(Startup, apply_initial_window_mode)
-            .add_systems(Update, (apply_window_mode, apply_camera_fov).chain());
+            .add_systems(
+                Update,
+                (apply_window_mode, apply_camera_fov, apply_graphics_quality).chain(),
+            );
     }
 }

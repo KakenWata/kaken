@@ -35,6 +35,7 @@ pub(in crate::gameplay) fn player_footsteps(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
+    ground_probe: Res<super::super::ground_probe::PlayerGroundProbe>,
     sound_assets: Res<SoundAssets>,
     sound_settings: Res<SoundSettings>,
     audio: Res<Audio>,
@@ -75,14 +76,20 @@ pub(in crate::gameplay) fn player_footsteps(
 
     let ray_origin = player_ground_ray_origin_with_height(transform.translation, half_height);
 
-    let Some(hit) = ray_debug::cast_ray(
-        &spatial_query,
-        ray_origin,
-        Dir3::NEG_Y,
-        PLAYER_GROUND_PROBE_DISTANCE,
-        true,
-        &filter,
-    ) else {
+    let hit = if SHARED_GROUND_PROBE {
+        ground_probe.hit_for(player_entity)
+    } else {
+        ray_debug::cast_ray(
+            &spatial_query,
+            ray_origin,
+            Dir3::NEG_Y,
+            PLAYER_GROUND_PROBE_DISTANCE,
+            true,
+            &filter,
+        )
+    };
+
+    let Some(hit) = hit else {
         footstep_timer.0.reset();
         return;
     };

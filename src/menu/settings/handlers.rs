@@ -6,6 +6,7 @@ use super::{
         sanitize_volume, save_settings,
     },
 };
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowMode};
 
@@ -79,6 +80,62 @@ pub fn apply_camera_fov(
     for mut projection in &mut cameras {
         if let Projection::Perspective(perspective) = &mut *projection {
             perspective.fov = fov;
+        }
+    }
+}
+
+/// Applies the graphics quality preset to render resources and per-entity
+/// components. Every write is guarded by an equality check so entities that
+/// already match are not marked dirty (which would retrigger extraction).
+pub fn apply_graphics_quality(
+    settings: Res<GameSettings>,
+    mut shadow_map: ResMut<DirectionalLightShadowMap>,
+    mut cascades: Query<&mut CascadeShadowConfig>,
+    mut lights: Query<&mut DirectionalLight>,
+    mut cameras: Query<&mut Msaa>,
+) {
+    let quality = settings.graphics_quality;
+
+    let shadow_map_size = quality.shadow_map_size();
+    if shadow_map.size != shadow_map_size {
+        shadow_map.size = shadow_map_size;
+    }
+
+    let cascade_count = quality.cascade_count();
+    for mut config in &mut cascades {
+        if config.bounds.len() == cascade_count {
+            continue;
+        }
+        // CascadeShadowConfig stores the computed bounds, so rebuild it via the
+        // builder while preserving the existing distances and overlap.
+        let (Some(&first_far_bound), Some(&max_distance)) =
+            (config.bounds.first(), config.bounds.last())
+        else {
+            continue;
+        };
+        let minimum_distance = config.minimum_distance;
+        let overlap_proportion = config.overlap_proportion;
+        *config = CascadeShadowConfigBuilder {
+            num_cascades: cascade_count,
+            minimum_distance,
+            maximum_distance: max_distance,
+            first_cascade_far_bound: first_far_bound,
+            overlap_proportion,
+        }
+        .build();
+    }
+
+    let shadows_enabled = quality.shadows_enabled();
+    for mut light in &mut lights {
+        if light.shadow_maps_enabled != shadows_enabled {
+            light.shadow_maps_enabled = shadows_enabled;
+        }
+    }
+
+    let msaa = quality.msaa();
+    for mut camera_msaa in &mut cameras {
+        if *camera_msaa != msaa {
+            *camera_msaa = msaa;
         }
     }
 }
@@ -239,6 +296,25 @@ pub fn terrain_colors_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_terrain_colors = !settings.show_terrain_colors;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+pub fn quality_cycle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<QualityCycleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.graphics_quality = settings.graphics_quality.next();
                 *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
             }
             Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
@@ -513,6 +589,7 @@ pub fn sync_settings_ui_labels(
         Option<&IkDebugToggleValueText>,
         Option<&RayDebugToggleValueText>,
         Option<&TerrainColorsToggleValueText>,
+        Option<&QualityValueText>,
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
         Option<&MouseSensValueText>,
@@ -550,6 +627,7 @@ pub fn sync_settings_ui_labels(
     } else {
         "Off"
     };
+    let quality_label = settings.graphics_quality.label();
     let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = settings.mouse_sensitivity_display_value().to_string();
@@ -565,6 +643,7 @@ pub fn sync_settings_ui_labels(
         ik_debug,
         ray_debug,
         terrain_colors,
+        quality,
         fullscreen,
         fov,
         mouse,
@@ -586,6 +665,8 @@ pub fn sync_settings_ui_labels(
             **text = ray_debug_label.to_string();
         } else if terrain_colors.is_some() {
             **text = terrain_colors_label.to_string();
+        } else if quality.is_some() {
+            **text = quality_label.to_string();
         } else if fullscreen.is_some() {
             **text = fullscreen_label.to_string();
         } else if fov.is_some() {

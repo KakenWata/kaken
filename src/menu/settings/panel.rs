@@ -146,7 +146,11 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 MouseSensValueText,
             >("Mouse Sensitivity", "20", ui_font));
             content.spawn(setting_row("V-Sync", "On", ui_font));
-            content.spawn(setting_row("Quality", "High", ui_font));
+            content.spawn(toggle_row::<QualityCycleButton, QualityValueText>(
+                "Quality",
+                "High",
+                ui_font,
+            ));
         });
 }
 

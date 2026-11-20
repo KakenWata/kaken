@@ -229,12 +229,22 @@ pub(crate) fn update_skill_cooldown_display(
                 continue;
             };
 
-            if cooldown_value > 0.0 {
-                *text = Text::new(format!("{:.1}s", cooldown_value.max(0.0)));
-                *visibility = Visibility::Visible;
+            let (cooldown_text, cooldown_visibility) = if cooldown_value > 0.0 {
+                (
+                    format!("{:.1}s", cooldown_value.max(0.0)),
+                    Visibility::Visible,
+                )
             } else {
-                *text = Text::new("");
-                *visibility = Visibility::Hidden;
+                (String::new(), Visibility::Hidden)
+            };
+
+            // Skip unchanged writes: mutating Text/Visibility every frame would
+            // retrigger UI text layout and render extraction each frame.
+            if text.0 != cooldown_text {
+                *text = Text::new(cooldown_text);
+            }
+            if *visibility != cooldown_visibility {
+                *visibility = cooldown_visibility;
             }
         }
     }

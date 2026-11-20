@@ -244,15 +244,22 @@ pub(crate) fn update_hp_bars(
 ) {
     if let Ok(character) = player_query.single() {
         let hp_ratio = health_ratio(character);
+        let width = Val::Percent(hp_ratio * 100.0);
         if let Ok(mut clip_node) = bar_nodes.p0().single_mut() {
-            clip_node.width = Val::Percent(hp_ratio * 100.0);
+            // Avoid marking the node dirty when the value is unchanged.
+            if clip_node.width != width {
+                clip_node.width = width;
+            }
         }
     }
 
     if let Some(character) = dragon_query.iter().next() {
         let hp_ratio = health_ratio(character);
+        let width = dragon_fill_width(hp_ratio);
         if let Ok(mut clip_node) = bar_nodes.p1().single_mut() {
-            clip_node.width = dragon_fill_width(hp_ratio);
+            if clip_node.width != width {
+                clip_node.width = width;
+            }
         }
 
         if let Ok(mut boss_name) = boss_name_query.single_mut() {
@@ -263,7 +270,10 @@ pub(crate) fn update_hp_bars(
             } else {
                 3
             };
-            boss_name.0 = format!("DRAGON - Phase {}", phase);
+            let label = format!("DRAGON - Phase {phase}");
+            if boss_name.0 != label {
+                boss_name.0 = label;
+            }
         }
     }
 }
