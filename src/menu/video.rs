@@ -9,6 +9,8 @@ const MAX_PLAYBACK_SPEED: f32 = 8.0;
 pub(super) struct LoadingVideoStream {
     child: Child,
     stdout: ChildStdout,
+    ffmpeg: PathBuf,
+    video_path: PathBuf,
     pub width: u32,
     pub height: u32,
     pub fps: f32,
@@ -30,14 +32,38 @@ pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
     let ffmpeg = find_tool("ffmpeg")?;
     let ffprobe = find_tool("ffprobe").unwrap_or_else(|| ffmpeg.clone());
     let path = write_temp_video()?;
-    let (width, height, fps, duration) = probe_video(&ffprobe, &path)?;
-    let mut command = Command::new(&ffmpeg);
+    let Some((width, height, fps, duration)) = probe_video(&ffprobe, &path) else {
+        eprintln!("[LoadingVideo] probe_video failed for {}", path.display());
+        return None;
+    };
+    let Some(stream) = spawn_ffmpeg(&ffmpeg, &path) else {
+        return None;
+    };
+    let (child, stdout) = stream;
+    Some(LoadingVideoStream {
+        child,
+        stdout,
+        ffmpeg,
+        video_path: path,
+        width,
+        height,
+        fps,
+        duration,
+        playhead: 0.0,
+        frame_index: 0,
+        finished: false,
+        frame_bytes: width as usize * height as usize * 4,
+    })
+}
+
+fn spawn_ffmpeg(ffmpeg: &Path, path: &Path) -> Option<(Child, ChildStdout)> {
+    let mut command = Command::new(ffmpeg);
     command
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")
         .arg("-i")
-        .arg(&path)
+        .arg(path)
         .arg("-f")
         .arg("rawvideo")
         .arg("-pix_fmt")
@@ -52,20 +78,18 @@ pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let mut child = command.spawn().ok()?;
-    let stdout = child.stdout.take()?;
-    Some(LoadingVideoStream {
-        child,
-        stdout,
-        width,
-        height,
-        fps,
-        duration,
-        playhead: 0.0,
-        frame_index: 0,
-        finished: false,
-        frame_bytes: width as usize * height as usize * 4,
-    })
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            eprintln!("[LoadingVideo] ffmpeg spawn failed: {err}");
+            return None;
+        }
+    };
+    let Some(stdout) = child.stdout.take() else {
+        eprintln!("[LoadingVideo] ffmpeg stdout pipe missing");
+        return None;
+    };
+    Some((child, stdout))
 }
 
 pub(super) fn playback_speed(remaining_video: f32, remaining_load: f32) -> f32 {
@@ -96,17 +120,44 @@ impl LoadingVideoStream {
         if self.finished {
             return;
         }
-        self.playhead = (self.playhead + delta_secs * speed).min(self.duration);
+        self.playhead += delta_secs * speed;
+        if self.playhead >= self.duration {
+            // Loop the video: loading can outlast the clip, and stopping at the
+            // last frame (or finishing instantly on fast loads) leaves a black
+            // screen. ffmpeg pipes are sequential, so restart the decoder.
+            if !self.restart() {
+                self.finished = true;
+                return;
+            }
+            self.playhead -= self.duration;
+            self.frame_index = 0;
+        }
         let target_frame = (self.playhead * self.fps).floor() as u32;
         while self.frame_index <= target_frame && !self.finished {
             if !self.read_frame(frame) {
+                eprintln!(
+                    "[LoadingVideo] read_frame failed at frame_index={} target={} playhead={:.2}/{:.2}",
+                    self.frame_index, target_frame, self.playhead, self.duration
+                );
                 self.finished = true;
                 return;
             }
             self.frame_index += 1;
         }
-        if self.playhead >= self.duration {
-            self.finished = true;
+    }
+
+    fn restart(&mut self) -> bool {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let ffmpeg = self.ffmpeg.clone();
+        let path = self.video_path.clone();
+        match spawn_ffmpeg(&ffmpeg, &path) {
+            Some((child, stdout)) => {
+                self.child = child;
+                self.stdout = stdout;
+                true
+            }
+            None => false,
         }
     }
 
@@ -202,6 +253,20 @@ mod tests {
         assert_eq!(playback_speed(0.0, 1.0), 0.0);
         assert_eq!(playback_speed(2.0, 0.01), MAX_PLAYBACK_SPEED);
         assert_eq!(playback_speed(2.0, 40.0), MIN_PLAYBACK_SPEED);
+    }
+
+    #[test]
+    fn stream_decodes_non_black_frames() {
+        let Some(mut stream) = start_loading_video() else {
+            // ffmpeg/ffprobe unavailable on this machine; nothing to verify.
+            return;
+        };
+        let mut frame = vec![0u8; stream.width as usize * stream.height as usize * 4];
+        stream.advance(1.0 / 30.0, 1.0, &mut frame);
+        assert!(
+            frame.iter().any(|&b| b > 8),
+            "first video frame should not be black"
+        );
     }
 
     #[test]

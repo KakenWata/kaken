@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 5;
+const FORMAT_VERSION: u32 = 6;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -51,6 +51,7 @@ pub struct GameSettings {
     pub show_player_position: bool,
     pub show_terrain_colors: bool,
     pub show_ik_debug: bool,
+    pub show_ray_debug: bool,
     pub fov_degrees: f32,
     pub fullscreen: bool,
     pub mouse_sensitivity: f32,
@@ -69,6 +70,7 @@ impl Default for GameSettings {
             show_player_position: false,
             show_terrain_colors: false,
             show_ik_debug: false,
+            show_ray_debug: false,
             fov_degrees: DEFAULT_FOV_DEGREES,
             fullscreen: false,
             mouse_sensitivity: DEFAULT_MOUSE_SENSITIVITY,
@@ -188,6 +190,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     write_key_binding(&mut bytes, settings.key_bindings.skill_primary);
     write_key_binding(&mut bytes, settings.key_bindings.skill_secondary);
     bytes.push(u8::from(settings.show_ik_debug));
+    bytes.push(u8::from(settings.show_ray_debug));
     bytes
 }
 
@@ -264,6 +267,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_ik_debug
     };
+    let show_ray_debug = if version >= 6 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_ray_debug)
+    } else {
+        defaults.show_ray_debug
+    };
 
     Some(GameSettings {
         show_fps,
@@ -271,6 +281,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         show_player_position,
         show_terrain_colors,
         show_ik_debug,
+        show_ray_debug,
         fov_degrees,
         fullscreen,
         mouse_sensitivity,
@@ -500,6 +511,7 @@ mod tests {
             show_player_position: true,
             show_terrain_colors: true,
             show_ik_debug: true,
+            show_ray_debug: true,
             fov_degrees: 90.0,
             fullscreen: true,
             mouse_sensitivity: 0.004,

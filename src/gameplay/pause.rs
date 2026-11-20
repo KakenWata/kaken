@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::*;
 use crate::UiFont;
 use crate::menu::settings::{
-    SettingsBackButton, SettingsPanel, SettingsReturnMenu, create_settings_panel,
+    KeyRebindState, SettingsBackButton, SettingsPanel, SettingsReturnMenu, create_settings_panel,
 };
 
 // ---------------------------------------------------------------------------
@@ -181,9 +181,11 @@ pub(super) fn cleanup_gameplay(
     gameplay_parents: Query<(), With<GameplayEntity>>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut physics_time: ResMut<Time<Physics>>,
+    mut rebind_state: ResMut<KeyRebindState>,
 ) {
     pause_menu.open = false;
     physics_time.unpause();
+    rebind_state.waiting = None;
 
     for (entity, parent) in &entities {
         if let Some(parent) = parent {

@@ -1,0 +1,24 @@
+{
+  "name": "kaken",
+  "engine": "cargo",
+  "build": {
+    "cmd": "cargo",
+    "args": [
+      "build"
+    ]
+  },
+  "launch": {
+    "cmd": "cargo",
+    "args": [
+      "run"
+    ]
+  },
+  "log": {
+    "stdout": true
+  },
+  "sourceRoots": [
+    "src",
+    "."
+  ],
+  "vars": {}
+}

@@ -2,7 +2,8 @@ use super::settings::{
     SettingsBackButton, SettingsPanel, SettingsReturnMenu, cooldown_debug_toggle_button,
     create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
     ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
-    player_position_toggle_button, settings_reset_button, settings_save_button,
+    player_position_toggle_button, ray_debug_toggle_button, settings_reset_button,
+    settings_save_button,
     settings_tab_buttons, sync_settings_ui_labels, terrain_colors_toggle_button,
     update_settings_content, volume_stepper_buttons,
 };
@@ -63,7 +64,7 @@ impl Plugin for StartMenuPlugin {
                     cooldown_debug_toggle_button,
                     player_position_toggle_button,
                     ik_debug_toggle_button,
-                    terrain_colors_toggle_button,
+                    (ray_debug_toggle_button, terrain_colors_toggle_button),
                     fullscreen_toggle_button,
                     fov_stepper_buttons,
                     mouse_sensitivity_stepper_buttons,

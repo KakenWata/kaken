@@ -155,6 +155,13 @@ pub fn act_player_skill(
     }
 }
 
+/// Resets the skill bind state machine when a run starts. A skill interrupted
+/// by game clear leaves the state at `Binding`, which gates `player_move` and
+/// would leave the player unable to move on the next run.
+pub fn reset_player_skill_bind(mut next_state: ResMut<NextState<PlayerSkillBind>>) {
+    next_state.set(PlayerSkillBind::NotBinding);
+}
+
 fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
     let mut skill_transform = *transform;
     skill_transform.translation = position.0;

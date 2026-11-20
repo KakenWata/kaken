@@ -252,7 +252,8 @@ fn camera_orbit_and_follow(
     let desired_distance = desired_offset.length();
     let camera_direction = Dir3::new(desired_offset).unwrap_or(Dir3::Z);
 
-    let hit = spatial_query.cast_ray(
+    let hit = super::ray_debug::cast_ray(
+        &spatial_query,
         tps_camera.focus,
         camera_direction,
         desired_distance,

@@ -64,6 +64,12 @@ pub struct IkDebugToggleButton;
 pub struct IkDebugToggleValueText;
 
 #[derive(Component)]
+pub struct RayDebugToggleButton;
+
+#[derive(Component)]
+pub struct RayDebugToggleValueText;
+
+#[derive(Component)]
 pub struct FullscreenToggleButton;
 
 #[derive(Component)]
@@ -218,4 +224,6 @@ impl_default_marker!(
     TerrainColorsToggleValueText,
     IkDebugToggleButton,
     IkDebugToggleValueText,
+    RayDebugToggleButton,
+    RayDebugToggleValueText,
 );

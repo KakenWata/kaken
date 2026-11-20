@@ -4,6 +4,7 @@ use bevy::transform::helper::TransformHelper;
 
 use super::super::Player;
 use super::super::ik::{FootBone, IkState, PlayerVisualRoot};
+use super::super::ray_debug;
 use super::super::{MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START};
 use std::collections::HashSet;
 
@@ -229,16 +230,16 @@ pub(in crate::gameplay) fn measure_walking_bob(
             .unwrap_or(super::super::PLAYER_COLLIDER_HALF_HEIGHT);
         let ray_origin = player_position.0 - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
         let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-        if let Some(hit) = spatial_query
-            .cast_ray_predicate(
-                ray_origin,
-                Dir3::NEG_Y,
-                PLAYER_GROUND_PROBE_DISTANCE,
-                true,
-                &filter,
-                &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
-            )
-            .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+        if let Some(hit) = ray_debug::cast_ray_predicate(
+            &spatial_query,
+            ray_origin,
+            Dir3::NEG_Y,
+            PLAYER_GROUND_PROBE_DISTANCE,
+            true,
+            &filter,
+            &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
+        )
+        .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
         {
             let ground_y = ray_origin.y - hit.distance;
             let elapsed = test.elapsed - WALK_BOB_TEST_WARMUP_SECONDS;
@@ -295,16 +296,16 @@ pub(in crate::gameplay) fn measure_walking_bob(
                 };
                 let toe_position = toe_transform.translation();
                 let foot_ray_origin = toe_position + Vec3::Y * 0.25;
-                if let Some(foot_hit) = spatial_query
-                    .cast_ray_predicate(
-                        foot_ray_origin,
-                        Dir3::NEG_Y,
-                        2.5,
-                        true,
-                        &filter,
-                        &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
-                    )
-                    .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+                if let Some(foot_hit) = ray_debug::cast_ray_predicate(
+                    &spatial_query,
+                    foot_ray_origin,
+                    Dir3::NEG_Y,
+                    2.5,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
+                )
+                .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
                 {
                     let foot_ground_y = foot_ray_origin.y - foot_hit.distance;
                     let foot_clearance = toe_position.y - foot_ground_y;

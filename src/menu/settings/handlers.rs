@@ -209,6 +209,25 @@ pub fn ik_debug_toggle_button(
     }
 }
 
+pub fn ray_debug_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<RayDebugToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_ray_debug = !settings.show_ray_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
 pub fn terrain_colors_toggle_button(
     mut settings: ResMut<GameSettings>,
     mut buttons: Query<
@@ -485,12 +504,14 @@ pub fn settings_save_button(
 pub fn sync_settings_ui_labels(
     settings: Res<GameSettings>,
     rebind_state: Res<KeyRebindState>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
     mut query: Query<(
         &mut Text,
         Option<&FpsToggleValueText>,
         Option<&CooldownDebugToggleValueText>,
         Option<&PlayerPositionToggleValueText>,
         Option<&IkDebugToggleValueText>,
+        Option<&RayDebugToggleValueText>,
         Option<&TerrainColorsToggleValueText>,
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
@@ -501,7 +522,9 @@ pub fn sync_settings_ui_labels(
         Option<&KeybindValueText>,
     )>,
 ) {
-    if !settings.is_changed() && !rebind_state.is_changed() {
+    // The settings panel is rebuilt with placeholder "..." labels whenever the
+    // menu is re-entered, so also sync when its visibility changes.
+    if !settings.is_changed() && !rebind_state.is_changed() && panel_visibility.is_empty() {
         return;
     }
 
@@ -517,6 +540,11 @@ pub fn sync_settings_ui_labels(
         "Off"
     };
     let ik_debug_label = if settings.show_ik_debug { "On" } else { "Off" };
+    let ray_debug_label = if settings.show_ray_debug {
+        "On"
+    } else {
+        "Off"
+    };
     let terrain_colors_label = if settings.show_terrain_colors {
         "On"
     } else {
@@ -535,6 +563,7 @@ pub fn sync_settings_ui_labels(
         cooldown_debug,
         player_position,
         ik_debug,
+        ray_debug,
         terrain_colors,
         fullscreen,
         fov,
@@ -553,6 +582,8 @@ pub fn sync_settings_ui_labels(
             **text = player_position_label.to_string();
         } else if ik_debug.is_some() {
             **text = ik_debug_label.to_string();
+        } else if ray_debug.is_some() {
+            **text = ray_debug_label.to_string();
         } else if terrain_colors.is_some() {
             **text = terrain_colors_label.to_string();
         } else if fullscreen.is_some() {

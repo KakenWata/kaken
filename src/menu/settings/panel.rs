@@ -305,6 +305,11 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 "Off",
                 ui_font,
             ));
+            content.spawn(toggle_row::<RayDebugToggleButton, RayDebugToggleValueText>(
+                "Raycast Debug",
+                "Off",
+                ui_font,
+            ));
             content.spawn(toggle_row::<
                 TerrainColorsToggleButton,
                 TerrainColorsToggleValueText,

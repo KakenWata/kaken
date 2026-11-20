@@ -22,6 +22,7 @@ pub mod elevator;
 pub mod ik;
 mod pause;
 pub mod player;
+pub(crate) mod ray_debug;
 mod scene;
 pub mod sound;
 use crate::gameplay::scene::initialize_player_collider;
@@ -48,6 +49,8 @@ pub struct PlayerAnimations {
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(PhysicsPlugins::default())
+            .add_systems(First, ray_debug::prepare_ray_debug)
+            .add_systems(Last, ray_debug::draw_ray_debug)
             .add_plugins(GameCameraPlugin)
             .add_plugins(SoundPlugin)
             .add_plugins(IkPlugin)
@@ -82,6 +85,10 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(OnEnter(AppState::Loading), scene::setup_game)
             .add_systems(OnEnter(AppState::InGame), scene::fix_map_materials)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                player::skill::reset_player_skill_bind,
+            )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(
                 Update,
@@ -152,6 +159,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::cooldown_debug_toggle_button,
                     crate::menu::settings::player_position_toggle_button,
                     crate::menu::settings::ik_debug_toggle_button,
+                    crate::menu::settings::ray_debug_toggle_button,
                     crate::menu::settings::terrain_colors_toggle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     crate::menu::settings::fov_stepper_buttons,

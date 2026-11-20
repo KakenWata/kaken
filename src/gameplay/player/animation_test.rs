@@ -1,8 +1,8 @@
+use super::super::*;
 use super::PlayerAnimationKind;
 use bevy::animation::graph::{AnimationGraph, AnimationGraphHandle, AnimationNodeType};
 use bevy::animation::transition::AnimationTransitions;
 use bevy::animation::{AnimatedBy, AnimationClip, AnimationPlayer, AnimationTargetId};
-use bevy::prelude::*;
 use std::time::Duration;
 
 #[derive(Resource)]
@@ -110,7 +110,7 @@ pub(in crate::gameplay) fn report_player_animation_test(
     graphs: Res<Assets<AnimationGraph>>,
     clips: Res<Assets<AnimationClip>>,
     mut report_timer: Local<Timer>,
-    player_roots: Query<(Entity, &Children), With<super::Player>>,
+    player_roots: Query<(Entity, &Children), With<crate::gameplay::Player>>,
     children_query: Query<&Children>,
     player_query: Query<(
         &AnimationPlayer,
@@ -133,11 +133,11 @@ pub(in crate::gameplay) fn report_player_animation_test(
         return;
     }
 
-    let node = super::animation_node(test.selected, &animations);
+    let node = super::animation::animation_node(test.selected, &animations);
     let mut found_player = false;
     for (player_root, children) in &player_roots {
         let mut descendants = Vec::new();
-        super::collect_descendants(children, &children_query, &mut descendants);
+        super::animation::collect_descendants(children, &children_query, &mut descendants);
 
         for entity in descendants {
             let Ok((player, graph_handle, transitions)) = player_query.get(entity) else {

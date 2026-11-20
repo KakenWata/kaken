@@ -4,6 +4,7 @@ use bevy::app::AnimationSystems;
 use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
 
+use super::ray_debug;
 use super::{MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player};
 
 const FOOT_RAY_START: f32 = 0.25;
@@ -154,7 +155,8 @@ pub fn update_ik_grounding(
         let ray_origin =
             transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
-        let ground = spatial_query.cast_ray(
+        let ground = ray_debug::cast_ray(
+            &spatial_query,
             ray_origin,
             Dir3::NEG_Y,
             PLAYER_GROUND_PROBE_DISTANCE,
@@ -234,9 +236,15 @@ pub fn update_foot_grounding(
         let toe_position = toe_world.translation();
         let ray_origin = toe_position + Vec3::Y * FOOT_RAY_START;
         let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-        let hit = spatial_query
-            .cast_ray(ray_origin, Dir3::NEG_Y, FOOT_RAY_DISTANCE, true, &filter)
-            .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+        let hit = ray_debug::cast_ray(
+            &spatial_query,
+            ray_origin,
+            Dir3::NEG_Y,
+            FOOT_RAY_DISTANCE,
+            true,
+            &filter,
+        )
+        .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
         let hit_details = hit.map(|hit| {
             (
                 ray_origin.y - hit.distance,
@@ -313,7 +321,8 @@ pub fn update_foot_grounding(
                 player_transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
             let probe_end = probe_start - Vec3::Y * PLAYER_GROUND_PROBE_DISTANCE;
             let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-            let probe_hit = spatial_query.cast_ray(
+            let probe_hit = ray_debug::cast_ray(
+                &spatial_query,
                 probe_start,
                 Dir3::NEG_Y,
                 PLAYER_GROUND_PROBE_DISTANCE,

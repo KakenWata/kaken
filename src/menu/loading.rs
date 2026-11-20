@@ -260,7 +260,7 @@ fn check_asset_loading(
     gltfs: Res<Assets<Gltf>>,
     images: Res<Assets<Image>>,
     fonts: Res<Assets<Font>>,
-    video: Option<Res<LoadingVideo>>,
+    mut video: Option<ResMut<LoadingVideo>>,
 ) {
     let mut loaded_count = 0;
 
@@ -311,6 +311,18 @@ fn check_asset_loading(
     }
 
     loading_progress.loaded_assets = loaded_count;
+
+    // The video loops until the assets are ready, so once every required
+    // asset has arrived we stop it explicitly instead of waiting for its
+    // (possibly never-ending) playback to finish.
+    if loaded_count >= loading_progress.total_assets
+        && let Some(video) = video.as_mut()
+    {
+        video.finished = true;
+        if let Some(stream) = video.stream.as_mut() {
+            stream.finished = true;
+        }
+    }
 
     let video_finished = video.as_ref().is_none_or(|video| video.finished);
     if loaded_count >= loading_progress.total_assets && video_finished {

@@ -181,7 +181,8 @@ pub(super) fn recover_players_inside_terrain(
         let feet = player_position - Vec3::Y * half_height;
         let ray_origin = feet + Vec3::Y * TERRAIN_RECOVERY_CLEARANCE;
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
-        let hit = players.p1().cast_ray_predicate(
+        let hit = ray_debug::cast_ray_predicate(
+            &players.p1(),
             ray_origin,
             Dir3::Y,
             TERRAIN_RECOVERY_MAX_DISTANCE,
