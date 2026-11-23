@@ -107,8 +107,8 @@ impl GraphicsQuality {
     pub fn ambient_brightness(self) -> f32 {
         match self {
             Self::Low => 100.0,
-            Self::Medium => 1_200.0,
-            Self::High => 2_000.0,
+            Self::Medium => 2_400.0,
+            Self::High => 4_000.0,
         }
     }
 

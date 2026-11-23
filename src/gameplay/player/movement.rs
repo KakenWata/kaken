@@ -21,6 +21,27 @@ pub(crate) const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
 pub(crate) const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.7;
 pub(crate) const PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER: f32 = 1.5;
 
+// ダッシュ中に物理衝突で実速度が目標を下回った瞬間だけを記録する診断。
+// KAKEN_DEBUG_MOVE=1 で有効。通常時は一切ログを出さない。
+const MOVE_DEBUG_SLOW_RATIO: f32 = 0.5;
+const MOVE_DEBUG_SLOW_FRAMES: u32 = 8;
+const MOVE_DEBUG_LOG_INTERVAL_SEC: f32 = 0.5;
+
+#[derive(Default)]
+pub(in crate::gameplay) struct MoveDebugState {
+    last_pos: Option<Vec3>,
+    slow_frames: u32,
+    elapsed: f32,
+    last_log_at: f32,
+    last_jump_log_at: f32,
+    last_heartbeat_at: f32,
+    heartbeat_distance: f32,
+}
+
+fn move_debug_enabled() -> bool {
+    std::env::var_os("KAKEN_DEBUG_MOVE").is_some()
+}
+
 pub(in crate::gameplay) fn player_move(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -29,6 +50,7 @@ pub(in crate::gameplay) fn player_move(
     walking_bob_test: Option<Res<WalkingBobTest>>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
+    mut move_debug: Local<MoveDebugState>,
     mut query: Query<
         (
             Entity,
@@ -38,6 +60,8 @@ pub(in crate::gameplay) fn player_move(
             &mut Character,
             Option<&crate::gameplay::scene::PlayerColliderInitialized>,
             Option<&mut PlayerMoveIntent>,
+            Option<&PlayerStepClimb>,
+            Option<&CollidingEntities>,
         ),
         With<Player>,
     >,
@@ -56,6 +80,8 @@ pub(in crate::gameplay) fn player_move(
         mut character,
         collider_info,
         mut move_intent,
+        step_climb,
+        colliding_entities,
     ) in &mut query
     {
         let test_input = walking_bob_test
@@ -189,6 +215,72 @@ pub(in crate::gameplay) fn player_move(
         if let Some(intent) = move_intent.as_deref_mut() {
             intent.0 = desired_velocity;
         }
+        if move_debug_enabled() {
+            let blocked = record_move_debug(
+                &mut move_debug,
+                transform.translation,
+                velocity.0,
+                desired_velocity,
+                delta_secs,
+                step_climb.is_some(),
+                colliding_entities.zip(Some(&names)),
+            );
+            // ブロック検出時は足元〜頭上まで複数高さで前方レイを飛ばし、
+            // 実際に何へ当たっているか(コライダー名)を記録する。
+            // step_upのプローブは足元+0.55mまでしか届かないため、
+            // カプセル上半身(〜1.1m)にかかる障害物を特定できる。
+            if blocked {
+                log_blocked_probes(
+                    player_entity,
+                    transform.translation,
+                    half_height,
+                    look.yaw,
+                    &input,
+                    &spatial_query,
+                    &names,
+                );
+                // 実際に接触しているコライダーを列挙する。
+                // 前方レイがメッシュ内部から発射されて検出漏れする
+                // 場合でも、接触リストには現れる。
+                if let Some(colliding) = colliding_entities {
+                    let mut contact_names: Vec<String> = colliding
+                        .0
+                        .iter()
+                        .filter_map(|entity| {
+                            names
+                                .get(*entity)
+                                .ok()
+                                .map(|name| name.as_str().to_string())
+                        })
+                        .collect();
+                    contact_names.sort();
+                    contact_names.dedup();
+                    info!(
+                        "[MoveDebug] contacts: {:?}",
+                        contact_names
+                    );
+                }
+            }
+            // ジャンプキーを押したのに上向き速度が出なかった = 拒否された。
+            // 理由(接地判定・残存垂直速度・戦闘状態・回避CD)を記録する。
+            if input.jump
+                && velocity.y <= 0.05
+                && move_debug.elapsed - move_debug.last_jump_log_at
+                    >= MOVE_DEBUG_LOG_INTERVAL_SEC
+            {
+                move_debug.last_jump_log_at = move_debug.elapsed;
+                info!(
+                    "[MoveDebug] jump rejected: grounded={} vy={:.2} combat={:?} dodge_cd={:.2} dash={} moving={} climb={}",
+                    grounded,
+                    velocity.y,
+                    character.combat_state,
+                    character.dodge_cooldown,
+                    input.dash,
+                    input.forward || input.backward || input.left || input.right,
+                    step_climb.is_some()
+                );
+            }
+        }
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
             let target_rotation = Quat::from_rotation_y(target_yaw);
 
@@ -293,6 +385,157 @@ fn apply_network_input_with_delta(
     }
 
     Vec2::new(target_x, target_z)
+}
+
+// 実際のフレーム間移動量(物理ソルバー適用後の結果)から速度を推定し、
+// 入力があるのに実速度が目標を大きく下回り続けた時だけログを出す。
+// ブロック検出時の診断プローブ高さ。step_upの検出範囲(〜0.55m)より
+// 上までカプセル全高をカバーする。
+const MOVE_DEBUG_PROBE_HEIGHTS: [f32; 7] = [0.02, 0.08, 0.15, 0.3, 0.55, 0.8, 1.05];
+const MOVE_DEBUG_PROBE_DISTANCE: f32 = 1.2;
+
+fn log_blocked_probes(
+    player_entity: Entity,
+    position: Vec3,
+    half_height: f32,
+    yaw: f32,
+    input: &PlayerNetworkInput,
+    spatial_query: &SpatialQuery,
+    names: &Query<&Name>,
+) {
+    // 移動方向を player_move と同じ計算で求める。
+    let camera_rotation = Quat::from_rotation_y(yaw);
+    let forward = camera_rotation * Vec3::NEG_Z;
+    let right = camera_rotation * Vec3::X;
+    let mut move_dir = Vec3::ZERO;
+    if input.forward {
+        move_dir += forward;
+    }
+    if input.backward {
+        move_dir -= forward;
+    }
+    if input.left {
+        move_dir -= right;
+    }
+    if input.right {
+        move_dir += right;
+    }
+    let Some(direction) = Dir3::new(move_dir.normalize_or_zero()).ok() else {
+        return;
+    };
+
+    let feet_y = position.y - half_height;
+    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+    for &probe_height in MOVE_DEBUG_PROBE_HEIGHTS.iter() {
+        let origin = Vec3::new(position.x, feet_y + probe_height, position.z);
+        let Some(hit) = ray_debug::cast_ray(
+            spatial_query,
+            origin,
+            direction,
+            MOVE_DEBUG_PROBE_DISTANCE,
+            true,
+            &filter,
+        ) else {
+            continue;
+        };
+        let name = names.get(hit.entity).map_or("?", |n| n.as_str());
+        info!(
+            "[MoveDebug] probe h={:.2}: hit dist={:.3} normal.y={:.2} collider={}",
+            probe_height,
+            hit.distance,
+            hit.normal.y,
+            name
+        );
+    }
+}
+
+fn record_move_debug(
+    state: &mut MoveDebugState,
+    position: Vec3,
+    velocity: Vec3,
+    desired_velocity: Vec2,
+    delta_secs: f32,
+    climbing: bool,
+    contacts: Option<(&CollidingEntities, &Query<&Name>)>,
+) -> bool {
+    state.elapsed += delta_secs;
+    let Some(last_pos) = state.last_pos else {
+        state.last_pos = Some(position);
+        return false;
+    };
+    state.last_pos = Some(position);
+
+    let frame_distance = Vec2::new(position.x - last_pos.x, position.z - last_pos.z).length();
+    state.heartbeat_distance += frame_distance;
+    let actual_speed = frame_distance / delta_secs.max(f32::EPSILON);
+    let desired_speed = desired_velocity.length();
+
+    // 移動中は0.5秒ごとに速度を記録するハートビート。
+    // 1フレームの瞬間速度ではなく窓内の平均速度を出し、
+    // 「たまに遅い」が50%閾値を下回らない軽い減速でも確実に見える。
+    if desired_speed > 1.0
+        && state.elapsed - state.last_heartbeat_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
+    {
+        let window = (state.elapsed - state.last_heartbeat_at).max(f32::EPSILON);
+        state.last_heartbeat_at = state.elapsed;
+        let avg_speed = state.heartbeat_distance / window;
+        state.heartbeat_distance = 0.0;
+        // 目標の75%を下回る持続的な減速でも、実際に触れている
+        // コライダー名を記録する。前方レイがメッシュ内部起点で
+        // 検出漏れするケースを拾うため。
+        let contact_info = if avg_speed < desired_speed * 0.75 {
+            contacts.map(|(colliding, names)| {
+                let mut contact_names: Vec<&str> = colliding
+                    .0
+                    .iter()
+                    .filter_map(|entity| names.get(*entity).ok().map(|n| n.as_str()))
+                    .collect();
+                contact_names.sort_unstable();
+                contact_names.dedup();
+                contact_names.join(",")
+            })
+        } else {
+            None
+        };
+        info!(
+            "[MoveDebug] tick: pos=({:.2},{:.2},{:.2}) actual={:.2} desired={:.2} vy={:.2} climb={} contacts={}",
+            position.x,
+            position.y,
+            position.z,
+            avg_speed,
+            desired_speed,
+            velocity.y,
+            climbing,
+            contact_info.as_deref().unwrap_or("-")
+        );
+    }
+
+    if desired_speed > 1.0 && actual_speed < desired_speed * MOVE_DEBUG_SLOW_RATIO {
+        state.slow_frames += 1;
+    } else {
+        state.slow_frames = 0;
+    }
+
+    if state.slow_frames >= MOVE_DEBUG_SLOW_FRAMES
+        && state.elapsed - state.last_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
+    {
+        state.last_log_at = state.elapsed;
+        info!(
+            "[MoveDebug] blocked: pos=({:.2},{:.2},{:.2}) actual_speed={:.2} desired={:.2} vel=({:.2},{:.2},{:.2}) intent={:?} climb={}",
+            position.x,
+            position.y,
+            position.z,
+            actual_speed,
+            desired_speed,
+            velocity.x,
+            velocity.y,
+            velocity.z,
+            desired_velocity,
+            climbing
+        );
+        return true;
+    }
+    false
 }
 
 fn player_is_grounded(

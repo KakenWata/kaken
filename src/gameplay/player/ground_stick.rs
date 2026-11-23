@@ -98,12 +98,6 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
     // 毎フレームの位置スナップが物理エンジンと争い、FPSを悪化させるのを防ぐ。
     if *stabilize_fail_cooldown > 0.0 {
         *stabilize_fail_cooldown = (*stabilize_fail_cooldown - delta_secs).max(0.0);
-        if step_up_debug_enabled() {
-            info!(
-                "[Stabilize] cooldown active, remaining={:.3}s",
-                *stabilize_fail_cooldown
-            );
-        }
         return;
     }
 
@@ -160,10 +154,13 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
             ground_gap,
             hit.normal.y,
         );
-        if step_up_debug_enabled() {
+        // 定常時(床あり・スナップ成功)はログを出さない。
+        // 毎フレームの info! がフレーム落ちとログ洪水を起こすため、
+        // 異常時(should_stabilize=false)のみ記録する。
+        if step_up_debug_enabled() && !should_stabilize {
             info!(
-                "[Stabilize] floor found: ground_gap={:.3} normal.y={:.2} vertical_vel={:.2} should_stabilize={}",
-                ground_gap, hit.normal.y, vertical_velocity, should_stabilize
+                "[Stabilize] floor found but not stabilized: ground_gap={:.3} normal.y={:.2} vertical_vel={:.2}",
+                ground_gap, hit.normal.y, vertical_velocity
             );
         }
         if let Some(test) = walking_test.as_deref_mut() {
@@ -172,12 +169,6 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
         if should_stabilize {
             let floor_y = ray_origin.y - hit.distance;
             let target_y = floor_y + half_height + PLAYER_GROUND_STICK_TARGET_CLEARANCE;
-            if step_up_debug_enabled() {
-                info!(
-                    "[Stabilize] snap: current_y={:.2} target_y={:.2} floor_y={:.2} half_height={:.2}",
-                    player_position.y, target_y, floor_y, half_height
-                );
-            }
             let stable_y = if should_snap_player_height(player_position.y, target_y) {
                 target_y
             } else {

@@ -315,6 +315,17 @@ pub fn setup_game(
         .insert((
             SweptCcd::default(),
             LockedAxes::ROTATION_LOCKED,
+            // でこぼこした地形メッシュ(数万枚の三角形)の上で
+            // カプセルが常時接触し、デフォルト摩擦0.5だと接線方向の
+            // 速度が毎ステップ削られてダッシュが効かなくなる。
+            // 動的摩擦を下げて微小な凹凸を滑るようにする。
+            // Minルールで地形側の摩擦に関わらずこの値が使われる。
+            Friction::new(0.1)
+                .with_static_coefficient(0.3)
+                .with_combine_rule(CoefficientCombine::Min),
+            // ダッシュ減速の原因特定用。実際に接触している
+            // コライダーのエンティティ一覧を保持する。
+            avian3d::prelude::CollidingEntities::default(),
             LinearVelocity::ZERO,
             AngularVelocity::ZERO,
             super::character::Character::new(

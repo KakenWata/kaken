@@ -17,8 +17,10 @@ const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
 // 前方壁検出レイを足元から飛ばす高さの候補。低い段差は胸の高さの
 // レイを素通りするため、足首〜膝にかけて複数高さで検出する。
-// 地面の凹凸を壁と誤検出しないよう、最も低いプローブは足首より少し上に置く。
-const PLAYER_STEP_PROBE_HEIGHTS: [f32; 4] = [0.04, 0.12, 0.28, 0.55];
+// 最下段は地面すれすれ(1.5cm)に置く：それでもカプセル底面が
+// 引っかかる数cmの微小なでこぼこを拾うため。これより低いと
+// 平坦な床の自身の接地面を誤検出する。
+const PLAYER_STEP_PROBE_HEIGHTS: [f32; 5] = [0.015, 0.04, 0.12, 0.28, 0.55];
 // 天面を探す上向きレイの開始オフセット。壁ヒット点ちょうどから
 // 始めると丸みを帯びた角で側面を拾うことがあるため、わずかに上げる。
 const PLAYER_STEP_CEILING_PROBE_OFFSET: f32 = 0.01;
@@ -41,6 +43,9 @@ const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
 const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 0.02;
 // 登り速度の上限。大きな段差でも不自然な瞬間移動にならないよう抑える。
 const PLAYER_STEP_CLIMB_MAX_SPEED: f32 = 2.5;
+// 登りのタイムアウト。最大高(12m)を上限速度で登っても約4.8秒なので、
+// 8秒を超えたら物理的に届かない目標とみなして登りを中断する。
+const PLAYER_STEP_CLIMB_TIMEOUT_SEC: f32 = 8.0;
 
 fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
     let rise = surface_y - feet_y;
@@ -87,12 +92,6 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
     // スナップすると物理エンジンが押し返し、FPS悪化の原因になった。
     if *step_up_fail_cooldown > 0.0 {
         *step_up_fail_cooldown = (*step_up_fail_cooldown - delta_secs).max(0.0);
-        if step_up_debug_enabled() {
-            info!(
-                "[StepUp] cooldown active, remaining={:.3}s",
-                *step_up_fail_cooldown
-            );
-        }
         return;
     }
 
@@ -153,32 +152,12 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 .ok()
             })
         else {
-            if step_up_debug_enabled() {
-                info!(
-                    "[StepUp] skip: no movement direction intent={:?} velocity={:?}",
-                    move_intent, horizontal_velocity
-                );
-            }
             continue;
         };
 
         let half_height = collider_half_height.unwrap_or(PLAYER_COLLIDER_HALF_HEIGHT);
         let feet_y = player_position.y - half_height;
         let filter = SpatialQueryFilter::from_excluded_entities([entity]);
-        let ground_origin = player_ground_ray_origin_with_height(player_position, half_height);
-        let grounded = ray_debug::cast_ray_predicate(
-            &players.p1(),
-            ground_origin,
-            Dir3::NEG_Y,
-            PLAYER_GROUND_PROBE_DISTANCE,
-            true,
-            &filter,
-            &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
-        )
-        .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
-        if !grounded {
-            continue;
-        }
 
         // 実際に障害物へ水平移動している時だけステップアップする。
         // 静止中に毎フレーム物理エンジンと争うのを防ぐ（FPS悪化の原因だった）。
@@ -189,25 +168,17 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         // 小さな段差は高い位置のレイを通り過ぎるため、足首に近い高さから試す。
         let mut best_target_y: Option<f32> = None;
         let mut found_obstacle = false;
+        // 接地確認は壁を実際に検出した時だけ行う。開けた床では
+        // 下向きレイを撃たずに済み、移動中のレイキャストを半減できる。
+        let mut grounded_checked = false;
+        let mut grounded = false;
 
-        for &probe_height in &PLAYER_STEP_PROBE_HEIGHTS {
+        for (probe_index, &probe_height) in PLAYER_STEP_PROBE_HEIGHTS.iter().enumerate() {
             let probe_origin = Vec3::new(
                 player_position.x,
                 feet_y + probe_height,
                 player_position.z,
             );
-            if step_up_debug_enabled() {
-                info!(
-                    "[StepUp] wall-probe h={:.2} origin=({:.2},{:.2},{:.2}) dir=({:.2},{:.2}) feet_y={:.2}",
-                    probe_height,
-                    probe_origin.x,
-                    probe_origin.y,
-                    probe_origin.z,
-                    direction.as_vec3().x,
-                    direction.as_vec3().z,
-                    feet_y
-                );
-            }
             let Some(wall_hit) = ray_debug::cast_ray_predicate(
                 &players.p1(),
                 probe_origin,
@@ -217,9 +188,35 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 &filter,
                 &|_| true, // 任意のコライダー：壁または段の側面
             ) else {
+                // 最も低いプローブが外れた = 射程内に足元から
+                // 生えている障害物は無い。残りの高さを撃つ必要はなく、
+                // 開けた床でのレイキャストを1/4に抑えられる。
+                if probe_index == 0 {
+                    break;
+                }
                 continue;
             };
-            found_obstacle = true;
+            // クールダウン対象は「壁のような面(上向きでない面)」だけ。
+            // 上り坂やでこぼこ地形の歩ける面をヒットしただけでは
+            // クールダウンを掛けない。そうしないと荒れた地形を
+            // 移動している間ずっとプローブが休止され、本当に
+            // 段差が現れた瞬間を検出できなくなる。
+            if wall_hit.normal.y < MIN_GROUND_NORMAL_Y {
+                found_obstacle = true;
+            }
+
+            if wall_hit.distance < PLAYER_STEP_PROBE_MIN_HIT_DISTANCE {
+                // 原点が既にコライダーへ埋まっている（高い壁に
+                // 押し込まれた等）。登れる段の天面ではないので除外する。
+                if step_up_debug_enabled() {
+                    info!(
+                        "[StepUp] wall-probe h={:.2}: hit too close ({:.4}), skip",
+                        probe_height,
+                        wall_hit.distance
+                    );
+                }
+                continue;
+            }
 
             if step_up_debug_enabled() {
                 info!(
@@ -239,6 +236,27 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     );
                 }
                 continue;
+            }
+
+            // 壁面を検出した時点で一度だけ接地確認する。
+            // 空中では登れないので、未接地なら残りのプローブも打ち切る。
+            if !grounded_checked {
+                grounded_checked = true;
+                let ground_origin =
+                    player_ground_ray_origin_with_height(player_position, half_height);
+                grounded = ray_debug::cast_ray_predicate(
+                    &players.p1(),
+                    ground_origin,
+                    Dir3::NEG_Y,
+                    PLAYER_GROUND_PROBE_DISTANCE,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+                )
+                .is_some_and(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+            }
+            if !grounded {
+                break;
             }
 
             // ヒット地点から上向きにレイを飛ばし、乗れるステップの天面を探す。
@@ -261,6 +279,20 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 }
                 continue;
             };
+
+            // 天面は上向きの面でなければならない。下面(オーバーハングの
+            // 裏・壁の下端)や垂直な面を「段の天面」と誤認すると、
+            // 登るべきでない場所へ登ろうとして物理と争い、
+            // 特定の箇所で前に進めなくなる。
+            if ceiling_hit.normal.y < MIN_GROUND_NORMAL_Y {
+                if step_up_debug_enabled() {
+                    info!(
+                        "[StepUp] h={:.2} ceiling-probe: hit non-upward face normal.y={:.2}, skip",
+                        probe_height, ceiling_hit.normal.y
+                    );
+                }
+                continue;
+            }
 
             let surface_y = ceiling_origin.y + ceiling_hit.distance;
             let rise = surface_y - feet_y;
@@ -290,6 +322,11 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             }
         }
 
+        // 空中（未接地）では登れない。障害物があってもクールダウンは掛けない。
+        if grounded_checked && !grounded {
+            continue;
+        }
+
         // 3. 見つかった候補のうち最も低い天面を採用する。
         if let Some(target_y) = best_target_y {
             if step_up_debug_enabled() {
@@ -301,17 +338,16 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             step_ups.push((entity, target_y));
             *step_up_fail_cooldown = 0.0;
         } else {
-            if step_up_debug_enabled() {
-                if found_obstacle {
-                    info!("[StepUp] no climbable step surface found");
-                } else {
-                    info!(
-                        "[StepUp] no obstacle ahead within range={:.2}",
-                        PLAYER_STEP_WALL_PROBE_DISTANCE
-                    );
-                }
+            if step_up_debug_enabled() && found_obstacle {
+                info!("[StepUp] no climbable step surface found");
             }
-            *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
+            // クールダウンは「障害物はあるが登れない」場合だけにする。
+            // 開けた床でも0.3秒休止すると、段差がプローブ射程(0.7m)に
+            // 入る一瞬を逃して検出が確率的になる（ダッシュでは
+            // 射程通過が0.07秒しかなく、ほぼ検出できない）。
+            if found_obstacle {
+                *step_up_fail_cooldown = PLAYER_STEP_UP_FAIL_COOLDOWN_SEC;
+            }
         }
     }
 
@@ -336,7 +372,10 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     .clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
                 commands
                     .entity(entity)
-                    .insert(PlayerStepClimb { target_y });
+                    .insert(PlayerStepClimb {
+                        target_y,
+                        elapsed: 0.0,
+                    });
                 velocity.y = climb_vel;
             }
         }
@@ -350,11 +389,24 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             mut velocity,
             _,
             _,
-            _,
+            mut climb,
         )) = players.p0().get_mut(entity)
         {
             let remaining = target_y - position.0.y;
-            if remaining <= STEP_CLIMB_HEIGHT_TOLERANCE {
+            if let Some(climb) = climb.as_deref_mut() {
+                climb.elapsed += delta_secs;
+            }
+            // タイムアウト、または物理的にあり得ない目標（最大高を
+            // 大きく超える残距離）なら登りを中断する。届かない目標へ
+            // 登り続けると水平移動が物理に殺されて動けなくなる。
+            let give_up = climb
+                .as_ref()
+                .is_some_and(|climb| climb.elapsed > PLAYER_STEP_CLIMB_TIMEOUT_SEC)
+                || remaining > PLAYER_STEP_UP_MAX_HEIGHT + 1.0;
+            if give_up {
+                velocity.y = 0.0;
+                commands.entity(entity).remove::<PlayerStepClimb>();
+            } else if remaining <= STEP_CLIMB_HEIGHT_TOLERANCE {
                 position.0.y = target_y;
                 transform.translation.y = target_y;
                 velocity.y = 0.0;

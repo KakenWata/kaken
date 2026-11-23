@@ -24,6 +24,9 @@ pub struct PlayerMoveIntent(pub Vec2);
 #[derive(Component)]
 pub struct PlayerStepClimb {
     pub target_y: f32,
+    /// 登り開始からの経過秒。物理的に届かない目標を掴んだ場合に
+    /// 永遠に登り続けて動けなくなるのを防ぐタイムアウト用。
+    pub elapsed: f32,
 }
 
 #[derive(Component)]

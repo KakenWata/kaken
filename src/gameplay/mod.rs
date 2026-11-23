@@ -1,3 +1,4 @@
+use avian3d::dynamics::solver::SolverConfig;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
@@ -56,6 +57,17 @@ pub struct PlayerAnimations {
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
+            // grassground02のような高密度trimesh(約2万枚)では、
+            // カプセル底面が三角形エッジの微小な凹凸に常時接触し、
+            // 傾いた接触法線の位置補正が水平速度を毎ステップ
+            // 押し戻してダッシュが半減する。
+            // 接触を柔らかくして、段差で硬く止まるのではなく
+            // わずかに沈み込みながら乗り越える挙動にする。
+            .insert_resource(SolverConfig {
+                contact_damping_ratio: 3.0,
+                contact_frequency_factor: 0.8,
+                ..default()
+            })
             .add_plugins(PhysicsPlugins::default())
             .add_systems(First, ray_debug::prepare_ray_debug)
             .add_systems(Last, ray_debug::draw_ray_debug)
@@ -110,9 +122,14 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 (
-                    pause::toggle_pause_menu,
-                    pause::sync_physics_with_pause_menu.after(pause::toggle_pause_menu),
-                    pause::pause_menu_buttons,
+                    // ポーズメニューは InGame 専用。StartMenu の設定パネルも
+                    // SettingsPanel コンポーネントを持つため、状態制限がないと
+                    // Esc で設定パネルだけ閉じてメニューが戻らず画面が空になる。
+                    pause::toggle_pause_menu.run_if(in_state(AppState::InGame)),
+                    pause::sync_physics_with_pause_menu
+                        .run_if(in_state(AppState::InGame))
+                        .after(pause::toggle_pause_menu),
+                    pause::pause_menu_buttons.run_if(in_state(AppState::InGame)),
                     elevator::update_elevator_guide.run_if(in_state(AppState::InGame)),
                     elevator::update_elevator_destination_guide.run_if(in_state(AppState::InGame)),
                     scene::spawn_dragon_after_elevator_arrival

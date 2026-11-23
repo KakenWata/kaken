@@ -665,6 +665,15 @@ fn menu_input(
         .single()
         .is_ok_and(|visibility| *visibility != Visibility::Hidden)
     {
+        // 設定画面では Esc を Back ボタンと同じ「設定を閉じてメニューへ戻る」として扱う。
+        if keyboard.just_pressed(KeyCode::Escape) {
+            if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
+                *visibility = Visibility::Hidden;
+            }
+            if let Ok(mut visibility) = visibility_queries.p1().single_mut() {
+                *visibility = Visibility::Inherited;
+            }
+        }
         return;
     }
 
