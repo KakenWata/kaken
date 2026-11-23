@@ -214,19 +214,6 @@ pub fn play_combat_parry(
     }
 }
 
-pub fn play_environment_grass(
-    sound_assets: &Res<SoundAssets>,
-    sound_settings: &Res<SoundSettings>,
-    audio: &Res<Audio>,
-) {
-    if !sound_settings.enabled {
-        return;
-    }
-    audio
-        .play(sound_assets.environment_grass.clone())
-        .with_volume(sound_settings.sfx_volume_decibels());
-}
-
 pub fn play_environment_grass_field(
     sound_assets: &Res<SoundAssets>,
     sound_settings: &Res<SoundSettings>,
@@ -245,19 +232,6 @@ pub fn play_environment_grass_field(
     }
 }
 
-pub fn play_environment_cloth(
-    sound_assets: &Res<SoundAssets>,
-    sound_settings: &Res<SoundSettings>,
-    audio: &Res<Audio>,
-) {
-    if !sound_settings.enabled {
-        return;
-    }
-    audio
-        .play(sound_assets.environment_cloth.clone())
-        .with_volume(sound_settings.sfx_volume_decibels());
-}
-
 pub fn play_ui_menu_decide(
     sound_assets: &Res<SoundAssets>,
     sound_settings: &Res<SoundSettings>,
@@ -269,4 +243,23 @@ pub fn play_ui_menu_decide(
     audio
         .play(sound_assets.ui_menu_decide.clone())
         .with_volume(sound_settings.sfx_volume_decibels());
+}
+
+/// マウスでのボタン押下を検出してUI決定音を鳴らす。
+/// メインメニュー・設定パネル・ポーズメニューなど、
+/// Interaction を持つ全ての Button が対象になる。
+/// キーボード決定(Enter/Space/Esc)は発生源側で個別に鳴らす。
+pub fn ui_decide_sound(
+    buttons: Query<&Interaction, (Changed<Interaction>, With<Button>)>,
+    sound_assets: Res<SoundAssets>,
+    sound_settings: Res<SoundSettings>,
+    audio: Res<Audio>,
+) {
+    if !buttons
+        .iter()
+        .any(|interaction| *interaction == Interaction::Pressed)
+    {
+        return;
+    }
+    play_ui_menu_decide(&sound_assets, &sound_settings, &audio);
 }

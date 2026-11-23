@@ -34,18 +34,18 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
 );
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
 pub const MAP_COL_GLB: &str = "3d/map/mainMap.glb"; // 軽量化のためmainMap_col.glbを使用
-pub const DRAGON_GLTF: &str = "dragon/dragon.glb";
-pub const PLAYER_GLB: &str = "player/panime.glb"; // Mixamo互換アニメーションに対応したSiroinoのPCメッシュ。
-pub const PLAYER_IDLE_ANIMATION_GLB: &str = "player/animations/converted/idle.glb";
-pub const PLAYER_WALK_ANIMATION_GLB: &str = "player/animations/converted/walk.glb";
-pub const PLAYER_SPRINT_ANIMATION_GLB: &str = "player/animations/converted/sprint.glb";
-pub const PLAYER_SPRINT_LEFT_ANIMATION_GLB: &str = "player/animations/converted/sprint_left.glb";
-pub const PLAYER_JOG_DIAGONAL_ANIMATION_GLB: &str = "player/animations/converted/jog_diagonal.glb";
-pub const PLAYER_SIDE_STEP_ANIMATION_GLB: &str = "player/animations/converted/side_step.glb";
-pub const PLAYER_JUMP_ANIMATION_GLB: &str = "player/animations/converted/jump.glb";
-pub const PLAYER_ROLL_ANIMATION_GLB: &str = "player/animations/converted/roll.glb";
-pub const PLAYER_GUARD_ANIMATION_GLB: &str = "player/animations/converted/guard.glb";
-pub const PLAYER_CAST_ANIMATION_GLB: &str = "player/animations/converted/cast.glb";
+pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
+pub const PLAYER_GLB: &str = "3d/player/panime.glb"; // Mixamo互換アニメーションに対応したSiroinoのPCメッシュ。
+pub const PLAYER_IDLE_ANIMATION_GLB: &str = "3d/player/animations/converted/idle.glb";
+pub const PLAYER_WALK_ANIMATION_GLB: &str = "3d/player/animations/converted/walk.glb";
+pub const PLAYER_SPRINT_ANIMATION_GLB: &str = "3d/player/animations/converted/sprint.glb";
+pub const PLAYER_SPRINT_LEFT_ANIMATION_GLB: &str = "3d/player/animations/converted/sprint_left.glb";
+pub const PLAYER_JOG_DIAGONAL_ANIMATION_GLB: &str = "3d/player/animations/converted/jog_diagonal.glb";
+pub const PLAYER_SIDE_STEP_ANIMATION_GLB: &str = "3d/player/animations/converted/side_step.glb";
+pub const PLAYER_JUMP_ANIMATION_GLB: &str = "3d/player/animations/converted/jump.glb";
+pub const PLAYER_ROLL_ANIMATION_GLB: &str = "3d/player/animations/converted/roll.glb";
+pub const PLAYER_GUARD_ANIMATION_GLB: &str = "3d/player/animations/converted/guard.glb";
+pub const PLAYER_CAST_ANIMATION_GLB: &str = "3d/player/animations/converted/cast.glb";
 pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
     PLAYER_IDLE_ANIMATION_GLB,
     PLAYER_WALK_ANIMATION_GLB,

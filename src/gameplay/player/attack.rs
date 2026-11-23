@@ -2,7 +2,7 @@ use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::combat::{CombatState, GuardLevel};
-use crate::gameplay::sound::{play_sword_guard, play_sword_swing};
+use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
 use bevy::prelude::*;
 
 // ============================================================================
@@ -179,6 +179,9 @@ pub fn update_homing_swords(
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
+    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
 ) {
     // 追尾剣は他のゲームワールドと共に凍結する（[B3]）。
     if pause_menu.open {
@@ -294,6 +297,8 @@ pub fn update_homing_swords(
         if homing.timer.is_finished() {
             // 剣がターゲットに正確に到達するようにする。
             transform.translation = target_position;
+
+            play_ice_sword_fly(&sound_assets, &sound_settings, &audio);
 
             commands.entity(entity).despawn();
         }

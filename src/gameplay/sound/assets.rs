@@ -26,9 +26,7 @@ pub struct SoundAssets {
     pub combat_parry: Vec<Handle<KiraAudioSource>>,
 
     // 環境音
-    pub environment_grass: Handle<KiraAudioSource>,
     pub environment_grass_field: Vec<Handle<KiraAudioSource>>,
-    pub environment_cloth: Handle<KiraAudioSource>,
 
     // UIの効果音
     pub ui_menu_decide: Handle<KiraAudioSource>,
@@ -52,9 +50,7 @@ impl Default for SoundAssets {
             combat_ice: Handle::default(),
             combat_wind_cut: Handle::default(),
             combat_parry: Vec::new(),
-            environment_grass: Handle::default(),
             environment_grass_field: Vec::new(),
-            environment_cloth: Handle::default(),
             ui_menu_decide: Handle::default(),
         }
     }
@@ -116,14 +112,12 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         ],
 
         // 環境音
-        environment_grass: asset_server.load("sound/environment_grass_1.wav"),
         environment_grass_field: vec![
             asset_server.load("sound/environment_grass_field_1.wav"),
             asset_server.load("sound/environment_grass_field_2.wav"),
             asset_server.load("sound/environment_grass_field_3.wav"),
             asset_server.load("sound/environment_grass_field_4.wav"),
         ],
-        environment_cloth: asset_server.load("sound/environment_cloth_1.wav"),
 
         // UIの効果音
         ui_menu_decide: asset_server.load("sound/ui_menu_select.wav"),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::gameplay::sound::{play_combat_parry, play_combat_sword_hit};
+use crate::gameplay::sound::{play_combat_guard, play_combat_parry, play_combat_sword_hit};
 use avian3d::collision::*;
 
 #[derive(Component)]
@@ -236,12 +236,16 @@ pub fn damage_detection(
 
         play_combat_sword_hit(&sound_assets, &sound_settings, &audio);
 
-        if character.team == Team::Player && character.guard_level != super::GuardLevel::None {
-            play_combat_parry(&sound_assets, &sound_settings, &audio);
-        }
-
         let is_perfect_parry =
             character.team == Team::Player && character.guard_level == super::GuardLevel::Level3;
+
+        if character.team == Team::Player && character.guard_level != super::GuardLevel::None {
+            if is_perfect_parry {
+                play_combat_parry(&sound_assets, &sound_settings, &audio);
+            } else {
+                play_combat_guard(&sound_assets, &sound_settings, &audio);
+            }
+        }
 
         let (applied_damage, parried_damage) =
             calculate_damage(incoming_damage, damage_reduction, is_perfect_parry);

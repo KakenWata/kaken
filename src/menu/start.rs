@@ -8,6 +8,7 @@ use super::settings::{
     settings_tab_buttons, sync_settings_ui_labels, terrain_colors_toggle_button,
     update_settings_content, volume_stepper_buttons,
 };
+use crate::gameplay::sound::{SoundAssets, SoundSettings, play_ui_menu_decide};
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
 use bevy::asset::RenderAssetUsages;
@@ -649,6 +650,9 @@ fn menu_input(
         Query<&mut Visibility, With<SettingsPanel>>,
         Query<&mut Visibility, With<MainMenuPanel>>,
     )>,
+    sound_assets: Option<Res<SoundAssets>>,
+    sound_settings: Option<Res<SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     let previous_index = selection.index;
     let mut clicked_index = None;
@@ -667,6 +671,7 @@ fn menu_input(
     {
         // 設定画面では Esc を Back ボタンと同じ「設定を閉じてメニューへ戻る」として扱う。
         if keyboard.just_pressed(KeyCode::Escape) {
+            play_menu_decide(&sound_assets, &sound_settings, &audio);
             if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
                 *visibility = Visibility::Hidden;
             }
@@ -693,6 +698,11 @@ fn menu_input(
         || keyboard.just_pressed(KeyCode::Enter)
         || keyboard.just_pressed(KeyCode::Space)
     {
+        // マウスクリックは ui_decide_sound が鳴らすので、
+        // ここではキーボード決定のときだけ鳴らす。
+        if clicked_index.is_none() {
+            play_menu_decide(&sound_assets, &sound_settings, &audio);
+        }
         match selection.index {
             0 => next_state.set(AppState::Loading),
             1 => {
@@ -708,6 +718,21 @@ fn menu_input(
             }
             _ => unreachable!("menu selection is always a valid index"),
         }
+    }
+}
+
+/// サウンド系リソースが揃っているときだけUI決定音を鳴らす。
+/// サウンドプラグインなしで menu_input だけを検証する
+/// ユニットテストでも動くように Option で受け取る。
+fn play_menu_decide(
+    sound_assets: &Option<Res<SoundAssets>>,
+    sound_settings: &Option<Res<SoundSettings>>,
+    audio: &Option<Res<bevy_kira_audio::Audio>>,
+) {
+    if let (Some(assets), Some(settings), Some(audio)) =
+        (sound_assets.as_ref(), sound_settings.as_ref(), audio.as_ref())
+    {
+        play_ui_menu_decide(assets, settings, audio);
     }
 }
 

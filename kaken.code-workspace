@@ -5,6 +5,6 @@
 		}
 	],
 	"settings": {
-		"files.encoding": "shiftjis"
+		"files.encoding": "utf8"
 	}
 }
