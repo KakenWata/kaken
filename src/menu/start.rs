@@ -3,9 +3,10 @@ use super::settings::{
     create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
     ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
     player_position_toggle_button, quality_cycle_button, ray_debug_toggle_button,
-    settings_reset_button,
+    ambient_brightness_stepper_buttons, settings_reset_button,
     settings_save_button,
-    settings_tab_buttons, sync_settings_ui_labels, terrain_colors_toggle_button,
+    settings_tab_buttons, sync_ambient_brightness_label, sync_settings_ui_labels,
+    terrain_colors_toggle_button,
     update_settings_content, volume_stepper_buttons,
 };
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_ui_menu_decide};
@@ -70,6 +71,8 @@ impl Plugin for StartMenuPlugin {
                         ray_debug_toggle_button,
                         terrain_colors_toggle_button,
                         quality_cycle_button,
+                        ambient_brightness_stepper_buttons,
+                        sync_ambient_brightness_label,
                     ),
                     fullscreen_toggle_button,
                     fov_stepper_buttons,

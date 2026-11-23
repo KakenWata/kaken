@@ -1,5 +1,5 @@
 use super::{
-    GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
+    DebugAmbientBrightness, GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
     components::*,
     persistence::{
         adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name, sanitize_fov_degrees,
@@ -95,6 +95,7 @@ pub fn apply_graphics_quality(
     mut lights: Query<&mut DirectionalLight>,
     mut cameras: Query<&mut Msaa>,
     mut ambient_light: ResMut<GlobalAmbientLight>,
+    debug_ambient: Res<DebugAmbientBrightness>,
 ) {
     let quality = settings.graphics_quality;
 
@@ -143,7 +144,10 @@ pub fn apply_graphics_quality(
 
     // シャドウが有効な画質では影の中が暗くなりすぎるため、
     // 画質に応じてアンビエント光を強める。
-    let ambient_brightness = quality.ambient_brightness();
+    // Dev タブのデバッグ上書きがあればそちらを優先する。
+    let ambient_brightness = debug_ambient
+        .0
+        .unwrap_or_else(|| quality.ambient_brightness());
     if ambient_light.brightness != ambient_brightness {
         ambient_light.brightness = ambient_brightness;
     }
@@ -370,6 +374,47 @@ pub fn fov_stepper_buttons(
     for interaction in &mut increase {
         if *interaction == Interaction::Pressed {
             settings.fov_degrees = sanitize_fov_degrees(settings.fov_degrees + 5.0);
+        }
+    }
+}
+
+/// Dev タブの Ambient Brightness ステッパー。
+/// 100 刻みで増減し、None(自動)の状態から触れた場合は
+/// 現在の画質プリセットの値を起点にする。
+pub fn ambient_brightness_stepper_buttons(
+    settings: Res<GameSettings>,
+    mut debug_ambient: ResMut<DebugAmbientBrightness>,
+    mut decrease: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<AmbientBrightnessDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut increase: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<AmbientBrightnessIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+) {
+    let adjust = |debug_ambient: &mut DebugAmbientBrightness, delta: f32| {
+        let base = debug_ambient
+            .0
+            .unwrap_or_else(|| settings.graphics_quality.ambient_brightness());
+        debug_ambient.0 = Some((base + delta).clamp(0.0, 10_000.0));
+    };
+    for interaction in &mut decrease {
+        if *interaction == Interaction::Pressed {
+            adjust(&mut debug_ambient, -100.0);
+        }
+    }
+    for interaction in &mut increase {
+        if *interaction == Interaction::Pressed {
+            adjust(&mut debug_ambient, 100.0);
         }
     }
 }
@@ -695,5 +740,31 @@ pub fn sync_settings_ui_labels(
                 key_code_display_name(key_for_action(&settings, action.0))
             };
         }
+    }
+}
+
+/// Dev タブの Ambient Brightness 値ラベルを同期する。
+/// sync_settings_ui_labels の Query タプル上限を超えないよう
+/// 別システムに分離している。
+pub fn sync_ambient_brightness_label(
+    settings: Res<GameSettings>,
+    debug_ambient: Res<DebugAmbientBrightness>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
+    mut query: Query<&mut Text, With<AmbientBrightnessValueText>>,
+) {
+    if !settings.is_changed() && !debug_ambient.is_changed() && panel_visibility.is_empty() {
+        return;
+    }
+
+    let label = match debug_ambient.0 {
+        Some(value) => format!("{value:.0}"),
+        None => format!(
+            "Auto ({:.0})",
+            settings.graphics_quality.ambient_brightness()
+        ),
+    };
+
+    for mut text in &mut query {
+        **text = label.clone();
     }
 }

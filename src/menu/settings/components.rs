@@ -70,6 +70,15 @@ pub struct RayDebugToggleButton;
 pub struct RayDebugToggleValueText;
 
 #[derive(Component)]
+pub struct AmbientBrightnessDecreaseButton;
+
+#[derive(Component)]
+pub struct AmbientBrightnessIncreaseButton;
+
+#[derive(Component)]
+pub struct AmbientBrightnessValueText;
+
+#[derive(Component)]
 pub struct QualityCycleButton;
 
 #[derive(Component)]
@@ -234,4 +243,7 @@ impl_default_marker!(
     IkDebugToggleValueText,
     RayDebugToggleButton,
     RayDebugToggleValueText,
+    AmbientBrightnessDecreaseButton,
+    AmbientBrightnessIncreaseButton,
+    AmbientBrightnessValueText,
 );

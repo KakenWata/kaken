@@ -200,11 +200,13 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::fov_stepper_buttons,
                     crate::menu::settings::mouse_sensitivity_stepper_buttons,
                     crate::menu::settings::volume_stepper_buttons,
+                    crate::menu::settings::ambient_brightness_stepper_buttons,
                     crate::menu::settings::keybind_buttons,
                     crate::menu::settings::keybind_capture,
                     crate::menu::settings::settings_reset_button,
                     crate::menu::settings::settings_save_button,
                     crate::menu::settings::sync_settings_ui_labels,
+                    crate::menu::settings::sync_ambient_brightness_label,
                 )
                     .run_if(in_state(AppState::InGame)),
             )

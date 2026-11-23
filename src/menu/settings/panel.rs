@@ -320,6 +320,11 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
             >("Terrain Colors", "Off", ui_font));
             content.spawn(setting_row("DebugLog", "Off", ui_font));
             content.spawn(setting_row("LogLevel", "Info", ui_font));
+            content.spawn(stepper_row::<
+                AmbientBrightnessDecreaseButton,
+                AmbientBrightnessIncreaseButton,
+                AmbientBrightnessValueText,
+            >("Ambient Brightness", "Auto", ui_font));
         });
 }
 

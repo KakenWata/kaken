@@ -32,6 +32,13 @@ pub struct KeyRebindState {
     pub waiting: Option<KeyBindingAction>,
 }
 
+/// Dev タブからのアンビエント光デバッグ上書き。
+/// `Some` のとき画質プリセットの ambient_brightness の代わりに
+/// この値が GlobalAmbientLight.brightness に使われる。
+/// `None` なら画質プリセットの値(自動)。永続化はしない。
+#[derive(Resource, Default)]
+pub struct DebugAmbientBrightness(pub Option<f32>);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyBindingAction {
     Forward,
@@ -51,6 +58,7 @@ impl Plugin for GameSettingsPlugin {
         app.insert_resource(load_settings())
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()
+            .init_resource::<DebugAmbientBrightness>()
             .add_systems(Startup, apply_initial_window_mode)
             .add_systems(
                 Update,
