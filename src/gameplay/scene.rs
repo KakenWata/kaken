@@ -431,7 +431,17 @@ pub fn setup_game(
             // コライダーの底面をスポーン地点のアリーナ床に合わせる。
             Transform::from_translation(player_spawn_position),
             GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
-            RigidBody::Dynamic,
+            // キネマティック化：動的剛体+ソルバーだと、でこぼこした
+            // 地形メッシュの接触法線が毎ステップ水平速度を削り、
+            // 草地でダッシュが効かなくなっていた。移動は
+            // player_move_and_slide が MoveAndSlide で直接計算する。
+            RigidBody::Kinematic,
+            // ソルバーの位置積分を無効化する。これがないと
+            // integrate_positions が LinearVelocity*dt を Position に
+            // 加算し、writeback がソルバー側の衝突結果で Transform を
+            // 上書きしてしまい、move_and_slide の結果が毎ティック
+            // 破棄される(=実質ソルバー移動に戻り減速が再発する)。
+            avian3d::prelude::CustomPositionIntegration,
             Collider::capsule(
                 PLAYER_INITIAL_COLLIDER_RADIUS,
                 PLAYER_INITIAL_COLLIDER_LENGTH,

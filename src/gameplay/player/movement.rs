@@ -608,6 +608,111 @@ fn movement_facing_yaw(camera_yaw: f32, input: PlayerNetworkInput) -> Option<f32
     Some((-world_direction.x).atan2(-world_direction.z))
 }
 
+// キネマティック移動の重力。Avian の既定 Gravity(-9.81)と同じ値を
+// 物理から外れたプレイヤーへ自前で積分する。
+const PLAYER_GRAVITY: f32 = 9.81;
+
+/// MoveAndSlide の設定。skin_width は接地スナップ
+/// (PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE = 0.01) より十分小さくし、
+/// カプセルが床から浮いたまま安定するようにする。
+fn move_and_slide_config() -> MoveAndSlideConfig {
+    MoveAndSlideConfig {
+        skin_width: 0.005,
+        ..default()
+    }
+}
+
+/// キネマティックキャラクターコントローラ相当の移動システム。
+///
+/// プレイヤーは `RigidBody::Kinematic` なので物理ソルバーは位置を
+/// 更新しない。ここで Avian の `MoveAndSlide` に速度ベクトルを渡し、
+/// 衝突面へのスライドを計算した結果の位置と射影後速度を
+/// `Position`/`Transform`/`LinearVelocity` に書き戻す。
+///
+/// 動的剛体の頃は、でこぼこした地形メッシュの接触法線がソルバーの
+/// インパルスとして水平速度を毎ステップ削り、ダッシュが半減していた。
+/// move_and_slide は速度を接触面へ射影するだけなので、凹凸の多い床の
+/// 上でも目標速度が維持される。
+///
+/// `LinearVelocity` は「次回 move_and_slide への入力速度」として
+/// 射影後の速度を保持する。足音・アニメーション・step_up・
+/// ground_stick など既存の速度参照はそのまま実速度を読める。
+pub(in crate::gameplay) fn player_move_and_slide(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    move_and_slide: MoveAndSlide,
+    mut players: Query<
+        (
+            Entity,
+            &Collider,
+            // MoveAndSlide が内部クエリで &Position を読むため、
+            // ここでは読み取り専用にする。書き込みは Transform のみで、
+            // transform_to_position が毎ティック Position へ同期する。
+            &Position,
+            &mut Transform,
+            &mut LinearVelocity,
+            Option<&mut CollidingEntities>,
+        ),
+        With<Player>,
+    >,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    let delta = time.delta();
+    let config = move_and_slide_config();
+    for (entity, collider, position, mut transform, mut velocity, colliding) in &mut players {
+        // 重力はキネマティック化で物理適用から外れたため自前で積分する。
+        // 接地中は move_and_slide の面への射影で垂直成分が消えるため
+        // 実質的に床へ張り付く。ジャンプ上昇・落下・step_up の登りは
+        // LinearVelocity.y に残った値がそのまま効く。
+        let mut desired_velocity = velocity.0;
+        desired_velocity.y -= PLAYER_GRAVITY * delta.as_secs_f32();
+
+        let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+        // MoveDebug の contacts 表示を維持するため、ヒットした
+        // コライダーを CollidingEntities に記録する。
+        let mut contacts = CollidingEntities::default();
+        let output = move_and_slide.move_and_slide(
+            collider,
+            position.0,
+            transform.rotation,
+            desired_velocity,
+            delta,
+            &config,
+            &filter,
+            |hit| {
+                contacts.0.insert(hit.entity);
+                MoveAndSlideHitResponse::Accept
+            },
+        );
+
+        transform.translation = output.position;
+        velocity.0 = output.projected_velocity;
+        if let Some(mut colliding) = colliding {
+            colliding.0 = contacts.0;
+        }
+    }
+}
+
+/// move_and_slide の結果を Position にも反映する。
+///
+/// MoveAndSlide を SystemParam として持つシステム内では
+/// `&mut Position` が取れない(B0001: MoveAndSlide 内部クエリが
+/// `&Position` を読む)ため、書き込みは Transform のみに留め、
+/// ここで別システムとして同期する。`PhysicsSystems::Writeback`
+/// の `position_to_transform` が Changed<Position> を見て
+/// Transform を Position の値で上書きするため、この同期を
+/// Writeback より前に行わないと移動結果が毎ティック破棄される。
+pub(in crate::gameplay) fn player_sync_position(
+    mut players: Query<(&Transform, &mut Position), With<Player>>,
+) {
+    for (transform, mut position) in &mut players {
+        position.0 = transform.translation;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

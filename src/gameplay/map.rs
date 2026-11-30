@@ -199,6 +199,14 @@ const FLOOR_HEIGHTFIELD_TARGET_CELLS: usize = 3600;
 /// この三角形数を超える床メッシュだけ簡略化する。
 /// 小さいメッシュ(600〜700枚)はそのままの方が形状を保てる。
 const FLOOR_HEIGHTFIELD_MIN_SOURCE_TRIS: usize = 4000;
+/// 高さ場簡略化の有効/無効。
+/// 無効化の経緯: 高さ場は単一値しか表現できないため、元メッシュの
+/// 垂直な崖・急斜面が「急な坂」に変換され、MoveAndSlide が
+/// (a) 水平成分をブロックする見えない壁、(b) 射影で上向き速度を
+/// 生じさせる射出坂、として作用する不具合が確認された。
+/// KinematicCharacterController 移行で動的ソルバーの減速問題は
+/// 解消済みのため、床メッシュも正確な元トライメッシュを使う。
+const FLOOR_HEIGHTFIELD_SIMPLIFY_ENABLED: bool = false;
 /// NaNセルを近傍高さで補完する最大距離(グリッドセル数)。
 /// 三角形の隙間やメッシュ境界の小さな穴だけを塞ぎ、
 /// 島の輪郭外や大きな窪みは穴のまま残す。遠くまで埋めると
@@ -584,7 +592,9 @@ fn build_mesh_collider(
 
     // 高密度な床メッシュはコライダー専用に高さ場へ簡略化する。
     // 簡略化できない場合は元のメッシュをそのまま使う。
-    let (vertices, indices) = if is_floor(name) {
+    // 現在は高さ場の急斜面が MoveAndSlide で壁・射出坂として
+    // 機能してしまうため無効化中(定数のコメント参照)。
+    let (vertices, indices) = if is_floor(name) && FLOOR_HEIGHTFIELD_SIMPLIFY_ENABLED {
         match simplify_floor_heightfield(&vertices, &indices) {
             Some((simplified_vertices, simplified_indices)) => {
                 info!(

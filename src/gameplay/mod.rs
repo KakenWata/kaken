@@ -110,6 +110,23 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 FixedPostUpdate,
+                player::player_move_and_slide
+                    .run_if(in_state(AppState::InGame))
+                    .after(elevator::elevator_system)
+                    .before(PhysicsSystems::StepSimulation),
+            )
+            // move_and_slide の結果を Position にも反映する。
+            // Writeback の position_to_transform が古い Position で
+            // Transform を上書きしないよう、必ず Writeback より前に置く。
+            .add_systems(
+                FixedPostUpdate,
+                player::player_sync_position
+                    .run_if(in_state(AppState::InGame))
+                    .after(player::player_move_and_slide)
+                    .before(PhysicsSystems::Writeback),
+            )
+            .add_systems(
+                FixedPostUpdate,
                 elevator::sync_elevator_rider
                     .run_if(in_state(AppState::InGame))
                     .after(PhysicsSystems::StepSimulation),
