@@ -39,7 +39,7 @@ pub(in crate::gameplay) struct MoveDebugState {
 }
 
 fn move_debug_enabled() -> bool {
-    std::env::var_os("KAKEN_DEBUG_MOVE").is_some()
+    crate::gameplay::debug_flags::move_log_enabled()
 }
 
 pub(in crate::gameplay) fn player_move(
@@ -684,6 +684,10 @@ pub(in crate::gameplay) fn player_move_and_slide(
             &filter,
             |hit| {
                 contacts.0.insert(hit.entity);
+                crate::gameplay::physics_debug::record_move_and_slide_hit(
+                    hit.point,
+                    *hit.normal,
+                );
                 MoveAndSlideHitResponse::Accept
             },
         );

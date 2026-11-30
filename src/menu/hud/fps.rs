@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use std::collections::VecDeque;
 
 use crate::menu::settings::GameSettings;
 
@@ -11,7 +12,20 @@ pub(crate) struct FpsOverlayRoot;
 #[derive(Component)]
 pub(crate) struct FpsOverlayText;
 
+#[derive(Component)]
+pub(crate) struct FpsGraphRoot;
+
+#[derive(Component)]
+pub(crate) struct FpsGraphBar;
+
+/// FPS グラフのバーエンティティ。Startup で生成時に収集する。
+#[derive(Resource)]
+pub(crate) struct FpsGraphBars(Vec<Entity>);
+
 const FPS_AVERAGE_INTERVAL_SECONDS: f32 = 1.0;
+const FPS_GRAPH_BARS: usize = 64;
+const FPS_GRAPH_HEIGHT_PX: f32 = 36.0;
+const FPS_GRAPH_MAX_FPS: f32 = 144.0;
 
 #[derive(Default)]
 pub(crate) struct FpsSampleAccumulator {
@@ -39,7 +53,17 @@ impl FpsSampleAccumulator {
 }
 
 pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettings>) {
-    let visibility = if settings.show_fps {
+    let root_visibility = if settings.show_fps || settings.show_fps_graph {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    let text_visibility = if settings.show_fps {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    let graph_visibility = if settings.show_fps_graph {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -53,8 +77,14 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
             clear_color: ClearColorConfig::None,
             ..default()
         },
+        // bevy_egui のプライマリコンテキストはこの永続カメラに装着する。
+        // ゲーム/メニューのカメラは状態遷移で破棄されるため、
+        // そこに付けると egui が一度きりで死ぬ。
+        bevy_inspector_egui::bevy_egui::EguiContext::default(),
+        bevy_inspector_egui::bevy_egui::PrimaryEguiContext,
     ));
 
+    let mut bar_entities = Vec::with_capacity(FPS_GRAPH_BARS);
     commands
         .spawn((
             FpsOverlayRoot,
@@ -66,7 +96,7 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            visibility,
+            root_visibility,
             BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
             BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.75)),
             ZIndex(100),
@@ -74,6 +104,7 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
         .with_children(|root| {
             root.spawn((
                 FpsOverlayText,
+                text_visibility,
                 Text::new("FPS: --"),
                 TextFont {
                     font_size: FontSize::Px(16.0),
@@ -81,22 +112,134 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
                 },
                 TextColor(Color::srgba(0.85, 0.9, 0.95, 0.95)),
             ));
+            root.spawn((
+                FpsGraphRoot,
+                graph_visibility,
+                Node {
+                    margin: UiRect::top(Val::Px(4.0)),
+                    width: Val::Px((FPS_GRAPH_BARS * 4) as f32),
+                    height: Val::Px(FPS_GRAPH_HEIGHT_PX),
+                    flex_direction: FlexDirection::Row,
+                    column_gap: Val::Px(1.0),
+                    align_items: AlignItems::FlexEnd,
+                    ..default()
+                },
+            ))
+            .with_children(|graph| {
+                for _ in 0..FPS_GRAPH_BARS {
+                    bar_entities.push(
+                        graph
+                            .spawn((
+                                FpsGraphBar,
+                                Node {
+                                    width: Val::Px(3.0),
+                                    height: Val::Px(0.0),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.2, 0.9, 0.4, 0.8)),
+                            ))
+                            .id(),
+                    );
+                }
+            });
         });
+    commands.insert_resource(FpsGraphBars(bar_entities));
 }
 
 pub(crate) fn sync_fps_overlay_visibility(
     settings: Res<GameSettings>,
-    mut query: Query<&mut Visibility, With<FpsOverlayRoot>>,
+    mut root_query: Query<
+        &mut Visibility,
+        (
+            With<FpsOverlayRoot>,
+            Without<FpsOverlayText>,
+            Without<FpsGraphRoot>,
+        ),
+    >,
+    mut text_query: Query<
+        &mut Visibility,
+        (
+            With<FpsOverlayText>,
+            Without<FpsOverlayRoot>,
+            Without<FpsGraphRoot>,
+        ),
+    >,
+    mut graph_query: Query<
+        &mut Visibility,
+        (
+            With<FpsGraphRoot>,
+            Without<FpsOverlayRoot>,
+            Without<FpsOverlayText>,
+        ),
+    >,
 ) {
     if !settings.is_changed() {
         return;
     }
-    for mut visibility in &mut query {
+    for mut visibility in &mut root_query {
+        *visibility = if settings.show_fps || settings.show_fps_graph {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+    for mut visibility in &mut text_query {
         *visibility = if settings.show_fps {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+    }
+    for mut visibility in &mut graph_query {
+        *visibility = if settings.show_fps_graph {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+/// 直近フレームの瞬間FPSをバーグラフとして描画する。
+/// 左が古く右が新しい。`show_fps_graph` が Off の間は履歴を捨てる。
+pub(crate) fn update_fps_graph(
+    settings: Res<GameSettings>,
+    time: Res<Time>,
+    bars: Res<FpsGraphBars>,
+    mut history: Local<VecDeque<f32>>,
+    mut bar_query: Query<(&mut Node, &mut BackgroundColor)>,
+) {
+    if !settings.show_fps_graph {
+        history.clear();
+        return;
+    }
+
+    let delta = time.delta_secs();
+    if delta.is_finite() && delta > 0.0 {
+        history.push_back((1.0 / delta).min(FPS_GRAPH_MAX_FPS));
+        while history.len() > FPS_GRAPH_BARS {
+            history.pop_front();
+        }
+    }
+
+    let bar_count = bars.0.len();
+    for (index, entity) in bars.0.iter().enumerate() {
+        let Ok((mut node, mut color)) = bar_query.get_mut(*entity) else {
+            continue;
+        };
+        // 左端が最古、右端が最新になるよう履歴を逆順に割り当てる。
+        let sample_index = history.len().saturating_sub(bar_count - index);
+        let fps = history.get(sample_index).copied().unwrap_or(0.0);
+        let ratio = (fps / FPS_GRAPH_MAX_FPS).clamp(0.0, 1.0);
+        node.height = Val::Px(ratio * FPS_GRAPH_HEIGHT_PX);
+        // 0fps=赤 → 72fps=黄 → 144fps=緑 の3色補間。
+        let (r, g, b) = if ratio < 0.5 {
+            let t = ratio * 2.0;
+            (0.9, 0.15 + 0.75 * t, 0.15)
+        } else {
+            let t = (ratio - 0.5) * 2.0;
+            (0.9 - 0.7 * t, 0.9, 0.15 - 0.05 * t)
+        };
+        color.0 = Color::srgba(r, g, b, 0.85);
     }
 }
 

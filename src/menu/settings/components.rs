@@ -75,6 +75,64 @@ pub struct ColliderDebugToggleButton;
 #[derive(Component)]
 pub struct ColliderDebugToggleValueText;
 
+/// 設定トグルの対象フィールド。汎用トグル機構で
+/// GameSettings の bool フィールドを切り替える。
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsToggleTarget {
+    DebugMoveLog,
+    DebugStepUpLog,
+    ShowInspector,
+    ShowContactDebug,
+    ShowVelocityDebug,
+    ShowFpsGraph,
+    BloomEnabled,
+    SsaoEnabled,
+}
+
+impl SettingsToggleTarget {
+    pub fn label(self, settings: &super::persistence::GameSettings) -> &'static str {
+        let on = match self {
+            Self::DebugMoveLog => settings.debug_move_log,
+            Self::DebugStepUpLog => settings.debug_step_up_log,
+            Self::ShowInspector => settings.show_inspector,
+            Self::ShowContactDebug => settings.show_contact_debug,
+            Self::ShowVelocityDebug => settings.show_velocity_debug,
+            Self::ShowFpsGraph => settings.show_fps_graph,
+            Self::BloomEnabled => settings.bloom_enabled,
+            Self::SsaoEnabled => settings.ssao_enabled,
+        };
+        if on { "On" } else { "Off" }
+    }
+
+    pub fn toggle(self, settings: &mut super::persistence::GameSettings) {
+        match self {
+            Self::DebugMoveLog => settings.debug_move_log = !settings.debug_move_log,
+            Self::DebugStepUpLog => settings.debug_step_up_log = !settings.debug_step_up_log,
+            Self::ShowInspector => settings.show_inspector = !settings.show_inspector,
+            Self::ShowContactDebug => settings.show_contact_debug = !settings.show_contact_debug,
+            Self::ShowVelocityDebug => settings.show_velocity_debug = !settings.show_velocity_debug,
+            Self::ShowFpsGraph => settings.show_fps_graph = !settings.show_fps_graph,
+            Self::BloomEnabled => settings.bloom_enabled = !settings.bloom_enabled,
+            Self::SsaoEnabled => settings.ssao_enabled = !settings.ssao_enabled,
+        }
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+pub struct SettingsToggleButton(pub SettingsToggleTarget);
+
+#[derive(Component, Clone, Copy)]
+pub struct SettingsToggleValueText(pub SettingsToggleTarget);
+
+#[derive(Component)]
+pub struct ColorStrengthDecreaseButton;
+
+#[derive(Component)]
+pub struct ColorStrengthIncreaseButton;
+
+#[derive(Component)]
+pub struct ColorStrengthValueText;
+
 /// Dev タブのスクロール領域。ホイール入力で ScrollPosition を更新する。
 #[derive(Component)]
 pub struct DevScrollArea;
@@ -258,4 +316,7 @@ impl_default_marker!(
     AmbientBrightnessDecreaseButton,
     AmbientBrightnessIncreaseButton,
     AmbientBrightnessValueText,
+    ColorStrengthDecreaseButton,
+    ColorStrengthIncreaseButton,
+    ColorStrengthValueText,
 );

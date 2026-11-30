@@ -6,6 +6,10 @@ use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
+use bevy_inspector_egui::{
+    bevy_egui::{EguiGlobalSettings, EguiPlugin},
+    quick::WorldInspectorPlugin,
+};
 use std::time::Duration;
 
 mod gameplay;
@@ -48,6 +52,33 @@ fn main() {
             TimerMode::Repeating,
         )))
         .init_state::<AppState>()
+        // Dev タブの World Inspector トグルで表示を切り替える。
+        // EguiPlugin は常時必要（run_if で UI の実行だけを制御する）。
+        // マルチパスモードはカメラの出し入れ(状態遷移)で
+        // EguiPrimaryContextPass スケジュールが重複割当てられて
+        // パニックするため、シングルパスモードを使う。
+        // シングルパスでも EguiPrimaryContextPass はフォールバックで
+        // 1回実行されるので WorldInspectorPlugin はそのまま動く。
+        // auto_create_primary_context は無効化し、永続する HUD カメラに
+        // 手動でコンテキストを装着する（状態遷移でカメラが破棄されても
+        // egui コンテキストが失われないようにするため）。
+        // ※ init_resource は既存リソースを上書きしないので、
+        //   EguiPlugin 追加前に insert しておく。
+        .insert_resource(EguiGlobalSettings {
+            auto_create_primary_context: false,
+            ..default()
+        })
+        .add_plugins(EguiPlugin {
+            #[allow(deprecated)]
+            enable_multipass_for_primary_context: false,
+            ..default()
+        })
+        .add_plugins(
+            WorldInspectorPlugin::new()
+                .run_if(|settings: Res<crate::menu::settings::GameSettings>| {
+                    settings.show_inspector
+                }),
+        )
         .add_plugins((
             GameSettingsPlugin,
             HudPlugin,

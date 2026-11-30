@@ -19,6 +19,7 @@ impl Plugin for HudPlugin {
             Update,
             (
                 fps::update_fps_overlay,
+                fps::update_fps_graph,
                 fps::sync_fps_overlay_visibility,
                 position::update_position_overlay,
                 position::sync_position_overlay_visibility,

@@ -2,8 +2,8 @@ use super::{
     DebugAmbientBrightness, GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
     components::*,
     persistence::{
-        adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name, sanitize_fov_degrees,
-        sanitize_volume, save_settings,
+        adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name, sanitize_color_strength,
+        sanitize_fov_degrees, sanitize_volume, save_settings,
     },
 };
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -137,7 +137,12 @@ pub fn apply_graphics_quality(
         }
     }
 
-    let msaa = quality.msaa();
+    let msaa = if settings.ssao_enabled {
+        // SSAO は Msaa::Off が必須（Msaa 有効時はパスがエラーでスキップされる）。
+        Msaa::Off
+    } else {
+        quality.msaa()
+    };
     for mut camera_msaa in &mut cameras {
         if *camera_msaa != msaa {
             *camera_msaa = msaa;
@@ -152,6 +157,65 @@ pub fn apply_graphics_quality(
         .unwrap_or_else(|| quality.ambient_brightness());
     if ambient_light.brightness != ambient_brightness {
         ambient_light.brightness = ambient_brightness;
+    }
+}
+
+/// Bloom / SSAO / 色の濃さを TPS カメラへ適用する。
+/// コンポーネントの付け外しは Commands 経由で行い、
+/// 既存コンポーネントの値更新は等値チェックでガードする。
+pub fn apply_post_process_settings(
+    settings: Res<GameSettings>,
+    mut commands: Commands,
+    mut cameras: Query<
+        (
+            Entity,
+            Option<&mut bevy::post_process::bloom::Bloom>,
+            Option<&mut bevy::pbr::ScreenSpaceAmbientOcclusion>,
+            Option<&mut bevy::render::view::ColorGrading>,
+        ),
+        With<crate::gameplay::camera::TpsCamera>,
+    >,
+) {
+    let color_strength = sanitize_color_strength(settings.color_strength);
+    for (entity, bloom, ssao, grading) in &mut cameras {
+        match (settings.bloom_enabled, bloom) {
+            (true, None) => {
+                commands.entity(entity).insert(bevy::post_process::bloom::Bloom::NATURAL);
+            }
+            (false, Some(_)) => {
+                commands.entity(entity).remove::<bevy::post_process::bloom::Bloom>();
+            }
+            _ => {}
+        }
+        match (settings.ssao_enabled, ssao) {
+            (true, None) => {
+                commands
+                    .entity(entity)
+                    .insert(bevy::pbr::ScreenSpaceAmbientOcclusion::default());
+            }
+            (false, Some(_)) => {
+                commands
+                    .entity(entity)
+                    .remove::<bevy::pbr::ScreenSpaceAmbientOcclusion>();
+            }
+            _ => {}
+        }
+        match grading {
+            Some(mut grading) => {
+                if grading.global.post_saturation != color_strength {
+                    grading.global.post_saturation = color_strength;
+                }
+            }
+            None => {
+                commands.entity(entity).insert(bevy::render::view::ColorGrading {
+                    global: bevy::render::view::ColorGradingGlobal {
+                        post_saturation: color_strength,
+                        ..default()
+                    },
+                    ..default()
+                });
+            }
+        }
     }
 }
 
@@ -335,6 +399,83 @@ pub fn collider_debug_toggle_button(
             Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
             Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
         }
+    }
+}
+
+/// 汎用トグルボタン。SettingsToggleTarget で指定された
+/// GameSettings の bool フィールドを反転する。
+pub fn settings_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &SettingsToggleButton, &mut BackgroundColor),
+        (Changed<Interaction>, With<Button>),
+    >,
+) {
+    for (interaction, button, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                button.0.toggle(&mut settings);
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
+/// Dev タブの Color Strength ステッパー。
+/// 0.1 刻みで増減し、0.0〜2.0 にクランプする。
+pub fn color_strength_stepper_buttons(
+    mut settings: ResMut<GameSettings>,
+    mut decrease: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<ColorStrengthDecreaseButton>,
+            With<Button>,
+        ),
+    >,
+    mut increase: Query<
+        &Interaction,
+        (
+            Changed<Interaction>,
+            With<ColorStrengthIncreaseButton>,
+            With<Button>,
+        ),
+    >,
+) {
+    for interaction in &mut decrease {
+        if *interaction == Interaction::Pressed {
+            settings.color_strength =
+                sanitize_color_strength(settings.color_strength - 0.1);
+        }
+    }
+    for interaction in &mut increase {
+        if *interaction == Interaction::Pressed {
+            settings.color_strength =
+                sanitize_color_strength(settings.color_strength + 0.1);
+        }
+    }
+}
+
+/// 汎用トグルと Color Strength の値ラベルを同期する。
+/// sync_settings_ui_labels の Query タプル上限を超えないよう
+/// 別システムに分離している。
+pub fn sync_generic_toggle_labels(
+    settings: Res<GameSettings>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
+    mut toggle_query: Query<(&SettingsToggleValueText, &mut Text)>,
+    mut strength_query: Query<&mut Text, (With<ColorStrengthValueText>, Without<SettingsToggleValueText>)>,
+) {
+    if !settings.is_changed() && panel_visibility.is_empty() {
+        return;
+    }
+
+    for (target, mut text) in &mut toggle_query {
+        **text = target.0.label(&settings).to_string();
+    }
+    for mut text in &mut strength_query {
+        **text = format!("{:.1}", sanitize_color_strength(settings.color_strength));
     }
 }
 

@@ -152,6 +152,16 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 "High",
                 ui_font,
             ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::BloomEnabled,
+                "Bloom",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::SsaoEnabled,
+                "SSAO",
+                ui_font,
+            ));
         });
 }
 
@@ -336,6 +346,41 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 AmbientBrightnessIncreaseButton,
                 AmbientBrightnessValueText,
             >("Ambient Brightness", "Auto", ui_font));
+            content.spawn(stepper_row::<
+                ColorStrengthDecreaseButton,
+                ColorStrengthIncreaseButton,
+                ColorStrengthValueText,
+            >("Color Strength", "1.0", ui_font));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowInspector,
+                "World Inspector",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowContactDebug,
+                "Contact Debug",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowVelocityDebug,
+                "Velocity Debug",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowFpsGraph,
+                "FPS Graph",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::DebugMoveLog,
+                "Move Log",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::DebugStepUpLog,
+                "Step-Up Log",
+                ui_font,
+            ));
         });
 }
 
@@ -426,6 +471,42 @@ fn toggle_row<B: Component + DefaultMarker, V: Component + DefaultMarker>(
             (
                 V::default_marker(),
                 Text::new(value),
+                f(20.0),
+                TextColor(Color::srgb(0.65, 0.75, 0.95)),
+            ),
+        ],
+    )
+}
+
+fn generic_toggle_row(
+    target: SettingsToggleTarget,
+    label: &str,
+    ui_font: &UiFont,
+) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        SettingsToggleButton(target),
+        Button,
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                SettingsToggleValueText(target),
+                Text::new("Off"),
                 f(20.0),
                 TextColor(Color::srgb(0.65, 0.75, 0.95)),
             ),

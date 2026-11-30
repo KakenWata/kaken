@@ -3,7 +3,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::gameplay::map::manage_map_proximity_colliders;
-mod camera;
+pub(crate) mod camera;
 pub mod character;
 pub use character::Character;
 mod combat;
@@ -12,12 +12,14 @@ mod constants;
 pub use constants::*;
 mod components;
 pub use components::*;
+mod debug_flags;
 mod dragon;
 mod ground_probe;
 mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
 mod mesh;
 pub mod cursor;
+pub(crate) mod physics_debug;
 
 pub mod elevator;
 pub mod ik;
@@ -80,7 +82,15 @@ impl Plugin for GameplayPlugin {
                 },
             )
             .add_systems(First, ray_debug::prepare_ray_debug)
+            .add_systems(First, debug_flags::prepare_debug_flags)
             .add_systems(Last, ray_debug::draw_ray_debug)
+            .add_systems(
+                Last,
+                (
+                    physics_debug::draw_contact_debug,
+                    physics_debug::draw_velocity_debug,
+                ),
+            )
             .add_plugins(GameCameraPlugin)
             .add_plugins(SoundPlugin)
             .add_plugins(IkPlugin)
@@ -225,6 +235,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::ray_debug_toggle_button,
                     crate::menu::settings::terrain_colors_toggle_button,
                     crate::menu::settings::collider_debug_toggle_button,
+                    crate::menu::settings::settings_toggle_button,
                     crate::menu::settings::quality_cycle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     (
@@ -232,8 +243,15 @@ impl Plugin for GameplayPlugin {
                         crate::menu::settings::mouse_sensitivity_stepper_buttons,
                         crate::menu::settings::volume_stepper_buttons,
                         crate::menu::settings::ambient_brightness_stepper_buttons,
+                        crate::menu::settings::color_strength_stepper_buttons,
                         crate::menu::settings::scroll_developer_tab,
                     ),
+                )
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (
                     crate::menu::settings::keybind_buttons,
                     crate::menu::settings::keybind_capture,
                     crate::menu::settings::settings_reset_button,
@@ -241,6 +259,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::sync_settings_ui_labels,
                     crate::menu::settings::sync_ambient_brightness_label,
                     crate::menu::settings::sync_collider_debug_label,
+                    crate::menu::settings::sync_generic_toggle_labels,
                 )
                     .run_if(in_state(AppState::InGame)),
             )

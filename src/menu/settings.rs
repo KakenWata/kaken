@@ -8,7 +8,7 @@ pub mod persistence;
 #[allow(unused_imports)]
 pub use persistence::{
     GameSettings, adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name,
-    load_settings, sanitize_fov_degrees, sanitize_volume, save_settings,
+    load_settings, sanitize_color_strength, sanitize_fov_degrees, sanitize_volume, save_settings,
 };
 
 pub use components::*;
@@ -62,7 +62,13 @@ impl Plugin for GameSettingsPlugin {
             .add_systems(Startup, apply_initial_window_mode)
             .add_systems(
                 Update,
-                (apply_window_mode, apply_camera_fov, apply_graphics_quality).chain(),
+                (
+                    apply_window_mode,
+                    apply_camera_fov,
+                    apply_graphics_quality,
+                    apply_post_process_settings,
+                )
+                    .chain(),
             );
     }
 }

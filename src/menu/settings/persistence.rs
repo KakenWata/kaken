@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 8;
+const FORMAT_VERSION: u32 = 9;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -138,6 +138,24 @@ pub struct GameSettings {
     pub sound_enabled: bool,
     pub graphics_quality: GraphicsQuality,
     pub key_bindings: KeyBindings,
+    /// KAKEN_DEBUG_MOVE=1 相当の移動デバッグログ。
+    pub debug_move_log: bool,
+    /// KAKEN_DEBUG_STEP_UP=1 相当のステップ登り/接地安定化ログ。
+    pub debug_step_up_log: bool,
+    /// bevy-inspector-egui のワールドインスペクタ表示。
+    pub show_inspector: bool,
+    /// move_and_slide の接触点・法線ギズモ。
+    pub show_contact_debug: bool,
+    /// プレイヤー速度ベクトルのギズモ表示。
+    pub show_velocity_debug: bool,
+    /// FPS オーバーレイに直近フレームレートのグラフを表示。
+    pub show_fps_graph: bool,
+    /// カメラの Bloom ポストプロセス。
+    pub bloom_enabled: bool,
+    /// カメラの SSAO (ScreenSpaceAmbientOcclusion)。
+    pub ssao_enabled: bool,
+    /// ColorGrading のポスト彩度。1.0 が標準、>1 で色が濃くなる。
+    pub color_strength: f32,
 }
 
 impl Default for GameSettings {
@@ -159,6 +177,15 @@ impl Default for GameSettings {
             sound_enabled: true,
             graphics_quality: GraphicsQuality::High,
             key_bindings: KeyBindings::default(),
+            debug_move_log: false,
+            debug_step_up_log: false,
+            show_inspector: false,
+            show_contact_debug: false,
+            show_velocity_debug: false,
+            show_fps_graph: false,
+            bloom_enabled: true,
+            ssao_enabled: false,
+            color_strength: 1.0,
         }
     }
 }
@@ -209,6 +236,18 @@ pub fn sanitize_fov_degrees(value: f32) -> f32 {
 pub fn sanitize_volume(value: f32) -> f32 {
     if value.is_finite() {
         value.clamp(VOLUME_MIN, VOLUME_MAX)
+    } else {
+        1.0
+    }
+}
+
+/// 色の濃さ(ColorGrading post_saturation)の有効範囲。
+pub const COLOR_STRENGTH_MIN: f32 = 0.0;
+pub const COLOR_STRENGTH_MAX: f32 = 2.0;
+
+pub fn sanitize_color_strength(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(COLOR_STRENGTH_MIN, COLOR_STRENGTH_MAX)
     } else {
         1.0
     }
@@ -273,6 +312,15 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_ray_debug));
     bytes.push(settings.graphics_quality as u8);
     bytes.push(u8::from(settings.show_collider_debug));
+    bytes.push(u8::from(settings.debug_move_log));
+    bytes.push(u8::from(settings.debug_step_up_log));
+    bytes.push(u8::from(settings.show_inspector));
+    bytes.push(u8::from(settings.show_contact_debug));
+    bytes.push(u8::from(settings.show_velocity_debug));
+    bytes.push(u8::from(settings.show_fps_graph));
+    bytes.push(u8::from(settings.bloom_enabled));
+    bytes.push(u8::from(settings.ssao_enabled));
+    write_f32(&mut bytes, sanitize_color_strength(settings.color_strength));
     bytes
 }
 
@@ -373,6 +421,28 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_collider_debug
     };
+    let read_flag = |cursor: &mut usize, default: bool| {
+        if version >= 9 {
+            read_u8(bytes, cursor).map(|v| v != 0).unwrap_or(default)
+        } else {
+            default
+        }
+    };
+    let debug_move_log = read_flag(&mut cursor, defaults.debug_move_log);
+    let debug_step_up_log = read_flag(&mut cursor, defaults.debug_step_up_log);
+    let show_inspector = read_flag(&mut cursor, defaults.show_inspector);
+    let show_contact_debug = read_flag(&mut cursor, defaults.show_contact_debug);
+    let show_velocity_debug = read_flag(&mut cursor, defaults.show_velocity_debug);
+    let show_fps_graph = read_flag(&mut cursor, defaults.show_fps_graph);
+    let bloom_enabled = read_flag(&mut cursor, defaults.bloom_enabled);
+    let ssao_enabled = read_flag(&mut cursor, defaults.ssao_enabled);
+    let color_strength = if version >= 9 {
+        read_f32(bytes, &mut cursor)
+            .map(sanitize_color_strength)
+            .unwrap_or(defaults.color_strength)
+    } else {
+        defaults.color_strength
+    };
 
     Some(GameSettings {
         show_fps,
@@ -391,6 +461,15 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         sound_enabled,
         graphics_quality,
         key_bindings,
+        debug_move_log,
+        debug_step_up_log,
+        show_inspector,
+        show_contact_debug,
+        show_velocity_debug,
+        show_fps_graph,
+        bloom_enabled,
+        ssao_enabled,
+        color_strength,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -632,6 +711,15 @@ mod tests {
                 skill_primary: KeyCode::KeyQ,
                 skill_secondary: KeyCode::KeyE,
             },
+            debug_move_log: true,
+            debug_step_up_log: true,
+            show_inspector: true,
+            show_contact_debug: true,
+            show_velocity_debug: true,
+            show_fps_graph: true,
+            bloom_enabled: false,
+            ssao_enabled: true,
+            color_strength: 1.5,
         };
 
         let bytes = serialize_settings(&settings);

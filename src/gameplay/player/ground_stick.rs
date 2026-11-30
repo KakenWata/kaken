@@ -62,7 +62,7 @@ fn should_stabilize_grounded_vertical_velocity(
 }
 
 pub(crate) fn step_up_debug_enabled() -> bool {
-    std::env::var("KAKEN_DEBUG_STEP_UP").is_ok_and(|v| v == "1")
+    crate::gameplay::debug_flags::step_up_log_enabled()
 }
 
 pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
