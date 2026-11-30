@@ -27,6 +27,20 @@ pub fn player_ground_ray_origin(position: Vec3) -> Vec3 {
 
 // アセットパス
 pub const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";
+/// GLB スカイボックス。`assets/3d/sky/skybox.glb` を置くと
+/// EXR パノラマの代わりにこのGLBシーンを空として使う。
+pub const SKY_GLB: &str = "3d/sky/skybox.glb";
+
+/// GLB スカイボックスを使うかどうか。
+/// ファイルが存在すれば true（EXR より優先）。読み込み画面と
+/// シーン構築の両方から同じ判定を使う。
+pub fn skybox_uses_glb() -> bool {
+    std::path::Path::new("assets").join(SKY_GLB).exists()
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join(SKY_GLB)
+            .exists()
+}
 pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,
     std::f32::consts::FRAC_PI_6,
@@ -35,6 +49,11 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
 pub const MAP_COL_GLB: &str = "3d/map/mainMap.glb"; // 軽量化のためmainMap_col.glbを使用
 pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
+/// ドラゴンのアニメーションクリップ。プレイヤーと同じくリグを共有する
+/// 別GLBを `GltfAssetLabel::Animation(0)` として読み込む。
+/// `assets/3d/dragon/animations/<name>.glb` に置くと自動で読み込まれる
+/// （存在しないクリップはスキップされ、プレースホルダ表示のままになる）。
+pub const DRAGON_ANIMATIONS_DIR: &str = "3d/dragon/animations";
 pub const PLAYER_GLB: &str = "3d/player/panime.glb"; // Mixamo互換アニメーションに対応したSiroinoのPCメッシュ。
 pub const PLAYER_IDLE_ANIMATION_GLB: &str = "3d/player/animations/converted/idle.glb";
 pub const PLAYER_WALK_ANIMATION_GLB: &str = "3d/player/animations/converted/walk.glb";
@@ -59,5 +78,7 @@ pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
     PLAYER_CAST_ANIMATION_GLB,
 ];
 pub const SWORD_GLB: &str = "3d/sword.glb";
+/// スキルB（氷の範囲攻撃）の見た目に使うクリスタルGLB。
+pub const SKILL_CRYSTAL_GLTF: &str = "3d/crystal/crystal.glb";
 pub const UI_FONT: &str = "fonts/Orbitron-VariableFont_wght.ttf";
 pub const JP_FONT: &str = "fonts/NotoSansJP-VariableFont_wght.ttf";

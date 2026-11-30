@@ -8,9 +8,29 @@ use bevy::render::render_resource::Face;
 const DRAGON_SPAWN_OFFSET_FROM_ELEVATOR: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
 const SELFTEST_DRAGON_POSITION: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
 
-#[derive(Resource, Default)]
+/// ドラゴンのスポーン先となる闘技場メッシュの名前（部分一致）。
+const ARENA_SPAWN_NAME: &str = "stone_arena31";
+
+/// アリーナが見つからない場合にエレベータ地点へフォールバックするまでの秒数。
+const DRAGON_SPAWN_FALLBACK_DELAY: f32 = 5.0;
+
+#[derive(Resource)]
 pub(super) struct DragonEncounterSpawn {
     spawned: bool,
+    /// エレベータ到着後、アリーナを探している経過時間。
+    wait_elapsed: f32,
+    /// この時間を超えたらエレベータ地点へフォールバックする。
+    fallback_delay: f32,
+}
+
+impl Default for DragonEncounterSpawn {
+    fn default() -> Self {
+        Self {
+            spawned: false,
+            wait_elapsed: 0.0,
+            fallback_delay: DRAGON_SPAWN_FALLBACK_DELAY,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -83,27 +103,117 @@ fn spawn_dragon(commands: &mut Commands, asset_server: &AssetServer, position: V
     ));
 }
 
+/// `stone_arena31` を含む名前のメッシュ群の bounds から
+/// ドラゴンのスポーン位置（アリーナ上面の中央・足元が接地する高さ）を求める。
+/// 見つからなければ None。
+fn arena_spawn_origin(
+    named_query: &Query<(Entity, &Name)>,
+    children_query: &Query<&Children>,
+    mesh_query: &Query<(&Mesh3d, &GlobalTransform)>,
+    meshes: &Assets<Mesh>,
+) -> Option<Vec3> {
+    let mut min = Vec3::splat(f32::MAX);
+    let mut max = Vec3::splat(f32::MIN);
+    let mut found = false;
+
+    for (entity, name) in named_query.iter() {
+        if !name
+            .as_str()
+            .to_ascii_lowercase()
+            .contains(ARENA_SPAWN_NAME)
+        {
+            continue;
+        }
+
+        // 名前付きノード自身とその子孫のメッシュをすべて bounds に含める。
+        let mut stack = vec![entity];
+        while let Some(current) = stack.pop() {
+            if let Ok((mesh3d, global_transform)) = mesh_query.get(current) {
+                if let Some(mesh) = meshes.get(&mesh3d.0)
+                    && let Some(positions) = mesh
+                        .attribute(Mesh::ATTRIBUTE_POSITION)
+                        .and_then(|attribute| attribute.as_float3())
+                {
+                    let matrix = global_transform.to_matrix();
+                    for position in positions {
+                        let world = matrix.transform_point3(Vec3::from_array(*position));
+                        min = min.min(world);
+                        max = max.max(world);
+                        found = true;
+                    }
+                }
+            }
+            if let Ok(children) = children_query.get(current) {
+                stack.extend(children.iter());
+            }
+        }
+    }
+
+    if !found {
+        return None;
+    }
+
+    // bounds 上面の中央に足を置く。ドラゴンの原点は足元より
+    // DRAGON_FEET_OFFSET だけ上にある（attack.rs の説明を参照）。
+    Some(Vec3::new(
+        (min.x + max.x) * 0.5,
+        max.y + super::dragon::attack::DRAGON_FEET_OFFSET,
+        (min.z + max.z) * 0.5,
+    ))
+}
+
 pub(super) fn spawn_dragon_after_elevator_arrival(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    meshes: Res<Assets<Mesh>>,
+    time: Res<Time>,
     elevator: Res<super::elevator::ElevatorState>,
     mut encounter: ResMut<DragonEncounterSpawn>,
+    named_query: Query<(Entity, &Name)>,
+    children_query: Query<&Children>,
+    mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
 ) {
     if encounter.spawned || elevator.phase != Some(super::elevator::ElevatorPhase::Arrived) {
         return;
     }
 
-    let Some(destination) = elevator.destination else {
+    let arena_position = arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
+
+    let position = arena_position.or_else(|| {
+        // マップ未読込などでアリーナが見つからない場合は少し待ち、
+        // それでも駄目なら従来のエレベータ地点へフォールバックする。
+        encounter.wait_elapsed += time.delta_secs();
+        if encounter.wait_elapsed < encounter.fallback_delay {
+            return None;
+        }
+        elevator
+            .destination
+            .map(|destination| destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR)
+    });
+
+    let Some(position) = position else {
         return;
     };
 
-    spawn_dragon(
-        &mut commands,
-        &asset_server,
-        destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR,
-    );
+    spawn_dragon(&mut commands, &asset_server, position);
     encounter.spawned = true;
-    info!("[Dragon] Spawned at elevator destination");
+    info!("[Dragon] Spawned at {position:?}");
+}
+
+/// スカイドームをカメラ位置に追従させる。
+/// マップが原点から離れているため、ドームが常に
+/// プレイヤーを包むようにカメラの位置に合わせる。
+pub fn follow_sky_dome(
+    camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<SkyDome>)>,
+    mut sky_query: Query<&mut Transform, (With<SkyDome>, Without<Camera3d>)>,
+) {
+    let Ok(camera) = camera_query.single() else {
+        return;
+    };
+
+    for mut transform in &mut sky_query {
+        transform.translation = camera.translation();
+    }
 }
 
 /// マップ・ボス・プレイヤー・共有アニメーションリソースを生成する。
@@ -175,24 +285,35 @@ pub fn setup_game(
         dragon_encounter.spawned = true;
     }
 
-    // 空
-    let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
-    commands.spawn((
-        GameplayEntity,
-        Mesh3d(meshes.add(Sphere::new(800.0).mesh().uv(64, 32))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(sky_texture),
-            unlit: true,
-            cull_mode: Some(Face::Front),
-            ..default()
-        })),
-        Transform::from_rotation(Quat::from_euler(
-            EulerRot::XYZ,
-            SKY_DOME_ROTATION.x,
-            SKY_DOME_ROTATION.y,
-            SKY_DOME_ROTATION.z,
-        )),
-    ));
+    // 空: assets/3d/sky/skybox.glb があればGLBシーンをそのまま使い、
+    // なければEXRパノラマを内側から見える球体に貼る。
+    if skybox_uses_glb() {
+        commands.spawn((
+            GameplayEntity,
+            SkyDome,
+            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKY_GLB))),
+            Transform::IDENTITY,
+        ));
+    } else {
+        let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
+        commands.spawn((
+            GameplayEntity,
+            SkyDome,
+            Mesh3d(meshes.add(Sphere::new(800.0).mesh().uv(64, 32))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color_texture: Some(sky_texture),
+                unlit: true,
+                cull_mode: Some(Face::Front),
+                ..default()
+            })),
+            Transform::from_rotation(Quat::from_euler(
+                EulerRot::XYZ,
+                SKY_DOME_ROTATION.x,
+                SKY_DOME_ROTATION.y,
+                SKY_DOME_ROTATION.z,
+            )),
+        ));
+    }
 
     // ライト
     commands.insert_resource(GlobalAmbientLight {
@@ -284,6 +405,12 @@ pub fn setup_game(
         "[Scene] Player animations loaded: idle = {:?}, walk = {:?}, sprint = {:?}",
         player_idle_node, player_walk_node, player_sprint_node
     );
+
+    // ドラゴンのアニメーションクリップ（assets/3d/dragon/animations/*.glb）。
+    // 未配置のクリップはスキップされ、プレースホルダ表示のままになる。
+    let dragon_animations =
+        super::dragon::build_dragon_animations(&mut *graphs, &asset_server);
+    commands.insert_resource(dragon_animations);
     // ---------------------------------------------------------------------------
     // プレイヤーのスポーン（ソロ）
     // ---------------------------------------------------------------------------
@@ -464,6 +591,7 @@ mod tests {
             .insert_resource(PauseMenuState::default())
             .init_resource::<DragonEncounterSpawn>()
             .init_resource::<super::elevator::ElevatorState>()
+            .insert_resource(crate::menu::settings::GameSettings::default())
             .add_systems(Startup, setup_game)
             .add_systems(Update, spawn_dragon_after_elevator_arrival);
 
@@ -487,6 +615,10 @@ mod tests {
             elevator.phase = Some(super::elevator::ElevatorPhase::Arrived);
             elevator.destination = Some(Vec3::new(34.0, 12.0, -106.0));
         }
+        // アリーナが見つからない場合のフォールバックを即時発動させる。
+        world
+            .resource_mut::<DragonEncounterSpawn>()
+            .fallback_delay = 0.0;
         app.update();
 
         let world = app.world_mut();
@@ -503,5 +635,57 @@ mod tests {
         let world = app.world_mut();
         let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
         assert_eq!(dragons.iter(world).count(), 1);
+    }
+
+    #[test]
+    fn dragon_spawns_on_stone_arena31() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<AnimationGraph>()
+            .init_asset::<AnimationClip>()
+            .init_asset::<Gltf>()
+            .init_asset::<WorldAsset>()
+            .init_asset::<Image>()
+            .insert_resource(PauseMenuState::default())
+            .init_resource::<DragonEncounterSpawn>()
+            .init_resource::<super::elevator::ElevatorState>()
+            .insert_resource(crate::menu::settings::GameSettings::default())
+            .add_systems(Startup, setup_game)
+            .add_systems(Update, spawn_dragon_after_elevator_arrival);
+
+        app.world_mut().run_schedule(Startup);
+
+        // stone_arena31 の代わりに 10x2x10 の直方体メッシュを置く。
+        // bounds = x[45,55] y[19,21] z[-85,-75] → スポーンは (50, 30.5, -80)。
+        {
+            let world = app.world_mut();
+            let mesh = world
+                .resource_mut::<Assets<Mesh>>()
+                .add(Cuboid::new(10.0, 2.0, 10.0));
+            world.spawn((
+                Name::new("stone_arena31"),
+                Mesh3d(mesh),
+                Transform::from_xyz(50.0, 20.0, -80.0),
+                GlobalTransform::from_xyz(50.0, 20.0, -80.0),
+            ));
+
+            let mut elevator = world.resource_mut::<super::elevator::ElevatorState>();
+            elevator.phase = Some(super::elevator::ElevatorPhase::Arrived);
+            elevator.destination = Some(Vec3::new(34.0, 12.0, -106.0));
+        }
+        app.update();
+
+        let world = app.world_mut();
+        let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
+        let dragon_entities = dragons.iter(world).collect::<Vec<_>>();
+        assert_eq!(dragon_entities.len(), 1);
+        let dragon_transform = world.get::<Transform>(dragon_entities[0]).unwrap();
+        assert_eq!(
+            dragon_transform.translation,
+            Vec3::new(50.0, 30.5, -80.0)
+        );
     }
 }

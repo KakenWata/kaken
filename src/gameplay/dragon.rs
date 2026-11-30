@@ -1,10 +1,12 @@
 use super::*;
 
+pub mod animation;
 pub mod attack;
 mod behavior;
 pub mod presentation;
 pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior};
-pub use presentation::{PlaceholderAnimator, update_placeholder_animator};
+pub use animation::{build_dragon_animations, dragon_animation};
+pub use presentation::{PlaceholderAnimator, update_dragon_facing, update_placeholder_animator};
 
 // ============================================================================
 // ドラゴン攻撃の定数

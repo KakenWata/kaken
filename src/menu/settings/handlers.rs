@@ -317,6 +317,25 @@ pub fn terrain_colors_toggle_button(
     }
 }
 
+pub fn collider_debug_toggle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<ColliderDebugToggleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.show_collider_debug = !settings.show_collider_debug;
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
 pub fn quality_cycle_button(
     mut settings: ResMut<GameSettings>,
     mut buttons: Query<
@@ -766,5 +785,26 @@ pub fn sync_ambient_brightness_label(
 
     for mut text in &mut query {
         **text = label.clone();
+    }
+}
+
+/// Dev タブの Collider Debug 値ラベルを同期する。
+pub fn sync_collider_debug_label(
+    settings: Res<GameSettings>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
+    mut query: Query<&mut Text, With<ColliderDebugToggleValueText>>,
+) {
+    if !settings.is_changed() && panel_visibility.is_empty() {
+        return;
+    }
+
+    let label = if settings.show_collider_debug {
+        "On"
+    } else {
+        "Off"
+    };
+
+    for mut text in &mut query {
+        **text = label.to_string();
     }
 }

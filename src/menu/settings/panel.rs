@@ -315,6 +315,10 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 ui_font,
             ));
             content.spawn(toggle_row::<
+                ColliderDebugToggleButton,
+                ColliderDebugToggleValueText,
+            >("Collider Debug", "Off", ui_font));
+            content.spawn(toggle_row::<
                 TerrainColorsToggleButton,
                 TerrainColorsToggleValueText,
             >("Terrain Colors", "Off", ui_font));

@@ -69,6 +69,7 @@ COLD COLOSSEUM 仕様書
 3.3 スキルB（E）：氷の範囲攻撃
 - プレイヤー前方に氷の範囲攻撃を発生させ、範囲内の敵にダメージ。
 - 対象ごとに1回だけダメージ、寿命あり。
+- 見た目は 3d/crystal/crystal.glb のGLBオブジェクトを召喚（ICE_CONE_CRYSTAL_SCALE でスケール調整）。
 
 3.4 ガード（右クリック長押し）
 - 3段階チャージ式：1段階目 20%、2段階目 50%、3段階目 100% のダメージ軽減。
@@ -96,7 +97,15 @@ COLD COLOSSEUM 仕様書
 - DragonBehavior の状態機械（Idle → Telegraph → Attack → Recover）と
   AttackPattern の秒数データが挙動を担当。
 - 攻撃の実体（エンティティ生成）は dragon/attack.rs が担当。
-- 現状の見た目はプレースホルダ（発光球・地面マーカー・点滅・サウンド）。
+- 見た目の表現は2系統:
+  - プレースホルダ（発光・脈動・地面マーカー・点滅・サウンド）に加え、
+    アニメーション無しでも体の向き・位置が動く。
+    update_dragon_facing が状況に応じて正面を追従
+    （突進中=突進方向／ブレス=テレグラフ固定の着弾地点／その他=プレイヤー）、
+    update_dragon_lunge が突進の往復移動を担当。
+  - RiggedAnimator（dragon/animation.rs）: DragonBehaviorState を
+    AnimationGraph のノードへ対応付けて再生。クリップが無い間は
+    何もせずプレースホルダがそのまま出る。
 
 ================================================================
 5. UI / HUD
@@ -185,9 +194,32 @@ COLD COLOSSEUM 仕様書
 9. 未実装・計画中
 ================================================================
 
-- ドラゴンのリギング済みアニメーション：現状はプレースホルダ表現。
-  リギング後は RiggedAnimator へ差し替える設計（DragonAct を介しているため
-  dragon/attack.rs の生成ロジックは変更不要）。
+- ドラゴンのアニメーションクリップ：RiggedAnimator（dragon/animation.rs）は
+  実装済み。`assets/3d/dragon/animations/<name>.glb` にリグ共有の
+  アニメーションGLBを置くと自動で読み込まれる。対応クリップ名:
+  idle / telegraph / breath / charge / tail_sweep / recover / stagger。
+  未配置のクリップはスキップされプレースホルダ表示のまま。
+  注意: dragon.glb 自体にアニメーションが1本も無いと Bevy が
+  AnimationPlayer を付与せず再生できないため、dragon.glb にも
+  最低1本のアニメーションを含めてエクスポートすること
+  （panime.glb と同じ前提）。
+- ドラゴンのスポーン位置：エレベータ到着後、マップ内の
+  `stone_arena31` を含む名前のメッシュ bounds 上面中央に出現。
+  見つからない場合は5秒後に従来のエレベータ地点へフォールバック。
 - エレベーターの複数台対応：現在は "elevator"/"goal" ノード1組を前提。
 - BOSSモード以外のセルフテスト経路：KAKEN_COMBAT_SELFTEST は Boss/Player の
   2経路のみ。
+
+===============================================================
+10. アセット規約
+===============================================================
+
+- スカイボックス: `assets/3d/sky/skybox.glb` を置くと、EXR
+  パノラマ(sky/belfast_sunset_puresky_4k.exr)の代わりに
+  GLBシーンが空として使われる。存在しなければ従来のEXR。
+  SkyDome はカメラ位置に追従する(follow_sky_dome)。
+- 当たり判定なしオブジェクト: マップGLB内でオブジェクト名に
+  `_noColider` / `_noCollider`(大文字小文字不問)を含めると、
+  そのオブジェクトと子孫メッシュはコライダーを生成しない。
+  Mesh3dエンティティのNameは「メッシュ名.マテリアル名」なので
+  祖先ノード名まで遡って判定する。grass_card も同じ扱い。

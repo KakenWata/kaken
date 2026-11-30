@@ -46,6 +46,10 @@ pub(super) fn is_floor(name: &Name) -> bool {
         // カプセルが地形の隙間に引っかかる。
         || n.contains("island_dirt")
         || n.contains("_dirt")
+        // stone_arena31は1.5万枚超の高さ場メッシュ。
+        // 床扱いにしないと下面三角形を含む全三角形のtrimeshになり、
+        // 微小な凹凸の接触でキャラクターが勝手に跳ねる。
+        || n.contains("stone_arena31")
         || n == "円柱.001"
 }
 
@@ -605,10 +609,16 @@ pub(super) fn manage_map_proximity_colliders(
         ),
     >,
     parent_query: Query<(&Transform, &ChildOf)>,
+    ancestor_names: Query<&Name>,
 ) {
     for (entity, mesh3d, transform, name) in untracked_mesh_query.iter_mut() {
         let mut current = entity;
         let mut belongs_to_collision_map = false;
+        // 名前に grass_card / _noColider / _noCollider を含むノードは
+        // 子孫メッシュも含めて当たり判定を生成しない。
+        // Mesh3d エンティティの Name は「メッシュ名.マテリアル名」なので、
+        // Blender のオブジェクト名を持つ祖先ノードまで遡って判定する。
+        let mut collider_disabled_by_name = false;
 
         loop {
             if current == collider_scene.0 {
@@ -616,11 +626,27 @@ pub(super) fn manage_map_proximity_colliders(
                 break;
             }
 
+            if let Ok(ancestor_name) = ancestor_names.get(current) {
+                let lower_name = ancestor_name.as_str().to_ascii_lowercase();
+                if lower_name.contains("grass_card")
+                    || lower_name.contains("nocolider")
+                    || lower_name.contains("nocollider")
+                {
+                    collider_disabled_by_name = true;
+                    break;
+                }
+            }
+
             let Ok((_, child_of)) = parent_query.get(current) else {
                 break;
             };
 
             current = child_of.parent();
+        }
+
+        if collider_disabled_by_name {
+            commands.entity(entity).insert(MapColliderSourceProcessed);
+            continue;
         }
 
         if !belongs_to_collision_map {
@@ -637,12 +663,6 @@ pub(super) fn manage_map_proximity_colliders(
         let Some(name) = name else {
             continue;
         };
-
-        // grass_cardは当たり判定を生成しない
-        if name.as_str().to_ascii_lowercase().contains("grass_card") {
-            commands.entity(entity).insert(MapColliderSourceProcessed);
-            continue;
-        }
 
         let Some(mesh) = meshes.get(&mesh3d.0) else {
             continue;
@@ -722,6 +742,10 @@ mod tests {
         assert!(is_floor(&Name::new("Landscape.010")));
         assert!(is_floor(&Name::new("geometry_520")));
         assert!(is_floor(&Name::new("geometry_521")));
+        assert!(is_floor(&Name::new("stone_arena31_mesh")));
+        assert!(!is_floor(&Name::new("stone_arena01_mesh")));
+        assert!(!is_floor(&Name::new("stone_arena32_mesh")));
+        assert!(!is_floor(&Name::new("stone_shared_mesh.002")));
         assert!(!is_floor(&Name::new("building_wall")));
     }
 

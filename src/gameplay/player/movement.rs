@@ -280,6 +280,25 @@ pub(in crate::gameplay) fn player_move(
                     step_climb.is_some()
                 );
             }
+            // ジャンプ入力が無いのに上向き速度が立った = 勝手な浮上。
+            // 物理の跳ね・step_up登り・地形回復のどれが原因かを切り分ける。
+            if !input.jump
+                && velocity.y > 0.3
+                && move_debug.elapsed - move_debug.last_jump_log_at
+                    >= MOVE_DEBUG_LOG_INTERVAL_SEC
+            {
+                move_debug.last_jump_log_at = move_debug.elapsed;
+                info!(
+                    "[MoveDebug] unexpected upward velocity: vy={:.2} pos=({:.2},{:.2},{:.2}) grounded={} combat={:?} climb={}",
+                    velocity.y,
+                    transform.translation.x,
+                    transform.translation.y,
+                    transform.translation.z,
+                    grounded,
+                    character.combat_state,
+                    step_climb.is_some()
+                );
+            }
         }
         if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
             let target_rotation = Quat::from_rotation_y(target_yaw);

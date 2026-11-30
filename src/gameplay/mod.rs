@@ -1,4 +1,3 @@
-use avian3d::dynamics::solver::SolverConfig;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
@@ -54,21 +53,32 @@ pub struct PlayerAnimations {
     pub cast_node: AnimationNodeIndex,
 }
 
+/// Dev タブの Collider Debug 設定を PhysicsGizmos の有効/無効に反映する。
+fn sync_collider_debug_gizmos(
+    settings: Res<crate::menu::settings::GameSettings>,
+    mut store: ResMut<GizmoConfigStore>,
+) {
+    let enabled = settings.show_collider_debug;
+    let config = store.config_mut::<PhysicsGizmos>().0;
+    if config.enabled != enabled {
+        config.enabled = enabled;
+    }
+}
+
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
-            // grassground02のような高密度trimesh(約2万枚)では、
-            // カプセル底面が三角形エッジの微小な凹凸に常時接触し、
-            // 傾いた接触法線の位置補正が水平速度を毎ステップ
-            // 押し戻してダッシュが半減する。
-            // 接触を柔らかくして、段差で硬く止まるのではなく
-            // わずかに沈み込みながら乗り越える挙動にする。
-            .insert_resource(SolverConfig {
-                contact_damping_ratio: 3.0,
-                contact_frequency_factor: 0.8,
-                ..default()
-            })
             .add_plugins(PhysicsPlugins::default())
+            // コライダーのワイヤーフレーム表示。
+            // 既定では無効で、Dev タブの Collider Debug で切り替える。
+            .add_plugins(PhysicsDebugPlugin)
+            .insert_gizmo_config(
+                PhysicsGizmos::colliders(Color::srgb(0.3, 0.9, 0.5)),
+                GizmoConfig {
+                    enabled: false,
+                    ..default()
+                },
+            )
             .add_systems(First, ray_debug::prepare_ray_debug)
             .add_systems(Last, ray_debug::draw_ray_debug)
             .add_plugins(GameCameraPlugin)
@@ -151,6 +161,8 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (
                     dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
+                    dragon::update_dragon_facing.run_if(in_state(AppState::InGame)),
+                    dragon::dragon_animation.run_if(in_state(AppState::InGame)),
                     dragon::update_placeholder_animator.run_if(in_state(AppState::InGame)),
                     player::player_look.run_if(in_state(AppState::InGame)),
                     player::player_move
@@ -195,24 +207,36 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::ik_debug_toggle_button,
                     crate::menu::settings::ray_debug_toggle_button,
                     crate::menu::settings::terrain_colors_toggle_button,
+                    crate::menu::settings::collider_debug_toggle_button,
                     crate::menu::settings::quality_cycle_button,
                     crate::menu::settings::fullscreen_toggle_button,
-                    crate::menu::settings::fov_stepper_buttons,
-                    crate::menu::settings::mouse_sensitivity_stepper_buttons,
-                    crate::menu::settings::volume_stepper_buttons,
-                    crate::menu::settings::ambient_brightness_stepper_buttons,
+                    (
+                        crate::menu::settings::fov_stepper_buttons,
+                        crate::menu::settings::mouse_sensitivity_stepper_buttons,
+                        crate::menu::settings::volume_stepper_buttons,
+                        crate::menu::settings::ambient_brightness_stepper_buttons,
+                    ),
                     crate::menu::settings::keybind_buttons,
                     crate::menu::settings::keybind_capture,
                     crate::menu::settings::settings_reset_button,
                     crate::menu::settings::settings_save_button,
                     crate::menu::settings::sync_settings_ui_labels,
                     crate::menu::settings::sync_ambient_brightness_label,
+                    crate::menu::settings::sync_collider_debug_label,
                 )
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
-                map::update_terrain_debug_colors.run_if(in_state(AppState::InGame)),
+                sync_collider_debug_gizmos.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (
+                    scene::follow_sky_dome,
+                    map::update_terrain_debug_colors,
+                )
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,

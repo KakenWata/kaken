@@ -1,6 +1,6 @@
 use crate::gameplay::{
-    DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_PMREM_EXR,
-    SWORD_GLB, UI_FONT,
+    DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_GLB,
+    SKY_PMREM_EXR, SWORD_GLB, UI_FONT, skybox_uses_glb,
 };
 use crate::menu::video::{self, LoadingVideoStream};
 use crate::{AppState, UiFont};
@@ -44,6 +44,7 @@ pub struct LoadingAssetHandles {
     player_gltf: Option<Handle<Gltf>>,
     player_animation_gltfs: Vec<Handle<Gltf>>,
     sky_exr: Option<Handle<Image>>,
+    sky_gltf: Option<Handle<Gltf>>,
     sword_gltf: Option<Handle<Gltf>>,
     ui_font: Option<Handle<Font>>,
     jp_font: Option<Handle<Font>>,
@@ -165,7 +166,9 @@ fn setup_loading_screen(
         dragon_gltf: Some(asset_server.load(DRAGON_GLTF)),
         player_gltf: Some(asset_server.load(PLAYER_GLB)),
         player_animation_gltfs,
-        sky_exr: Some(asset_server.load(SKY_PMREM_EXR)),
+        // 空は skybox.glb があればGLB、なければEXRを読み込む。
+        sky_exr: (!skybox_uses_glb()).then(|| asset_server.load(SKY_PMREM_EXR)),
+        sky_gltf: skybox_uses_glb().then(|| asset_server.load(SKY_GLB)),
         sword_gltf: Some(asset_server.load(SWORD_GLB)),
         ui_font: Some(asset_server.load(UI_FONT)),
         jp_font: Some(asset_server.load(JP_FONT)),
@@ -291,6 +294,11 @@ fn check_asset_loading(
         .count();
     if let Some(ref handle) = asset_handles.sky_exr {
         if images.get(handle).is_some() {
+            loaded_count += 1;
+        }
+    }
+    if let Some(ref handle) = asset_handles.sky_gltf {
+        if gltfs.get(handle).is_some() {
             loaded_count += 1;
         }
     }

@@ -14,6 +14,10 @@ use avian3d::prelude::Position;
 pub const ICE_CONE_DAMAGE: i32 = 25;
 pub const ICE_CONE_DURATION: f32 = 1.5;
 pub const ICE_CONE_RANGE: f32 = 4.0;
+/// スキルBで召喚するクリスタルGLBのスケール。
+pub const ICE_CONE_CRYSTAL_SCALE: f32 = 1.0;
+/// スキルBのクリスタルをカメラの視線の先に出す距離。
+pub const ICE_CONE_SPAWN_DISTANCE: f32 = 5.0;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum PlayerSkillBind {
@@ -31,9 +35,8 @@ pub fn act_player_skill(
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
     mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
     dragon_query: Query<Entity, With<crate::gameplay::Dragon>>,
+    camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
@@ -101,14 +104,28 @@ pub fn act_player_skill(
             play_combat_ice(&sound_assets, &sound_settings, &audio);
             play_combat_wind_cut(&sound_assets, &sound_settings, &audio);
 
-            // プレイヤーの前方に氷の範囲攻撃をスポーン
-            spawn_ice_cone_attack(
-                &mut commands,
-                &mut meshes,
-                &mut materials,
-                &skill_transform,
-                player_entity,
-            );
+            // カメラの視線の少し先に氷の範囲攻撃をスポーンする。
+            // カメラが取れない場合はプレイヤー前方にフォールバック。
+            let ice_position = match camera_query.single() {
+                Ok(camera) => {
+                    // ピッチに関係なく水平方向へ一定距離出す。
+                    let forward = camera.forward();
+                    let flat_forward = Vec3::new(forward.x, 0.0, forward.z);
+                    let direction = if flat_forward.length_squared() > 1e-4 {
+                        flat_forward.normalize()
+                    } else {
+                        Vec3::Z
+                    };
+                    let camera_position = camera.translation();
+                    Vec3::new(
+                        camera_position.x + direction.x * ICE_CONE_SPAWN_DISTANCE,
+                        skill_transform.translation.y,
+                        camera_position.z + direction.z * ICE_CONE_SPAWN_DISTANCE,
+                    )
+                }
+                Err(_) => skill_transform.translation + skill_transform.forward() * 2.0,
+            };
+            spawn_ice_cone_attack(&mut commands, &asset_server, ice_position);
 
             character_data.skill_condition.skill_index = Some(2);
             character_data.skill_condition.time = 0.0;
@@ -222,16 +239,14 @@ pub struct IceConeAttack {
 }
 
 /// 見た目の範囲攻撃と、それに対応する時間制限付きダメージゾーンを生成する。
+/// 見た目は `3d/crystal/crystal.glb` のGLBオブジェクトを召喚する。
 pub fn spawn_ice_cone_attack(
     commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    player_transform: &Transform,
-    _owner: Entity,
+    asset_server: &Res<AssetServer>,
+    position: Vec3,
 ) {
-    // プレイヤーの前方方向を取得
-    let forward = player_transform.forward();
-    let position = player_transform.translation + forward * 2.0;
+    let crystal_scene =
+        asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF));
 
     // 氷の範囲を球コライダーとしてスポーン（円錐の簡略表現）
     // 射程：8.0ユニット、ダメージ：25
@@ -245,20 +260,12 @@ pub fn spawn_ice_cone_attack(
         },
         // ダメージは物理コリジョンではなく update_ice_cone_attacks の
         // ゾーンチェックで適用される。damage.rs の apply_zone_damage を参照。
-        Transform::from_translation(position),
+        Transform::from_translation(position).with_scale(Vec3::splat(ICE_CONE_CRYSTAL_SCALE)),
         GlobalTransform::default(),
+        WorldAssetRoot(crystal_scene),
         Collider::sphere(ICE_CONE_RANGE), // 直径8.0の範囲
         RigidBody::Static,
         GameplayEntity,
-        Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(16, 8))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.25, 0.8, 1.0, 0.28),
-            emissive: LinearRgba::rgb(0.05, 0.2, 0.35),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            ..default()
-        })),
     ));
 }
 
