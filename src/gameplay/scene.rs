@@ -492,15 +492,21 @@ pub fn initialize_player_collider(
         (With<Player>, Without<PlayerColliderInitialized>),
     >,
     visual_roots: Query<&Children, With<super::ik::PlayerVisualRoot>>,
+    mut visual_root_transforms: Query<
+        &mut Transform,
+        (With<super::ik::PlayerVisualRoot>, Without<Player>),
+    >,
     children_query: Query<&Children>,
     mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
     meshes: Res<Assets<Mesh>>,
 ) {
     for (player_entity, children, player_transform) in &players {
         let mut stack = Vec::new();
+        let mut visual_root_entity = None;
 
         for child in children.iter() {
             if let Ok(root_children) = visual_roots.get(child) {
+                visual_root_entity = Some(child);
                 stack.extend(root_children.iter());
             }
         }
@@ -554,11 +560,27 @@ pub fn initialize_player_collider(
             },
         ));
 
+        // メッシュ底面(足)をカプセル底面に合わせる。
+        // モデル原点はカプセル中心より上にあるため、この補正がないと
+        // 地面に立ったとき見た目の足が浮いて見える。
+        if let Some(visual_root) = visual_root_entity {
+            let mesh_bottom_relative = min_y - player_transform.translation.y;
+            let capsule_bottom_relative = -height * 0.5;
+            let float_offset = mesh_bottom_relative - capsule_bottom_relative;
+
+            if float_offset.abs() > 0.001
+                && let Ok(mut visual_transform) = visual_root_transforms.get_mut(visual_root)
+            {
+                visual_transform.translation.y -= float_offset;
+                info!("[Player] Aligned visual feet to capsule bottom by {float_offset:.3}");
+            }
+        }
+
         info!(
             "[Player] Collider initialized: model_height={:.3}, radius={:.3}, length={:.3}",
             height, radius, capsule_length
         );
-        info!(
+        debug!(
             "[Player collider debug] mesh_bottom_y={:.3} mesh_top_y={:.3} mesh_height={:.3} root_relative_bounds=[{:.3},{:.3}]",
             min_y,
             max_y,

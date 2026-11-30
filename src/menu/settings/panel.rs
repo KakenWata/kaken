@@ -3,6 +3,7 @@ use super::SettingsTab;
 use super::components::*;
 use crate::UiFont;
 use bevy::prelude::*;
+use bevy::ui::{Overflow, OverflowAxis, RelativeCursorPosition};
 
 fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
     TextFont {
@@ -230,6 +231,8 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
     parent
         .spawn((
             SettingsTabContent(SettingsTab::Developer),
+            DevScrollArea,
+            RelativeCursorPosition::default(),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
@@ -240,6 +243,10 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
+                overflow: Overflow {
+                    y: OverflowAxis::Scroll,
+                    ..Overflow::DEFAULT
+                },
                 ..default()
             },
         ))

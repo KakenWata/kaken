@@ -215,6 +215,7 @@ impl Plugin for GameplayPlugin {
                         crate::menu::settings::mouse_sensitivity_stepper_buttons,
                         crate::menu::settings::volume_stepper_buttons,
                         crate::menu::settings::ambient_brightness_stepper_buttons,
+                        crate::menu::settings::scroll_developer_tab,
                     ),
                     crate::menu::settings::keybind_buttons,
                     crate::menu::settings::keybind_capture,
@@ -235,6 +236,7 @@ impl Plugin for GameplayPlugin {
                 (
                     scene::follow_sky_dome,
                     map::update_terrain_debug_colors,
+                    map::update_map_collider_gizmo_lod,
                 )
                     .run_if(in_state(AppState::InGame)),
             )

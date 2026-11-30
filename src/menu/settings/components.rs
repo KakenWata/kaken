@@ -75,6 +75,10 @@ pub struct ColliderDebugToggleButton;
 #[derive(Component)]
 pub struct ColliderDebugToggleValueText;
 
+/// Dev タブのスクロール領域。ホイール入力で ScrollPosition を更新する。
+#[derive(Component)]
+pub struct DevScrollArea;
+
 #[derive(Component)]
 pub struct AmbientBrightnessDecreaseButton;
 

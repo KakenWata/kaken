@@ -26,6 +26,78 @@ pub struct MapColliderRoot;
 #[derive(Component)]
 pub(super) struct MapColliderSourceProcessed;
 
+/// Collider Debug のLOD制御用。スポーン時に実際のコライダー
+/// 三角形数を保持し、距離とポリゴン数でワイヤーフレーム/AABB/非表示を
+/// 切り替える。これがないと全メッシュの全三角形エッジを毎フレーム
+/// 描くことになり FPS が壊滅する。
+#[derive(Component)]
+pub(super) struct MapColliderGizmo {
+    triangles: u32,
+}
+
+/// カメラからこの距離より遠いマップコライダーは gizmo を描かない。
+const COLLIDER_GIZMO_CULL_DISTANCE: f32 = 30.0;
+/// ワイヤーフレームを描く最大距離。これより遠いコライダーは
+/// AABB ボックスだけにする。遠距離でも全エッジの線分生成コストは
+/// 変わらないので、距離で切ることが重要。
+const COLLIDER_GIZMO_WIREFRAME_DISTANCE: f32 = 18.0;
+/// この三角形数を超えるコライダーは近くてもワイヤーフレームではなく
+/// AABB のワイヤーフレームだけを描く。
+const COLLIDER_GIZMO_MAX_WIREFRAME_TRIS: u32 = 2000;
+const COLLIDER_GIZMO_WIREFRAME_COLOR: Color = Color::srgb(0.3, 0.9, 0.5);
+const COLLIDER_GIZMO_AABB_COLOR: Color = Color::srgba(0.3, 0.9, 0.5, 0.35);
+
+fn collider_triangle_count(collider: &Collider) -> u32 {
+    match collider.shape().as_typed_shape() {
+        avian3d::parry::shape::TypedShape::TriMesh(tri) => tri.indices().len() as u32,
+        _ => 0,
+    }
+}
+
+/// Collider Debug ON の間、マップコライダーの PhysicsGizmos 描画を
+/// 距離・ポリゴン数で削減する。DebugRender の色フィールドを直接
+/// 更新するのでコンポーネントの付け外しは不要。
+pub(super) fn update_map_collider_gizmo_lod(
+    settings: Res<GameSettings>,
+    camera: Query<&GlobalTransform, With<Camera3d>>,
+    mut colliders: Query<(&ColliderAabb, &MapColliderGizmo, &mut DebugRender)>,
+) {
+    if !settings.show_collider_debug {
+        return;
+    }
+    let Ok(camera) = camera.single() else {
+        return;
+    };
+    let cam_pos = camera.translation();
+
+    for (aabb, gizmo, mut debug_render) in &mut colliders {
+        // AABB 上のカメラに最も近い点までの距離でカリング判定する。
+        let closest = Vec3::new(
+            cam_pos.x.clamp(aabb.min.x, aabb.max.x),
+            cam_pos.y.clamp(aabb.min.y, aabb.max.y),
+            cam_pos.z.clamp(aabb.min.z, aabb.max.z),
+        );
+        let distance = cam_pos.distance(closest);
+
+        let (collider_color, aabb_color) = if distance > COLLIDER_GIZMO_CULL_DISTANCE {
+            (None, None)
+        } else if distance > COLLIDER_GIZMO_WIREFRAME_DISTANCE
+            || gizmo.triangles > COLLIDER_GIZMO_MAX_WIREFRAME_TRIS
+        {
+            (None, Some(COLLIDER_GIZMO_AABB_COLOR))
+        } else {
+            (Some(COLLIDER_GIZMO_WIREFRAME_COLOR), None)
+        };
+
+        if debug_render.collider_color != collider_color {
+            debug_render.collider_color = collider_color;
+        }
+        if debug_render.aabb_color != aabb_color {
+            debug_render.aabb_color = aabb_color;
+        }
+    }
+}
+
 pub(super) fn is_floor(name: &Name) -> bool {
     let n = name.as_str();
     // grass_cardは当たり判定を無効化
@@ -120,10 +192,18 @@ fn orient_floor_trimesh_up(vertices: &[Vec3], indices: &mut Vec<[u32; 3]>) -> (b
 
 /// 高密度な地面メッシュを高さ場グリッドにリサンプルする際の
 /// 目標セル数(総セル数の平方根ではなくセル総数)。
-const FLOOR_HEIGHTFIELD_TARGET_CELLS: usize = 1600;
+/// 粗すぎるとセル境界の折れ目にカプセルが引っかかり、
+/// めり込み回復と減速が起きる。3600セル(一辺約60)で
+/// 実用上十分な滑らかさを確保しつつ元メッシュの1/5〜1/7に抑える。
+const FLOOR_HEIGHTFIELD_TARGET_CELLS: usize = 3600;
 /// この三角形数を超える床メッシュだけ簡略化する。
 /// 小さいメッシュ(600〜700枚)はそのままの方が形状を保てる。
 const FLOOR_HEIGHTFIELD_MIN_SOURCE_TRIS: usize = 4000;
+/// NaNセルを近傍高さで補完する最大距離(グリッドセル数)。
+/// 三角形の隙間やメッシュ境界の小さな穴だけを塞ぎ、
+/// 島の輪郭外や大きな窪みは穴のまま残す。遠くまで埋めると
+/// 見た目に地面がない場所へ透明な床が生成されてしまう。
+const FLOOR_HEIGHTFIELD_MAX_FILL_RADIUS: usize = 2;
 
 /// 上向き三角形の高さをXZ一様グリッドにラスタライズし、
 /// 各グリッド頂点で最大高さを採用した高さ場メッシュを生成する。
@@ -217,18 +297,62 @@ fn simplify_floor_heightfield(
         }
     }
 
-    // 未カバーのグリッド頂点(NaN)を近傍の有効値で補完する。
-    // 三角形の隙間や境界で穴が空くとプレイヤーがすり抜けるため、
-    // 最大値を採用して床面を連続させる。
-    let mut filled_any = true;
-    let mut fill_passes = 0usize;
-    while filled_any && fill_passes < nx.max(nz) {
-        filled_any = false;
-        fill_passes += 1;
+    // NaNセルのうちグリッド外周へ連結するもの(外部)を塗り分ける。
+    // 外部は島の輪郭外などメッシュが存在しない領域なので、
+    // 絶対に高さを補完してはいけない。補完すると見た目に
+    // 地面がない場所へコライダーがはみ出す。
+    let mut exterior = vec![false; nx * nz];
+    let mut stack: Vec<usize> = Vec::new();
+    for i in 0..nx {
+        for &index in &[i, (nz - 1) * nx + i] {
+            if heights[index].is_nan() && !exterior[index] {
+                exterior[index] = true;
+                stack.push(index);
+            }
+        }
+    }
+    for j in 0..nz {
+        for &index in &[j * nx, j * nx + nx - 1] {
+            if heights[index].is_nan() && !exterior[index] {
+                exterior[index] = true;
+                stack.push(index);
+            }
+        }
+    }
+    while let Some(index) = stack.pop() {
+        let i = index % nx;
+        let j = index / nx;
+        for (di, dj) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+            let ni = i as isize + di;
+            let nj = j as isize + dj;
+            if ni < 0 || nj < 0 || ni >= nx as isize || nj >= nz as isize {
+                continue;
+            }
+            let neighbor = nj as usize * nx + ni as usize;
+            if heights[neighbor].is_nan() && !exterior[neighbor] {
+                exterior[neighbor] = true;
+                stack.push(neighbor);
+            }
+        }
+    }
+
+    // 内部に閉じたNaN(小さな隙間・ピンホール)だけを近傍の
+    // 有効値で補完する。三角形の隙間でプレイヤーがすり抜けるのを
+    // 防ぐため最大値を採用する。
+    // 各パスでスナップショットを取るのが重要: インプレース更新だと
+    // 1パスの走査中に埋めたセルがさらに隣を埋める連鎖が起き、
+    // グリッド全域が埋まってしまう。パス数を距離制限とし、
+    // カバー済み領域から FLOOR_HEIGHTFIELD_MAX_FILL_RADIUS セル
+    // より遠い場所は穴のまま残す。
+    // 外部(exterior)のセルは対象外なので輪郭の外側には広がらない。
+    let mut frontier = heights.clone();
+    for _ in 0..FLOOR_HEIGHTFIELD_MAX_FILL_RADIUS {
+        let mut next = frontier.clone();
+        let mut filled_any = false;
         for j in 0..nz {
             for i in 0..nx {
                 let index = j * nx + i;
-                if !heights[index].is_nan() {
+                if !frontier[index].is_nan() || exterior[index] {
                     continue;
                 }
                 let mut best = f32::NAN;
@@ -238,17 +362,69 @@ fn simplify_floor_heightfield(
                     if ni < 0 || nj < 0 || ni >= nx as isize || nj >= nz as isize {
                         continue;
                     }
-                    let h = heights[nj as usize * nx + ni as usize];
-                    if !h.is_nan() && (best.is_nan() || h > best) {
+                    let neighbor = nj as usize * nx + ni as usize;
+                    let h = frontier[neighbor];
+                    if !h.is_nan() && !exterior[neighbor] && (best.is_nan() || h > best) {
                         best = h;
                     }
                 }
                 if !best.is_nan() {
-                    heights[index] = best;
+                    next[index] = best;
                     filled_any = true;
                 }
             }
         }
+        frontier = next;
+        if !filled_any {
+            break;
+        }
+    }
+    heights = frontier;
+
+    // 高さ場の微細な凹凸を平滑化する。各セルは平面なので、頂点高さの
+    // 凹凸がそのままファセットの傾斜角になり、傾いた接触法線が
+    // カプセルの水平速度を毎ステップ削る(ダッシュ減速・めり込み回復の
+    // 原因)。セル1枚分の波長を持つ凹凸だけを減衰させ、地形の
+    // マクロな起伏は保つ。NaNセル(穴・外部)は対象外で、
+    // 平滑化によって新たに有効化されることもない。
+    for _ in 0..2 {
+        let mut smoothed = heights.clone();
+        for j in 0..nz {
+            for i in 0..nx {
+                let index = j * nx + i;
+                if heights[index].is_nan() || exterior[index] {
+                    continue;
+                }
+                // バイノミアル重み: 中心4・辺2・角1。
+                // 有効な隣接(非NaN・非外部)の重み合計で正規化する。
+                let mut weighted = 0.0f32;
+                let mut weight_sum = 0.0f32;
+                for dj in -1isize..=1 {
+                    for di in -1isize..=1 {
+                        let ni = i as isize + di;
+                        let nj = j as isize + dj;
+                        if ni < 0 || nj < 0 || ni >= nx as isize || nj >= nz as isize {
+                            continue;
+                        }
+                        let neighbor = nj as usize * nx + ni as usize;
+                        if heights[neighbor].is_nan() || exterior[neighbor] {
+                            continue;
+                        }
+                        let w = match (di == 0, dj == 0) {
+                            (true, true) => 4.0,
+                            (true, false) | (false, true) => 2.0,
+                            _ => 1.0,
+                        };
+                        weighted += heights[neighbor] * w;
+                        weight_sum += w;
+                    }
+                }
+                if weight_sum > 0.0 {
+                    smoothed[index] = weighted / weight_sum;
+                }
+            }
+        }
+        heights = smoothed;
     }
 
     // それでも大半が未カバーなら高さ場として成立していないので
@@ -321,9 +497,43 @@ fn simplify_floor_heightfield(
             };
 
             if valid_count == 4 {
-                // 対角を共有する2枚: (0,1,3) と (0,3,2)
-                emit([0, 1, 3], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
-                emit([0, 3, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                // 対角の選び方でセル内の折れ目(クリース)が変わる。
+                // 固定対角だと稜線とグリッドが交差する場所に規則的な
+                // 折れ目ができ、カプセル底面がその溝に楔状に食い込んで
+                // めり込み回復と減速を繰り返す。2つの対角分割のうち
+                // 2枚の三角形の法線が最も揃う方をセルごとに採用する。
+                let corner_pos = |corner: usize| -> Vec3 {
+                    let grid_index = corner_grid_index(corner, i, j);
+                    Vec3::new(
+                        min.x + (grid_index % nx) as f32 * cell,
+                        heights[grid_index],
+                        min.y + (grid_index / nx) as f32 * cell,
+                    )
+                };
+                let p = [
+                    corner_pos(0),
+                    corner_pos(1),
+                    corner_pos(2),
+                    corner_pos(3),
+                ];
+                // 上向きに揃えた単位法線を返す(emitの巻き順補正と同じ向き)。
+                let up_normal = |a: Vec3, b: Vec3, c: Vec3| {
+                    let mut n = (b - a).cross(c - a);
+                    if n.y < 0.0 {
+                        n = -n;
+                    }
+                    n.normalize_or_zero()
+                };
+                // 対角1-3: (0,1,3)+(0,3,2) / 対角0-2: (0,1,2)+(1,3,2)
+                let score_a = up_normal(p[0], p[1], p[3]).dot(up_normal(p[0], p[3], p[2]));
+                let score_b = up_normal(p[0], p[1], p[2]).dot(up_normal(p[1], p[3], p[2]));
+                if score_a >= score_b {
+                    emit([0, 1, 3], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                    emit([0, 3, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                } else {
+                    emit([0, 1, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                    emit([1, 3, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                }
             } else {
                 emit(
                     [valid_corners[0], valid_corners[1], valid_corners[2]],
@@ -390,10 +600,30 @@ fn build_mesh_collider(
         (vertices, indices)
     };
 
-    let collider_result = if is_floor(name) {
-        Collider::try_trimesh_with_config(vertices, indices, TrimeshFlags::FIX_INTERNAL_EDGES)
-    } else {
-        Collider::try_trimesh(vertices, indices)
+    // FIX_INTERNAL_EDGES は内部エッジの偽の接触法線を補正し、
+    // 平らな面での微小な段差・バンプを消す。床だけでなく岩・壁・
+    // 装飾メッシュにも適用しないと、それらの上で走った時に
+    // カプセルの水平速度が削られて移動が遅くなる。
+    // 失敗時のフォールバック用に頂点・インデックスを複製しておく
+    // (ロード時1回きりのコスト)。
+    let fallback_vertices = vertices.clone();
+    let fallback_indices = indices.clone();
+    let collider_result = Collider::try_trimesh_with_config(
+        vertices,
+        indices,
+        TrimeshFlags::FIX_INTERNAL_EDGES,
+    );
+    let collider_result = match collider_result {
+        Ok(collider) => Ok(collider),
+        Err(with_config_error) => {
+            // FIX_INTERNAL_EDGES は有向メッシュを前提とするため、
+            // 非多様体・開いたメッシュで失敗することがある。
+            // その場合は従来の trimesh にフォールバックする。
+            warn!(
+                "[Map collider] FIX_INTERNAL_EDGES failed for {name}: {with_config_error:?}, falling back to plain trimesh"
+            );
+            Collider::try_trimesh(fallback_vertices, fallback_indices)
+        }
     };
 
     match collider_result {
@@ -703,6 +933,7 @@ pub(super) fn manage_map_proximity_colliders(
 
         commands.entity(entity).insert(MapColliderSourceProcessed);
         let collider_name = Name::new(name.as_str().to_owned());
+        let gizmo_triangles = collider_triangle_count(&collider);
         commands.spawn((
             collider,
             RigidBody::Static,
@@ -710,9 +941,15 @@ pub(super) fn manage_map_proximity_colliders(
             GlobalTransform::default(),
             ChildOf(collider_scene.0),
             collider_name,
+            MapColliderGizmo {
+                triangles: gizmo_triangles,
+            },
+            // LODシステムが距離に応じて collider_color/aabb_color を
+            // 更新する。初期状態は全て非表示。
+            DebugRender::none(),
         ));
         if is_floor(name) {
-            info!(
+            debug!(
                 "[Map collider] Ready floor={name} source_triangles={triangle_count} retained={} removed_internal_or_downward={removed_floor_triangles} local_y=[{:.3},{:.3}] winding_flipped={flipped_floor_winding}",
                 triangle_count - removed_floor_triangles,
                 bounds.0.y,
@@ -751,8 +988,10 @@ mod tests {
 
     #[test]
     fn floor_heightfield_simplification_reduces_dense_mesh() {
-        // 71x71グリッド = 10080三角形のうねり地形を生成する。
-        let n = 71usize;
+        // 101x101グリッド = 20000三角形のうねり地形を生成する。
+        // TARGET_CELLS=3600 では出力が入力の半分を切る必要があるため、
+        // 実際のマップメッシュ(1.3万〜1.9万枚)と同程度の密度にする。
+        let n = 101usize;
         let mut vertices = Vec::with_capacity(n * n);
         let mut indices = Vec::with_capacity((n - 1) * (n - 1) * 2);
         for j in 0..n {
@@ -788,17 +1027,17 @@ mod tests {
         // 高さは0のまま保たれる。
         let mut flat_vertices = Vec::new();
         let mut flat_indices = Vec::new();
-        for j in 0..71usize {
-            for i in 0..71usize {
+        for j in 0..101usize {
+            for i in 0..101usize {
                 flat_vertices.push(Vec3::new(i as f32 * 0.5, 0.0, j as f32 * 0.5));
             }
         }
-        for j in 0..70usize {
-            for i in 0..70usize {
-                let a = (j * 71 + i) as u32;
-                let b = (j * 71 + i + 1) as u32;
-                let c = ((j + 1) * 71 + i) as u32;
-                let d = ((j + 1) * 71 + i + 1) as u32;
+        for j in 0..100usize {
+            for i in 0..100usize {
+                let a = (j * 101 + i) as u32;
+                let b = (j * 101 + i + 1) as u32;
+                let c = ((j + 1) * 101 + i) as u32;
+                let d = ((j + 1) * 101 + i + 1) as u32;
                 flat_indices.push([a, d, b]);
                 flat_indices.push([a, c, d]);
             }
@@ -809,6 +1048,99 @@ mod tests {
                 .expect("flat dense mesh should also simplify");
         assert!(flat_out_indices.len() < flat_indices.len());
         assert!(flat_out_vertices.iter().all(|v| v.y == 0.0));
+    }
+
+    #[test]
+    fn floor_heightfield_preserves_large_holes() {
+        // 中央に大きな穴のある101x101グリッド(穴の三角形は生成しない)。
+        // 高さ場簡略化後も穴は残り、見た目に地面がない場所へ
+        // コライダーが生成されないことを確認する。
+        let n = 101usize;
+        let mut vertices = Vec::with_capacity(n * n);
+        let mut indices = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                vertices.push(Vec3::new(i as f32 * 0.5, 0.0, j as f32 * 0.5));
+            }
+        }
+        for j in 0..n - 1 {
+            for i in 0..n - 1 {
+                // セル(20..80)を穴にする(x,z = 10..40 の30m四方)。
+                if (20..80).contains(&i) && (20..80).contains(&j) {
+                    continue;
+                }
+                let a = (j * n + i) as u32;
+                let b = (j * n + i + 1) as u32;
+                let c = ((j + 1) * n + i) as u32;
+                let d = ((j + 1) * n + i + 1) as u32;
+                indices.push([a, d, b]);
+                indices.push([a, c, d]);
+            }
+        }
+        assert!(indices.len() > FLOOR_HEIGHTFIELD_MIN_SOURCE_TRIS);
+
+        let (out_vertices, out_indices) =
+            simplify_floor_heightfield(&vertices, &indices).expect("holed floor should simplify");
+
+        // 穴の中心部(セル換算で十分内側)に頂点が残っていないこと。
+        // NaN補完は境界の数セルに限定されるため、穴の奥は未カバーのまま。
+        let hole_min = 20.0 * 0.5 + 3.0;
+        let hole_max = 80.0 * 0.5 - 3.0;
+        let offenders: Vec<_> = out_vertices
+            .iter()
+            .filter(|v| {
+                v.x > hole_min && v.x < hole_max && v.z > hole_min && v.z < hole_max
+            })
+            .collect();
+        assert!(
+            offenders.is_empty(),
+            "heightfield filled a hole that should stay open: {offenders:?} ({} total vertices)",
+            out_vertices.len()
+        );
+        assert!(!out_indices.is_empty());
+    }
+
+    #[test]
+    fn floor_heightfield_does_not_extend_beyond_mesh_edges() {
+        // 左半分だけに三角形がある101x101グリッド。
+        // 簡略化後の高さ場がメッシュの外側(右半分)へ
+        // はみ出したコライダーを生成しないことを確認する。
+        let n = 101usize;
+        let mut vertices = Vec::with_capacity(n * n);
+        let mut indices = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                vertices.push(Vec3::new(i as f32 * 0.5, 0.0, j as f32 * 0.5));
+            }
+        }
+        for j in 0..n - 1 {
+            for i in 0..n - 1 {
+                // x < 25.0 の領域だけ残す(セルindex 50 = x=25.0まで)。
+                if i >= 50 {
+                    continue;
+                }
+                let a = (j * n + i) as u32;
+                let b = (j * n + i + 1) as u32;
+                let c = ((j + 1) * n + i) as u32;
+                let d = ((j + 1) * n + i + 1) as u32;
+                indices.push([a, d, b]);
+                indices.push([a, c, d]);
+            }
+        }
+        assert!(indices.len() > FLOOR_HEIGHTFIELD_MIN_SOURCE_TRIS);
+
+        let (out_vertices, out_indices) =
+            simplify_floor_heightfield(&vertices, &indices).expect("half floor should simplify");
+
+        // メッシュ端(x=25.0)から大きく外れた頂点がないこと。
+        // セルサイズは 50/60≈0.833 なので、境界のセル1枚分の
+        // 誤差は許容し、それ以上のはみ出しを検出する。
+        assert!(
+            out_vertices.iter().all(|v| v.x <= 25.0 + 0.833 * 1.5),
+            "heightfield extended beyond the mesh edge: max_x={}",
+            out_vertices.iter().map(|v| v.x).fold(f32::MIN, f32::max)
+        );
+        assert!(!out_indices.is_empty());
     }
 
     #[test]

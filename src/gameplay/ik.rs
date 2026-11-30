@@ -206,7 +206,6 @@ pub fn update_foot_grounding(
         TransformHelper,
     )>,
     spatial_query: SpatialQuery,
-    mut gizmos: Gizmos,
     mut debug_timer: Local<Option<Timer>>,
 ) {
     if pause_menu.open {
@@ -321,65 +320,9 @@ pub fn update_foot_grounding(
         }
     }
 
-    if settings.show_ik_debug {
-        for (player_entity, player_transform, ik_state, collider_info) in &player_query {
-            let half_height = collider_info
-                .map(|info| info.half_height)
-                .unwrap_or(super::PLAYER_COLLIDER_HALF_HEIGHT);
-            let probe_start =
-                player_transform.translation - Vec3::Y * (half_height - PLAYER_GROUND_PROBE_START);
-            let probe_end = probe_start - Vec3::Y * PLAYER_GROUND_PROBE_DISTANCE;
-            let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-            let probe_hit = ray_debug::cast_ray(
-                &spatial_query,
-                probe_start,
-                Dir3::NEG_Y,
-                PLAYER_GROUND_PROBE_DISTANCE,
-                true,
-                &filter,
-            );
-            let probe_color = if ik_state.grounded && probe_hit.is_some() {
-                Color::srgb(0.1, 1.0, 0.2)
-            } else {
-                Color::srgb(1.0, 0.1, 0.1)
-            };
-            gizmos.line(probe_start, probe_end, probe_color);
-        }
-
-        for (_, _, ankle, toe, ground_y, gap, _) in &foot_debug {
-            let Some(ground_y) = ground_y else {
-                gizmos.line(
-                    *toe,
-                    *toe - Vec3::Y * FOOT_RAY_DISTANCE,
-                    Color::srgb(1.0, 0.1, 0.1),
-                );
-                continue;
-            };
-            let ground_point = Vec3::new(toe.x, *ground_y, toe.z);
-            let color = match gap {
-                Some(gap)
-                    if (*gap - FOOT_CONTACT_TARGET_DEPTH).abs()
-                        <= VISUAL_ROOT_CORRECTION_DEADZONE =>
-                {
-                    Color::srgb(0.1, 1.0, 0.2)
-                }
-                Some(gap) if *gap < FOOT_CONTACT_TARGET_DEPTH => Color::srgb(1.0, 0.5, 0.1),
-                _ => Color::srgb(0.2, 0.6, 1.0),
-            };
-            gizmos.line(*ankle, *toe, Color::srgb(0.2, 0.8, 1.0));
-            gizmos.line(*toe, ground_point, color);
-            gizmos.line(
-                ground_point - Vec3::X * 0.06,
-                ground_point + Vec3::X * 0.06,
-                color,
-            );
-            gizmos.line(
-                ground_point - Vec3::Z * 0.06,
-                ground_point + Vec3::Z * 0.06,
-                color,
-            );
-        }
-    }
+    // IK Ground Debug のプローブ/足の gizmo 描画は削除した。
+    // コライダーワイヤーフレームと紛らわしい緑の線が
+    // プレイヤーに追従して表示されるため。
 
     // 足のレイは診断専用。視覚ルート全体を平行移動してはいけない：
     // ごく小さなフレームごとの補正を積み重ねると、レイがアニメーションした
