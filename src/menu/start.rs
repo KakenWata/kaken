@@ -7,8 +7,8 @@ use super::settings::{
     settings_reset_button, settings_save_button,
     settings_tab_buttons, sync_ambient_brightness_label, sync_collider_debug_label,
     settings_toggle_button, color_strength_stepper_buttons, sync_generic_toggle_labels,
-    sync_settings_ui_labels, terrain_colors_toggle_button,
-    update_settings_content, volume_stepper_buttons,
+    sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
+    update_settings_content, volume_slider_interaction,
 };
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_ui_menu_decide};
 use crate::{AppState, UiFont};
@@ -84,7 +84,7 @@ impl Plugin for StartMenuPlugin {
                     fullscreen_toggle_button,
                     fov_stepper_buttons,
                     mouse_sensitivity_stepper_buttons,
-                    volume_stepper_buttons,
+                    (volume_slider_interaction, sync_volume_sliders).chain(),
                     keybind_buttons,
                     keybind_capture,
                     settings_reset_button,

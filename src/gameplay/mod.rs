@@ -241,7 +241,6 @@ impl Plugin for GameplayPlugin {
                     (
                         crate::menu::settings::fov_stepper_buttons,
                         crate::menu::settings::mouse_sensitivity_stepper_buttons,
-                        crate::menu::settings::volume_stepper_buttons,
                         crate::menu::settings::ambient_brightness_stepper_buttons,
                         crate::menu::settings::color_strength_stepper_buttons,
                         crate::menu::settings::scroll_developer_tab,
@@ -260,6 +259,11 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::sync_ambient_brightness_label,
                     crate::menu::settings::sync_collider_debug_label,
                     crate::menu::settings::sync_generic_toggle_labels,
+                    (
+                        crate::menu::settings::volume_slider_interaction,
+                        crate::menu::settings::sync_volume_sliders,
+                    )
+                        .chain(),
                 )
                     .run_if(in_state(AppState::InGame)),
             )

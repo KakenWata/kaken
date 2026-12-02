@@ -1,11 +1,13 @@
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
+pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 9;
+const FORMAT_VERSION: u32 = 10;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -17,7 +19,7 @@ const MOUSE_SENSITIVITY_DISPLAY_SCALE: f32 = 10_000.0;
 pub const VOLUME_MIN: f32 = 0.0;
 pub const VOLUME_MAX: f32 = 1.0;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct KeyBindings {
     pub forward: KeyCode,
     pub backward: KeyCode,
@@ -44,7 +46,7 @@ impl Default for KeyBindings {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
 pub enum GraphicsQuality {
     Low,
     Medium,
@@ -120,7 +122,7 @@ impl GraphicsQuality {
     }
 }
 
-#[derive(Resource, Clone, Debug, PartialEq)]
+#[derive(Resource, Clone, Debug, PartialEq, Reflect)]
 pub struct GameSettings {
     pub show_fps: bool,
     pub show_cooldown_debug: bool,
@@ -156,6 +158,8 @@ pub struct GameSettings {
     pub ssao_enabled: bool,
     /// ColorGrading のポスト彩度。1.0 が標準、>1 で色が濃くなる。
     pub color_strength: f32,
+    /// 環境音(草原の環境音など)の音量。
+    pub ambient_volume: f32,
 }
 
 impl Default for GameSettings {
@@ -186,6 +190,7 @@ impl Default for GameSettings {
             bloom_enabled: true,
             ssao_enabled: false,
             color_strength: 1.0,
+            ambient_volume: 1.0,
         }
     }
 }
@@ -257,6 +262,10 @@ pub fn settings_file_path() -> PathBuf {
     PathBuf::from(SETTINGS_FILE_NAME)
 }
 
+pub fn settings_ron_file_path() -> PathBuf {
+    PathBuf::from(SETTINGS_RON_FILE_NAME)
+}
+
 pub fn load_settings_from_path(path: &Path) -> GameSettings {
     match fs::File::open(path) {
         Ok(mut file) => {
@@ -270,16 +279,241 @@ pub fn load_settings_from_path(path: &Path) -> GameSettings {
     }
 }
 
+/// settings.ron(人間が編集できるテキスト形式)を優先し、
+/// 無い/壊れている場合はバイナリ settings.dat にフォールバックする。
 pub fn load_settings() -> GameSettings {
+    if let Ok(text) = fs::read_to_string(settings_ron_file_path()) {
+        if let Some(settings) = settings_from_ron(&text) {
+            return settings;
+        }
+    }
     load_settings_from_path(&settings_file_path())
 }
 
 pub fn save_settings(settings: &GameSettings) -> io::Result<()> {
     let bytes = serialize_settings(settings);
-    let path = settings_file_path();
-    let mut file = fs::File::create(path)?;
+    let mut file = fs::File::create(settings_file_path())?;
     file.write_all(&bytes)?;
+    // テキスト版はベストエフォート。失敗してもバイナリ保存は成功扱い。
+    if let Ok(text) = settings_to_ron(settings) {
+        let _ = fs::write(settings_ron_file_path(), text);
+    }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// settings.ron(テキスト形式)
+//
+// GameSettings を人間が編集できる RON 形式で読み書きする。
+// 全フィールドに serde(default) を付けているため、将来フィールドが
+// 増えても古いファイルは不足分がデフォルト値で読み込める。
+// KeyCode は名前文字列、GraphicsQuality は "Low"/"Medium"/"High"。
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct SettingsFileRepr {
+    show_fps: bool,
+    show_cooldown_debug: bool,
+    show_player_position: bool,
+    show_terrain_colors: bool,
+    show_ik_debug: bool,
+    show_ray_debug: bool,
+    show_collider_debug: bool,
+    fov_degrees: f32,
+    fullscreen: bool,
+    mouse_sensitivity: f32,
+    master_volume: f32,
+    bgm_volume: f32,
+    sfx_volume: f32,
+    ambient_volume: f32,
+    sound_enabled: bool,
+    graphics_quality: String,
+    key_bindings: KeyBindingsRepr,
+    debug_move_log: bool,
+    debug_step_up_log: bool,
+    show_inspector: bool,
+    show_contact_debug: bool,
+    show_velocity_debug: bool,
+    show_fps_graph: bool,
+    bloom_enabled: bool,
+    ssao_enabled: bool,
+    color_strength: f32,
+}
+
+impl Default for SettingsFileRepr {
+    fn default() -> Self {
+        let settings = GameSettings::default();
+        Self {
+            show_fps: settings.show_fps,
+            show_cooldown_debug: settings.show_cooldown_debug,
+            show_player_position: settings.show_player_position,
+            show_terrain_colors: settings.show_terrain_colors,
+            show_ik_debug: settings.show_ik_debug,
+            show_ray_debug: settings.show_ray_debug,
+            show_collider_debug: settings.show_collider_debug,
+            fov_degrees: settings.fov_degrees,
+            fullscreen: settings.fullscreen,
+            mouse_sensitivity: settings.mouse_sensitivity,
+            master_volume: settings.master_volume,
+            bgm_volume: settings.bgm_volume,
+            sfx_volume: settings.sfx_volume,
+            ambient_volume: settings.ambient_volume,
+            sound_enabled: settings.sound_enabled,
+            graphics_quality: settings.graphics_quality.label().to_string(),
+            key_bindings: KeyBindingsRepr::from(&settings.key_bindings),
+            debug_move_log: settings.debug_move_log,
+            debug_step_up_log: settings.debug_step_up_log,
+            show_inspector: settings.show_inspector,
+            show_contact_debug: settings.show_contact_debug,
+            show_velocity_debug: settings.show_velocity_debug,
+            show_fps_graph: settings.show_fps_graph,
+            bloom_enabled: settings.bloom_enabled,
+            ssao_enabled: settings.ssao_enabled,
+            color_strength: settings.color_strength,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct KeyBindingsRepr {
+    forward: String,
+    backward: String,
+    left: String,
+    right: String,
+    jump: String,
+    dash: String,
+    skill_primary: String,
+    skill_secondary: String,
+}
+
+impl Default for KeyBindingsRepr {
+    fn default() -> Self {
+        Self::from(&KeyBindings::default())
+    }
+}
+
+impl From<&KeyBindings> for KeyBindingsRepr {
+    fn from(bindings: &KeyBindings) -> Self {
+        Self {
+            forward: key_code_to_name(bindings.forward).to_string(),
+            backward: key_code_to_name(bindings.backward).to_string(),
+            left: key_code_to_name(bindings.left).to_string(),
+            right: key_code_to_name(bindings.right).to_string(),
+            jump: key_code_to_name(bindings.jump).to_string(),
+            dash: key_code_to_name(bindings.dash).to_string(),
+            skill_primary: key_code_to_name(bindings.skill_primary).to_string(),
+            skill_secondary: key_code_to_name(bindings.skill_secondary).to_string(),
+        }
+    }
+}
+
+fn quality_from_label(label: &str, fallback: GraphicsQuality) -> GraphicsQuality {
+    match label {
+        "Low" => GraphicsQuality::Low,
+        "Medium" => GraphicsQuality::Medium,
+        "High" => GraphicsQuality::High,
+        _ => fallback,
+    }
+}
+
+fn key_from_name(name: &str, fallback: KeyCode) -> KeyCode {
+    name_to_key_code(name).unwrap_or(fallback)
+}
+
+impl From<SettingsFileRepr> for GameSettings {
+    fn from(repr: SettingsFileRepr) -> Self {
+        let defaults = GameSettings::default();
+        let bindings = repr.key_bindings;
+        let default_bindings = KeyBindings::default();
+        GameSettings {
+            show_fps: repr.show_fps,
+            show_cooldown_debug: repr.show_cooldown_debug,
+            show_player_position: repr.show_player_position,
+            show_terrain_colors: repr.show_terrain_colors,
+            show_ik_debug: repr.show_ik_debug,
+            show_ray_debug: repr.show_ray_debug,
+            show_collider_debug: repr.show_collider_debug,
+            fov_degrees: sanitize_fov_degrees(repr.fov_degrees),
+            fullscreen: repr.fullscreen,
+            mouse_sensitivity: sanitize_mouse_sensitivity(repr.mouse_sensitivity),
+            master_volume: sanitize_volume(repr.master_volume),
+            bgm_volume: sanitize_volume(repr.bgm_volume),
+            sfx_volume: sanitize_volume(repr.sfx_volume),
+            ambient_volume: sanitize_volume(repr.ambient_volume),
+            sound_enabled: repr.sound_enabled,
+            graphics_quality: quality_from_label(&repr.graphics_quality, defaults.graphics_quality),
+            key_bindings: KeyBindings {
+                forward: key_from_name(&bindings.forward, default_bindings.forward),
+                backward: key_from_name(&bindings.backward, default_bindings.backward),
+                left: key_from_name(&bindings.left, default_bindings.left),
+                right: key_from_name(&bindings.right, default_bindings.right),
+                jump: key_from_name(&bindings.jump, default_bindings.jump),
+                dash: key_from_name(&bindings.dash, default_bindings.dash),
+                skill_primary: key_from_name(&bindings.skill_primary, default_bindings.skill_primary),
+                skill_secondary: key_from_name(
+                    &bindings.skill_secondary,
+                    default_bindings.skill_secondary,
+                ),
+            },
+            debug_move_log: repr.debug_move_log,
+            debug_step_up_log: repr.debug_step_up_log,
+            show_inspector: repr.show_inspector,
+            show_contact_debug: repr.show_contact_debug,
+            show_velocity_debug: repr.show_velocity_debug,
+            show_fps_graph: repr.show_fps_graph,
+            bloom_enabled: repr.bloom_enabled,
+            ssao_enabled: repr.ssao_enabled,
+            color_strength: sanitize_color_strength(repr.color_strength),
+        }
+    }
+}
+
+impl From<&GameSettings> for SettingsFileRepr {
+    fn from(settings: &GameSettings) -> Self {
+        Self {
+            show_fps: settings.show_fps,
+            show_cooldown_debug: settings.show_cooldown_debug,
+            show_player_position: settings.show_player_position,
+            show_terrain_colors: settings.show_terrain_colors,
+            show_ik_debug: settings.show_ik_debug,
+            show_ray_debug: settings.show_ray_debug,
+            show_collider_debug: settings.show_collider_debug,
+            fov_degrees: sanitize_fov_degrees(settings.fov_degrees),
+            fullscreen: settings.fullscreen,
+            mouse_sensitivity: sanitize_mouse_sensitivity(settings.mouse_sensitivity),
+            master_volume: sanitize_volume(settings.master_volume),
+            bgm_volume: sanitize_volume(settings.bgm_volume),
+            sfx_volume: sanitize_volume(settings.sfx_volume),
+            ambient_volume: sanitize_volume(settings.ambient_volume),
+            sound_enabled: settings.sound_enabled,
+            graphics_quality: settings.graphics_quality.label().to_string(),
+            key_bindings: KeyBindingsRepr::from(&settings.key_bindings),
+            debug_move_log: settings.debug_move_log,
+            debug_step_up_log: settings.debug_step_up_log,
+            show_inspector: settings.show_inspector,
+            show_contact_debug: settings.show_contact_debug,
+            show_velocity_debug: settings.show_velocity_debug,
+            show_fps_graph: settings.show_fps_graph,
+            bloom_enabled: settings.bloom_enabled,
+            ssao_enabled: settings.ssao_enabled,
+            color_strength: sanitize_color_strength(settings.color_strength),
+        }
+    }
+}
+
+/// GameSettings を RON テキストにシリアライズする。
+pub fn settings_to_ron(settings: &GameSettings) -> Result<String, ron::Error> {
+    let repr = SettingsFileRepr::from(settings);
+    ron::ser::to_string_pretty(&repr, ron::ser::PrettyConfig::default())
+}
+
+/// RON テキストを GameSettings にデシリアライズする。
+/// パース失敗時は None。数値はサニタイズ済みの値になる。
+pub fn settings_from_ron(text: &str) -> Option<GameSettings> {
+    let repr: SettingsFileRepr = ron::de::from_str(text).ok()?;
+    Some(GameSettings::from(repr))
 }
 
 pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
@@ -321,6 +555,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.bloom_enabled));
     bytes.push(u8::from(settings.ssao_enabled));
     write_f32(&mut bytes, sanitize_color_strength(settings.color_strength));
+    write_f32(&mut bytes, sanitize_volume(settings.ambient_volume));
     bytes
 }
 
@@ -443,6 +678,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.color_strength
     };
+    let ambient_volume = if version >= 10 {
+        read_f32(bytes, &mut cursor)
+            .map(sanitize_volume)
+            .unwrap_or(defaults.ambient_volume)
+    } else {
+        defaults.ambient_volume
+    };
 
     Some(GameSettings {
         show_fps,
@@ -470,6 +712,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         bloom_enabled,
         ssao_enabled,
         color_strength,
+        ambient_volume,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -720,6 +963,7 @@ mod tests {
             bloom_enabled: false,
             ssao_enabled: true,
             color_strength: 1.5,
+            ambient_volume: 0.6,
         };
 
         let bytes = serialize_settings(&settings);

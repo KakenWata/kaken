@@ -1,3 +1,4 @@
+use super::panel::{SLIDER_THUMB_SIZE, SLIDER_TRAVEL};
 use super::{
     DebugAmbientBrightness, GameSettings, KeyBindingAction, KeyRebindState, SettingsTab,
     components::*,
@@ -10,6 +11,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
+use bevy::ui_widgets::{SliderThumb, SliderValue};
 use bevy::window::{PrimaryWindow, WindowMode};
 
 fn key_for_action(settings: &GameSettings, action: KeyBindingAction) -> KeyCode {
@@ -631,87 +633,128 @@ pub fn mouse_sensitivity_stepper_buttons(
     }
 }
 
-pub fn volume_stepper_buttons(
-    mut settings: ResMut<GameSettings>,
-    mut master_dec: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<MasterVolumeDecreaseButton>,
-            With<Button>,
-        ),
-    >,
-    mut master_inc: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<MasterVolumeIncreaseButton>,
-            With<Button>,
-        ),
-    >,
-    mut bgm_dec: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<BgmVolumeDecreaseButton>,
-            With<Button>,
-        ),
-    >,
-    mut bgm_inc: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<BgmVolumeIncreaseButton>,
-            With<Button>,
-        ),
-    >,
-    mut sfx_dec: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<SfxVolumeDecreaseButton>,
-            With<Button>,
-        ),
-    >,
-    mut sfx_inc: Query<
-        &Interaction,
-        (
-            Changed<Interaction>,
-            With<SfxVolumeIncreaseButton>,
-            With<Button>,
-        ),
-    >,
+fn volume_slider_target_value(settings: &GameSettings, target: VolumeSliderTarget) -> f32 {
+    match target {
+        VolumeSliderTarget::Master => settings.master_volume,
+        VolumeSliderTarget::Bgm => settings.bgm_volume,
+        VolumeSliderTarget::Sfx => settings.sfx_volume,
+        VolumeSliderTarget::Ambience => settings.ambient_volume,
+    }
+}
+
+fn set_volume_slider_target_value(
+    settings: &mut GameSettings,
+    target: VolumeSliderTarget,
+    value: f32,
 ) {
-    for interaction in &mut master_dec {
-        if *interaction == Interaction::Pressed {
-            settings.master_volume = sanitize_volume(settings.master_volume - 0.1);
+    let value = sanitize_volume(value);
+    match target {
+        VolumeSliderTarget::Master => settings.master_volume = value,
+        VolumeSliderTarget::Bgm => settings.bgm_volume = value,
+        VolumeSliderTarget::Sfx => settings.sfx_volume = value,
+        VolumeSliderTarget::Ambience => settings.ambient_volume = value,
+    }
+}
+
+/// スライダーのドラッグ/トラッククリックで変化した SliderValue を
+/// GameSettings へ書き戻し、つまみとフィルの見た目を更新する。
+/// GameSettings→スライダー方向は sync_volume_sliders が担当し、
+/// 値が同じ場合は書き戻さないため変更検知ループにはならない。
+pub fn volume_slider_interaction(
+    mut settings: ResMut<GameSettings>,
+    sliders: Query<(&VolumeSlider, &SliderValue, &Children), Changed<SliderValue>>,
+    mut parts: Query<(&mut Node, Has<VolumeSliderFill>, Has<SliderThumb>)>,
+    mut texts: Query<(&VolumeSliderValueText, &mut Text)>,
+) {
+    for (slider, value, children) in &sliders {
+        let target = slider.0;
+        let value = sanitize_volume(value.0);
+        if (volume_slider_target_value(&settings, target) - value).abs() > f32::EPSILON {
+            set_volume_slider_target_value(&mut settings, target, value);
+        }
+
+        // フィルはつまみ中心まで、つまみはトラック左端基準でトラベル位置。
+        let fill_width = value * SLIDER_TRAVEL + SLIDER_THUMB_SIZE * 0.5;
+        let thumb_left = value * SLIDER_TRAVEL;
+        for child in children.iter() {
+            if let Ok((mut node, is_fill, is_thumb)) = parts.get_mut(child) {
+                if is_fill {
+                    node.width = Val::Px(fill_width);
+                } else if is_thumb {
+                    node.left = Val::Px(thumb_left);
+                }
+            }
         }
     }
-    for interaction in &mut master_inc {
-        if *interaction == Interaction::Pressed {
-            settings.master_volume = sanitize_volume(settings.master_volume + 0.1);
+
+    // 値テキストはスライダー変化時にまとめて更新する。
+    for (marker, mut text) in &mut texts {
+        **text = volume_percent(volume_slider_target_value(&settings, marker.0));
+    }
+}
+
+/// GameSettings が外部要因(ron ホットリロード・Inspector・リセット・
+/// パネル再表示)で変わったとき、スライダーの値と表示テキストへ反映する。
+/// SliderValue は immutable コンポーネントなので Commands で置き換える。
+pub fn sync_volume_sliders(
+    settings: Res<GameSettings>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
+    added_sliders: Query<(), Added<VolumeSlider>>,
+    sliders: Query<(Entity, &VolumeSlider, &SliderValue)>,
+    mut texts: Query<(&VolumeSliderValueText, &mut Text)>,
+    mut commands: Commands,
+) {
+    if !settings.is_changed() && panel_visibility.is_empty() && added_sliders.is_empty() {
+        return;
+    }
+
+    for (entity, slider, value) in &sliders {
+        let target_value = sanitize_volume(volume_slider_target_value(&settings, slider.0));
+        if (value.0 - target_value).abs() > f32::EPSILON {
+            commands.entity(entity).insert(SliderValue(target_value));
         }
     }
-    for interaction in &mut bgm_dec {
-        if *interaction == Interaction::Pressed {
-            settings.bgm_volume = sanitize_volume(settings.bgm_volume - 0.1);
-        }
+    for (marker, mut text) in &mut texts {
+        **text = volume_percent(volume_slider_target_value(&settings, marker.0));
     }
-    for interaction in &mut bgm_inc {
-        if *interaction == Interaction::Pressed {
-            settings.bgm_volume = sanitize_volume(settings.bgm_volume + 0.1);
-        }
+}
+
+/// [一時診断] Pointer<Press> がどのエンティティに届くかをログ出力する。
+pub fn slider_pointer_probe(
+    press: On<bevy::picking::events::Pointer<bevy::picking::events::Press>>,
+    q_slider: Query<(), With<VolumeSlider>>,
+    q_button: Query<(), With<Button>>,
+) {
+    let is_slider = q_slider.contains(press.entity);
+    let is_button = q_button.contains(press.entity);
+    if is_slider || is_button {
+        info!(
+            "[SliderProbe] Press entity={:?} slider={} button={}",
+            press.entity, is_slider, is_button
+        );
     }
-    for interaction in &mut sfx_dec {
-        if *interaction == Interaction::Pressed {
-            settings.sfx_volume = sanitize_volume(settings.sfx_volume - 0.1);
-        }
+}
+
+/// [一時診断] SliderValue の変更をログ出力する。
+pub fn slider_value_probe(
+    q: Query<(Entity, &VolumeSlider, &SliderValue), Changed<SliderValue>>,
+) {
+    for (entity, slider, value) in &q {
+        info!(
+            "[SliderProbe] SliderValue changed: entity={:?} target={:?} value={}",
+            entity, slider.0, value.0
+        );
     }
-    for interaction in &mut sfx_inc {
-        if *interaction == Interaction::Pressed {
-            settings.sfx_volume = sanitize_volume(settings.sfx_volume + 0.1);
-        }
-    }
+}
+
+/// [一時診断] ValueChange<f32> イベントをログ出力する。
+pub fn slider_value_change_probe(
+    event: On<bevy::ui_widgets::ValueChange<f32>>,
+) {
+    info!(
+        "[SliderProbe] ValueChange source={:?} value={} final={}",
+        event.source, event.value, event.is_final
+    );
 }
 
 pub fn keybind_buttons(
@@ -827,9 +870,6 @@ pub fn sync_settings_ui_labels(
         Option<&FullscreenToggleValueText>,
         Option<&FovValueText>,
         Option<&MouseSensValueText>,
-        Option<&MasterVolumeValueText>,
-        Option<&BgmVolumeValueText>,
-        Option<&SfxVolumeValueText>,
         Option<&KeybindValueText>,
     )>,
 ) {
@@ -865,9 +905,6 @@ pub fn sync_settings_ui_labels(
     let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = settings.mouse_sensitivity_display_value().to_string();
-    let master_label = volume_percent(settings.master_volume);
-    let bgm_label = volume_percent(settings.bgm_volume);
-    let sfx_label = volume_percent(settings.sfx_volume);
 
     for (
         mut text,
@@ -881,9 +918,6 @@ pub fn sync_settings_ui_labels(
         fullscreen,
         fov,
         mouse,
-        master,
-        bgm,
-        sfx,
         keybind,
     ) in &mut query
     {
@@ -907,12 +941,6 @@ pub fn sync_settings_ui_labels(
             **text = fov_label.clone();
         } else if mouse.is_some() {
             **text = mouse_label.clone();
-        } else if master.is_some() {
-            **text = master_label.clone();
-        } else if bgm.is_some() {
-            **text = bgm_label.clone();
-        } else if sfx.is_some() {
-            **text = sfx_label.clone();
         } else if let Some(action) = keybind {
             **text = if rebind_state.waiting == Some(action.0) {
                 "Press key...".to_string()

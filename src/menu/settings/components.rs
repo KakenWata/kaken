@@ -176,32 +176,26 @@ pub struct MouseSensIncreaseButton;
 #[derive(Component)]
 pub struct MouseSensValueText;
 
-#[derive(Component)]
-pub struct MasterVolumeDecreaseButton;
+/// 音量スライダーが制御する対象。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VolumeSliderTarget {
+    Master,
+    Bgm,
+    Sfx,
+    Ambience,
+}
 
+/// bevy_ui_widgets::Slider を持つトラック要素。
 #[derive(Component)]
-pub struct MasterVolumeIncreaseButton;
+pub struct VolumeSlider(pub VolumeSliderTarget);
 
+/// スライダーの塗りつぶし部分。
 #[derive(Component)]
-pub struct MasterVolumeValueText;
+pub struct VolumeSliderFill(pub VolumeSliderTarget);
 
+/// スライダー横に表示する現在値テキスト。
 #[derive(Component)]
-pub struct BgmVolumeDecreaseButton;
-
-#[derive(Component)]
-pub struct BgmVolumeIncreaseButton;
-
-#[derive(Component)]
-pub struct BgmVolumeValueText;
-
-#[derive(Component)]
-pub struct SfxVolumeDecreaseButton;
-
-#[derive(Component)]
-pub struct SfxVolumeIncreaseButton;
-
-#[derive(Component)]
-pub struct SfxVolumeValueText;
+pub struct VolumeSliderValueText(pub VolumeSliderTarget);
 
 #[derive(Component)]
 pub struct KeybindButton(pub super::KeyBindingAction);
@@ -294,15 +288,6 @@ impl_default_marker!(
     MouseSensDecreaseButton,
     MouseSensIncreaseButton,
     MouseSensValueText,
-    MasterVolumeDecreaseButton,
-    MasterVolumeIncreaseButton,
-    MasterVolumeValueText,
-    BgmVolumeDecreaseButton,
-    BgmVolumeIncreaseButton,
-    BgmVolumeValueText,
-    SfxVolumeDecreaseButton,
-    SfxVolumeIncreaseButton,
-    SfxVolumeValueText,
     PlayerPositionToggleButton,
     PlayerPositionToggleValueText,
     TerrainColorsToggleButton,

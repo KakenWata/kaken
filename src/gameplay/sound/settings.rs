@@ -22,6 +22,7 @@ pub struct SoundSettings {
     pub master_volume: f32,
     pub sfx_volume: f32,
     pub music_volume: f32,
+    pub ambient_volume: f32,
     pub enabled: bool,
 }
 
@@ -33,6 +34,7 @@ impl SoundSettings {
             master_volume: settings.master_volume,
             sfx_volume: settings.master_volume * settings.sfx_volume,
             music_volume: settings.master_volume * settings.bgm_volume,
+            ambient_volume: settings.master_volume * settings.ambient_volume,
             enabled: settings.sound_enabled,
         }
     }
@@ -41,6 +43,7 @@ impl SoundSettings {
         self.master_volume = settings.master_volume;
         self.sfx_volume = settings.master_volume * settings.sfx_volume;
         self.music_volume = settings.master_volume * settings.bgm_volume;
+        self.ambient_volume = settings.master_volume * settings.ambient_volume;
         self.enabled = settings.sound_enabled;
     }
 
@@ -50,6 +53,10 @@ impl SoundSettings {
 
     pub fn music_volume_decibels(&self) -> f32 {
         volume_amplitude_to_decibels(self.music_volume)
+    }
+
+    pub fn ambient_volume_decibels(&self) -> f32 {
+        volume_amplitude_to_decibels(self.ambient_volume)
     }
 }
 

@@ -4,6 +4,9 @@ use super::components::*;
 use crate::UiFont;
 use bevy::prelude::*;
 use bevy::ui::{Overflow, OverflowAxis, RelativeCursorPosition};
+use bevy::ui_widgets::{
+    Slider, SliderOrientation, SliderPrecision, SliderStep, SliderThumb, TrackClick,
+};
 
 fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
     TextFont {
@@ -183,21 +186,26 @@ fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
             },
         ))
         .with_children(|content| {
-            content.spawn(stepper_row::<
-                MasterVolumeDecreaseButton,
-                MasterVolumeIncreaseButton,
-                MasterVolumeValueText,
-            >("Master Volume", "100%", ui_font));
-            content.spawn(stepper_row::<
-                BgmVolumeDecreaseButton,
-                BgmVolumeIncreaseButton,
-                BgmVolumeValueText,
-            >("BGM Volume", "100%", ui_font));
-            content.spawn(stepper_row::<
-                SfxVolumeDecreaseButton,
-                SfxVolumeIncreaseButton,
-                SfxVolumeValueText,
-            >("SFX Volume", "100%", ui_font));
+            content.spawn(volume_slider_row(
+                VolumeSliderTarget::Master,
+                "Master Volume",
+                ui_font,
+            ));
+            content.spawn(volume_slider_row(
+                VolumeSliderTarget::Bgm,
+                "BGM Volume",
+                ui_font,
+            ));
+            content.spawn(volume_slider_row(
+                VolumeSliderTarget::Sfx,
+                "SFX Volume",
+                ui_font,
+            ));
+            content.spawn(volume_slider_row(
+                VolumeSliderTarget::Ambience,
+                "Ambience Volume",
+                ui_font,
+            ));
         });
 }
 
@@ -509,6 +517,107 @@ fn generic_toggle_row(
                 Text::new("Off"),
                 f(20.0),
                 TextColor(Color::srgb(0.65, 0.75, 0.95)),
+            ),
+        ],
+    )
+}
+
+/// 音量スライダーのトラック幅・つまみサイズ。
+/// handlers.rs の同期システムと共有するため pub。
+pub const SLIDER_TRACK_WIDTH: f32 = 160.0;
+pub const SLIDER_TRACK_HEIGHT: f32 = 14.0;
+pub const SLIDER_THUMB_SIZE: f32 = 16.0;
+/// つまみがトラック内を動ける距離(トラック幅 - つまみ幅)。
+pub const SLIDER_TRAVEL: f32 = SLIDER_TRACK_WIDTH - SLIDER_THUMB_SIZE;
+
+fn volume_slider_row(
+    target: VolumeSliderTarget,
+    label: &str,
+    ui_font: &UiFont,
+) -> impl Bundle {
+    let f = |s| text_font(s, ui_font);
+    (
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(36.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        children![
+            (
+                Text::new(label),
+                f(20.0),
+                TextColor(Color::srgb(0.85, 0.85, 0.9)),
+            ),
+            (
+                Node {
+                    column_gap: Val::Px(10.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![
+                    (
+                        VolumeSlider(target),
+                        Slider {
+                            track_click: TrackClick::Snap,
+                            orientation: SliderOrientation::Horizontal,
+                        },
+                        SliderStep(0.01),
+                        SliderPrecision(3),
+                        Node {
+                            width: Val::Px(SLIDER_TRACK_WIDTH),
+                            height: Val::Px(SLIDER_TRACK_HEIGHT),
+                            position_type: PositionType::Relative,
+                            border: UiRect::all(Val::Px(1.0)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
+                        BackgroundColor(Color::srgb(0.08, 0.08, 0.12)),
+                        children![
+                            (
+                                VolumeSliderFill(target),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Px(1.0),
+                                    bottom: Val::Px(1.0),
+                                    width: Val::Px(0.0),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb(0.3, 0.5, 0.9)),
+                            ),
+                            (
+                                SliderThumb,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Px(-1.0),
+                                    width: Val::Px(SLIDER_THUMB_SIZE),
+                                    height: Val::Px(SLIDER_THUMB_SIZE),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(Color::srgb(0.5, 0.55, 0.7)),
+                                BackgroundColor(Color::srgb(0.88, 0.88, 0.94)),
+                            ),
+                        ],
+                    ),
+                    (
+                        VolumeSliderValueText(target),
+                        Text::new("100%"),
+                        f(18.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                        Node {
+                            min_width: Val::Px(48.0),
+                            ..default()
+                        },
+                    ),
+                ],
             ),
         ],
     )

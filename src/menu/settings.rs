@@ -9,6 +9,7 @@ pub mod persistence;
 pub use persistence::{
     GameSettings, adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name,
     load_settings, sanitize_color_strength, sanitize_fov_degrees, sanitize_volume, save_settings,
+    settings_from_ron, settings_ron_file_path, settings_to_ron,
 };
 
 pub use components::*;
@@ -39,6 +40,16 @@ pub struct KeyRebindState {
 #[derive(Resource, Default)]
 pub struct DebugAmbientBrightness(pub Option<f32>);
 
+/// settings.ron の外部編集を検知するためのポーリング状態。
+/// ファイル監視クレートを入れずに mtime を定期確認する方式。
+#[derive(Resource, Default)]
+struct SettingsFileWatcher {
+    last_modified: Option<std::time::SystemTime>,
+    elapsed: f32,
+}
+
+const SETTINGS_RELOAD_INTERVAL_SECS: f32 = 0.5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyBindingAction {
     Forward,
@@ -55,11 +66,30 @@ pub struct GameSettingsPlugin;
 
 impl Plugin for GameSettingsPlugin {
     fn build(&self, app: &mut App) {
+        // bevy_ui_widgets::Slider のポインタ/ドラッグ用オブザーバーを保証する。
+        // DefaultPlugins に UiWidgetsPlugins が含まれるはずだが、
+        // 未登録環境でも動くよう未追加時のみ明示的に追加する。
+        if !app.is_plugin_added::<bevy::ui_widgets::SliderPlugin>() {
+            app.add_plugins(bevy::ui_widgets::SliderPlugin);
+        }
         app.insert_resource(load_settings())
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()
             .init_resource::<DebugAmbientBrightness>()
+            .init_resource::<SettingsFileWatcher>()
+            // bevy_ui_widgets::Slider がドラッグ結果を SliderValue に
+            // 反映するためのオブザーバー。
+            .add_observer(bevy::ui_widgets::slider_self_update)
+            // [一時診断] スライダーのポインタ/値イベントをログ出力
+            .add_observer(handlers::slider_pointer_probe)
+            .add_observer(handlers::slider_value_change_probe)
+            .add_systems(Update, handlers::slider_value_probe)
+            // Inspector から GameSettings を直接編集できるようにする
+            .register_type::<GameSettings>()
+            .register_type::<persistence::KeyBindings>()
+            .register_type::<persistence::GraphicsQuality>()
             .add_systems(Startup, apply_initial_window_mode)
+            .add_systems(Update, hot_reload_settings_file)
             .add_systems(
                 Update,
                 (
@@ -71,5 +101,44 @@ impl Plugin for GameSettingsPlugin {
                 )
                     .chain(),
             );
+    }
+}
+
+/// settings.ron の外部編集を検知して GameSettings リソースへ反映する。
+/// mtime を 0.5 秒ごとにポーリングし、内容が前回と違えば読み込む。
+/// GameSettings は PartialEq なので、ゲーム内の保存ボタンが
+/// 書き出した直後の自分自身の書き込みでは再代入されない。
+/// 反映は ResMut の変更検知を通じて既存の apply_* システム
+/// (画質・FOV・ポストプロセス等)と音量同期にそのまま伝わる。
+fn hot_reload_settings_file(
+    time: Res<Time>,
+    mut settings: ResMut<GameSettings>,
+    mut watcher: ResMut<SettingsFileWatcher>,
+) {
+    watcher.elapsed += time.delta_secs();
+    if watcher.elapsed < SETTINGS_RELOAD_INTERVAL_SECS {
+        return;
+    }
+    watcher.elapsed = 0.0;
+
+    let path = persistence::settings_ron_file_path();
+    let modified = std::fs::metadata(&path)
+        .and_then(|metadata| metadata.modified())
+        .ok();
+    if modified == watcher.last_modified {
+        return;
+    }
+    watcher.last_modified = modified;
+
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Some(loaded) = persistence::settings_from_ron(&text) else {
+        warn!("settings.ron のパースに失敗しました。内容を確認してください。");
+        return;
+    };
+    if loaded != *settings {
+        info!("settings.ron の変更を検知して設定を再読み込みしました");
+        *settings = loaded;
     }
 }

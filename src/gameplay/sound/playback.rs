@@ -228,7 +228,7 @@ pub fn play_environment_grass_field(
     {
         audio
             .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume_decibels());
+            .with_volume(sound_settings.ambient_volume_decibels());
     }
 }
 
