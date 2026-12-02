@@ -67,6 +67,7 @@ impl Plugin for GameSettingsPlugin {
                     apply_camera_fov,
                     apply_graphics_quality,
                     apply_post_process_settings,
+                    ensure_hdr_on_all_cameras,
                 )
                     .chain(),
             );

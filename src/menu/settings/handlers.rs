@@ -160,6 +160,18 @@ pub fn apply_graphics_quality(
     }
 }
 
+/// Bloom/SSAO を使う HDR カメラと LDR カメラが同じウィンドウを
+/// 共有すると 3D 出力が真っ黒になる Bevy の既知問題への対策
+/// (bevyengine/bevy#22000)。全カメラに Hdr を保証する。
+pub fn ensure_hdr_on_all_cameras(
+    mut commands: Commands,
+    cameras: Query<Entity, (With<Camera>, Without<bevy::camera::Hdr>)>,
+) {
+    for entity in &cameras {
+        commands.entity(entity).insert(bevy::camera::Hdr);
+    }
+}
+
 /// Bloom / SSAO / 色の濃さを TPS カメラへ適用する。
 /// コンポーネントの付け外しは Commands 経由で行い、
 /// 既存コンポーネントの値更新は等値チェックでガードする。
@@ -180,7 +192,13 @@ pub fn apply_post_process_settings(
     for (entity, bloom, ssao, grading) in &mut cameras {
         match (settings.bloom_enabled, bloom) {
             (true, None) => {
-                commands.entity(entity).insert(bevy::post_process::bloom::Bloom::NATURAL);
+                // Hdr は #[require] で自動追加されるはずだが、
+                // コマンド経由の挿入で漏れると抽出クエリ(With<Hdr>)が
+                // スキップされて画面が真っ黒になるため明示的に付ける。
+                commands.entity(entity).insert((
+                    bevy::camera::Hdr,
+                    bevy::post_process::bloom::Bloom::NATURAL,
+                ));
             }
             (false, Some(_)) => {
                 commands.entity(entity).remove::<bevy::post_process::bloom::Bloom>();
