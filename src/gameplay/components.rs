@@ -51,6 +51,12 @@ pub struct PauseMenuState {
     pub open: bool,
 }
 
+/// ポーズ時のブラー背景に使うスクリーンショットテクスチャ。
+#[derive(Resource, Default)]
+pub struct PauseBlurState {
+    pub handle: Option<bevy::prelude::Handle<bevy::prelude::Image>>,
+}
+
 #[derive(Component)]
 pub struct PauseMenuRoot;
 
@@ -71,3 +77,7 @@ pub struct PauseBackButton;
 
 #[derive(Component)]
 pub struct PauseSettingsRoot;
+
+/// ポーズ時に表示するブラー済み背景画像レイヤー。
+#[derive(Component)]
+pub struct PauseBlurImage;

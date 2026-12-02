@@ -719,44 +719,6 @@ pub fn sync_volume_sliders(
     }
 }
 
-/// [一時診断] Pointer<Press> がどのエンティティに届くかをログ出力する。
-pub fn slider_pointer_probe(
-    press: On<bevy::picking::events::Pointer<bevy::picking::events::Press>>,
-    q_slider: Query<(), With<VolumeSlider>>,
-    q_button: Query<(), With<Button>>,
-) {
-    let is_slider = q_slider.contains(press.entity);
-    let is_button = q_button.contains(press.entity);
-    if is_slider || is_button {
-        info!(
-            "[SliderProbe] Press entity={:?} slider={} button={}",
-            press.entity, is_slider, is_button
-        );
-    }
-}
-
-/// [一時診断] SliderValue の変更をログ出力する。
-pub fn slider_value_probe(
-    q: Query<(Entity, &VolumeSlider, &SliderValue), Changed<SliderValue>>,
-) {
-    for (entity, slider, value) in &q {
-        info!(
-            "[SliderProbe] SliderValue changed: entity={:?} target={:?} value={}",
-            entity, slider.0, value.0
-        );
-    }
-}
-
-/// [一時診断] ValueChange<f32> イベントをログ出力する。
-pub fn slider_value_change_probe(
-    event: On<bevy::ui_widgets::ValueChange<f32>>,
-) {
-    info!(
-        "[SliderProbe] ValueChange source={:?} value={} final={}",
-        event.source, event.value, event.is_final
-    );
-}
-
 pub fn keybind_buttons(
     mut rebind_state: ResMut<KeyRebindState>,
     mut buttons: Query<

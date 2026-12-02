@@ -1,7 +1,10 @@
 use super::camera::TpsCamera;
 use avian3d::prelude::*;
+use bevy::asset::RenderAssetUsages;
 use bevy::app::AppExit;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::view::window::screenshot::{Screenshot, ScreenshotCaptured};
 
 use super::*;
 use crate::UiFont;
@@ -13,7 +16,36 @@ use crate::menu::settings::{
 // ポーズメニューのセットアップ
 // ---------------------------------------------------------------------------
 
-pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
+/// ポーズメニューの画像ボタンを1つ生成する。
+fn pause_item<M: Component>(
+    parent: &mut ChildSpawnerCommands,
+    marker: M,
+    image_path: &'static str,
+    width: f32,
+    height: f32,
+    asset_server: &AssetServer,
+) {
+    parent.spawn((
+        marker,
+        Button,
+        ImageNode {
+            image: asset_server.load(image_path),
+            ..default()
+        },
+        Node {
+            width: Val::Px(width),
+            height: Val::Px(height),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+    ));
+}
+
+pub(super) fn setup_pause_menu(
+    mut commands: Commands,
+    ui_font: Res<UiFont>,
+    asset_server: Res<AssetServer>,
+) {
     // 設定パネル
     commands
         .spawn((
@@ -39,135 +71,115 @@ pub(super) fn setup_pause_menu(mut commands: Commands, ui_font: Res<UiFont>) {
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Row,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.65)),
+            // ブラー画像が表示されるまでの間、前の画面が透けないよう不透明な暗色にする。
+            // ブラーは全画面を覆うため、表示後はこの色は見えない。
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 1.0)),
         ))
-        .with_children(|parent| {
-            parent
-                .spawn((
-                    Node {
-                        width: Val::Px(320.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(14.0),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::all(Val::Px(28.0)),
+        .with_children(|root| {
+            // ポーズ時のゲーム画面をぼかした背景(キャプチャ完了まで非表示)。
+            root.spawn((
+                PauseBlurImage,
+                Visibility::Hidden,
+                ImageNode {
+                    image_mode: NodeImageMode::Stretch,
+                    ..default()
+                },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+            ));
+
+            // 左側に隙間なく貼るメニュー背景(全高・アスペクト維持)。
+            root.spawn((
+                ImageNode {
+                    image: asset_server.load("pause/menu.png"),
+                    image_mode: NodeImageMode::Stretch,
+                    ..default()
+                },
+                Node {
+                    height: Val::Percent(100.0),
+                    aspect_ratio: Some(561.0 / 1080.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+            ));
+
+            // メニュー項目(上から game / config / quit)。
+            // 左側のメニュー背景パネル上に左寄せで縦並び。
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(56.0),
+                top: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::FlexStart,
+                align_items: AlignItems::FlexStart,
+                padding: UiRect::top(Val::Percent(10.0)),
+                row_gap: Val::Px(30.0),
+                ..default()
+            })
+            .with_children(|items| {
+                // 「ESCでゲームに戻れる」ヒント(ボタンではない)。
+                // ボタン列の上・左揃え。
+                items.spawn((
+                    ImageNode {
+                        image: asset_server.load("pause/esc_back.png"),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.95)),
-                    BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.6)),
-                ))
-                .with_children(|panel| {
-                    // タイトル
-                    panel.spawn((
-                        Text::new("PAUSED"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(34.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.35, 0.72, 0.95)),
-                        Node {
-                            margin: UiRect::bottom(Val::Px(12.0)),
-                            ..default()
-                        },
-                    ));
+                    Node {
+                        width: Val::Px(88.0),
+                        height: Val::Px(17.0),
+                        margin: UiRect::bottom(Val::Px(30.0)),
+                        ..default()
+                    },
+                ));
 
-                    // 再開
-                    panel.spawn((
-                        PauseResumeButton,
-                        Button,
-                        Node {
-                            width: Val::Px(250.0),
-                            height: Val::Px(48.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.2, 0.65, 0.35)),
-                        children![(
-                            Text::new("Resume"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(22.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        )],
-                    ));
-
-                    // 設定
-                    panel.spawn((
-                        PauseSettingsButton,
-                        Button,
-                        Node {
-                            width: Val::Px(250.0),
-                            height: Val::Px(48.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.15, 0.35, 0.55)),
-                        children![(
-                            Text::new("Settings"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(22.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        )],
-                    ));
-
-                    // ホーム
-                    panel.spawn((
-                        PauseHomeButton,
-                        Button,
-                        Node {
-                            width: Val::Px(250.0),
-                            height: Val::Px(48.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.2, 0.3, 0.65)),
-                        children![(
-                            Text::new("Home"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(22.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        )],
-                    ));
-
-                    // 終了
-                    panel.spawn((
-                        PauseQuitButton,
-                        Button,
-                        Node {
-                            width: Val::Px(250.0),
-                            height: Val::Px(48.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb(0.65, 0.18, 0.18)),
-                        children![(
-                            Text::new("Quit"),
-                            TextFont {
-                                font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(22.0),
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                        )],
-                    ));
-                });
+                // ボタン3つは残りの縦幅いっぱいに等間隔で配置する。
+                items
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::FlexStart,
+                        align_items: AlignItems::FlexStart,
+                        width: Val::Percent(100.0),
+                        row_gap: Val::Px(110.0),
+                        ..default()
+                    })
+                    .with_children(|buttons| {
+                        // game_select は「ゲームに戻る」= ESCと同じ動作。
+                        pause_item(
+                            buttons,
+                            PauseHomeButton,
+                            "pause/select_game.png",
+                            209.0,
+                            36.0,
+                            &asset_server,
+                        );
+                        pause_item(
+                            buttons,
+                            PauseSettingsButton,
+                            "pause/select_setting.png",
+                            287.0,
+                            36.0,
+                            &asset_server,
+                        );
+                        pause_item(
+                            buttons,
+                            PauseQuitButton,
+                            "pause/select_quit.png",
+                            188.0,
+                            47.0,
+                            &asset_server,
+                        );
+                    });
+            });
         });
 }
 
@@ -204,6 +216,7 @@ pub(super) fn cleanup_gameplay(
 
 pub(super) fn toggle_pause_menu(
     keys: Res<ButtonInput<KeyCode>>,
+    mut commands: Commands,
     mut pause_menu: ResMut<PauseMenuState>,
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
     mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
@@ -235,7 +248,15 @@ pub(super) fn toggle_pause_menu(
     }
 
     // ポーズを切り替える。
+    let opening = !pause_menu.open;
     pause_menu.open = !pause_menu.open;
+
+    // ポーズ開始時に画面をキャプチャし、ぼかし背景を生成する。
+    if opening {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(on_pause_screenshot);
+    }
 
     if let Ok(mut visibility) = menu_query.single_mut() {
         *visibility = if pause_menu.open {
@@ -271,7 +292,6 @@ pub(super) fn pause_menu_buttons(
     mut button_query: Query<
         (
             &Interaction,
-            &mut BackgroundColor,
             Option<&PauseResumeButton>,
             Option<&PauseSettingsButton>,
             Option<&PauseHomeButton>,
@@ -292,72 +312,44 @@ pub(super) fn pause_menu_buttons(
     mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
     mut app_exit: MessageWriter<AppExit>,
-    mut next_state: ResMut<NextState<AppState>>,
 ) {
     if !pause_menu.open {
         return;
     }
 
-    for (interaction, mut color, resume, settings, home, quit) in &mut button_query {
-        match *interaction {
-            Interaction::Pressed => {
-                if resume.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.15, 0.55, 0.3));
+    for (interaction, resume, settings, home, quit) in &mut button_query {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
 
-                    // ポーズメニューを閉じる。
-                    pause_menu.open = false;
+        // game_select / Resume はどちらも「ゲームに戻る」(ESCと同じ)。
+        if resume.is_some() || home.is_some() {
+            // ポーズメニューを閉じる。
+            pause_menu.open = false;
 
-                    if let Ok(mut visibility) = menu_query.single_mut() {
-                        *visibility = Visibility::Hidden;
-                    }
-
-                    // カメラ操作を再開する。
-                    if let Ok(mut camera) = camera_query.single_mut() {
-                        camera.cursor_lock_active = false;
-                    }
-                } else if settings.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.1, 0.25, 0.45));
-
-                    for mut visibility in &mut menu_query {
-                        *visibility = Visibility::Hidden;
-                    }
-
-                    for mut visibility in &mut settings_query {
-                        *visibility = Visibility::Visible;
-                    }
-
-                    // 設定を開いている間もゲームプレイはポーズしたままにする。
-                    if let Ok(mut camera) = camera_query.single_mut() {
-                        camera.cursor_lock_active = true;
-                    }
-                } else if home.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.15, 0.3, 0.55));
-                    next_state.set(AppState::StartMenu);
-                } else if quit.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.55, 0.15, 0.15));
-                    app_exit.write(AppExit::Success);
-                }
+            if let Ok(mut visibility) = menu_query.single_mut() {
+                *visibility = Visibility::Hidden;
             }
 
-            Interaction::Hovered => {
-                if resume.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.3, 0.85, 0.5));
-                } else if home.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.3, 0.5, 0.85));
-                } else if quit.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.85, 0.25, 0.25));
-                }
+            // カメラ操作を再開する。
+            if let Ok(mut camera) = camera_query.single_mut() {
+                camera.cursor_lock_active = false;
+            }
+        } else if settings.is_some() {
+            for mut visibility in &mut menu_query {
+                *visibility = Visibility::Hidden;
             }
 
-            Interaction::None => {
-                if resume.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.2, 0.75, 0.4));
-                } else if home.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.2, 0.4, 0.75));
-                } else if quit.is_some() {
-                    *color = BackgroundColor(Color::srgb(0.75, 0.2, 0.2));
-                }
+            for mut visibility in &mut settings_query {
+                *visibility = Visibility::Visible;
             }
+
+            // 設定を開いている間もゲームプレイはポーズしたままにする。
+            if let Ok(mut camera) = camera_query.single_mut() {
+                camera.cursor_lock_active = true;
+            }
+        } else if quit.is_some() {
+            app_exit.write(AppExit::Success);
         }
     }
 }
@@ -391,6 +383,112 @@ pub(super) fn pause_settings_back_button(
 
         if let Ok(mut camera) = camera_query.single_mut() {
             camera.cursor_lock_active = true;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ポーズ背景ブラー
+// ---------------------------------------------------------------------------
+
+/// スクリーンショットを縮小→ブラー→拡大してぼかし画像を作る。
+/// フル解像度でのガウシアンブラーは重いため、1/8 サイズでブラーしてから
+/// 戻すことで十分な見た目を高速に得る。
+fn blurred_pause_image(source: &Image) -> Option<Image> {
+    let dynamic = source.clone().try_into_dynamic().ok()?;
+    let rgba = dynamic.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if width == 0 || height == 0 {
+        return None;
+    }
+
+    let small = image::imageops::resize(
+        &rgba,
+        (width / 8).max(1),
+        (height / 8).max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    let blurred = image::imageops::blur(&small, 1.5);
+    let full = image::imageops::resize(
+        &blurred,
+        width,
+        height,
+        image::imageops::FilterType::Triangle,
+    );
+
+    Some(Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        full.into_raw(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    ))
+}
+
+/// スクリーンショット完了時にブラー画像を生成してリソースへ格納する。
+pub(super) fn on_pause_screenshot(
+    captured: On<ScreenshotCaptured>,
+    mut images: ResMut<Assets<Image>>,
+    mut blur_state: ResMut<PauseBlurState>,
+) {
+    if let Some(image) = blurred_pause_image(&captured.image) {
+        blur_state.handle = Some(images.add(image));
+    }
+}
+
+/// ブラー画像ができ次第、背景レイヤーへ適用して表示する。
+/// ポーズ中のみ表示し、閉じたら必ず隠す。
+pub(super) fn sync_pause_blur_image(
+    pause_menu: Res<PauseMenuState>,
+    blur_state: Res<PauseBlurState>,
+    mut blur_nodes: Query<(&mut ImageNode, &mut Visibility), With<PauseBlurImage>>,
+) {
+    let Ok((mut node, mut visibility)) = blur_nodes.single_mut() else {
+        return;
+    };
+
+    if pause_menu.open {
+        if let Some(handle) = &blur_state.handle {
+            if node.image != *handle {
+                node.image = handle.clone();
+            }
+            *visibility = Visibility::Visible;
+            return;
+        }
+    }
+    *visibility = Visibility::Hidden;
+}
+
+// ---------------------------------------------------------------------------
+// ポーズメニュー項目のホバーグロー
+// ---------------------------------------------------------------------------
+
+/// ホバー中のメニュー画像をほんの少し明るくする。
+pub(super) fn pause_menu_item_glow(
+    items: Query<
+        (Entity, &Interaction),
+        (
+            Changed<Interaction>,
+            Or<(
+                With<PauseResumeButton>,
+                With<PauseSettingsButton>,
+                With<PauseHomeButton>,
+                With<PauseQuitButton>,
+            )>,
+        ),
+    >,
+    mut image_nodes: Query<&mut ImageNode>,
+) {
+    for (entity, interaction) in &items {
+        if let Ok(mut node) = image_nodes.get_mut(entity) {
+            node.color = match interaction {
+                Interaction::Hovered => Color::srgb(1.3, 1.3, 1.3),
+                _ => Color::WHITE,
+            };
         }
     }
 }

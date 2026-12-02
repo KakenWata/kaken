@@ -80,10 +80,6 @@ impl Plugin for GameSettingsPlugin {
             // bevy_ui_widgets::Slider がドラッグ結果を SliderValue に
             // 反映するためのオブザーバー。
             .add_observer(bevy::ui_widgets::slider_self_update)
-            // [一時診断] スライダーのポインタ/値イベントをログ出力
-            .add_observer(handlers::slider_pointer_probe)
-            .add_observer(handlers::slider_value_change_probe)
-            .add_systems(Update, handlers::slider_value_probe)
             // Inspector から GameSettings を直接編集できるようにする
             .register_type::<GameSettings>()
             .register_type::<persistence::KeyBindings>()

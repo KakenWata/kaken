@@ -95,6 +95,7 @@ impl Plugin for GameplayPlugin {
             .add_plugins(SoundPlugin)
             .add_plugins(IkPlugin)
             .init_resource::<PauseMenuState>()
+            .init_resource::<PauseBlurState>()
             .init_resource::<player::animation_test::PlayerAnimationTest>()
             .init_resource::<player::walking_bob_test::WalkingBobTest>()
             .init_state::<player::skill::PlayerSkillBind>()
@@ -167,6 +168,8 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .after(pause::toggle_pause_menu),
                     pause::pause_menu_buttons.run_if(in_state(AppState::InGame)),
+                    pause::sync_pause_blur_image.run_if(in_state(AppState::InGame)),
+                    pause::pause_menu_item_glow.run_if(in_state(AppState::InGame)),
                     elevator::update_elevator_guide.run_if(in_state(AppState::InGame)),
                     elevator::update_elevator_destination_guide.run_if(in_state(AppState::InGame)),
                     scene::spawn_dragon_after_elevator_arrival
