@@ -74,9 +74,9 @@ pub(super) fn setup_pause_menu(
                 flex_direction: FlexDirection::Row,
                 ..default()
             },
-            // ブラー画像が表示されるまでの間、前の画面が透けないよう不透明な暗色にする。
+            // ブラー画像が表示されるまでの間、前の画面がはっきり見えない程度に暗くする。
             // ブラーは全画面を覆うため、表示後はこの色は見えない。
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 1.0)),
+            BackgroundColor(Color::srgba(0.02, 0.02, 0.04, 0.9)),
         ))
         .with_children(|root| {
             // ポーズ時のゲーム画面をぼかした背景(キャプチャ完了まで非表示)。
