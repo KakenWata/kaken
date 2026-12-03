@@ -4,7 +4,11 @@ pub mod animation;
 pub mod attack;
 mod behavior;
 pub mod presentation;
+mod steering;
 pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior};
+pub(crate) use steering::{
+    apply_dragon_steering, plan_dragon_steering, DragonSteerPlan,
+};
 pub use animation::{build_dragon_animations, dragon_animation};
 pub use presentation::{PlaceholderAnimator, update_dragon_facing, update_placeholder_animator};
 

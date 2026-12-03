@@ -128,6 +128,7 @@ pub fn spawn_dragon_attacks(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
+    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
@@ -196,6 +197,7 @@ pub fn spawn_dragon_attacks(
                     &asset_server,
                     &mut meshes,
                     &mut materials,
+                    &fx_assets,
                     act,
                     behavior,
                     origin,
@@ -390,6 +392,7 @@ fn spawn_attack_entity(
     asset_server: &Res<AssetServer>,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
+    fx_assets: &crate::gameplay::fx::particles::FxAssets,
     act: DragonAct,
     behavior: &DragonBehavior,
     origin: Vec3,
@@ -418,6 +421,14 @@ fn spawn_attack_entity(
                 direction
             };
             let spawn_position = origin + direction * 2.0;
+
+            // ブレス発射の火炎エフェクト。
+            crate::gameplay::fx::particles::spawn_effect(
+                commands,
+                fx_assets,
+                crate::gameplay::fx::particles::FxKind::Breath,
+                spawn_position,
+            );
 
             let material = materials.add(StandardMaterial {
                 base_color_texture: Some(asset_server.load(DRAGON_FIRE_TEXTURE)),

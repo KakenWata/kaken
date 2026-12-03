@@ -41,6 +41,7 @@ pub fn act_player_skill(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
+    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
 ) {
     // スキル（とそのバインド状態機械）はゲームワールドと共に凍結する（[B3]）。
     if pause_menu.open {
@@ -72,6 +73,14 @@ pub fn act_player_skill(
             //
             // 各剣に異なるインデックスを持たせ、
             // 少しずつ違う位置にスポーンできるようにする。
+            // 剣召喚の衝撃エフェクト
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                &fx_assets,
+                crate::gameplay::fx::particles::FxKind::Skill,
+                skill_transform.translation + Vec3::Y * 0.8,
+            );
+
             for sword_index in 0..3 {
                 attack::spawn_homing_sword(
                     &mut commands,
@@ -126,6 +135,14 @@ pub fn act_player_skill(
                 Err(_) => skill_transform.translation + skill_transform.forward() * 2.0,
             };
             spawn_ice_cone_attack(&mut commands, &asset_server, ice_position);
+
+            // 氷の範囲攻撃の衝撃エフェクト
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                &fx_assets,
+                crate::gameplay::fx::particles::FxKind::Skill,
+                ice_position + Vec3::Y * 0.5,
+            );
 
             character_data.skill_condition.skill_index = Some(2);
             character_data.skill_condition.time = 0.0;

@@ -67,6 +67,11 @@ pub(super) fn setup_pause_menu(
             GameplayEntity,
             PauseMenuRoot,
             SettingsReturnMenu,
+            // 設定パネルとは別のUIルートなので、GlobalZIndexが同じだと
+            // アーキタイプ順次第で重なり順が不定になる。ポーズメニューを
+            // 常に最前面に固定し、透明な設定パネルの全画面Nodeが
+            // ボタンのクリックを奪うのを防ぐ。
+            GlobalZIndex(1),
             Visibility::Hidden,
             Node {
                 width: Val::Percent(100.0),
@@ -250,6 +255,7 @@ pub(super) fn toggle_pause_menu(
     // ポーズを切り替える。
     let opening = !pause_menu.open;
     pause_menu.open = !pause_menu.open;
+    info!("[PauseMenu] toggle open={}", pause_menu.open);
 
     // ポーズ開始時に画面をキャプチャし、ぼかし背景を生成する。
     if opening {
@@ -322,6 +328,14 @@ pub(super) fn pause_menu_buttons(
             continue;
         }
 
+        info!(
+            "[PauseMenu] button pressed: resume={} settings={} home={} quit={}",
+            resume.is_some(),
+            settings.is_some(),
+            home.is_some(),
+            quit.is_some()
+        );
+
         // game_select / Resume はどちらも「ゲームに戻る」(ESCと同じ)。
         if resume.is_some() || home.is_some() {
             // ポーズメニューを閉じる。
@@ -336,6 +350,7 @@ pub(super) fn pause_menu_buttons(
                 camera.cursor_lock_active = false;
             }
         } else if settings.is_some() {
+            info!("[PauseMenu] opening settings panel");
             for mut visibility in &mut menu_query {
                 *visibility = Visibility::Hidden;
             }

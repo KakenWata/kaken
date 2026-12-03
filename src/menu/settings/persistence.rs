@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 10;
+const FORMAT_VERSION: u32 = 11;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -160,6 +160,14 @@ pub struct GameSettings {
     pub color_strength: f32,
     /// 環境音(草原の環境音など)の音量。
     pub ambient_volume: f32,
+    /// 画面端を暗くするヴィネット。
+    pub vignette_enabled: bool,
+    /// 被弾・高速移動時の色収差。
+    pub chromatic_aberration_enabled: bool,
+    /// MotionVectorPrepass を使うモーションブラー。
+    pub motion_blur_enabled: bool,
+    /// 被写界深度(前後のぼかし)。
+    pub depth_of_field_enabled: bool,
 }
 
 impl Default for GameSettings {
@@ -191,6 +199,10 @@ impl Default for GameSettings {
             ssao_enabled: false,
             color_strength: 1.0,
             ambient_volume: 1.0,
+            vignette_enabled: true,
+            chromatic_aberration_enabled: false,
+            motion_blur_enabled: false,
+            depth_of_field_enabled: false,
         }
     }
 }
@@ -339,6 +351,10 @@ struct SettingsFileRepr {
     bloom_enabled: bool,
     ssao_enabled: bool,
     color_strength: f32,
+    vignette_enabled: bool,
+    chromatic_aberration_enabled: bool,
+    motion_blur_enabled: bool,
+    depth_of_field_enabled: bool,
 }
 
 impl Default for SettingsFileRepr {
@@ -371,6 +387,10 @@ impl Default for SettingsFileRepr {
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: settings.color_strength,
+            vignette_enabled: settings.vignette_enabled,
+            chromatic_aberration_enabled: settings.chromatic_aberration_enabled,
+            motion_blur_enabled: settings.motion_blur_enabled,
+            depth_of_field_enabled: settings.depth_of_field_enabled,
         }
     }
 }
@@ -466,6 +486,10 @@ impl From<SettingsFileRepr> for GameSettings {
             bloom_enabled: repr.bloom_enabled,
             ssao_enabled: repr.ssao_enabled,
             color_strength: sanitize_color_strength(repr.color_strength),
+            vignette_enabled: repr.vignette_enabled,
+            chromatic_aberration_enabled: repr.chromatic_aberration_enabled,
+            motion_blur_enabled: repr.motion_blur_enabled,
+            depth_of_field_enabled: repr.depth_of_field_enabled,
         }
     }
 }
@@ -499,6 +523,10 @@ impl From<&GameSettings> for SettingsFileRepr {
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: sanitize_color_strength(settings.color_strength),
+            vignette_enabled: settings.vignette_enabled,
+            chromatic_aberration_enabled: settings.chromatic_aberration_enabled,
+            motion_blur_enabled: settings.motion_blur_enabled,
+            depth_of_field_enabled: settings.depth_of_field_enabled,
         }
     }
 }
@@ -556,6 +584,10 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.ssao_enabled));
     write_f32(&mut bytes, sanitize_color_strength(settings.color_strength));
     write_f32(&mut bytes, sanitize_volume(settings.ambient_volume));
+    bytes.push(u8::from(settings.vignette_enabled));
+    bytes.push(u8::from(settings.chromatic_aberration_enabled));
+    bytes.push(u8::from(settings.motion_blur_enabled));
+    bytes.push(u8::from(settings.depth_of_field_enabled));
     bytes
 }
 
@@ -685,6 +717,18 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.ambient_volume
     };
+    let read_v11_flag = |cursor: &mut usize, default: bool| {
+        if version >= 11 {
+            read_u8(bytes, cursor).map(|v| v != 0).unwrap_or(default)
+        } else {
+            default
+        }
+    };
+    let vignette_enabled = read_v11_flag(&mut cursor, defaults.vignette_enabled);
+    let chromatic_aberration_enabled =
+        read_v11_flag(&mut cursor, defaults.chromatic_aberration_enabled);
+    let motion_blur_enabled = read_v11_flag(&mut cursor, defaults.motion_blur_enabled);
+    let depth_of_field_enabled = read_v11_flag(&mut cursor, defaults.depth_of_field_enabled);
 
     Some(GameSettings {
         show_fps,
@@ -713,6 +757,10 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         ssao_enabled,
         color_strength,
         ambient_volume,
+        vignette_enabled,
+        chromatic_aberration_enabled,
+        motion_blur_enabled,
+        depth_of_field_enabled,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -964,6 +1012,10 @@ mod tests {
             ssao_enabled: true,
             color_strength: 1.5,
             ambient_volume: 0.6,
+            vignette_enabled: true,
+            chromatic_aberration_enabled: false,
+            motion_blur_enabled: false,
+            depth_of_field_enabled: false,
         };
 
         let bytes = serialize_settings(&settings);

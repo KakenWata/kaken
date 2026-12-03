@@ -186,12 +186,16 @@ pub fn apply_post_process_settings(
             Option<&mut bevy::post_process::bloom::Bloom>,
             Option<&mut bevy::pbr::ScreenSpaceAmbientOcclusion>,
             Option<&mut bevy::render::view::ColorGrading>,
+            Option<&mut bevy::post_process::effect_stack::Vignette>,
+            Option<&mut bevy::post_process::effect_stack::ChromaticAberration>,
+            Option<&mut bevy::post_process::motion_blur::MotionBlur>,
+            Option<&mut bevy::post_process::dof::DepthOfField>,
         ),
         With<crate::gameplay::camera::TpsCamera>,
     >,
 ) {
     let color_strength = sanitize_color_strength(settings.color_strength);
-    for (entity, bloom, ssao, grading) in &mut cameras {
+    for (entity, bloom, ssao, grading, vignette, chromatic, motion_blur, dof) in &mut cameras {
         match (settings.bloom_enabled, bloom) {
             (true, None) => {
                 // Hdr は #[require] で自動追加されるはずだが、
@@ -235,6 +239,67 @@ pub fn apply_post_process_settings(
                     ..default()
                 });
             }
+        }
+        match (settings.vignette_enabled, vignette) {
+            (true, None) => {
+                commands.entity(entity).insert(bevy::post_process::effect_stack::Vignette {
+                    intensity: 0.35,
+                    radius: 0.75,
+                    smoothness: 0.6,
+                    ..default()
+                });
+            }
+            (false, Some(_)) => {
+                commands
+                    .entity(entity)
+                    .remove::<bevy::post_process::effect_stack::Vignette>();
+            }
+            _ => {}
+        }
+        match (settings.chromatic_aberration_enabled, chromatic) {
+            (true, None) => {
+                commands.entity(entity).insert(
+                    bevy::post_process::effect_stack::ChromaticAberration {
+                        intensity: 0.012,
+                        max_samples: 4,
+                        ..default()
+                    },
+                );
+            }
+            (false, Some(_)) => {
+                commands.entity(entity).remove::<bevy::post_process::effect_stack::ChromaticAberration>();
+            }
+            _ => {}
+        }
+        match (settings.motion_blur_enabled, motion_blur) {
+            (true, None) => {
+                commands.entity(entity).insert(bevy::post_process::motion_blur::MotionBlur {
+                    shutter_angle: 0.5,
+                    samples: 1,
+                });
+            }
+            (false, Some(_)) => {
+                commands
+                    .entity(entity)
+                    .remove::<bevy::post_process::motion_blur::MotionBlur>();
+            }
+            _ => {}
+        }
+        match (settings.depth_of_field_enabled, dof) {
+            (true, None) => {
+                commands.entity(entity).insert(bevy::post_process::dof::DepthOfField {
+                    mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
+                    focal_distance: 7.0,
+                    aperture_f_stops: 2.8,
+                    ..default()
+                });
+            }
+            (false, Some(_)) => {
+                commands
+                    .entity(entity)
+                    .remove::<bevy::post_process::dof::DepthOfField>();
+            }
+            _ => {}
         }
     }
 }
@@ -960,11 +1025,11 @@ pub fn sync_collider_debug_label(
     }
 }
 
-/// Dev タブのコンテンツをマウスホイールでスクロールする。
+/// 設定タブのコンテンツをマウスホイールでスクロールする。
 /// ScrollPosition のクランプは bevy_ui のレイアウト側で行われる。
 pub fn scroll_developer_tab(
     mut wheel_events: MessageReader<MouseWheel>,
-    mut areas: Query<(&RelativeCursorPosition, &mut ScrollPosition), With<DevScrollArea>>,
+    mut areas: Query<(&RelativeCursorPosition, &mut ScrollPosition), With<SettingsScrollArea>>,
 ) {
     let mut delta = 0.0f32;
     for event in wheel_events.read() {

@@ -193,6 +193,7 @@ pub fn damage_detection(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
+    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
     mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
     if pause_menu.open {
@@ -280,6 +281,17 @@ pub fn damage_detection(
         }
 
         spawn_hit_flash(&mut commands, entity, transform.scale);
+
+        // ヒット位置にチーム別のパーティクルを出す。
+        crate::gameplay::fx::particles::spawn_effect(
+            &mut commands,
+            &fx_assets,
+            match character.team {
+                Team::Player => crate::gameplay::fx::particles::FxKind::HitPlayer,
+                Team::Enemy => crate::gameplay::fx::particles::FxKind::HitIce,
+            },
+            transform.translation + Vec3::Y * 1.0,
+        );
 
         crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, 0.035);
 

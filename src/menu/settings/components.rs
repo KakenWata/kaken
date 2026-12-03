@@ -87,6 +87,10 @@ pub enum SettingsToggleTarget {
     ShowFpsGraph,
     BloomEnabled,
     SsaoEnabled,
+    VignetteEnabled,
+    ChromaticAberrationEnabled,
+    MotionBlurEnabled,
+    DepthOfFieldEnabled,
 }
 
 impl SettingsToggleTarget {
@@ -100,6 +104,10 @@ impl SettingsToggleTarget {
             Self::ShowFpsGraph => settings.show_fps_graph,
             Self::BloomEnabled => settings.bloom_enabled,
             Self::SsaoEnabled => settings.ssao_enabled,
+            Self::VignetteEnabled => settings.vignette_enabled,
+            Self::ChromaticAberrationEnabled => settings.chromatic_aberration_enabled,
+            Self::MotionBlurEnabled => settings.motion_blur_enabled,
+            Self::DepthOfFieldEnabled => settings.depth_of_field_enabled,
         };
         if on { "On" } else { "Off" }
     }
@@ -114,6 +122,14 @@ impl SettingsToggleTarget {
             Self::ShowFpsGraph => settings.show_fps_graph = !settings.show_fps_graph,
             Self::BloomEnabled => settings.bloom_enabled = !settings.bloom_enabled,
             Self::SsaoEnabled => settings.ssao_enabled = !settings.ssao_enabled,
+            Self::VignetteEnabled => settings.vignette_enabled = !settings.vignette_enabled,
+            Self::ChromaticAberrationEnabled => {
+                settings.chromatic_aberration_enabled = !settings.chromatic_aberration_enabled;
+            }
+            Self::MotionBlurEnabled => settings.motion_blur_enabled = !settings.motion_blur_enabled,
+            Self::DepthOfFieldEnabled => {
+                settings.depth_of_field_enabled = !settings.depth_of_field_enabled;
+            }
         }
     }
 }
@@ -133,9 +149,9 @@ pub struct ColorStrengthIncreaseButton;
 #[derive(Component)]
 pub struct ColorStrengthValueText;
 
-/// Dev タブのスクロール領域。ホイール入力で ScrollPosition を更新する。
+/// 設定タブのスクロール領域。ホイール入力で ScrollPosition を更新する。
 #[derive(Component)]
-pub struct DevScrollArea;
+pub struct SettingsScrollArea;
 
 #[derive(Component)]
 pub struct AmbientBrightnessDecreaseButton;

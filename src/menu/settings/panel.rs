@@ -121,6 +121,8 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
     parent
         .spawn((
             SettingsTabContent(SettingsTab::VideoSettings),
+            SettingsScrollArea,
+            RelativeCursorPosition::default(),
             Visibility::Inherited,
             Node {
                 position_type: PositionType::Absolute,
@@ -131,6 +133,10 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
+                overflow: Overflow {
+                    y: OverflowAxis::Scroll,
+                    ..Overflow::DEFAULT
+                },
                 ..default()
             },
         ))
@@ -163,6 +169,26 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::SsaoEnabled,
                 "SSAO",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::VignetteEnabled,
+                "Vignette",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ChromaticAberrationEnabled,
+                "Chromatic Aberration",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::MotionBlurEnabled,
+                "Motion Blur",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::DepthOfFieldEnabled,
+                "Depth of Field",
                 ui_font,
             ));
         });
@@ -249,7 +275,7 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
     parent
         .spawn((
             SettingsTabContent(SettingsTab::Developer),
-            DevScrollArea,
+            SettingsScrollArea,
             RelativeCursorPosition::default(),
             Visibility::Hidden,
             Node {

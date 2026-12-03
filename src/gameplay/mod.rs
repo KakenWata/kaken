@@ -19,6 +19,7 @@ mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
 mod mesh;
 pub mod cursor;
+pub mod fx;
 pub(crate) mod physics_debug;
 
 pub mod elevator;
@@ -30,6 +31,7 @@ mod scene;
 pub mod sound;
 use crate::gameplay::scene::initialize_player_collider;
 use camera::GameCameraPlugin;
+use fx::FxPlugin;
 use ik::IkPlugin;
 pub use sound::SoundPlugin;
 
@@ -92,6 +94,8 @@ impl Plugin for GameplayPlugin {
                 ),
             )
             .add_plugins(GameCameraPlugin)
+            .add_plugins(bevy_hanabi::HanabiPlugin)
+            .add_plugins(FxPlugin)
             .add_plugins(SoundPlugin)
             .add_plugins(IkPlugin)
             .init_resource::<PauseMenuState>()
@@ -176,6 +180,12 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .before(dragon::update_dragon_behavior),
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
+                    dragon::plan_dragon_steering
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::update_dragon_behavior),
+                    dragon::apply_dragon_steering
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::plan_dragon_steering),
                     dragon::attack::spawn_dragon_attacks
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::update_dragon_behavior),
@@ -208,6 +218,9 @@ impl Plugin for GameplayPlugin {
                             },
                         )
                         .after(player::player_look),
+                    player::apply_root_motion
+                        .run_if(in_state(AppState::InGame))
+                        .after(player::player_move),
                     player::player_footsteps
                         .run_if(in_state(AppState::InGame))
                         .after(player::player_move),
@@ -217,6 +230,9 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .before(player::player_animation),
                     player::weapon::attach_sword_to_right_hand.run_if(in_state(AppState::InGame)),
+                    player::animation::apply_player_animation_masks
+                        .run_if(in_state(AppState::InGame))
+                        .before(player::player_animation),
                     player::player_animation
                         .run_if(in_state(AppState::InGame))
                         .after(player::player_move),
