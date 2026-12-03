@@ -24,6 +24,14 @@ const PLAYER_STEP_PROBE_HEIGHTS: [f32; 5] = [0.015, 0.04, 0.12, 0.28, 0.55];
 // 天面を探す上向きレイの開始オフセット。壁ヒット点ちょうどから
 // 始めると丸みを帯びた角で側面を拾うことがあるため、わずかに上げる。
 const PLAYER_STEP_CEILING_PROBE_OFFSET: f32 = 0.01;
+// 天井プローブが下面(上向きでない面)を飛び越えて再プローブする際の
+// 累計上限。島の縁のような薄い板(草の天板など)の下面は数十cm上に
+// 天面があるが、厚いオーバーハングの天面を誤って登らないよう制限する。
+const PLAYER_STEP_UNDERSIDE_SKIP_MAX: f32 = 0.75;
+// 天面が見つからない場合のフォールバックで、壁ヒット点から
+// さらに進んだ位置を下向きプローブする距離。壁面を越えて
+// カプセルが乗れる位置まで進める程度に取る。
+const PLAYER_STEP_LANDING_PROBE_FORWARD: f32 = 0.35;
 // 前方壁検出レイの射程（鉛直プローブより少し先まで）。
 const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 0.3;
 // 鉛直プローブのヒット距離がほぼゼロのものは無視する：
@@ -219,11 +227,16 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             }
 
             if step_up_debug_enabled() {
+                let hit_name = names
+                    .get(wall_hit.entity)
+                    .map_or("?", |n| n.as_str());
                 info!(
-                    "[StepUp] wall-probe h={:.2} hit: distance={:.4} normal.y={:.2}",
+                    "[StepUp] wall-probe h={:.2} hit: distance={:.4} normal.y={:.2} entity={} ({})",
                     probe_height,
                     wall_hit.distance,
-                    wall_hit.normal.y
+                    wall_hit.normal.y,
+                    wall_hit.entity,
+                    hit_name
                 );
             }
 
@@ -260,17 +273,95 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             }
 
             // ヒット地点から上向きにレイを飛ばし、乗れるステップの天面を探す。
+            // 島の縁では草の板の下面(上向きでない面)が先に当たるため、
+            // 下面を飛び越えて最初の上向き面を探す。飛び越すのは
+            // 薄い板(下面までの累計距離が上限以内)に限定し、
+            // 厚いオーバーハングの天面を誤って登らないようにする。
             let wall_point = probe_origin + direction.as_vec3() * wall_hit.distance;
-            let ceiling_origin = wall_point + Vec3::Y * PLAYER_STEP_CEILING_PROBE_OFFSET;
-            let Some(ceiling_hit) = ray_debug::cast_ray_predicate(
-                &players.p1(),
-                ceiling_origin,
-                Dir3::Y,
-                PLAYER_STEP_UP_MAX_HEIGHT + 0.5,
-                true,
-                &filter,
-                &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
-            ) else {
+            let mut ceiling_origin =
+                wall_point + Vec3::Y * PLAYER_STEP_CEILING_PROBE_OFFSET;
+            let mut ceiling_remaining = PLAYER_STEP_UP_MAX_HEIGHT + 0.5;
+            let mut skipped_underside = 0.0f32;
+            let mut ceiling_hit = None;
+            for _ in 0..4 {
+                let Some(hit) = ray_debug::cast_ray_predicate(
+                    &players.p1(),
+                    ceiling_origin,
+                    Dir3::Y,
+                    ceiling_remaining,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+                ) else {
+                    break;
+                };
+
+                if hit.normal.y >= MIN_GROUND_NORMAL_Y {
+                    ceiling_hit = Some(hit);
+                    break;
+                }
+
+                // 上向きでない面(下面・垂直面)。下面の少し上に
+                // 天面がある薄い板なら、その先を再プローブする。
+                let advance = hit.distance + PLAYER_STEP_CEILING_PROBE_OFFSET;
+                if step_up_debug_enabled() {
+                    let hit_name = names.get(hit.entity).map_or("?", |n| n.as_str());
+                    info!(
+                        "[StepUp] h={:.2} ceiling-probe: underside face normal.y={:.2} entity={} ({}) at distance={:.2}, continuing",
+                        probe_height,
+                        hit.normal.y,
+                        hit.entity,
+                        hit_name,
+                        hit.distance
+                    );
+                }
+                skipped_underside += hit.distance;
+                if skipped_underside > PLAYER_STEP_UNDERSIDE_SKIP_MAX
+                    || ceiling_remaining - advance <= 0.0
+                {
+                    break;
+                }
+                ceiling_origin += Vec3::Y * advance;
+                ceiling_remaining -= advance;
+            }
+
+            // 天面の高さを確定する。上向きプローブで見つからない場合は
+            // 「張り出しリップ」形状の可能性がある：壁の真上に天面がなくても
+            // 壁を越えた先に歩行面がある段差がある。壁ヒット点の少し先を
+            // 上空から下向きにプローブし、着地面を探す（地面検出と同じ
+            // 手法なので上面の巻き方向に左右されない）。
+            let mut surface_y = ceiling_hit.map(|hit| ceiling_origin.y + hit.distance);
+            if surface_y.is_none() {
+                let landing_origin = wall_point
+                    + direction.as_vec3() * PLAYER_STEP_LANDING_PROBE_FORWARD
+                    + Vec3::Y * (PLAYER_STEP_UP_MAX_HEIGHT + 0.5);
+                if let Some(hit) = ray_debug::cast_ray_predicate(
+                    &players.p1(),
+                    landing_origin,
+                    Dir3::NEG_Y,
+                    PLAYER_STEP_UP_MAX_HEIGHT + 1.0,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+                ) {
+                    if hit.normal.y >= MIN_GROUND_NORMAL_Y {
+                        surface_y = Some(landing_origin.y - hit.distance);
+                        if step_up_debug_enabled() {
+                            let hit_name = names.get(hit.entity).map_or("?", |n| n.as_str());
+                            info!(
+                                "[StepUp] h={:.2} landing-probe: surface_y={:.2} entity={} ({}) normal.y={:.2}",
+                                probe_height,
+                                surface_y.unwrap(),
+                                hit.entity,
+                                hit_name,
+                                hit.normal.y
+                            );
+                        }
+                    }
+                }
+            }
+
+            let Some(surface_y) = surface_y else {
                 if step_up_debug_enabled() {
                     info!(
                         "[StepUp] h={:.2} ceiling-probe: no walkable surface above wall hit",
@@ -279,22 +370,6 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 }
                 continue;
             };
-
-            // 天面は上向きの面でなければならない。下面(オーバーハングの
-            // 裏・壁の下端)や垂直な面を「段の天面」と誤認すると、
-            // 登るべきでない場所へ登ろうとして物理と争い、
-            // 特定の箇所で前に進めなくなる。
-            if ceiling_hit.normal.y < MIN_GROUND_NORMAL_Y {
-                if step_up_debug_enabled() {
-                    info!(
-                        "[StepUp] h={:.2} ceiling-probe: hit non-upward face normal.y={:.2}, skip",
-                        probe_height, ceiling_hit.normal.y
-                    );
-                }
-                continue;
-            }
-
-            let surface_y = ceiling_origin.y + ceiling_hit.distance;
             let rise = surface_y - feet_y;
             if step_up_debug_enabled() {
                 info!(

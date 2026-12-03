@@ -21,6 +21,10 @@ pub(crate) struct PlayerHpBar;
 #[derive(Component)]
 pub(crate) struct DragonHpBar;
 
+/// ドラゴンHPバー全体のルート。ドラゴンが出現するまで非表示にする。
+#[derive(Component)]
+pub(crate) struct DragonHpBarRoot;
+
 #[derive(Component)]
 pub(crate) struct DragonBossName;
 
@@ -77,6 +81,8 @@ pub(crate) fn setup_hp_bars(
                     ..default()
                 },
                 DragonHpBar,
+                DragonHpBarRoot,
+                Visibility::Hidden,
             ))
             .with_children(|bar| {
                 // プレイヤーバーと同じ仕組み：
@@ -274,6 +280,25 @@ pub(crate) fn update_hp_bars(
             if boss_name.0 != label {
                 boss_name.0 = label;
             }
+        }
+    }
+}
+
+/// ドラゴンが出現するまでHPバーを隠し、出現したら表示する。
+/// ポーズ等で一時的に隠れることはないので、ドラゴンの有無だけを見る。
+pub(crate) fn sync_dragon_hp_bar_visibility(
+    dragon_query: Query<(), With<crate::gameplay::Dragon>>,
+    mut bar_root: Query<&mut Visibility, With<DragonHpBarRoot>>,
+) {
+    let dragon_spawned = !dragon_query.is_empty();
+    for mut visibility in &mut bar_root {
+        let target = if dragon_spawned {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != target {
+            *visibility = target;
         }
     }
 }
