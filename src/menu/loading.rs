@@ -3,7 +3,7 @@ use crate::gameplay::{
     SKY_PMREM_EXR, SWORD_GLB, UI_FONT, skybox_uses_glb,
 };
 use crate::menu::video::{self, LoadingVideoStream};
-use crate::{AppState, UiFont};
+use crate::AppState;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
@@ -15,14 +15,15 @@ pub struct LoadingPlugin;
 
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Loading), setup_loading_screen)
+        app.add_systems(OnEnter(AppState::Boot), setup_boot_asset_load)
             .add_systems(
                 Update,
-                (
-                    update_loading_progress,
-                    update_loading_video,
-                    check_asset_loading,
-                )
+                check_boot_asset_load.run_if(in_state(AppState::Boot)),
+            )
+            .add_systems(OnEnter(AppState::Loading), setup_loading_screen)
+            .add_systems(
+                Update,
+                (update_loading_video, check_asset_loading)
                     .chain()
                     .run_if(in_state(AppState::Loading)),
             )
@@ -53,14 +54,10 @@ pub struct LoadingAssetHandles {
 #[derive(Component)]
 struct LoadingScreenRoot;
 
-#[derive(Component)]
-struct ProgressText;
-
 #[derive(Resource)]
 struct LoadingVideo {
     image: Handle<Image>,
     stream: Option<LoadingVideoStream>,
-    started_at: f32,
     finished: bool,
     scratch: Vec<u8>,
 }
@@ -68,14 +65,10 @@ struct LoadingVideo {
 /// ゲームプレイに必要な全アセットを要求し、読み込みUIを生成する。
 fn setup_loading_screen(
     mut commands: Commands,
-    ui_font: Res<UiFont>,
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
-    time: Res<Time>,
 ) {
     commands.spawn((LoadingScreenRoot, Camera2d::default()));
-
-    const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
 
     let stream = video::start_loading_video();
     let (width, height) = stream
@@ -100,7 +93,6 @@ fn setup_loading_screen(
         image: image_handle.clone(),
         finished: stream.is_none(),
         stream,
-        started_at: time.elapsed_secs(),
         scratch,
     });
 
@@ -127,40 +119,28 @@ fn setup_loading_screen(
                     ..default()
                 },
             ));
-
-            parent.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: Val::Px(36.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                children![(
-                    Text::new("0%"),
-                    TextFont {
-                        font: FontSource::Handle(ui_font.0.clone()),
-                        font_size: FontSize::Px(18.0),
-                        ..default()
-                    },
-                    TextColor(ACCENT),
-                    ProgressText,
-                )],
-            ));
         });
 
+    let (handles, total_assets) = request_game_assets(&asset_server);
+    commands.init_resource::<LoadingProgress>();
+    commands.insert_resource(LoadingProgress {
+        total_assets,
+        loaded_assets: 0,
+    });
+    commands.insert_resource(handles);
+}
+
+/// ゲームプレイに必要なアセットのロードを開始し、
+/// ハンドル群と総数を返す。Boot/Loading の両方から使う
+/// （AssetServer は同一パスをキャッシュするので再要求は安い）。
+fn request_game_assets(asset_server: &AssetServer) -> (LoadingAssetHandles, usize) {
     const BASE_ASSET_COUNT: usize = 8;
     let player_animation_gltfs = PLAYER_ANIMATION_GLBS
         .iter()
         .map(|path| asset_server.load(*path))
         .collect::<Vec<_>>();
-    commands.init_resource::<LoadingProgress>();
-    commands.insert_resource(LoadingProgress {
-        total_assets: BASE_ASSET_COUNT + player_animation_gltfs.len(),
-        loaded_assets: 0,
-    });
 
-    commands.insert_resource(LoadingAssetHandles {
+    let handles = LoadingAssetHandles {
         map_gltf: Some(asset_server.load(MAP_GLB)),
         map_col_gltf: Some(asset_server.load(MAP_COL_GLB)),
         dragon_gltf: Some(asset_server.load(DRAGON_GLTF)),
@@ -172,30 +152,98 @@ fn setup_loading_screen(
         sword_gltf: Some(asset_server.load(SWORD_GLB)),
         ui_font: Some(asset_server.load(UI_FONT)),
         jp_font: Some(asset_server.load(JP_FONT)),
-    });
+    };
+    (
+        handles,
+        BASE_ASSET_COUNT + PLAYER_ANIMATION_GLBS.len(),
+    )
 }
 
-/// 読み込みが完了した必須アセットの数を表示する。
-fn update_loading_progress(
-    loading_progress: Res<LoadingProgress>,
-    mut progress_text_query: Query<&mut Text, With<ProgressText>>,
+/// 必須アセットのうちロード済みの数を数える。
+fn count_loaded_assets(
+    handles: &LoadingAssetHandles,
+    gltfs: &Assets<Gltf>,
+    images: &Assets<Image>,
+    fonts: &Assets<Font>,
+) -> usize {
+    let mut loaded_count = 0;
+
+    for gltf in [
+        &handles.map_gltf,
+        &handles.map_col_gltf,
+        &handles.dragon_gltf,
+        &handles.player_gltf,
+        &handles.sky_gltf,
+        &handles.sword_gltf,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if gltfs.get(gltf).is_some() {
+            loaded_count += 1;
+        }
+    }
+    loaded_count += handles
+        .player_animation_gltfs
+        .iter()
+        .filter(|handle| gltfs.get(*handle).is_some())
+        .count();
+    if let Some(ref handle) = handles.sky_exr
+        && images.get(handle).is_some()
+    {
+        loaded_count += 1;
+    }
+    for font in [&handles.ui_font, &handles.jp_font].into_iter().flatten() {
+        if fonts.get(font).is_some() {
+            loaded_count += 1;
+        }
+    }
+    loaded_count
+}
+
+/// Bootステート：ウィンドウを出さずにゲーム用アセットを読み込む。
+/// 完了したらウィンドウを表示して StartMenu へ進む。
+fn setup_boot_asset_load(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
 ) {
-    if loading_progress.total_assets == 0 {
+    let (handles, total_assets) = request_game_assets(&asset_server);
+    commands.init_resource::<LoadingProgress>();
+    commands.insert_resource(LoadingProgress {
+        total_assets,
+        loaded_assets: 0,
+    });
+    commands.insert_resource(handles);
+}
+
+fn check_boot_asset_load(
+    asset_handles: Res<LoadingAssetHandles>,
+    mut loading_progress: ResMut<LoadingProgress>,
+    mut next_state: ResMut<NextState<AppState>>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    gltfs: Res<Assets<Gltf>>,
+    images: Res<Assets<Image>>,
+    fonts: Res<Assets<Font>>,
+) {
+    let loaded_count =
+        count_loaded_assets(&asset_handles, &gltfs, &images, &fonts);
+    loading_progress.loaded_assets = loaded_count;
+
+    if loaded_count < loading_progress.total_assets {
         return;
     }
 
-    let percentage =
-        (loading_progress.loaded_assets as f32 / loading_progress.total_assets as f32) * 100.0;
-    let percentage = percentage.min(100.0);
-
-    if let Ok(mut text) = progress_text_query.single_mut() {
-        text.0 = format!("{:.0}%", percentage);
+    // 読み込み完了：非表示にしていたウィンドウを表示して
+    // 最大化し、スタートメニューへ進む。
+    if let Ok(mut window) = windows.single_mut() {
+        window.visible = true;
+        window.set_maximized(true);
     }
+    next_state.set(AppState::StartMenu);
 }
 
 fn update_loading_video(
     time: Res<Time>,
-    loading_progress: Res<LoadingProgress>,
     mut images: ResMut<Assets<Image>>,
     mut video: Option<ResMut<LoadingVideo>>,
 ) {
@@ -212,27 +260,12 @@ fn update_loading_video(
         return;
     }
 
-    // stream の借用スコープを限定し、advance に必要な値を計算する
-    let started_at = video.started_at;
-    let elapsed = (time.elapsed_secs() - started_at).max(0.0);
-    let (duration, playhead) = {
-        let s = video.stream.as_ref().unwrap();
-        (s.duration, s.playhead)
-    };
-    let remaining_video = (duration - playhead).max(0.0);
-    let remaining_load = video::remaining_load_seconds(
-        loading_progress.loaded_assets,
-        loading_progress.total_assets,
-        elapsed,
-        duration,
-    );
-    let speed = video::playback_speed(remaining_video, remaining_load);
-
-    // scratch を swap して stream の可変借用と分離する
+    // アセットは Boot で読み込み済みなので、動画は等倍速で
+    // 最後まで再生するだけの「形だけ」の演出。
     let mut scratch = std::mem::take(&mut video.scratch);
     {
         let stream = video.stream.as_mut().unwrap();
-        stream.advance(time.delta_secs(), speed, &mut scratch);
+        stream.advance(time.delta_secs(), 1.0, &mut scratch);
         video.finished = stream.finished;
     }
     video.scratch = scratch;
@@ -265,59 +298,7 @@ fn check_asset_loading(
     fonts: Res<Assets<Font>>,
     mut video: Option<ResMut<LoadingVideo>>,
 ) {
-    let mut loaded_count = 0;
-
-    if let Some(ref handle) = asset_handles.map_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.map_col_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.dragon_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.player_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    loaded_count += asset_handles
-        .player_animation_gltfs
-        .iter()
-        .filter(|handle| gltfs.get(*handle).is_some())
-        .count();
-    if let Some(ref handle) = asset_handles.sky_exr {
-        if images.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.sky_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.sword_gltf {
-        if gltfs.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.ui_font {
-        if fonts.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-    if let Some(ref handle) = asset_handles.jp_font {
-        if fonts.get(handle).is_some() {
-            loaded_count += 1;
-        }
-    }
-
+    let loaded_count = count_loaded_assets(&asset_handles, &gltfs, &images, &fonts);
     loading_progress.loaded_assets = loaded_count;
 
     // 必須アセットがすべて揃ったら動画のループを止める。

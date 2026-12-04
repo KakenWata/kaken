@@ -17,7 +17,9 @@ mod menu;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum AppState {
+    /// ウィンドウを出さずにゲーム用アセットを読み込む起動フェーズ。
     #[default]
+    Boot,
     StartMenu,
     Loading,
     InGame,
@@ -39,8 +41,8 @@ impl FromWorld for UiFont {
 pub struct CullingTimer(pub Timer);
 
 fn main() {
-    App::new()
-        .add_plugins((
+    let mut app = App::new();
+    app.add_plugins((
             EmbeddedAssetPlugin {
                 mode: PluginMode::ReplaceDefault,
             },
@@ -98,8 +100,22 @@ fn main() {
                     commands.insert_resource(UiFont(font));
                 },
             ),
-        )
-        .run();
+        );
+
+    // Bootステートでアセット読み込みが終わるまでOSウィンドウを
+    // 出さない。WindowPlugin がワールドへ直接スポーンした
+    // プライマリウィンドウを run() 前に不可視化する
+    // （winit は AccessKit 初期化の都合で一旦不可視で作られ、
+    //   その直後に Window.visible を適用するため、ここで false に
+    //   しておけば一度も表示されない）。
+    let mut window_query = app
+        .world_mut()
+        .query_filtered::<&mut Window, With<bevy::window::PrimaryWindow>>();
+    if let Ok(mut window) = window_query.single_mut(app.world_mut()) {
+        window.visible = false;
+    }
+
+    app.run();
 }
 
 fn maximize_window_on_startup(mut windows: Query<&mut Window, With<PrimaryWindow>>) {

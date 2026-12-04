@@ -1,0 +1,111 @@
+# kaken リリーススクリプト
+# 使い方:
+#   .\release.ps1                 # patch を上げてリリース (1.3.5 -> 1.3.6)
+#   .\release.ps1 -Bump minor     # minor を上げる (1.3.5 -> 1.4.0)
+#   .\release.ps1 -Bump major     # major を上げる (1.3.5 -> 2.0.0)
+#   .\release.ps1 -Bump none      # バージョン据え置きでリリース
+#   .\release.ps1 -SkipBuild      # ビルドしない (既存exeをそのままリリース)
+#   .\release.ps1 -SkipRelease    # gh release を作らない (コミット+タグ+pushのみ)
+#   .\release.ps1 -SkipCommit     # gitコミット/タグ/push を作らない
+#   .\release.ps1 -SkipPush       # push しない (ローカルのコミット+タグのみ)
+param(
+    [ValidateSet('patch', 'minor', 'major', 'none')]
+    [string]$Bump = 'patch',
+    [switch]$SkipBuild,
+    [switch]$SkipRelease,
+    [switch]$SkipCommit,
+    [switch]$SkipPush
+)
+
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+# --- 1. Cargo.toml の version を更新 -------------------------------------
+$tomlPath = 'Cargo.toml'
+$toml = Get-Content $tomlPath -Raw
+if ($toml -notmatch '(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"') {
+    throw "Cargo.toml に version = ""x.y.z"" が見つかりません"
+}
+$major = [int]$Matches[1]
+$minor = [int]$Matches[2]
+$patch = [int]$Matches[3]
+
+if ($Bump -ne 'none') {
+    switch ($Bump) {
+        'major' { $major++; $minor = 0; $patch = 0 }
+        'minor' { $minor++; $patch = 0 }
+        'patch' { $patch++ }
+    }
+    $newVersion = "$major.$minor.$patch"
+    # ^version にアンカーしているので [package] の行だけにマッチする
+    # （依存クレートの `name = { version = "..." }` は行頭が name のため除外）。
+    $toml = [regex]::Replace(
+        $toml,
+        '(?m)^version\s*=\s*"\d+\.\d+\.\d+"',
+        "version = `"$newVersion`""
+    )
+    Set-Content $tomlPath $toml -NoNewline
+    Write-Host "[release] version -> $newVersion" -ForegroundColor Cyan
+} else {
+    $newVersion = "$major.$minor.$patch"
+}
+
+# Cargo.lock 側の自パッケージ version も同期（cargo build が更新するが念のため）
+$lockPath = 'Cargo.lock'
+if (Test-Path $lockPath) {
+    $lock = Get-Content $lockPath -Raw
+    $lock = [regex]::Replace(
+        $lock,
+        '(name = "kaken"\s*\r?\nversion = ")\d+\.\d+\.\d+(")',
+        "`${1}$newVersion`${2}"
+    )
+    Set-Content $lockPath $lock -NoNewline
+}
+
+$tag = "v$newVersion"
+Write-Host "[release] tag = $tag" -ForegroundColor Cyan
+
+# --- 2. ビルド ------------------------------------------------------------
+if (-not $SkipBuild) {
+    Write-Host "[release] cargo build --release ..." -ForegroundColor Cyan
+    cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+}
+
+$exe = 'target\release\kaken.exe'
+if (-not (Test-Path $exe)) { throw "$exe が見つかりません" }
+
+# --- 3. git コミット + タグ + push ---------------------------------------
+if (-not $SkipCommit) {
+    # 現在のブランチの全変更をまとめてコミット（バージョン更新 + 作業中の差分）
+    git add -A
+    # -Bump none で差分が無い場合でもリリース用コミットを残せるよう --allow-empty
+    git commit --allow-empty -m "release $tag"
+    if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
+    git tag $tag
+    if ($LASTEXITCODE -ne 0) { throw "git tag failed (既に存在する可能性)" }
+    Write-Host "[release] committed + tagged $tag" -ForegroundColor Green
+
+    if (-not $SkipPush) {
+        Write-Host "[release] git push ..." -ForegroundColor Cyan
+        git push
+        if ($LASTEXITCODE -ne 0) { throw "git push failed" }
+        git push origin $tag
+        if ($LASTEXITCODE -ne 0) { throw "git push tag failed" }
+        Write-Host "[release] pushed" -ForegroundColor Green
+    } else {
+        Write-Host "[release] skip push" -ForegroundColor DarkGray
+    }
+} else {
+    Write-Host "[release] skip commit/tag/push" -ForegroundColor DarkGray
+}
+
+# --- 4. GitHub Release ----------------------------------------------------
+if (-not $SkipRelease) {
+    Write-Host "[release] gh release create $tag ..." -ForegroundColor Cyan
+    gh release create $tag $exe --title "kaken $tag" --notes "Release $tag"
+    if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+    Write-Host "[release] done: $tag" -ForegroundColor Green
+} else {
+    Write-Host "[release] skip gh release" -ForegroundColor DarkGray
+}

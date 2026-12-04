@@ -122,15 +122,147 @@ COLD COLOSSEUM 仕様書
 6. 設定
 ================================================================
 
-設定ファイルに永続化（現在のバージョンは v7）。
+設定は settings.ron（人間が読める形式）と settings.dat
+（バイナリ、読み込みの主形式）の2系統に保存される。
+フォーマットバージョンは v11（後方互換あり。未知の項目は
+既定値で補完される）。パネル下部の Reset で既定値に戻し、
+Save で明示的に保存する（終了時にも自動保存）。
+settings.ron を外部で編集すると検知して自動で再読み込みする。
 
-- Controls：キーコンフィグ（移動・ジャンプ・ダッシュ・スキル）
-- Sound：マスター / BGM / SFX 音量、サウンドのオンオフ
-- Video：画質プリセット（Low / Medium / High）、視野角、フルスクリーン、マウス感度
-  - Low：MSAA オフ、シャドウ無効
-  - Medium：MSAA 2x、シャドウマップ 1024px・2カスケード
-  - High：MSAA 4x、シャドウマップ 2048px・4カスケード（従来動作）
-- Dev：FPS / クールダウン / 座標 / 地形色 / IK / レイキャスト のデバッグ表示
+----------------------------------------------------------------
+6.1 Video タブ（映像・画面）
+----------------------------------------------------------------
+
+- Fullscreen … フルスクリーン表示のオン/オフ。
+- FOV … カメラの視野角（度）。ステッパーで増減。
+  既定値 75.0。広角ほど周辺が見えるが端が歪む。
+- Mouse Sensitivity … マウス視点感度。内部値はラジアン/px
+  （既定 0.002）。UI上は ×10000 した整数で表示・調整
+  （既定表示 "20"）。
+- V-Sync … 垂直同期の状態表示（情報行。現在は常に On 表示）。
+- Quality … 画質プリセット。Low → Medium → High → Low と循環。
+  - Low：MSAA オフ、シャドウ無効（マップ 512px・1カスケード）、
+    環境光輝度 100
+  - Medium：MSAA 2x、シャドウマップ 1024px・2カスケード、
+    環境光輝度 2400
+  - High：MSAA 4x、シャドウマップ 2048px・4カスケード、
+    環境光輝度 4000（従来動作）
+  プリセット変更で MSAA・シャドウ・環境光がまとめて切り替わる。
+
+ポストプロセス（全てオン/オフ式。オフにするとGPU負荷が下がる）:
+
+- Bloom … 明るい部分の光彩（ブルーム）。
+- SSAO … ScreenSpaceAmbientOcclusion。隅や接地部の
+  間接光っぽい陰影。重めなのでローエンドではオフ推奨。
+- Vignette … 画面端を暗くするヴィネット。
+- Chromatic Aberration … 被弾・高速移動時に色ずれを発生させる
+  縁色収差。
+- Motion Blur … MotionVectorPrepass によるモーションブラー。
+- Depth of Field … 前後のぼかし（被写界深度）。
+
+----------------------------------------------------------------
+6.2 Audio タブ（音量）
+----------------------------------------------------------------
+
+スライダー（0.0〜1.0）。変更は Update で即時反映される。
+0 の場合は -60dB（実質無音）に丸められる。
+
+- Master Volume … 全音量のマスター。BGM/SFX/環境音すべてに
+  掛かる（焼き込み方式）。
+- BGM Volume … bgm.wav のループ再生音量。
+- SFX Volume … 効果音全般（剣・戦闘・スキル・足音・UI音など）。
+- Ambience Volume … 環境音（草むらの環境音など）の音量。
+
+サウンドのオン/オフはサウンド設定側の sound_enabled フラグで
+管理（GameSettings.sound_enabled）。
+
+----------------------------------------------------------------
+6.3 Keybind タブ（キー割り当て）
+----------------------------------------------------------------
+
+各行をクリックして新しいキーを押すと割り当てが変わる。
+割り当て済みキーとの重複は自動で解消される。
+
+- Forward / Backward / Move Left / Move Right … 移動（既定 WASD）
+- Jump … ジャンプ（既定 Space）
+- Dash … ダッシュジャンプ/ジャスト回避（既定 ShiftLeft）
+- Skill Q … スキルA：追尾する氷の剣（既定 KeyQ）
+- Skill E … スキルB：氷の範囲攻撃（既定 KeyE）
+
+割り当ては key_bindings として永続化される。
+
+----------------------------------------------------------------
+6.4 Dev タブ（開発・デバッグ）
+----------------------------------------------------------------
+
+デバッグ表示系。通常プレイでは全てオフ推奨。
+
+表示トグル（On/Off）:
+
+- FPS Indicates … 画面上に現在のFPSを数値表示。
+- Cooldown Debug … スキル・攻撃のクールダウン残り時間を表示。
+- Player Position … プレイヤーの座標を表示。
+- IK Ground Debug … 足IK・接地補正のデバッグ表示。
+- Raycast Debug … 地面判定・ステップアップ等のレイを
+  ギズモで可視化。
+- Collider Debug … 当たり判定コライダーをギズモ表示。
+- Terrain Colors … 地形メッシュをマテリアル種別ごとの
+  色分けで表示（地面判定の確認用）。
+- FPS Graph … FPS表示に直近フレームレートのグラフを追加。
+- World Inspector … bevy-inspector-egui のワールド
+  インスペクタ（エンティティの中身をGUIで閲覧・編集）。
+- Contact Debug … move_and_slide の接触点・法線を
+  ギズモ表示。
+- Velocity Debug … プレイヤー速度ベクトルをギズモ表示。
+- Move Log … 移動系のデバッグログをコンソールに出力
+  （KAKEN_DEBUG_MOVE=1 相当）。
+- Step-Up Log … ステップアップ判定・接地安定化の
+  ログを出力（KAKEN_DEBUG_STEP_UP=1 相当）。
+
+ステッパー（数値調整）:
+
+- Ambient Brightness … 環境光（GlobalAmbientLight）の明るさ
+  （輝度値）。"Auto" は画質プリセットの既定値
+  （Low 100 / Medium 2400 / High 4000）に追従。
+  手動で上下させるとその値で上書きされる。
+- Color Strength … ColorGrading のポスト彩度
+  （post_saturation）。1.0 が標準、上げると色が濃くなる。
+  範囲は 0.0〜4.0 にクランプ。
+
+情報行（表示のみ・変更不可）:
+
+- V-Sync … 垂直同期状態。
+- DebugLog … デバッグログの有効状態。
+- LogLevel … ログレベル（既定 Info）。
+
+----------------------------------------------------------------
+6.5 Credit タブ
+----------------------------------------------------------------
+
+クレジット表示（Game: Cold Colosseum / Engine: Bevy /
+Author: kaken_I3）。設定項目なし。
+
+----------------------------------------------------------------
+6.6 設定項目と GameSettings フィールドの対応
+----------------------------------------------------------------
+
+settings.ron / settings.dat に保存される主なフィールド:
+
+- show_fps, show_cooldown_debug, show_player_position,
+  show_terrain_colors, show_ik_debug, show_ray_debug,
+  show_collider_debug … Devタブの表示トグル
+- show_inspector, show_contact_debug, show_velocity_debug,
+  show_fps_graph … Devタブの上級デバッグ
+- debug_move_log, debug_step_up_log … ログ出力トグル
+- fov_degrees, fullscreen, mouse_sensitivity, graphics_quality
+  … Videoタブ
+- master_volume, bgm_volume, sfx_volume, ambient_volume,
+  sound_enabled … Audioタブ
+- key_bindings … Keybindタブ
+- bloom_enabled, ssao_enabled, vignette_enabled,
+  chromatic_aberration_enabled, motion_blur_enabled,
+  depth_of_field_enabled, color_strength … Videoタブの
+  ポストプロセス
 
 ================================================================
 7. サウンド

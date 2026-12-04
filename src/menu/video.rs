@@ -3,9 +3,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 const LOADING_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/loading/load.mp4");
-const MIN_PLAYBACK_SPEED: f32 = 0.005;
-// 再生速度は遅くするだけで、早送りはしない（最大等倍）。
-const MAX_PLAYBACK_SPEED: f32 = 0.2;
 
 pub(super) struct LoadingVideoStream {
     child: Child,
@@ -95,29 +92,6 @@ fn spawn_ffmpeg(ffmpeg: &Path, path: &Path) -> Option<(Child, ChildStdout)> {
         return None;
     };
     Some((child, stdout))
-}
-
-pub(super) fn playback_speed(remaining_video: f32, remaining_load: f32) -> f32 {
-    if remaining_video <= 0.0 {
-        return 0.0;
-    }
-    (remaining_video / remaining_load.max(0.05)).clamp(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
-}
-
-pub(super) fn remaining_load_seconds(
-    loaded_assets: usize,
-    total_assets: usize,
-    elapsed: f32,
-    fallback: f32,
-) -> f32 {
-    if total_assets == 0 || loaded_assets >= total_assets {
-        return 0.05;
-    }
-    if loaded_assets == 0 || elapsed <= 0.001 {
-        return fallback.max(0.25);
-    }
-    let rate = loaded_assets as f32 / elapsed;
-    (total_assets - loaded_assets) as f32 / rate.max(0.05)
 }
 
 impl LoadingVideoStream {
@@ -259,14 +233,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn playback_speed_matches_remaining_load_time() {
-        assert!((playback_speed(2.0, 4.0) - 0.5).abs() < f32::EPSILON);
-        assert_eq!(playback_speed(0.0, 1.0), 0.0);
-        assert_eq!(playback_speed(2.0, 0.01), MAX_PLAYBACK_SPEED);
-        assert_eq!(playback_speed(0.04, 40.0), MIN_PLAYBACK_SPEED);
-    }
-
-    #[test]
     fn stream_decodes_non_black_frames() {
         let Some(mut stream) = start_loading_video() else {
             // このマシンではffmpeg/ffprobeが使えない。検証するものがない。
@@ -278,12 +244,5 @@ mod tests {
             frame.iter().any(|&b| b > 8),
             "first video frame should not be black"
         );
-    }
-
-    #[test]
-    fn remaining_load_uses_observed_rate_once_assets_start_arriving() {
-        assert_eq!(remaining_load_seconds(4, 8, 2.0, 2.0), 2.0);
-        assert_eq!(remaining_load_seconds(8, 8, 2.0, 2.0), 0.05);
-        assert!(remaining_load_seconds(0, 8, 0.1, 2.0) >= 2.0);
     }
 }

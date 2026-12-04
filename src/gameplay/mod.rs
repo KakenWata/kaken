@@ -362,7 +362,11 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 Update,
-                pause::pause_settings_back_button.run_if(in_state(AppState::InGame)),
+                (
+                    pause::pause_settings_back_button,
+                    pause::debug_pause_ui_visibility,
+                )
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(
