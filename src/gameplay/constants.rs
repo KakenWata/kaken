@@ -18,6 +18,10 @@ pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 /// IK・アニメーション・足音判定用の下向きレイを1フレーム1回だけ飛ばす。
 /// `false` にすると従来のシステムごとのレイキャストに戻る。
 pub const SHARED_GROUND_PROBE: bool = true;
+
+/// ゲーム開始時に操作チュートリアル（キー一覧オーバーレイ）を表示するか。
+/// `false` にするとチュートリアル自体をスポーンしない。
+pub const SHOW_CONTROLS_TUTORIAL: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 

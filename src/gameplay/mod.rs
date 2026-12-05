@@ -6,6 +6,7 @@ use crate::gameplay::map::manage_map_proximity_colliders;
 pub(crate) mod camera;
 pub mod character;
 pub use character::Character;
+pub(crate) mod breakable;
 mod combat;
 mod combat_selftest;
 mod constants;
@@ -318,6 +319,23 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 character::damage::damage_detection.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (
+                    breakable::initialize_barrel_pieces,
+                    breakable::tick_breakable_lifetime,
+                    breakable::debug_dump_barrel_state,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                breakable::detect_breakable_hits
+                    .run_if(in_state(AppState::InGame))
+                    .after(player::attack::update_sword_attacks)
+                    .after(player::attack::update_homing_swords)
+                    .after(player::skill::update_ice_cone_attacks),
             )
             .add_systems(
                 Update,

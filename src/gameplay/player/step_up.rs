@@ -11,7 +11,10 @@ use super::ground_stick::{
 };
 
 // ステップアップ調整用定数。
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 12.0;
+// 「小さな段差を乗り越える」処理なので上限は膝〜腰程度に留める。
+// これを大きくすると壁の側面を検出して壁の上まで登れてしまう
+// （実際に12m設定で壁を永遠に登れてしまうバグがあった）。
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.6;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
@@ -51,7 +54,7 @@ const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
 const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 0.02;
 // 登り速度の上限。大きな段差でも不自然な瞬間移動にならないよう抑える。
 const PLAYER_STEP_CLIMB_MAX_SPEED: f32 = 2.5;
-// 登りのタイムアウト。最大高(12m)を上限速度で登っても約4.8秒なので、
+// 登りのタイムアウト。最大高(0.6m)を上限速度で登っても1秒未満なので、
 // 8秒を超えたら物理的に届かない目標とみなして登りを中断する。
 const PLAYER_STEP_CLIMB_TIMEOUT_SEC: f32 = 8.0;
 
@@ -560,29 +563,25 @@ mod tests {
         let feet_y = -8.805;
         let half_height = 0.546;
 
-        // 2.0mのステップ上昇：面は-6.805、プローブは足元+最大高さ
-        let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
-        let surface_y = -6.805;
-        let hit_distance = probe_origin_y - surface_y; // 0.5
+        // 0.5mのステップ上昇：面は-8.305、プローブは足元+最大高さ
+        let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -8.205
+        let surface_y = feet_y + 0.5; // -8.305
+        let hit_distance = probe_origin_y - surface_y; // 0.1
         let computed_surface = probe_origin_y - hit_distance;
         assert!((computed_surface - surface_y).abs() < 0.0001);
 
-        let rise = computed_surface - feet_y; // 2.0
-        assert!((rise - 2.0).abs() < 0.0001);
+        let rise = computed_surface - feet_y; // 0.5
+        assert!((rise - 0.5).abs() < 0.0001);
         assert!(step_up_target_y(feet_y, computed_surface, half_height).is_some());
 
-        // 2.5mのステップ上昇（最大）：受理されるはず
-        let surface_y_max = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -6.305
-        let hit_distance_max = probe_origin_y - surface_y_max; // 0.0
-        // hit_distance が ~0.0 でも現在は許可される（最小ヒット距離 = 0.001）
-        assert!(
-            hit_distance_max < PLAYER_STEP_PROBE_MIN_HIT_DISTANCE
-                || hit_distance_max.abs() < f32::EPSILON
-        );
+        // 最大高さに近い（誤差を避けて0.01m下）ステップ上昇：受理されるはず
+        let surface_y_max = feet_y + PLAYER_STEP_UP_MAX_HEIGHT - 0.01;
+        let hit_distance_max = probe_origin_y - surface_y_max; // 0.01
+        assert!(hit_distance_max >= PLAYER_STEP_PROBE_MIN_HIT_DISTANCE);
         let computed_surface_max = probe_origin_y - hit_distance_max;
         assert!(step_up_target_y(feet_y, computed_surface_max, half_height).is_some());
 
-        // 2.6mのステップ上昇（最大超過）：拒否される
+        // 最大超過のステップ上昇：拒否される（壁を登れてしまう原因だった）
         let surface_y_over = feet_y + PLAYER_STEP_UP_MAX_HEIGHT + 0.1;
         assert!(step_up_target_y(feet_y, surface_y_over, half_height).is_none());
     }

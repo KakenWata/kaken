@@ -333,6 +333,9 @@ pub fn setup_game(
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
+    // 破壊可能な木箱（剣で壊すと物理デブリになる）
+    super::breakable::spawn_breakable_barrels(&mut commands, &asset_server);
+
     // プレイヤーのFBXクリップはGLBに変換済みで、Siroino/Mixamoリグを共有する。
     let mut player_graph = AnimationGraph::new();
     let player_idle_node = player_graph.add_clip(

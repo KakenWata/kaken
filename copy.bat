@@ -1,1 +1,0 @@
-Copy-Item -Path "target\debug" -Destination "." -Recurse -Force

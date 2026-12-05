@@ -1,3 +1,4 @@
+use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
 use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
@@ -21,9 +22,11 @@ pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
 pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
 const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
-const SWORD_ATTACK_RETURN_START: f32 = 0.8;
+pub(crate) const SWORD_ATTACK_RETURN_START: f32 = 0.8;
 /// 各追尾剣のヒット半径（剣の位置を中心とする）。
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
+/// ホーミング剣が敵ではなく木箱を優先して狙う距離（対象位置からの半径）。
+pub const HOMING_SWORD_BARREL_PRIORITY_RADIUS: f32 = 3.0;
 
 // 剣エンティティはトランスフォーム駆動のヒットゾーン表示であり、物理ボディではない。
 
@@ -66,7 +69,7 @@ pub struct SwordAttack {
     pub hit: AttackHits,
 }
 
-fn sword_attack_offset(progress: f32) -> Vec3 {
+pub(crate) fn sword_attack_offset(progress: f32) -> Vec3 {
     let return_start = SWORD_ATTACK_RETURN_START;
     if progress <= return_start {
         let swing_progress = (progress / return_start).clamp(0.0, 1.0);
@@ -179,6 +182,7 @@ pub fn update_homing_swords(
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    barrels: Query<(&GlobalTransform, &BreakableBarrel), Without<BreakableLifetime>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -200,7 +204,25 @@ pub fn update_homing_swords(
             continue;
         };
 
-        let target_position = target_transform.translation;
+        let mut target_position = target_transform.translation;
+
+        // ホーミング対象の近くに破壊可能な木箱があれば、そちらを優先して狙う。
+        let mut best_barrel: Option<(f32, Vec3)> = None;
+        for (barrel_transform, barrel) in &barrels {
+            if barrel.broken {
+                continue;
+            }
+            let barrel_position = barrel_transform.translation() + Vec3::Y * 0.5;
+            let distance = barrel_position.distance(target_position);
+            if distance <= HOMING_SWORD_BARREL_PRIORITY_RADIUS
+                && best_barrel.is_none_or(|(best, _)| distance < best)
+            {
+                best_barrel = Some((distance, barrel_position));
+            }
+        }
+        if let Some((_, barrel_position)) = best_barrel {
+            target_position = barrel_position;
+        }
 
         // --------------------------------------------------------
         // 進行度：0.0 -> 1.0
