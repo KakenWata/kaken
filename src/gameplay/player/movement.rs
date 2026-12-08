@@ -5,16 +5,23 @@ use crate::gameplay::combat::CombatState;
 use crate::gameplay::PauseMenuState;
 use crate::gameplay::constants::{
     DASH_SPEED, JUMP_SPEED, MOVE_SPEED, MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT,
-    PLAYER_GROUND_PROBE_DISTANCE,
+    PLAYER_GROUND_PROBE_DISTANCE, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
 };
 use crate::menu::settings::GameSettings;
 
+use super::animation::WALK_CLIP_REFERENCE_SPEED;
 use super::ground_stick::{is_player_walkable_surface, player_ground_ray_origin_with_height};
 use super::input::PlayerNetworkInput;
 use super::walking_bob_test::WalkingBobTest;
 
 // 移動調整用定数。
 pub(crate) const PLAYER_MOVEMENT_ACCELERATION: f32 = 18.0;
+/// 入力を離した時の減速率。加速より大きくして、キーを離した後に
+/// 慣性で滑り続ける残存速度（ドリフト）を素早く消す。
+pub(crate) const PLAYER_MOVEMENT_DECELERATION: f32 = 42.0;
+/// この水平速度以下なら、停止時に水平速度をゼロへスナップする。
+/// 物理ソルバーとの間で微小な速度が残り続けるのを防ぐ。
+const PLAYER_MOVEMENT_STOP_SPEED_EPSILON: f32 = 0.05;
 pub(crate) const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
@@ -210,6 +217,7 @@ pub(in crate::gameplay) fn player_move(
             delta_secs,
             half_height,
             movement_speed,
+            character.combat_state,
             Some(&names),
         );
         if let Some(intent) = move_intent.as_deref_mut() {
@@ -328,6 +336,7 @@ pub fn apply_network_input(
         1.0 / 60.0,
         PLAYER_COLLIDER_HALF_HEIGHT,
         MOVE_SPEED,
+        CombatState::Idle,
         None,
     );
 }
@@ -342,6 +351,7 @@ fn apply_network_input_with_delta(
     delta_secs: f32,
     half_height: f32,
     movement_speed: f32,
+    combat_state: CombatState,
     names: Option<&Query<&Name>>,
 ) -> Vec2 {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
@@ -372,6 +382,14 @@ fn apply_network_input_with_delta(
 
     let move_dir = (forward * -move_input.z + right * move_input.x).normalize_or_zero();
 
+    // 逆同期モード（SYNC_ANIMATION_SPEED_TO_MOVEMENT=false）では、
+    // アニメーションを等速に保つため移動速度を基準速度へクランプする。
+    let movement_speed = if SYNC_ANIMATION_SPEED_TO_MOVEMENT {
+        movement_speed
+    } else {
+        movement_speed.min(WALK_CLIP_REFERENCE_SPEED)
+    };
+
     let speed = if input.dash {
         DASH_SPEED
     } else {
@@ -381,10 +399,6 @@ fn apply_network_input_with_delta(
     let target_x = move_dir.x * speed;
     let target_z = move_dir.z * speed;
 
-    let blend = 1.0 - (-PLAYER_MOVEMENT_ACCELERATION * delta_secs).exp();
-
-    velocity.x += (target_x - velocity.x) * blend;
-    velocity.z += (target_z - velocity.z) * blend;
     let grounded = player_is_grounded(
         player_entity,
         transform.translation,
@@ -392,6 +406,28 @@ fn apply_network_input_with_delta(
         spatial_query,
         names,
     );
+
+    // 移動入力が無い接地中は減速側を強めてドリフトを抑える。
+    // 回避中はロールの勢いを殺さないよう従来の減速率を使う。
+    let stopping =
+        move_input.length_squared() == 0.0 && grounded && combat_state != CombatState::Dodging;
+    let rate = if stopping {
+        PLAYER_MOVEMENT_DECELERATION
+    } else {
+        PLAYER_MOVEMENT_ACCELERATION
+    };
+    let blend = 1.0 - (-rate * delta_secs).exp();
+
+    velocity.x += (target_x - velocity.x) * blend;
+    velocity.z += (target_z - velocity.z) * blend;
+
+    // ごく小さい残存速度はゼロにスナップし、物理ソルバーとの間で
+    // 微小な速度が残り続けるのを防ぐ。
+    if stopping && Vec2::new(velocity.x, velocity.z).length() < PLAYER_MOVEMENT_STOP_SPEED_EPSILON
+    {
+        velocity.x = 0.0;
+        velocity.z = 0.0;
+    }
 
     if grounded && input.jump && velocity.y <= 0.0 {
         let horizontal_speed = if move_dir.length() > 0.0 { speed } else { 0.0 };
@@ -726,7 +762,7 @@ mod tests {
         assert_eq!(
             super::super::animation::select_player_animation(
                 CombatState::Idle,
-                MOVE_SPEED,
+                1.5,
                 true,
             ),
             super::super::animation::PlayerAnimationKind::Walk

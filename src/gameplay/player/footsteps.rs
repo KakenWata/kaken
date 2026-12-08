@@ -117,11 +117,6 @@ pub(in crate::gameplay) fn player_footsteps(
         .as_ref()
         .is_some_and(|name| is_ground_surface(name.as_str()));
 
-    info!(
-        "[Footstep] Surface: {:?}, is_stone: {}, is_ground: {}",
-        surface_name, is_stone, is_ground
-    );
-
     if is_stone {
         play_footstep_stone(&sound_assets, &sound_settings, &audio);
     } else if is_ground {

@@ -325,7 +325,6 @@ impl Plugin for GameplayPlugin {
                 (
                     breakable::initialize_barrel_pieces,
                     breakable::tick_breakable_lifetime,
-                    breakable::debug_dump_barrel_state,
                 )
                     .run_if(in_state(AppState::InGame)),
             )

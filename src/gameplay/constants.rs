@@ -5,8 +5,11 @@ use bevy::prelude::*;
 // ============================================================================
 
 // 移動定数
-pub const MOVE_SPEED: f32 = 6.0;
-pub const DASH_SPEED: f32 = 10.0;
+// sprint アニメの実測歩幅は約4.0m/s で、再生速度は
+// 実速度/4.0 に自動スケールされる（上限 LOCOMOTION_CLIP_SPEED_MAX=3.5）。
+// つまりアニメが破綻しない速度上限は約 14m/s（DASH_SPEED=12 は余裕あり）。
+pub const MOVE_SPEED: f32 = 8.0;
+pub const DASH_SPEED: f32 = 12.0;
 pub const JUMP_SPEED: f32 = 6.0;
 pub const PLAYER_HEIGHT: f32 = 2.0;
 pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.546;
@@ -18,6 +21,14 @@ pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 /// IK・アニメーション・足音判定用の下向きレイを1フレーム1回だけ飛ばす。
 /// `false` にすると従来のシステムごとのレイキャストに戻る。
 pub const SHARED_GROUND_PROBE: bool = true;
+
+/// 足滑り（フットスライド）対策の速度同期モード。
+/// - `true`（標準）: アニメーションの再生速度を実移動速度に合わせる
+///   （`anim_speed = horizontal_speed / 基準速度`）。移動速度は従来通り。
+/// - `false`: アニメーションは等速(1.0)のまま、移動速度を
+///   アニメーション基準速度（`WALK_CLIP_REFERENCE_SPEED`）にクランプする。
+///   Mixamoクリップの歩幅が遅く、動かすと滑って見える場合の切替用。
+pub const SYNC_ANIMATION_SPEED_TO_MOVEMENT: bool = true;
 
 /// ゲーム開始時に操作チュートリアル（キー一覧オーバーレイ）を表示するか。
 /// `false` にするとチュートリアル自体をスポーンしない。

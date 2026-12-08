@@ -554,53 +554,6 @@ fn break_barrel(
     info!("[Breakable] barrel broken: root={root_entity:?} hit={hit_center:?}");
 }
 
-/// デバッグ：起動から3秒後に各木箱ノードの座標と可視性状態をダンプする。
-/// 見た目が出ない原因（Transform位置か Visibility か）の切り分け用。
-pub fn debug_dump_barrel_state(
-    time: Res<Time>,
-    mut elapsed: Local<f32>,
-    pause_menu: Res<PauseMenuState>,
-    roots: Query<&GlobalTransform, With<BreakableBarrel>>,
-    nodes: Query<(
-        &Name,
-        &GlobalTransform,
-        Option<&Visibility>,
-        Option<&InheritedVisibility>,
-        Option<&ViewVisibility>,
-    )>,
-) {
-    if pause_menu.open {
-        return;
-    }
-    *elapsed += time.delta_secs();
-    if *elapsed < 3.0 {
-        return;
-    }
-
-    *elapsed = f32::MAX; // 1回だけダンプする
-
-    info!("[BreakableDbg] === barrel state dump ===");
-    for root_transform in &roots {
-        info!(
-            "[BreakableDbg] root pos={:?}",
-            root_transform.translation()
-        );
-    }
-    for (name, gt, vis, inherited, view) in &nodes {
-        let n = name.as_str();
-        if !(n.contains("Barrel") || n.contains("barrel")) {
-            continue;
-        }
-        info!(
-            "[BreakableDbg] {n}: pos={:?} vis={vis:?} inherited={} view={}",
-            gt.translation(),
-            inherited.map(|v| v.get()).unwrap_or(false),
-            view.map(|v| v.get()).unwrap_or(false),
-        );
-    }
-    info!("[BreakableDbg] === end dump ===");
-}
-
 // ============================================================================
 // 寿命管理
 // ============================================================================
