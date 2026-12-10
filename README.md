@@ -226,8 +226,7 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 ## ドキュメント
 
 - [AGENTS.md](AGENTS.md)：エージェント/開発者向けプロジェクト規約・構成・既知の問題
-- [Documents/DEV_PLAN.md](Documents/DEV_PLAN.md)：開発計画・フェーズ
-- [Documents/DEV_BACKLOG.md](Documents/DEV_BACKLOG.md)：開発班が他者の進行に依らず実行できるタスク詳細（パーティクル拡張・戦闘・オーディオ・基盤）
+- [Documents/DEV_PLAN.md](Documents/DEV_PLAN.md)：開発計画・フェーズ＋開発班バックログ（§6：他者の進行に依らず実行できるタスク詳細）
 - [Documents/TEST.md](Documents/TEST.md)：テスト仕様・実行方法・既知失敗の記録
 - [Documents/WBS.md](Documents/WBS.md)：作業分解構成（WBS）
 - [docs/maintenance/project-audit.md](docs/maintenance/project-audit.md)：プロジェクト監査・完成度
