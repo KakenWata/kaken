@@ -1,4 +1,5 @@
 pub mod blob_shadow;
+pub mod hit_stop;
 pub mod particles;
 pub mod trail;
 
@@ -11,7 +12,13 @@ pub struct FxPlugin;
 
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, particles::build_fx_assets)
+        app.init_resource::<hit_stop::HitStop>()
+            .add_systems(Update, hit_stop::apply_hit_stop)
+            .add_systems(
+                OnExit(crate::AppState::InGame),
+                hit_stop::reset_hit_stop_on_exit,
+            )
+            .add_systems(Startup, particles::build_fx_assets)
             .add_systems(
                 PostUpdate,
                 (

@@ -186,6 +186,31 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 "Depth of Field",
                 ui_font,
             ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitstopEnabled,
+                "Hit Stop",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxScreenShakeEnabled,
+                "Screen Shake",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitFlashEnabled,
+                "Hit Flash",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitParticlesEnabled,
+                "Hit Particles",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxParryEffectEnabled,
+                "Parry Effect",
+                ui_font,
+            ));
         });
 }
 
@@ -225,6 +250,11 @@ fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
             content.spawn(volume_slider_row(
                 VolumeSliderTarget::Ambience,
                 "Ambience Volume",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::BgmPauseEnabled,
+                "Pause BGM",
                 ui_font,
             ));
         });
@@ -761,7 +791,7 @@ fn volume_slider_row(
                         BackgroundColor(Color::srgb(0.08, 0.08, 0.12)),
                         children![
                             (
-                                VolumeSliderFill(target),
+                                VolumeSliderFill,
                                 Node {
                                     position_type: PositionType::Absolute,
                                     left: Val::Px(0.0),

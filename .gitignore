@@ -47,6 +47,7 @@ compressed_texture_cache
 settings.dat
 settings.ron
 settings.json
+best_time.txt
 
 # Stray / scratch files
 spawn.rs

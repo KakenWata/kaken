@@ -62,7 +62,7 @@ struct FootBonesIdentified;
 #[derive(Component)]
 struct PlayerArmatureRoot;
 
-pub fn identify_foot_bones(
+fn identify_foot_bones(
     mut commands: Commands,
     player_query: Query<(Entity, &Children), (With<Player>, Without<FootBonesIdentified>)>,
     children_query: Query<&Children>,
@@ -431,8 +431,13 @@ mod tests {
             Quat::from_rotation_y(std::f32::consts::PI) * PLAYER_ARMATURE_BIND_TRANSLATION;
         let corrected_origin =
             transform.translation + transform.rotation * PLAYER_ARMATURE_BIND_TRANSLATION;
-        assert!(original_origin.distance(corrected_origin) < 0.0001);
-        assert!(transform.translation.y.abs() < 0.1);
+        // 意図的な高さオフセットを除けば、傾き補正はアーマチュア原点を
+        // 水平方向に動かさない（"fix home" で導入した下方向シフトのみ許容）。
+        let unexpected_drift =
+            corrected_origin - original_origin + Vec3::Y * PLAYER_VISUAL_CENTER_OFFSET_Y;
+        assert!(unexpected_drift.length() < 0.0001);
+        assert!(transform.translation.x.abs() < 0.1);
+        assert!(transform.translation.z.abs() < 0.1);
     }
 
     #[test]

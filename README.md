@@ -16,6 +16,9 @@
 - エレベーターに乗ってボスの闘技場へ向かうステージ構成
 - 3種類の攻撃とHPに応じたフェーズ変化を持つドラゴンボス戦
 - ポーズメニュー、リトライ/タイトル復帰、キーコンフィグ対応の設定画面
+- インゲームタイマーによるタイムアタック計測とベストタイム記録
+- コンボ数・段階ダメージのHUD表示
+- ヒットストップ・画面シェイク・被弾フラッシュ等の演出（個別ON/OFF可）
 
 ## 操作方法
 
@@ -116,7 +119,8 @@
 ## ゲームオーバー / クリア
 
 - プレイヤーが死亡するとゲームオーバー画面になり、**Retry**（リトライ）またはタイトルへ戻れます
-- ドラゴンを倒すとクリア画面になります
+- ドラゴンを倒すとクリア画面になります。クリアタイムとベストタイム（`best_time.txt` に保存）を表示し、**Retry** / **Title** ボタンで次の行動を選べます
+- タイムはポーズ中を除く実プレイ時間で計測されます
 
 ## ゲームの目的
 
@@ -207,8 +211,8 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 タイトルの `CONFIG` またはゲーム中のポーズメニューから開けます。設定は設定ファイルに保存されます。
 
 - **Controls**：キーコンフィグ（移動・ジャンプ・ダッシュ・スキル）
-- **Sound**：マスター / BGM / SFX 音量、サウンドのオンオフ
-- **Video**：画質プリセット（Low / Medium / High：MSAAとシャドウの切り替え）、視野角、フルスクリーン、マウス感度
+- **Sound**：マスター / BGM / SFX / 環境音 音量、サウンドのオンオフ、ポーズ時BGMミュート
+- **Video**：画質プリセット（Low / Medium / High：MSAAとシャドウの切り替え）、視野角、フルスクリーン、マウス感度、戦闘演出トグル（Hit Stop / Screen Shake / Hit Flash / Hit Particles / Parry Effect）
 - **Dev**：デバッグ表示（FPS・クールダウン・座標・地形色・IK・レイキャスト）
 
 ## デバッグ設定
@@ -218,6 +222,19 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 - **Terrain Colors**：マップ上の各メッシュに異なる淡いランダム色を適用して地形を見分けやすくします
 - **Raycast Debug**：実行中の全レイキャスト（プレイヤーの接地判定・カメラ衝突・スキル判定など）を3D空間に可視化します
 - **FPS / Cooldown / Player Position / IK Debug**：各種デバッグ情報の表示
+
+## ドキュメント
+
+- [AGENTS.md](AGENTS.md)：エージェント/開発者向けプロジェクト規約・構成・既知の問題
+- [Documents/DEV_PLAN.md](Documents/DEV_PLAN.md)：開発計画・フェーズ
+- [Documents/TEST.md](Documents/TEST.md)：テスト仕様・実行方法・既知失敗の記録
+- [Documents/WBS.md](Documents/WBS.md)：作業分解構成（WBS）
+- [docs/maintenance/project-audit.md](docs/maintenance/project-audit.md)：プロジェクト監査・完成度
+- [docs/maintenance/known-issues.md](docs/maintenance/known-issues.md)：既知の問題・不具合一覧
+- [docs/maintenance/feature-roadmap.md](docs/maintenance/feature-roadmap.md)：今後の機能計画
+- [docs/maintenance/unused-code.md](docs/maintenance/unused-code.md)：未使用コード調査記録
+- [docs/maintenance/performance.md](docs/maintenance/performance.md)：ビルド/実行性能記録
+- [docs/maintenance/resume-progress.md](docs/maintenance/resume-progress.md)：作業再開用の進捗管理ファイル
 
 ## 主なコード構成
 

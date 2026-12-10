@@ -101,7 +101,6 @@ pub(in crate::gameplay) fn player_move(
             right: keys.pressed(bindings.right) || test_input.is_some_and(|input| input.3),
             dash: keys.pressed(bindings.dash),
             jump: keys.just_pressed(bindings.jump),
-            skill: keys.just_pressed(bindings.skill_primary),
             look_yaw_delta: 0.0,
             look_pitch_delta: 0.0,
         };
@@ -316,29 +315,6 @@ pub(in crate::gameplay) fn player_move(
             transform.rotation = transform.rotation.slerp(target_rotation, turn_smoothing);
         }
     }
-}
-
-pub fn apply_network_input(
-    player_entity: Entity,
-    transform: &mut Transform,
-    velocity: &mut LinearVelocity,
-    look: &mut LookAngles,
-    input: PlayerNetworkInput,
-    spatial_query: &SpatialQuery,
-) {
-    apply_network_input_with_delta(
-        player_entity,
-        transform,
-        velocity,
-        look,
-        input,
-        spatial_query,
-        1.0 / 60.0,
-        PLAYER_COLLIDER_HALF_HEIGHT,
-        MOVE_SPEED,
-        CombatState::Idle,
-        None,
-    );
 }
 
 fn apply_network_input_with_delta(

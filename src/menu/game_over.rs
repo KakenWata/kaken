@@ -1,3 +1,4 @@
+use crate::gameplay::time_attack::{self, RunTimer};
 use crate::{AppState, UiFont};
 use bevy::prelude::*;
 
@@ -38,7 +39,11 @@ const TITLE_BG: Color = Color::srgb(0.2, 0.4, 0.75);
 const TITLE_BG_HOVER: Color = Color::srgb(0.3, 0.5, 0.85);
 const TITLE_BG_PRESSED: Color = Color::srgb(0.15, 0.3, 0.55);
 
-fn setup_game_over_screen(mut commands: Commands, ui_font: Res<UiFont>) {
+fn setup_game_over_screen(
+    mut commands: Commands,
+    ui_font: Res<UiFont>,
+    run_timer: Res<RunTimer>,
+) {
     commands.spawn((GameOverScreenRoot, Camera2d::default()));
 
     commands
@@ -104,6 +109,26 @@ fn setup_game_over_screen(mut commands: Commands, ui_font: Res<UiFont>) {
                         },
                         children![(
                             Text::new("You were defeated"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(18.0),
+                                ..default()
+                            },
+                            TextColor(Color::WHITE),
+                            GameOverText,
+                        )],
+                    ));
+
+                    panel.spawn((
+                        Node {
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        children![(
+                            Text::new(format!(
+                                "TIME {}",
+                                time_attack::format_time(run_timer.elapsed_secs)
+                            )),
                             TextFont {
                                 font: FontSource::Handle(ui_font.0.clone()),
                                 font_size: FontSize::Px(18.0),

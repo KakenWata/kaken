@@ -473,7 +473,7 @@ fn elevator_no_phasing_strict_validation() {
     let mut max_horizontal_drift = 0.0f32;
 
     // フェーズ1：プレイヤーがエレベーターへ歩いて近づく（最初の120フレーム=2秒）
-    for frame in 0..120 {
+    for _ in 0..120 {
         app.update();
 
         // エレベータープラットフォームへ向かって歩く

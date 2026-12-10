@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 12;
+const FORMAT_VERSION: u32 = 14;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -170,6 +170,18 @@ pub struct GameSettings {
     pub motion_blur_enabled: bool,
     /// 被写界深度(前後のぼかし)。
     pub depth_of_field_enabled: bool,
+    /// ヒット時のヒットストップ（一瞬の時間停止）。
+    pub fx_hitstop_enabled: bool,
+    /// 画面シェイク。
+    pub fx_screen_shake_enabled: bool,
+    /// 被弾時のフラッシュ/スケールパルス。
+    pub fx_hit_flash_enabled: bool,
+    /// ヒットパーティクル。
+    pub fx_hit_particles_enabled: bool,
+    /// パリィ成功時の専用演出強化。
+    pub fx_parry_effect_enabled: bool,
+    /// ポーズメニュー表示中にBGMをミュートする。
+    pub bgm_pause_enabled: bool,
 }
 
 impl Default for GameSettings {
@@ -206,6 +218,12 @@ impl Default for GameSettings {
             chromatic_aberration_enabled: false,
             motion_blur_enabled: false,
             depth_of_field_enabled: false,
+            fx_hitstop_enabled: true,
+            fx_screen_shake_enabled: true,
+            fx_hit_flash_enabled: true,
+            fx_hit_particles_enabled: true,
+            fx_parry_effect_enabled: true,
+            bgm_pause_enabled: true,
         }
     }
 }
@@ -359,6 +377,12 @@ struct SettingsFileRepr {
     chromatic_aberration_enabled: bool,
     motion_blur_enabled: bool,
     depth_of_field_enabled: bool,
+    fx_hitstop_enabled: bool,
+    fx_screen_shake_enabled: bool,
+    fx_hit_flash_enabled: bool,
+    fx_hit_particles_enabled: bool,
+    fx_parry_effect_enabled: bool,
+    bgm_pause_enabled: bool,
 }
 
 impl Default for SettingsFileRepr {
@@ -396,6 +420,12 @@ impl Default for SettingsFileRepr {
             chromatic_aberration_enabled: settings.chromatic_aberration_enabled,
             motion_blur_enabled: settings.motion_blur_enabled,
             depth_of_field_enabled: settings.depth_of_field_enabled,
+            fx_hitstop_enabled: settings.fx_hitstop_enabled,
+            fx_screen_shake_enabled: settings.fx_screen_shake_enabled,
+            fx_hit_flash_enabled: settings.fx_hit_flash_enabled,
+            fx_hit_particles_enabled: settings.fx_hit_particles_enabled,
+            fx_parry_effect_enabled: settings.fx_parry_effect_enabled,
+            bgm_pause_enabled: settings.bgm_pause_enabled,
         }
     }
 }
@@ -496,6 +526,12 @@ impl From<SettingsFileRepr> for GameSettings {
             chromatic_aberration_enabled: repr.chromatic_aberration_enabled,
             motion_blur_enabled: repr.motion_blur_enabled,
             depth_of_field_enabled: repr.depth_of_field_enabled,
+            fx_hitstop_enabled: repr.fx_hitstop_enabled,
+            fx_screen_shake_enabled: repr.fx_screen_shake_enabled,
+            fx_hit_flash_enabled: repr.fx_hit_flash_enabled,
+            fx_hit_particles_enabled: repr.fx_hit_particles_enabled,
+            fx_parry_effect_enabled: repr.fx_parry_effect_enabled,
+            bgm_pause_enabled: repr.bgm_pause_enabled,
         }
     }
 }
@@ -534,6 +570,12 @@ impl From<&GameSettings> for SettingsFileRepr {
             chromatic_aberration_enabled: settings.chromatic_aberration_enabled,
             motion_blur_enabled: settings.motion_blur_enabled,
             depth_of_field_enabled: settings.depth_of_field_enabled,
+            fx_hitstop_enabled: settings.fx_hitstop_enabled,
+            fx_screen_shake_enabled: settings.fx_screen_shake_enabled,
+            fx_hit_flash_enabled: settings.fx_hit_flash_enabled,
+            fx_hit_particles_enabled: settings.fx_hit_particles_enabled,
+            fx_parry_effect_enabled: settings.fx_parry_effect_enabled,
+            bgm_pause_enabled: settings.bgm_pause_enabled,
         }
     }
 }
@@ -596,6 +638,12 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.motion_blur_enabled));
     bytes.push(u8::from(settings.depth_of_field_enabled));
     bytes.push(u8::from(settings.show_perf_overlay));
+    bytes.push(u8::from(settings.fx_hitstop_enabled));
+    bytes.push(u8::from(settings.fx_screen_shake_enabled));
+    bytes.push(u8::from(settings.fx_hit_flash_enabled));
+    bytes.push(u8::from(settings.fx_hit_particles_enabled));
+    bytes.push(u8::from(settings.fx_parry_effect_enabled));
+    bytes.push(u8::from(settings.bgm_pause_enabled));
     bytes
 }
 
@@ -744,6 +792,25 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_perf_overlay
     };
+    let read_v13_flag = |cursor: &mut usize, default: bool| {
+        if version >= 13 {
+            read_u8(bytes, cursor).map(|v| v != 0).unwrap_or(default)
+        } else {
+            default
+        }
+    };
+    let fx_hitstop_enabled = read_v13_flag(&mut cursor, defaults.fx_hitstop_enabled);
+    let fx_screen_shake_enabled = read_v13_flag(&mut cursor, defaults.fx_screen_shake_enabled);
+    let fx_hit_flash_enabled = read_v13_flag(&mut cursor, defaults.fx_hit_flash_enabled);
+    let fx_hit_particles_enabled = read_v13_flag(&mut cursor, defaults.fx_hit_particles_enabled);
+    let fx_parry_effect_enabled = read_v13_flag(&mut cursor, defaults.fx_parry_effect_enabled);
+    let bgm_pause_enabled = if version >= 14 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.bgm_pause_enabled)
+    } else {
+        defaults.bgm_pause_enabled
+    };
 
     Some(GameSettings {
         show_fps,
@@ -777,6 +844,12 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         motion_blur_enabled,
         depth_of_field_enabled,
         show_perf_overlay,
+        fx_hitstop_enabled,
+        fx_screen_shake_enabled,
+        fx_hit_flash_enabled,
+        fx_hit_particles_enabled,
+        fx_parry_effect_enabled,
+        bgm_pause_enabled,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -1033,6 +1106,12 @@ mod tests {
             chromatic_aberration_enabled: false,
             motion_blur_enabled: false,
             depth_of_field_enabled: false,
+            fx_hitstop_enabled: false,
+            fx_screen_shake_enabled: true,
+            fx_hit_flash_enabled: false,
+            fx_hit_particles_enabled: true,
+            fx_parry_effect_enabled: false,
+            bgm_pause_enabled: true,
         };
 
         let bytes = serialize_settings(&settings);

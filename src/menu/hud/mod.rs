@@ -41,6 +41,7 @@ impl Plugin for HudPlugin {
             (
                 skill::skill_button_interaction.run_if(in_state(AppState::InGame)),
                 skill::update_skill_cooldown_display.run_if(in_state(AppState::InGame)),
+                skill::update_combo_display.run_if(in_state(AppState::InGame)),
                 hp::update_hp_bars.run_if(in_state(AppState::InGame)),
                 hp::sync_dragon_hp_bar_visibility.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),

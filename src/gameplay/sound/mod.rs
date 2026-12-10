@@ -63,7 +63,10 @@ impl Plugin for SoundPlugin {
                 )
                     .chain()
                     .run_if(resource_changed::<crate::menu::settings::GameSettings>),
-            );
+            )
+            // ポーズ中の設定変更で音量が一時的に戻らないよう、
+            // sync_bgm_volume の後に必ず再評価させる。
+            .add_systems(Update, sync_bgm_pause.after(sync_bgm_volume));
     }
 }
 
@@ -140,6 +143,27 @@ fn sync_bgm_volume(sound_settings: Res<SoundSettings>, bgm: Res<AudioChannel<Bgm
         sound_settings.music_volume_decibels()
     } else {
         volume_amplitude_to_decibels(0.0)
+    };
+    bgm.set_volume(volume_db);
+}
+
+/// ポーズメニュー表示中にBGMをミュートする。
+/// `GameSettings::bgm_pause_enabled` でON/OFF可能（デフォルトON）。
+/// ポーズ解除・設定変更・InGame離脱のいずれでも適切な音量へ戻す。
+fn sync_bgm_pause(
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    game_settings: Res<crate::menu::settings::GameSettings>,
+    sound_settings: Res<SoundSettings>,
+    bgm: Res<AudioChannel<BgmChannel>>,
+) {
+    if !pause_menu.is_changed() && !game_settings.is_changed() {
+        return;
+    }
+    let paused = pause_menu.open && game_settings.bgm_pause_enabled;
+    let volume_db = if paused || !sound_settings.enabled {
+        volume_amplitude_to_decibels(0.0)
+    } else {
+        sound_settings.music_volume_decibels()
     };
     bgm.set_volume(volume_db);
 }

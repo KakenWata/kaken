@@ -72,12 +72,6 @@ pub struct PauseHomeButton;
 #[derive(Component)]
 pub struct PauseSettingsButton;
 
-#[derive(Component)]
-pub struct PauseBackButton;
-
-#[derive(Component)]
-pub struct PauseSettingsRoot;
-
 /// ポーズ時に表示するブラー済み背景画像レイヤー。
 #[derive(Component)]
 pub struct PauseBlurImage;

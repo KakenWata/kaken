@@ -9,11 +9,6 @@ pub struct DamageArea {
 }
 
 #[derive(Component)]
-pub struct DamageDetectionArea {
-    pub team: Team,
-}
-
-#[derive(Component)]
 pub struct AttackHits {
     pub targets: Vec<Entity>,
 }
@@ -125,16 +120,26 @@ pub fn apply_zone_damage(
 // ヒットフィードバック用コンポーネント
 // ============================================================================
 
+/// ダメージ数値UIを載せる全画面レイヤー。
+/// カメラも持たないただのUIノードで、最初のダメージ数値が
+/// スポーンされた時点で遅延生成される。
+#[derive(Component)]
+pub struct DamageNumberLayer;
+
 #[derive(Component)]
 pub struct DamageNumber {
+    /// 表示中のダメージ値。桁数からテキストの半幅を推定するのに使う。
     pub damage: i32,
+    /// 数値が追従する対象エンティティ。
+    pub target: Entity,
     pub timer: Timer,
+    /// 対象が消えた場合に備えて、直近のワールド座標を保持する。
+    last_world_pos: Vec3,
 }
 
 #[derive(Component)]
 pub struct HitFlash {
     pub timer: Timer,
-    pub flash_color: Color,
     pub base_scale: Vec3,
 }
 
@@ -194,6 +199,9 @@ pub fn damage_detection(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    settings: Res<crate::menu::settings::GameSettings>,
+    mut hit_stop: ResMut<crate::gameplay::fx::hit_stop::HitStop>,
+    damage_number_layers: Query<Entity, With<DamageNumberLayer>>,
     mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
     if pause_menu.open {
@@ -272,28 +280,72 @@ pub fn damage_detection(
         character.invincibility_timer.reset();
 
         if applied_damage > 0 {
+            // ダメージ数値の親レイヤー。初回ヒット時に遅延生成する。
+            let damage_number_layer = damage_number_layers.iter().next().unwrap_or_else(|| {
+                commands
+                    .spawn((
+                        DamageNumberLayer,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                    ))
+                    .id()
+            });
+
             spawn_damage_number(
                 &mut commands,
                 &ui_font,
+                damage_number_layer,
+                entity,
                 transform.translation,
                 applied_damage,
             );
         }
 
-        spawn_hit_flash(&mut commands, entity, transform.scale);
+        if settings.fx_hit_flash_enabled {
+            spawn_hit_flash(&mut commands, entity, transform.scale);
+        }
 
         // ヒット位置にチーム別のパーティクルを出す。
-        crate::gameplay::fx::particles::spawn_effect(
-            &mut commands,
-            &fx_assets,
-            match character.team {
-                Team::Player => crate::gameplay::fx::particles::FxKind::HitPlayer,
-                Team::Enemy => crate::gameplay::fx::particles::FxKind::HitIce,
-            },
-            transform.translation + Vec3::Y * 1.0,
-        );
+        if settings.fx_hit_particles_enabled {
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                &fx_assets,
+                match character.team {
+                    Team::Player => crate::gameplay::fx::particles::FxKind::HitPlayer,
+                    Team::Enemy => crate::gameplay::fx::particles::FxKind::HitIce,
+                },
+                transform.translation + Vec3::Y * 1.0,
+            );
+        }
 
-        crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, 0.035);
+        // パリィ成功時の専用演出：長めのヒットストップ＋衝撃波パーティクル。
+        if is_perfect_parry && settings.fx_parry_effect_enabled {
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                &fx_assets,
+                crate::gameplay::fx::particles::FxKind::Skill,
+                transform.translation + Vec3::Y * 1.0,
+            );
+        }
+
+        if settings.fx_hitstop_enabled {
+            let stop_secs = if is_perfect_parry && settings.fx_parry_effect_enabled {
+                crate::gameplay::fx::hit_stop::HIT_STOP_ON_PARRY_SECS
+            } else if character.team == Team::Enemy {
+                crate::gameplay::fx::hit_stop::HIT_STOP_ON_HIT_SECS
+            } else {
+                crate::gameplay::fx::hit_stop::HIT_STOP_ON_HURT_SECS
+            };
+            crate::gameplay::fx::hit_stop::trigger_hit_stop(&mut hit_stop, stop_secs);
+        }
+
+        if settings.fx_screen_shake_enabled {
+            crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, 0.035);
+        }
 
         // このヒットを消費し、無敵期間後に再適用されないようにする。
         character.damage_detection_total = 0;
@@ -354,52 +406,132 @@ pub fn tick_invincibility_timers(
     }
 }
 
+const DAMAGE_NUMBER_LIFETIME_SECS: f32 = 1.0;
+const DAMAGE_NUMBER_RISE_SPEED: f32 = 70.0; // px/s
+const DAMAGE_NUMBER_FONT_SIZE: f32 = 28.0;
+const DAMAGE_NUMBER_WORLD_HEIGHT: f32 = 2.0;
+
+/// ダメージ数値をUIテキストとしてスポーンする。
+/// 3D座標からのスクリーン投影は `update_damage_numbers` が毎フレーム行う。
 fn spawn_damage_number(
     commands: &mut Commands,
     ui_font: &crate::UiFont,
-    target_position: Vec3,
+    layer: Entity,
+    target: Entity,
+    initial_pos: Vec3,
     damage: i32,
 ) {
-    let screen_position = Vec3::new(target_position.x * 40.0, target_position.y * 40.0, 100.0);
-
     commands.spawn((
         DamageNumber {
             damage,
-            timer: Timer::from_seconds(1.0, TimerMode::Once),
+            target,
+            timer: Timer::from_seconds(DAMAGE_NUMBER_LIFETIME_SECS, TimerMode::Once),
+            last_world_pos: initial_pos,
         },
-        Text2d::new(damage.to_string()),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            ..default()
+        },
+        Text::new(damage.to_string()),
         TextFont {
             font: FontSource::Handle(ui_font.0.clone()),
-            font_size: FontSize::Px(24.0),
+            font_size: FontSize::Px(DAMAGE_NUMBER_FONT_SIZE),
             ..default()
         },
         TextColor(Color::srgb(1.0, 0.85, 0.2)),
-        Transform::from_translation(screen_position),
+        ChildOf(layer),
+        Visibility::Hidden,
     ));
 }
 
 fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: Vec3) {
     commands.entity(target_entity).insert(HitFlash {
         timer: Timer::from_seconds(0.2, TimerMode::Once),
-        flash_color: Color::srgba(1.0, 0.0, 0.0, 0.5),
         base_scale,
     });
 }
 
-/// ダメージ数値を上に移動させ、1秒後に削除する。
+/// ダメージ数値を対象の頭上に投影し、上昇させながらフェードアウトして削除する。
+/// 旧実装はText2dをワールド座標の40倍に置いていたため画面に表示されなかった。
 pub fn update_damage_numbers(
     time: Res<Time>,
     mut commands: Commands,
-    mut query: Query<(Entity, &mut DamageNumber, &mut Transform)>,
+    mut numbers: Query<(
+        Entity,
+        &mut DamageNumber,
+        &mut Node,
+        &mut Visibility,
+        Option<&mut TextColor>,
+    )>,
+    anchors: Query<&GlobalTransform, Without<DamageNumber>>,
+    camera: Query<(&Camera, &GlobalTransform), With<crate::gameplay::camera::TpsCamera>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
-    for (entity, mut damage_number, mut transform) in query.iter_mut() {
-        damage_number.timer.tick(time.delta());
+    let Ok((camera, camera_transform)) = camera.single() else {
+        return;
+    };
+    let scale_factor = windows
+        .single()
+        .map(|window| window.scale_factor())
+        .unwrap_or(1.0);
 
-        transform.translation.y += time.delta_secs() * 2.0;
+    for (entity, mut number, mut node, mut visibility, text_color) in numbers.iter_mut() {
+        number.timer.tick(time.delta());
 
-        if damage_number.timer.is_finished() {
+        if number.timer.is_finished() {
             commands.entity(entity).despawn();
+            continue;
         }
+
+        // 対象を追従する。対象が消えたら直近位置に留まる。
+        let world_pos = anchors
+            .get(number.target)
+            .map(|transform| transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT)
+            .unwrap_or(number.last_world_pos);
+        number.last_world_pos = world_pos;
+
+        let Ok(viewport_pos) = camera.world_to_viewport(camera_transform, world_pos) else {
+            continue;
+        };
+
+        let rise = number.timer.elapsed_secs() * DAMAGE_NUMBER_RISE_SPEED;
+        let half_width =
+            number.damage.to_string().len() as f32 * DAMAGE_NUMBER_FONT_SIZE * 0.28;
+        let x = viewport_pos.x / scale_factor - half_width;
+        let y = viewport_pos.y / scale_factor - DAMAGE_NUMBER_FONT_SIZE * 0.5 - rise;
+
+        if node.left != Val::Px(x) {
+            node.left = Val::Px(x);
+        }
+        if node.top != Val::Px(y) {
+            node.top = Val::Px(y);
+        }
+        if *visibility != Visibility::Visible {
+            *visibility = Visibility::Visible;
+        }
+
+        // 残り0.3秒でフェードアウト。
+        if let Some(mut color) = text_color {
+            let fade = (number.timer.remaining_secs() / 0.3).clamp(0.0, 1.0);
+            let faded = Color::srgba(1.0, 0.85, 0.2, fade);
+            if color.0 != faded {
+                color.0 = faded;
+            }
+        }
+    }
+}
+
+/// InGame離脱時に残ったダメージ数値とレイヤーを消す。
+/// GameClear/GameOver画面にUIテキストが残り続けるのを防ぐ。
+pub fn cleanup_damage_numbers(
+    mut commands: Commands,
+    numbers: Query<Entity, With<DamageNumber>>,
+    layers: Query<Entity, With<DamageNumberLayer>>,
+) {
+    for entity in numbers.iter().chain(layers.iter()) {
+        commands.entity(entity).despawn();
     }
 }
 

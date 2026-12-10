@@ -5,9 +5,6 @@
 pub const ATTACK_MAX_COOLDOWN: f32 = 0.5;
 pub const MAGIC_A_MAX_COOLDOWN: f32 = 3.0;
 pub const MAGIC_B_MAX_COOLDOWN: f32 = 5.0;
-pub const GUARD_MAX_COOLDOWN: f32 = 0.0;
-pub const SPRINT_MAX_COOLDOWN: f32 = 0.0;
-pub const DODGE_MAX_COOLDOWN: f32 = 1.0;
 pub const PARRY_DAMAGE_MULTIPLIER: f32 = 1.0;
 
 pub const GUARD_LEVEL1_REDUCTION: f32 = 0.2;

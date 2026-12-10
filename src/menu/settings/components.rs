@@ -101,6 +101,12 @@ pub enum SettingsToggleTarget {
     ChromaticAberrationEnabled,
     MotionBlurEnabled,
     DepthOfFieldEnabled,
+    FxHitstopEnabled,
+    FxScreenShakeEnabled,
+    FxHitFlashEnabled,
+    FxHitParticlesEnabled,
+    FxParryEffectEnabled,
+    BgmPauseEnabled,
 }
 
 impl SettingsToggleTarget {
@@ -119,6 +125,12 @@ impl SettingsToggleTarget {
             Self::ChromaticAberrationEnabled => settings.chromatic_aberration_enabled,
             Self::MotionBlurEnabled => settings.motion_blur_enabled,
             Self::DepthOfFieldEnabled => settings.depth_of_field_enabled,
+            Self::FxHitstopEnabled => settings.fx_hitstop_enabled,
+            Self::FxScreenShakeEnabled => settings.fx_screen_shake_enabled,
+            Self::FxHitFlashEnabled => settings.fx_hit_flash_enabled,
+            Self::FxHitParticlesEnabled => settings.fx_hit_particles_enabled,
+            Self::FxParryEffectEnabled => settings.fx_parry_effect_enabled,
+            Self::BgmPauseEnabled => settings.bgm_pause_enabled,
         };
         if on { "On" } else { "Off" }
     }
@@ -144,6 +156,18 @@ impl SettingsToggleTarget {
             Self::DepthOfFieldEnabled => {
                 settings.depth_of_field_enabled = !settings.depth_of_field_enabled;
             }
+            Self::FxHitstopEnabled => settings.fx_hitstop_enabled = !settings.fx_hitstop_enabled,
+            Self::FxScreenShakeEnabled => {
+                settings.fx_screen_shake_enabled = !settings.fx_screen_shake_enabled;
+            }
+            Self::FxHitFlashEnabled => settings.fx_hit_flash_enabled = !settings.fx_hit_flash_enabled,
+            Self::FxHitParticlesEnabled => {
+                settings.fx_hit_particles_enabled = !settings.fx_hit_particles_enabled;
+            }
+            Self::FxParryEffectEnabled => {
+                settings.fx_parry_effect_enabled = !settings.fx_parry_effect_enabled;
+            }
+            Self::BgmPauseEnabled => settings.bgm_pause_enabled = !settings.bgm_pause_enabled,
         }
     }
 }
@@ -221,7 +245,7 @@ pub struct VolumeSlider(pub VolumeSliderTarget);
 
 /// スライダーの塗りつぶし部分。
 #[derive(Component)]
-pub struct VolumeSliderFill(pub VolumeSliderTarget);
+pub struct VolumeSliderFill;
 
 /// スライダー横に表示する現在値テキスト。
 #[derive(Component)]

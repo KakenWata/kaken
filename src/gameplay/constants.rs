@@ -11,7 +11,6 @@ use bevy::prelude::*;
 pub const MOVE_SPEED: f32 = 8.0;
 pub const DASH_SPEED: f32 = 12.0;
 pub const JUMP_SPEED: f32 = 6.0;
-pub const PLAYER_HEIGHT: f32 = 2.0;
 pub const PLAYER_COLLIDER_HALF_HEIGHT: f32 = 0.546;
 pub const PLAYER_GROUND_PROBE_START: f32 = 0.1;
 pub const PLAYER_GROUND_PROBE_DISTANCE: f32 = 0.4;
@@ -35,10 +34,6 @@ pub const SYNC_ANIMATION_SPEED_TO_MOVEMENT: bool = true;
 pub const SHOW_CONTROLS_TUTORIAL: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
-
-pub fn player_ground_ray_origin(position: Vec3) -> Vec3 {
-    position - Vec3::Y * (PLAYER_COLLIDER_HALF_HEIGHT - PLAYER_GROUND_PROBE_START)
-}
 
 // アセットパス
 pub const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";

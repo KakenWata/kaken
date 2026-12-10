@@ -8,7 +8,6 @@ pub(crate) const ELEVATOR_PLATFORM_COLLIDER: &str = "elevator";
 
 pub(crate) const ELEVATOR_SPEED: f32 = 2.0;
 pub(crate) const HEIGHT_OFFSET: f32 = 20.0;
-pub(crate) const ACTIVATION_RADIUS: f32 = 8.0;
 pub(crate) const ARRIVAL_DISTANCE: f32 = 0.25;
 pub(crate) const GUIDE_PARTICLE_SPACING: f32 = 5.0;
 pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 48;

@@ -3,9 +3,8 @@ pub mod damage;
 
 // 後方互換のため戦闘型を再エクスポート
 pub use super::combat::{
-    ATTACK_MAX_COOLDOWN, CombatState, DODGE_MAX_COOLDOWN, GUARD_MAX_COOLDOWN, GuardLevel,
-    MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_DAMAGE_MULTIPLIER, SPRINT_MAX_COOLDOWN,
-    calculate_guard_damage_reduction,
+    ATTACK_MAX_COOLDOWN, CombatState, GuardLevel, MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN,
+    PARRY_DAMAGE_MULTIPLIER, calculate_guard_damage_reduction,
 };
 
 #[derive(Component)]
@@ -32,11 +31,8 @@ pub struct Character {
     pub magic_b_cooldown: f32,
     pub magic_b_max_cooldown: f32,
     pub guard_cooldown: f32,
-    pub guard_max_cooldown: f32,
     pub sprint_cooldown: f32,
-    pub sprint_max_cooldown: f32,
     pub dodge_cooldown: f32,
-    pub dodge_max_cooldown: f32,
     pub dodge_direction: Option<Vec3>,
 }
 
@@ -76,11 +72,8 @@ impl Character {
             magic_b_cooldown: 0.0,
             magic_b_max_cooldown: MAGIC_B_MAX_COOLDOWN,
             guard_cooldown: 0.0,
-            guard_max_cooldown: GUARD_MAX_COOLDOWN,
             sprint_cooldown: 0.0,
-            sprint_max_cooldown: SPRINT_MAX_COOLDOWN,
             dodge_cooldown: 0.0,
-            dodge_max_cooldown: DODGE_MAX_COOLDOWN,
             dodge_direction: None,
         }
     }

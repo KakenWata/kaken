@@ -48,6 +48,14 @@ struct SkillButtonLabel;
 #[derive(Component)]
 pub struct SkillCooldownText;
 
+/// コンボ数表示のラッパー（画面上部中央）。
+#[derive(Component)]
+pub(crate) struct ComboDisplayRoot;
+
+/// 画面上部中央に出すコンボ数表示。
+#[derive(Component)]
+pub(crate) struct ComboDisplayText;
+
 pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         SkillHudCamera,
@@ -93,6 +101,34 @@ pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetSer
                         spawn_skill_button(container, &asset_server, *skill_type);
                     }
                 });
+        });
+
+    // コンボ数表示（上部中央）。ドラゴンHPバーの下に配置。
+    commands
+        .spawn((
+            ComboDisplayRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(180.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            root.spawn((
+                ComboDisplayText,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(32.0),
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+                Node {
+                    ..default()
+                },
+                Visibility::Hidden,
+            ));
         });
 }
 
@@ -200,10 +236,63 @@ pub(crate) fn skill_button_interaction(
 
 pub(crate) fn cleanup_skill_hud(
     mut commands: Commands,
-    roots: Query<Entity, Or<(With<SkillHudRoot>, With<SkillHudCamera>)>>,
+    roots: Query<
+        Entity,
+        Or<(
+            With<SkillHudRoot>,
+            With<SkillHudCamera>,
+            With<ComboDisplayRoot>,
+        )>,
+    >,
 ) {
     for entity in &roots {
         commands.entity(entity).despawn();
+    }
+}
+
+/// コンボ数とその段階の攻撃ダメージを HUD に表示する。
+/// `combo_step` が有効な間だけ表示し、最大コンボ(3)では金色にして段階を区別する。
+pub(crate) fn update_combo_display(
+    player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
+    mut display_query: Query<
+        (&mut Text, &mut Visibility, &mut TextColor),
+        With<ComboDisplayText>,
+    >,
+) {
+    let Ok(character) = player_query.single() else {
+        return;
+    };
+
+    let combo_active = character.combo_step > 0 && character.combo_timer > 0.0;
+    for (mut text, mut visibility, mut color) in &mut display_query {
+        if combo_active {
+            let label = format!(
+                "COMBO x{}  {}",
+                character.combo_step,
+                crate::gameplay::player::attack::combo_attack_damage(character.combo_step)
+            );
+            if text.0 != label {
+                *text = Text::new(label);
+            }
+            let target_color = if character.combo_step >= 3 {
+                Color::srgb(1.0, 0.8, 0.25)
+            } else {
+                Color::srgb(1.0, 1.0, 1.0)
+            };
+            if color.0 != target_color {
+                color.0 = target_color;
+            }
+            if *visibility != Visibility::Visible {
+                *visibility = Visibility::Visible;
+            }
+        } else {
+            if !text.0.is_empty() {
+                *text = Text::new("");
+            }
+            if *visibility != Visibility::Hidden {
+                *visibility = Visibility::Hidden;
+            }
+        }
     }
 }
 

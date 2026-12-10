@@ -13,6 +13,16 @@ use bevy::prelude::*;
 pub const HOMING_SWORD_DAMAGE: i32 = 25;
 pub const SWORD_ATTACK_DAMAGE: i32 = 15;
 pub const COMBO_WINDOW: f32 = 0.9;
+
+/// コンボ段階(1〜3)に対応する攻撃ダメージ。
+/// HUDのコンボ表示でも同じ値を使うため共有化している。
+pub(crate) fn combo_attack_damage(combo_step: u8) -> i32 {
+    match combo_step {
+        1 => SWORD_ATTACK_DAMAGE,
+        2 => 18,
+        _ => 22,
+    }
+}
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
 pub const SWORD_ATTACK_DURATION: f32 = 0.3;
 
@@ -37,9 +47,6 @@ pub struct HomingSword {
     /// アニメーションタイマー
     pub timer: Timer,
 
-    /// 飛行の全時間
-    pub duration: f32,
-
     /// 弧の高さ
     pub arc_radius: f32,
 
@@ -61,7 +68,6 @@ pub struct HomingSword {
 
 #[derive(Component)]
 pub struct SwordAttack {
-    pub duration: f32,
     pub timer: Timer,
     pub damage: i32,
 
@@ -139,8 +145,6 @@ pub fn spawn_homing_sword(
             target: target_entity,
 
             timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
-
-            duration: HOMING_SWORD_DURATION,
 
             // 弧の高さ
             arc_radius: 2.5,
@@ -366,13 +370,8 @@ pub fn handle_normal_attack(
             play_sword_swing(&sound_assets, &sound_settings, &audio);
 
             commands.entity(sword).insert(SwordAttack {
-                duration: SWORD_ATTACK_DURATION,
                 timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
-                damage: match character.combo_step {
-                    1 => SWORD_ATTACK_DAMAGE,
-                    2 => 18,
-                    _ => 22,
-                },
+                damage: combo_attack_damage(character.combo_step),
                 hit: AttackHits {
                     targets: Vec::new(),
                 },

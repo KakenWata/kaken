@@ -30,6 +30,7 @@ pub mod player;
 pub(crate) mod ray_debug;
 mod scene;
 pub mod sound;
+pub mod time_attack;
 use crate::gameplay::scene::initialize_player_collider;
 use camera::GameCameraPlugin;
 use fx::FxPlugin;
@@ -109,6 +110,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<elevator::ElevatorDestinationGuideState>()
             .init_resource::<player::weapon::WeaponAttachmentDiagnostics>()
             .init_resource::<scene::DragonEncounterSpawn>()
+            .init_resource::<time_attack::RunTimer>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
@@ -152,6 +154,11 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 OnEnter(AppState::InGame),
                 player::skill::reset_player_skill_bind,
+            )
+            .add_systems(OnEnter(AppState::InGame), time_attack::start_run_timer)
+            .add_systems(
+                Update,
+                time_attack::tick_run_timer.run_if(in_state(AppState::InGame)),
             )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(
@@ -326,6 +333,7 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (
                     breakable::initialize_barrel_pieces,
+                    breakable::snap_barrels_to_ground,
                     breakable::tick_breakable_lifetime,
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -389,7 +397,11 @@ impl Plugin for GameplayPlugin {
             .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(
                 OnExit(AppState::InGame),
-                (pause::cleanup_gameplay, elevator::reset_elevator),
+                (
+                    pause::cleanup_gameplay,
+                    elevator::reset_elevator,
+                    character::damage::cleanup_damage_numbers,
+                ),
             )
             .add_observer(character::damage::damage_detection_collision_start)
             .add_systems(

@@ -36,7 +36,6 @@ impl Default for DragonEncounterSpawn {
 #[derive(Component)]
 pub struct PlayerColliderInitialized {
     pub half_height: f32,
-    pub radius: f32,
 }
 
 const PLAYER_INITIAL_COLLIDER_RADIUS: f32 = 0.153;
@@ -570,7 +569,6 @@ pub fn initialize_player_collider(
             Collider::capsule(radius, capsule_length),
             PlayerColliderInitialized {
                 half_height: height * 0.5,
-                radius,
             },
         ));
 

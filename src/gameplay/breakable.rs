@@ -24,15 +24,15 @@
 //! 破壊は `BreakableBarrel::broken` フラグで1回限り保証される。
 
 use avian3d::prelude::*;
-use bevy::camera::visibility::{InheritedVisibility, ViewVisibility};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy_kira_audio::prelude::Audio;
 use rand::Rng;
 
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_combat_sword_hit};
-use crate::gameplay::{GameplayEntity, PauseMenuState};
+use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState};
 
+use super::ray_debug;
 use super::player::attack::{
     SWORD_ATTACK_RETURN_START, SwordAttack, sword_attack_offset,
 };
@@ -69,6 +69,10 @@ const DEBRIS_SPIN_MAX: f32 = 9.0;
 const BARREL_MELEE_CONTACT_RADIUS: f32 = 1.2;
 /// ホーミング剣が木箱に触れたとみなす半径（剣は小さいので更に小さい）。
 const BARREL_HOMING_CONTACT_RADIUS: f32 = 0.9;
+/// 床スナップ用レイの開始高さ（木箱ルート原点＝底面からの上方向）。
+const BARREL_SNAP_RAY_START_HEIGHT: f32 = 2.0;
+/// 床スナップ用レイの最大距離。
+const BARREL_SNAP_RAY_DISTANCE: f32 = 10.0;
 
 /// スポーンさせる木箱の位置（プレイヤースポーン (0,-7.98,5) のすぐ近く）。
 const BARREL_SPAWN_POSITIONS: [Vec3; 3] = [
@@ -107,6 +111,8 @@ pub(crate) struct BarrelPieces {
     debris: Vec<DebrisPiece>,
     /// 組み立て状態のコライダーを持つ子エンティティ。破壊時に消す。
     intact_collider: Option<Entity>,
+    /// 床スナップ済みか。マップコライダー生成を待って一度だけ行う。
+    grounded: bool,
 }
 
 struct DebrisPiece {
@@ -180,6 +186,7 @@ pub fn spawn_barrel(
         hide_on_break: Vec::new(),
         debris: Vec::new(),
         intact_collider: Some(collider),
+        grounded: false,
     });
 
     body
@@ -557,6 +564,53 @@ fn break_barrel(
 // ============================================================================
 // 寿命管理
 // ============================================================================
+
+/// スポーン直後の木箱を床へ一度だけスナップする。
+///
+/// マップコライダーは非同期生成なので、床へのレイが最初に成功するまで
+/// 毎フレーム再試行する。木箱ルート原点は底面中央なので、ヒットした床の
+/// 高さをそのまま Y 座標にする。破壊済み・スナップ済みは対象外
+/// （破片はルートの子なので、破壊後にルートを動かしてはいけない）。
+pub fn snap_barrels_to_ground(
+    mut barrels: Query<
+        (Entity, &mut Transform, &mut BarrelPieces),
+        (With<BreakableBarrel>, Without<BreakableLifetime>),
+    >,
+    spatial_query: SpatialQuery,
+) {
+    for (entity, mut transform, mut pieces) in &mut barrels {
+        if pieces.grounded {
+            continue;
+        }
+
+        let origin = transform.translation + Vec3::Y * BARREL_SNAP_RAY_START_HEIGHT;
+        // 木箱自身の組立コライダーだけを除外する。破片コライダーは
+        // 破壊後にしか存在せず、ここでは未破壊なので考慮不要。
+        let filter = pieces
+            .intact_collider
+            .map(|collider| SpatialQueryFilter::from_excluded_entities([collider]))
+            .unwrap_or_default();
+
+        let Some(hit) = ray_debug::cast_ray(
+            &spatial_query,
+            origin,
+            Dir3::NEG_Y,
+            BARREL_SNAP_RAY_DISTANCE,
+            true,
+            &filter,
+        ) else {
+            continue;
+        };
+        // 壁や天井ではなく歩行可能な床だけに接地させる。
+        if hit.normal.y < MIN_GROUND_NORMAL_Y {
+            continue;
+        }
+
+        transform.translation.y = origin.y - hit.distance;
+        pieces.grounded = true;
+        info!("[Breakable] barrel grounded: {entity:?} y={:.3}", transform.translation.y);
+    }
+}
 
 /// 破壊後の木箱ルートを寿命で削除する。
 pub fn tick_breakable_lifetime(
