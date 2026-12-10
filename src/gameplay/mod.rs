@@ -248,6 +248,8 @@ impl Plugin for GameplayPlugin {
                 (
                     crate::menu::settings::settings_tab_buttons,
                     crate::menu::settings::update_settings_content,
+                    crate::menu::settings::credit_readme_button,
+                    crate::menu::settings::readme_close_button,
                     crate::menu::settings::fps_toggle_button,
                     crate::menu::settings::cooldown_debug_toggle_button,
                     crate::menu::settings::player_position_toggle_button,
@@ -381,7 +383,6 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (
                     pause::pause_settings_back_button,
-                    pause::debug_pause_ui_visibility,
                 )
                     .run_if(in_state(AppState::InGame)),
             )

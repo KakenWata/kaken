@@ -13,15 +13,7 @@ use super::{
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
-// 視覚ルートの補正は、1フレームあたりの大きなジャンプではなく速度で制限する。
-// 60FPSでは1フレーム約3mmまで許容し、見た目のガタつきを防ぐ。
-const MAX_VISUAL_ROOT_CORRECTION_SPEED: f32 = 0.18;
-// 片足が小さな段の上、もう片方がその下にあるなど、
-// 足の高さが明らかに異なる場合はキャラクター全体を動かさない。
-const FLOATING_FEET_TOLERANCE: f32 = 0.05;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
-// 微小なレイ/アニメーションのノイズを無視し、連続した微補正を防ぐ。
-const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
 const PLAYER_VISUAL_CENTER_OFFSET_Y: f32 = 0.484;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
     Quat::from_xyzw(0.16216345, -0.11740413, -0.019830104, 0.979554);
@@ -58,19 +50,25 @@ pub struct FootBone {
 #[derive(Component)]
 pub struct PlayerVisualRoot;
 
+/// 足ボーン識別が完了したプレイヤー。リスポーン時は新エンティティに
+/// なるため再度識別される。
+#[derive(Component)]
+struct FootBonesIdentified;
+
 #[derive(Component)]
 struct PlayerArmatureRoot;
 
 pub fn identify_foot_bones(
     mut commands: Commands,
-    player_query: Query<(Entity, &Children), With<Player>>,
+    player_query: Query<(Entity, &Children), (With<Player>, Without<FootBonesIdentified>)>,
     children_query: Query<&Children>,
     name_query: Query<&Name, Without<FootBone>>,
     armature_roots: Query<(), With<PlayerArmatureRoot>>,
 ) {
     for (player_entity, children) in &player_query {
+        let mut found_feet = false;
         for &child in children {
-            mark_foot_bones_recursive(
+            found_feet |= mark_foot_bones_recursive(
                 child,
                 player_entity,
                 &mut commands,
@@ -78,6 +76,11 @@ pub fn identify_foot_bones(
                 &name_query,
                 &armature_roots,
             );
+        }
+        // GLTFの子階層が非同期で揃うまで足が見つからないことがある。
+        // 見つかった時点でのみ完了マーカーを付け、以降の走査を省く。
+        if found_feet {
+            commands.entity(player_entity).insert(FootBonesIdentified);
         }
     }
 }
@@ -89,7 +92,8 @@ fn mark_foot_bones_recursive(
     children_query: &Query<&Children>,
     name_query: &Query<&Name, Without<FootBone>>,
     armature_roots: &Query<(), With<PlayerArmatureRoot>>,
-) {
+) -> bool {
+    let mut found = false;
     if let Ok(name) = name_query.get(entity) {
         if name.as_str() == "Armature" && armature_roots.get(entity).is_err() {
             commands.entity(entity).insert(PlayerArmatureRoot);
@@ -109,6 +113,7 @@ fn mark_foot_bones_recursive(
                         .is_ok_and(|child_name| child_name.as_str() == toe_name)
                 }) {
                     commands.entity(entity).insert(FootBone { player, toe });
+                    found = true;
                 }
             }
         }
@@ -116,7 +121,7 @@ fn mark_foot_bones_recursive(
 
     if let Ok(children) = children_query.get(entity) {
         for &child in children {
-            mark_foot_bones_recursive(
+            found |= mark_foot_bones_recursive(
                 child,
                 player,
                 commands,
@@ -126,6 +131,7 @@ fn mark_foot_bones_recursive(
             );
         }
     }
+    found
 }
 
 fn stabilize_armature_height(transform: &mut Transform) {
@@ -213,6 +219,12 @@ pub fn update_foot_grounding(
     }
 
     if player_query.is_empty() {
+        return;
+    }
+
+    // このシステムの出力は IK Debug ログのみ。OFF の間は
+    // 足ごとのレイキャストとトランスフォーム計算を丸ごと省く。
+    if !settings.show_ik_debug {
         return;
     }
 
@@ -327,21 +339,6 @@ pub fn update_foot_grounding(
     // 足のレイは診断専用。視覚ルート全体を平行移動してはいけない：
     // ごく小さなフレームごとの補正を積み重ねると、レイがアニメーションした
     // つま先位置を追従するため、モデルのドリフトと目に見える上下動が発生する。
-}
-
-fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {
-    if corrections.len() != 2 || corrections.iter().any(|offset| !offset.is_finite()) {
-        return None;
-    }
-
-    let difference = (corrections[0] - corrections[1]).abs();
-    if difference > FLOATING_FEET_TOLERANCE {
-        return None;
-    }
-
-    let average = (corrections[0] + corrections[1]) * 0.5;
-    let correction = average - FOOT_CONTACT_TARGET_DEPTH;
-    (correction.abs() > VISUAL_ROOT_CORRECTION_DEADZONE).then_some(correction)
 }
 
 pub struct IkPlugin;

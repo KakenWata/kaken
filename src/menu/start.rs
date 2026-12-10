@@ -1,5 +1,6 @@
 use super::settings::{
     SettingsBackButton, SettingsPanel, SettingsReturnMenu, cooldown_debug_toggle_button,
+    credit_readme_button, readme_close_button,
     create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
     ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
     player_position_toggle_button, quality_cycle_button, ray_debug_toggle_button,
@@ -72,6 +73,8 @@ impl Plugin for StartMenuPlugin {
                         ray_debug_toggle_button,
                         terrain_colors_toggle_button,
                         collider_debug_toggle_button,
+                        credit_readme_button,
+                        readme_close_button,
                         settings_toggle_button,
                         quality_cycle_button,
                         ambient_brightness_stepper_buttons,

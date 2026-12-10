@@ -69,7 +69,8 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
         Visibility::Hidden
     };
 
-    commands.spawn((
+    #[allow(unused_mut, unused_variables)]
+    let mut camera = commands.spawn((
         FpsUiCamera,
         Camera2d,
         Camera {
@@ -77,9 +78,12 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
             clear_color: ClearColorConfig::None,
             ..default()
         },
-        // bevy_egui のプライマリコンテキストはこの永続カメラに装着する。
-        // ゲーム/メニューのカメラは状態遷移で破棄されるため、
-        // そこに付けると egui が一度きりで死ぬ。
+    ));
+    // bevy_egui のプライマリコンテキストはこの永続カメラに装着する。
+    // ゲーム/メニューのカメラは状態遷移で破棄されるため、
+    // そこに付けると egui が一度きりで死ぬ。
+    #[cfg(feature = "inspector")]
+    camera.insert((
         bevy_inspector_egui::bevy_egui::EguiContext::default(),
         bevy_inspector_egui::bevy_egui::PrimaryEguiContext,
     ));

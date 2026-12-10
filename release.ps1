@@ -68,7 +68,7 @@ Write-Host "[release] tag = $tag" -ForegroundColor Cyan
 # --- 2. ビルド ------------------------------------------------------------
 if (-not $SkipBuild) {
     Write-Host "[release] cargo build --release ..." -ForegroundColor Cyan
-    cargo build --release
+    cargo build --release --no-default-features
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 

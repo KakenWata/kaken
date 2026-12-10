@@ -3,8 +3,6 @@ use avian3d::prelude::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::app::AppExit;
 use bevy::prelude::*;
-use bevy::camera::visibility::{InheritedVisibility, ViewVisibility};
-use bevy::ui::{ComputedNode, ComputedStackIndex, ComputedUiTargetCamera, UiGlobalTransform};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::window::screenshot::{Screenshot, ScreenshotCaptured};
 
@@ -232,6 +230,7 @@ pub(super) fn toggle_pause_menu(
     mut menu_query: Query<&mut Visibility, With<PauseMenuRoot>>,
     mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
+    blur_state: Res<PauseBlurState>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
@@ -264,7 +263,10 @@ pub(super) fn toggle_pause_menu(
     info!("[PauseMenu] toggle open={}", pause_menu.open);
 
     // ポーズ開始時に画面をキャプチャし、ぼかし背景を生成する。
-    if opening {
+    // ブラー画像は1度生成したら使い回す（画面が大きく変わっても
+    // ぼかし済みなので違和感は少なく、スクリーンショット+CPUブラーの
+    // コストを毎回払わなくて済む）。
+    if opening && blur_state.handle.is_none() {
         commands
             .spawn(Screenshot::primary_window())
             .observe(on_pause_screenshot);
@@ -405,63 +407,6 @@ pub(super) fn pause_settings_back_button(
         if let Ok(mut camera) = camera_query.single_mut() {
             camera.cursor_lock_active = true;
         }
-    }
-}
-
-/// 設定パネルが見えない問題の診断用。ポーズ中だけ1秒ごとに
-/// SettingsPanel / PauseMenuRoot の可視性・描画先カメラ・サイズを出力する。
-pub(super) fn debug_pause_ui_visibility(
-    time: Res<Time>,
-    pause_menu: Res<PauseMenuState>,
-    mut elapsed: Local<f32>,
-    panels: Query<
-        (
-            Entity,
-            &Visibility,
-            &InheritedVisibility,
-            &ViewVisibility,
-            &ComputedUiTargetCamera,
-            &ComputedNode,
-            &UiGlobalTransform,
-            &ComputedStackIndex,
-            &Node,
-        ),
-        Or<(With<SettingsPanel>, With<PauseMenuRoot>)>,
-    >,
-    cameras: Query<(Entity, &Camera, Option<&Name>), With<Camera>>,
-) {
-    if !pause_menu.open {
-        *elapsed = 0.0;
-        return;
-    }
-    *elapsed += time.delta_secs();
-    if *elapsed < 1.0 {
-        return;
-    }
-    *elapsed = 0.0;
-    for (entity, vis, inherited, view, target_cam, node_size, transform, stack, node) in &panels {
-        let _ = node;
-        info!(
-            "[PauseDbg] {:?} vis={:?} inh={} view={} cam={:?} size={:?} stack={} transform={:?}",
-            entity,
-            vis,
-            inherited.get(),
-            view.get(),
-            target_cam.get(),
-            node_size.size,
-            stack.0,
-            transform.affine(),
-        );
-    }
-    for (entity, camera, name) in &cameras {
-        info!(
-            "[PauseDbg] camera {:?} {} order={} active={} output={:?}",
-            entity,
-            name.map(|n| n.as_str()).unwrap_or("?"),
-            camera.order,
-            camera.is_active,
-            camera.output_mode
-        );
     }
 }
 

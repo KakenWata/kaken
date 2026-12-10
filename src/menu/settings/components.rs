@@ -34,6 +34,15 @@ pub struct DeveloperTab;
 pub struct CreditTab;
 
 #[derive(Component)]
+pub struct CreditReadmeButton;
+
+#[derive(Component)]
+pub struct ReadmePanel;
+
+#[derive(Component)]
+pub struct ReadmeCloseButton;
+
+#[derive(Component)]
 pub struct FpsToggleButton;
 
 #[derive(Component)]
@@ -248,6 +257,18 @@ impl DefaultMarker for DeveloperTab {
 }
 
 impl DefaultMarker for CreditTab {
+    fn default_marker() -> Self {
+        Self
+    }
+}
+
+impl DefaultMarker for CreditReadmeButton {
+    fn default_marker() -> Self {
+        Self
+    }
+}
+
+impl DefaultMarker for ReadmeCloseButton {
     fn default_marker() -> Self {
         Self
     }

@@ -337,6 +337,40 @@ pub fn settings_tab_buttons(
     }
 }
 
+pub fn credit_readme_button(
+    mut buttons: Query<&Interaction, (Changed<Interaction>, With<CreditReadmeButton>)>,
+    mut panels: Query<&mut Visibility, With<ReadmePanel>>,
+) {
+    let mut pressed = false;
+    for interaction in &mut buttons {
+        if *interaction == Interaction::Pressed {
+            pressed = true;
+        }
+    }
+    if !pressed {
+        return;
+    }
+    for mut visibility in &mut panels {
+        *visibility = match *visibility {
+            Visibility::Hidden => Visibility::Inherited,
+            _ => Visibility::Hidden,
+        };
+    }
+}
+
+pub fn readme_close_button(
+    mut buttons: Query<&Interaction, (Changed<Interaction>, With<ReadmeCloseButton>)>,
+    mut panels: Query<&mut Visibility, With<ReadmePanel>>,
+) {
+    for interaction in &mut buttons {
+        if *interaction == Interaction::Pressed {
+            for mut visibility in &mut panels {
+                *visibility = Visibility::Hidden;
+            }
+        }
+    }
+}
+
 pub fn update_settings_content(
     tab: Res<SettingsTab>,
     mut content_query: Query<(&SettingsTabContent, &mut Visibility)>,

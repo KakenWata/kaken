@@ -8,6 +8,8 @@ use bevy::ui_widgets::{
     Slider, SliderOrientation, SliderPrecision, SliderStep, SliderThumb, TrackClick,
 };
 
+const README_MARKDOWN: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"));
+
 fn text_font(font_size: f32, ui_font: &UiFont) -> TextFont {
     TextFont {
         font: FontSource::Handle(ui_font.0.clone()),
@@ -89,16 +91,7 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
                             spawn_audio_tab(content_area, ui_font);
                             spawn_keybind_tab(content_area, ui_font);
                             spawn_developer_tab(content_area, ui_font);
-                            spawn_tab_content(
-                                content_area,
-                                SettingsTab::Credit,
-                                &[
-                                    ("Game", "Cold Colosseum"),
-                                    ("Engine", "Bevy"),
-                                    ("Author", "kaken_I3"),
-                                ],
-                                ui_font,
-                            );
+                            spawn_credit_tab(content_area, ui_font);
                         });
 
                     panel
@@ -113,6 +106,8 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
                             row.spawn(menu_button::<SettingsSaveButton>("Save", ui_font));
                             row.spawn(menu_button::<SettingsBackButton>("Back", ui_font));
                         });
+
+                    spawn_readme_panel(panel, ui_font);
                 });
         });
 }
@@ -418,15 +413,11 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
         });
 }
 
-fn spawn_tab_content(
-    parent: &mut ChildSpawnerCommands,
-    tab: SettingsTab,
-    rows: &[(&str, &str)],
-    ui_font: &UiFont,
-) {
+fn spawn_credit_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
     parent
         .spawn((
-            SettingsTabContent(tab),
+            SettingsTabContent(SettingsTab::Credit),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
@@ -441,10 +432,169 @@ fn spawn_tab_content(
             },
         ))
         .with_children(|content| {
-            for (label, value) in rows {
+            for (label, value) in [
+                ("Game", "Cold Colosseum"),
+                ("Engine", "Bevy"),
+                ("Author", "kaken_I3"),
+            ] {
                 content.spawn(setting_row(label, value, ui_font));
             }
+            content.spawn((
+                CreditReadmeButton,
+                Button,
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(36.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+                children![
+                    (
+                        Text::new("README を開く"),
+                        f(20.0),
+                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                    )
+                ],
+            ));
         });
+}
+
+fn spawn_readme_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
+    let f = |s| text_font(s, ui_font);
+    parent
+        .spawn((
+            ReadmePanel,
+            Visibility::Hidden,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(Val::Px(16.0)),
+                row_gap: Val::Px(8.0),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BorderColor::all(Color::srgb(0.45, 0.45, 0.6)),
+            BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.98)),
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(40.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|header| {
+                    header.spawn((
+                        Text::new("README"),
+                        f(28.0),
+                        TextColor(Color::WHITE),
+                    ));
+                    header.spawn((
+                        ReadmeCloseButton,
+                        Button,
+                        Node {
+                            width: Val::Px(90.0),
+                            height: Val::Px(32.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                        children![(
+                            Text::new("Close"),
+                            f(18.0),
+                            TextColor(Color::WHITE),
+                        )],
+                    ));
+                });
+
+            panel
+                .spawn((
+                    SettingsScrollArea,
+                    RelativeCursorPosition::default(),
+                    Node {
+                        width: Val::Percent(100.0),
+                        flex_grow: 1.0,
+                        overflow: Overflow {
+                            y: OverflowAxis::Scroll,
+                            ..Overflow::DEFAULT
+                        },
+                        ..default()
+                    },
+                ))
+                .with_children(|scroll| {
+                    scroll.spawn((
+                        Text::new(readme_plain_text()),
+                        f(15.0),
+                        TextColor(Color::srgb(0.82, 0.82, 0.88)),
+                        Node {
+                            width: Val::Percent(100.0),
+                            ..default()
+                        },
+                    ));
+                });
+        });
+}
+
+/// README のマークダウン装飾（見出し・強調・コード・リンク）を除去した
+/// プレーンテキストを返す。
+fn readme_plain_text() -> String {
+    README_MARKDOWN
+        .lines()
+        .map(|line| {
+            let mut s = line.trim();
+            while let Some(rest) = s.strip_prefix('#') {
+                s = rest.trim_start();
+            }
+            let linked = strip_md_links(s);
+            let cleaned = linked
+                .replace("**", "")
+                .replace('`', "")
+                .replace('*', "")
+                .replace('|', " ");
+            cleaned
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn strip_md_links(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find('[') {
+        result.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find("](") {
+            let text = &after[..close];
+            let url_start = close + 2;
+            if let Some(paren) = after[url_start..].find(')') {
+                let url = &after[url_start..url_start + paren];
+                result.push_str(text);
+                result.push_str(" (");
+                result.push_str(url);
+                result.push(')');
+                rest = &after[url_start + paren + 1..];
+                continue;
+            }
+        }
+        result.push('[');
+        rest = after;
+    }
+    result.push_str(rest);
+    result
 }
 
 fn setting_row(label: &str, value: &str, ui_font: &UiFont) -> impl Bundle {
