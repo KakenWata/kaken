@@ -17,6 +17,7 @@ rand = "0.8"
 image = "0.25.10"
 raw-window-handle = "0.6.2"
 serde = "1.0.228"
+sysinfo = "0.38"
 ron = "0.12"
 windows = { version = "0.62.2", features = [
     "Win32_UI_WindowsAndMessaging",

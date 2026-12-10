@@ -1,5 +1,6 @@
 pub mod fps;
 pub mod hp;
+pub mod perf;
 pub mod position;
 pub mod skill;
 pub mod tutorial;
@@ -14,8 +15,9 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Startup,
-            (fps::setup_fps_overlay, position::setup_position_overlay),
+            (fps::setup_fps_overlay, position::setup_position_overlay, perf::setup_perf_overlay),
         )
+        .init_resource::<perf::PerfMonitor>()
         .add_systems(
             Update,
             (
@@ -24,6 +26,8 @@ impl Plugin for HudPlugin {
                 fps::sync_fps_overlay_visibility,
                 position::update_position_overlay,
                 position::sync_position_overlay_visibility,
+                perf::update_perf_overlay,
+                perf::sync_perf_overlay_visibility,
             ),
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)

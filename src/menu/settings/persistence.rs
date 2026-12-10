@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 11;
+const FORMAT_VERSION: u32 = 12;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -152,6 +152,8 @@ pub struct GameSettings {
     pub show_velocity_debug: bool,
     /// FPS オーバーレイに直近フレームレートのグラフを表示。
     pub show_fps_graph: bool,
+    /// CPU/FPS/GPU/メモリのパフォーマンスオーバーレイを表示。
+    pub show_perf_overlay: bool,
     /// カメラの Bloom ポストプロセス。
     pub bloom_enabled: bool,
     /// カメラの SSAO (ScreenSpaceAmbientOcclusion)。
@@ -195,6 +197,7 @@ impl Default for GameSettings {
             show_contact_debug: false,
             show_velocity_debug: false,
             show_fps_graph: false,
+            show_perf_overlay: false,
             bloom_enabled: true,
             ssao_enabled: false,
             color_strength: 1.0,
@@ -348,6 +351,7 @@ struct SettingsFileRepr {
     show_contact_debug: bool,
     show_velocity_debug: bool,
     show_fps_graph: bool,
+    show_perf_overlay: bool,
     bloom_enabled: bool,
     ssao_enabled: bool,
     color_strength: f32,
@@ -384,6 +388,7 @@ impl Default for SettingsFileRepr {
             show_contact_debug: settings.show_contact_debug,
             show_velocity_debug: settings.show_velocity_debug,
             show_fps_graph: settings.show_fps_graph,
+            show_perf_overlay: settings.show_perf_overlay,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: settings.color_strength,
@@ -483,6 +488,7 @@ impl From<SettingsFileRepr> for GameSettings {
             show_contact_debug: repr.show_contact_debug,
             show_velocity_debug: repr.show_velocity_debug,
             show_fps_graph: repr.show_fps_graph,
+            show_perf_overlay: repr.show_perf_overlay,
             bloom_enabled: repr.bloom_enabled,
             ssao_enabled: repr.ssao_enabled,
             color_strength: sanitize_color_strength(repr.color_strength),
@@ -520,6 +526,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             show_contact_debug: settings.show_contact_debug,
             show_velocity_debug: settings.show_velocity_debug,
             show_fps_graph: settings.show_fps_graph,
+            show_perf_overlay: settings.show_perf_overlay,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: sanitize_color_strength(settings.color_strength),
@@ -588,6 +595,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.chromatic_aberration_enabled));
     bytes.push(u8::from(settings.motion_blur_enabled));
     bytes.push(u8::from(settings.depth_of_field_enabled));
+    bytes.push(u8::from(settings.show_perf_overlay));
     bytes
 }
 
@@ -729,6 +737,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         read_v11_flag(&mut cursor, defaults.chromatic_aberration_enabled);
     let motion_blur_enabled = read_v11_flag(&mut cursor, defaults.motion_blur_enabled);
     let depth_of_field_enabled = read_v11_flag(&mut cursor, defaults.depth_of_field_enabled);
+    let show_perf_overlay = if version >= 12 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_perf_overlay)
+    } else {
+        defaults.show_perf_overlay
+    };
 
     Some(GameSettings {
         show_fps,
@@ -761,6 +776,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         chromatic_aberration_enabled,
         motion_blur_enabled,
         depth_of_field_enabled,
+        show_perf_overlay,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {
@@ -1008,6 +1024,7 @@ mod tests {
             show_contact_debug: true,
             show_velocity_debug: true,
             show_fps_graph: true,
+            show_perf_overlay: true,
             bloom_enabled: false,
             ssao_enabled: true,
             color_strength: 1.5,

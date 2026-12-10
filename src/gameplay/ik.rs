@@ -14,6 +14,10 @@ use super::{
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
+#[cfg(test)]
+const FLOATING_FEET_TOLERANCE: f32 = 0.05;
+#[cfg(test)]
+const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
 const PLAYER_VISUAL_CENTER_OFFSET_Y: f32 = 0.484;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
     Quat::from_xyzw(0.16216345, -0.11740413, -0.019830104, 0.979554);
@@ -339,6 +343,22 @@ pub fn update_foot_grounding(
     // 足のレイは診断専用。視覚ルート全体を平行移動してはいけない：
     // ごく小さなフレームごとの補正を積み重ねると、レイがアニメーションした
     // つま先位置を追従するため、モデルのドリフトと目に見える上下動が発生する。
+}
+
+#[cfg(test)]
+fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {
+    if corrections.len() != 2 || corrections.iter().any(|offset| !offset.is_finite()) {
+        return None;
+    }
+
+    let difference = (corrections[0] - corrections[1]).abs();
+    if difference > FLOATING_FEET_TOLERANCE {
+        return None;
+    }
+
+    let average = (corrections[0] + corrections[1]) * 0.5;
+    let correction = average - FOOT_CONTACT_TARGET_DEPTH;
+    (correction.abs() > VISUAL_ROOT_CORRECTION_DEADZONE).then_some(correction)
 }
 
 pub struct IkPlugin;

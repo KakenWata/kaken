@@ -401,6 +401,11 @@ fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowPerfOverlay,
+                "Perf Overlay (CPU/FPS/GPU/RAM)",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
                 SettingsToggleTarget::DebugMoveLog,
                 "Move Log",
                 ui_font,
