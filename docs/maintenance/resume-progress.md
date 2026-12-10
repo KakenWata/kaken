@@ -86,8 +86,9 @@
 ## 7. テスト結果
 
 ```
-cargo test → 106 passed / 0 failed / 0 ignored（2.43s、2026-12-11）
+cargo test → 106 passed / 0 failed / 0 ignored（2026-12-11 に複数回実測、最終確認済み）
 cargo check --all-targets → 警告2件（DragonAct/DragonBehaviorState::Stagger、意図的残置）
+cargo build --release → 成功 19m18s（最終ソース、2026-12-11）
 ```
 
 ## 8. Releaseビルド結果

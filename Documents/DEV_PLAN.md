@@ -24,7 +24,6 @@
 - **ドラゴン.glbにアニメーションが1本も無いとAnimationGraphが機能しない**旨のコメントあり（`animation.rs:14`）→ 最低1本の同梱が必須
 
 ### 環境上の注意（今回の作業で判明）
-- **Cドライブ残量が0バイトまで枯渇した実績あり**。`cargo clean` で15.7GB解放。`target/` はフルビルドで十数GB規模。**こまめな容量確保が必須**
 - **`assets/3d/map/*` が .gitignore 対象** → `mainMap.glb` はGit管理外。チーム間共有はLive Share/Devinのファイル同期か手動受け渡しが必要
 - `Cargo.lock` もignore → clone直後は依存解決が走る（要ネット）
 - `settings.ron` / `settings.dat` はマシン固有でignore（正しい）
@@ -130,7 +129,7 @@ cargo build --release --no-default-features  # 配布用exe生成（release.ps1�
 | 3-1 | リポジトリ・データ整理 | 自分/A/Y | `tmp_anim/` 削除、`AGENTS.md` にビルド/実行手順追記、未コミット整理 |
 | 3-2 | 合同発表会向け最終版 | 自分/A/Y | 発表時間に合わせたデモ尺調整、`--no-default-features` 最終ビルド |
 | 3-3 | 合同発表会準備・発表 | 全員 | 1/22〜準備、2/9発表(5,6限) |
-| 3-4 | 研究紀要・記録物最終化 | 自分/A/Y | 技術的学び（Blender変換・ルートモーション検証・Bevy最適化）を追記 |
+| 3-4 | 研究紀要・記録物最終化 | 自分/A/Y | ~~技術的学び（Blender変換・ルートモーション検証・Bevy最適化）を追記~~ → **研究紀要・スライドは完成済み（2026-12-11時点）**。残りは提出物の最終チェックのみ |
 
 ---
 
