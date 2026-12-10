@@ -136,6 +136,8 @@ cargo build --release --no-default-features  # 配布用exe生成（release.ps1�
 
 ## 5. 直近の具体的アクション（今週）
 
+> 他担当の進行を待たずに開発班が進められるタスクの詳細は [DEV_BACKLOG.md](DEV_BACKLOG.md) を参照（パーティクル拡張・リザルト強化・オーディオ演出・基盤整備）。
+
 1. **Wへドラゴンアニメ3本の発注**（idle/telegraph/stagger優先、残り4本は後回しで合意）
 2. **Devinで `dragon/animation.rs` の組み込み準備**（GLBが来たら即載せられる状態に）
 3. **`mainMap.glb` の共有方法をチームで決める**（Live Share or 手動）
