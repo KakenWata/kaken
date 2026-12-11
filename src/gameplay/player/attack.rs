@@ -3,6 +3,7 @@ use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::combat::{CombatState, GuardLevel};
+use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
 use bevy::prelude::*;
 
@@ -341,6 +342,7 @@ pub fn handle_normal_attack(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
+    mut run_stats: Option<ResMut<RunStats>>,
 ) {
     // ポーズメニュー中は攻撃しない（[B3]）。
     if pause_menu.open {
@@ -363,6 +365,10 @@ pub fn handle_normal_attack(
             character.combo_step = (character.combo_step + 1).min(3);
             character.combo_timer = COMBO_WINDOW;
             character.combat_state = CombatState::Attacking;
+
+            if let Some(stats) = run_stats.as_deref_mut() {
+                stats.record_max_combo(character.combo_step);
+            }
 
             character.attack_cooldown = character.attack_max_cooldown;
 

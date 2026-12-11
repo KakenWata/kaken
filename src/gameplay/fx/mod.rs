@@ -1,6 +1,8 @@
 pub mod blob_shadow;
 pub mod hit_stop;
+pub mod landing;
 pub mod particles;
+pub mod slash_arc;
 pub mod trail;
 
 use bevy::prelude::*;
@@ -19,6 +21,18 @@ impl Plugin for FxPlugin {
                 hit_stop::reset_hit_stop_on_exit,
             )
             .add_systems(Startup, particles::build_fx_assets)
+            .add_systems(
+                Update,
+                slash_arc::sync_slash_arcs
+                    .run_if(in_state(crate::AppState::InGame))
+                    .after(crate::gameplay::player::attack::update_sword_attacks),
+            )
+            .add_systems(
+                Update,
+                landing::spawn_landing_effects
+                    .run_if(in_state(crate::AppState::InGame))
+                    .after(crate::gameplay::ground_probe::probe_player_ground),
+            )
             .add_systems(
                 PostUpdate,
                 (

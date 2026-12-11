@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 14;
+const FORMAT_VERSION: u32 = 15;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -180,6 +180,10 @@ pub struct GameSettings {
     pub fx_hit_particles_enabled: bool,
     /// パリィ成功時の専用演出強化。
     pub fx_parry_effect_enabled: bool,
+    /// 着地時のリング状砂煙エフェクト。
+    pub fx_landing_enabled: bool,
+    /// メッシュパーティクル（破片バースト等）。
+    pub fx_mesh_particles_enabled: bool,
     /// ポーズメニュー表示中にBGMをミュートする。
     pub bgm_pause_enabled: bool,
 }
@@ -223,6 +227,8 @@ impl Default for GameSettings {
             fx_hit_flash_enabled: true,
             fx_hit_particles_enabled: true,
             fx_parry_effect_enabled: true,
+            fx_landing_enabled: true,
+            fx_mesh_particles_enabled: true,
             bgm_pause_enabled: true,
         }
     }
@@ -382,6 +388,8 @@ struct SettingsFileRepr {
     fx_hit_flash_enabled: bool,
     fx_hit_particles_enabled: bool,
     fx_parry_effect_enabled: bool,
+    fx_landing_enabled: bool,
+    fx_mesh_particles_enabled: bool,
     bgm_pause_enabled: bool,
 }
 
@@ -425,6 +433,8 @@ impl Default for SettingsFileRepr {
             fx_hit_flash_enabled: settings.fx_hit_flash_enabled,
             fx_hit_particles_enabled: settings.fx_hit_particles_enabled,
             fx_parry_effect_enabled: settings.fx_parry_effect_enabled,
+            fx_landing_enabled: settings.fx_landing_enabled,
+            fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
         }
     }
@@ -531,6 +541,8 @@ impl From<SettingsFileRepr> for GameSettings {
             fx_hit_flash_enabled: repr.fx_hit_flash_enabled,
             fx_hit_particles_enabled: repr.fx_hit_particles_enabled,
             fx_parry_effect_enabled: repr.fx_parry_effect_enabled,
+            fx_landing_enabled: repr.fx_landing_enabled,
+            fx_mesh_particles_enabled: repr.fx_mesh_particles_enabled,
             bgm_pause_enabled: repr.bgm_pause_enabled,
         }
     }
@@ -575,6 +587,8 @@ impl From<&GameSettings> for SettingsFileRepr {
             fx_hit_flash_enabled: settings.fx_hit_flash_enabled,
             fx_hit_particles_enabled: settings.fx_hit_particles_enabled,
             fx_parry_effect_enabled: settings.fx_parry_effect_enabled,
+            fx_landing_enabled: settings.fx_landing_enabled,
+            fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
         }
     }
@@ -644,6 +658,8 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.fx_hit_particles_enabled));
     bytes.push(u8::from(settings.fx_parry_effect_enabled));
     bytes.push(u8::from(settings.bgm_pause_enabled));
+    bytes.push(u8::from(settings.fx_landing_enabled));
+    bytes.push(u8::from(settings.fx_mesh_particles_enabled));
     bytes
 }
 
@@ -811,6 +827,15 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.bgm_pause_enabled
     };
+    let read_v15_flag = |cursor: &mut usize, default: bool| {
+        if version >= 15 {
+            read_u8(bytes, cursor).map(|v| v != 0).unwrap_or(default)
+        } else {
+            default
+        }
+    };
+    let fx_landing_enabled = read_v15_flag(&mut cursor, defaults.fx_landing_enabled);
+    let fx_mesh_particles_enabled = read_v15_flag(&mut cursor, defaults.fx_mesh_particles_enabled);
 
     Some(GameSettings {
         show_fps,
@@ -849,6 +874,8 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         fx_hit_flash_enabled,
         fx_hit_particles_enabled,
         fx_parry_effect_enabled,
+        fx_landing_enabled,
+        fx_mesh_particles_enabled,
         bgm_pause_enabled,
     })
 }
@@ -1111,6 +1138,8 @@ mod tests {
             fx_hit_flash_enabled: false,
             fx_hit_particles_enabled: true,
             fx_parry_effect_enabled: false,
+            fx_landing_enabled: true,
+            fx_mesh_particles_enabled: false,
             bgm_pause_enabled: true,
         };
 

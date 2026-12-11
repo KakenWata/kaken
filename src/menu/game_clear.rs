@@ -1,4 +1,6 @@
+use crate::gameplay::run_stats::{self, RunStats};
 use crate::gameplay::time_attack::{self, RunTimer};
+use crate::menu::result;
 use crate::{AppState, UiFont};
 use bevy::prelude::*;
 
@@ -43,6 +45,7 @@ fn setup_game_clear_screen(
     mut commands: Commands,
     ui_font: Res<UiFont>,
     run_timer: Res<RunTimer>,
+    stats: Res<RunStats>,
 ) {
     commands.spawn((GameClearScreenRoot, Camera2d::default()));
 
@@ -55,6 +58,8 @@ fn setup_game_clear_screen(
         time_attack::save_best_clear_time(clear_time);
     }
     let best_time = Some(clear_time.min(previous_best.unwrap_or(clear_time)));
+    let score = run_stats::calculate_run_score(&stats, clear_time);
+    let rank = run_stats::rank_for_score(score);
 
     commands
         .spawn((
@@ -155,6 +160,9 @@ fn setup_game_clear_screen(
                             ),
                         ],
                     ));
+
+                    result::spawn_run_stats(panel, &ui_font, &stats);
+                    result::spawn_run_score(panel, &ui_font, score, rank);
 
                     // リトライ / タイトルボタン（GameOverと同じ構成）。
                     panel.spawn((

@@ -24,6 +24,7 @@
 use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
+use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
 };
@@ -539,6 +540,7 @@ pub fn update_dragon_attacks(
         (Without<Dragon>, Without<Player>),
     >,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    mut run_stats: Option<ResMut<RunStats>>,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -572,7 +574,7 @@ pub fn update_dragon_attacks(
         let center = transform.translation;
         // 1つの攻撃が敵1体に与えるヒットは1回だけ（AttackHits が管理）。
         let (hit_radius, damage) = (attack.hit_radius, attack.damage);
-        apply_zone_damage(
+        let just_dodges = apply_zone_damage(
             &mut attack.hit,
             center,
             hit_radius,
@@ -580,6 +582,9 @@ pub fn update_dragon_attacks(
             Team::Enemy,
             &mut characters,
         );
+        if let Some(stats) = run_stats.as_deref_mut() {
+            stats.record_dodge_successes(just_dodges);
+        }
 
         let traveled = (center - attack.origin).length();
         let out_of_range = attack.kind == DragonAttackKind::Breath && traveled > attack.max_travel;

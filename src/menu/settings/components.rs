@@ -106,6 +106,8 @@ pub enum SettingsToggleTarget {
     FxHitFlashEnabled,
     FxHitParticlesEnabled,
     FxParryEffectEnabled,
+    FxLandingEnabled,
+    FxMeshParticlesEnabled,
     BgmPauseEnabled,
 }
 
@@ -130,6 +132,8 @@ impl SettingsToggleTarget {
             Self::FxHitFlashEnabled => settings.fx_hit_flash_enabled,
             Self::FxHitParticlesEnabled => settings.fx_hit_particles_enabled,
             Self::FxParryEffectEnabled => settings.fx_parry_effect_enabled,
+            Self::FxLandingEnabled => settings.fx_landing_enabled,
+            Self::FxMeshParticlesEnabled => settings.fx_mesh_particles_enabled,
             Self::BgmPauseEnabled => settings.bgm_pause_enabled,
         };
         if on { "On" } else { "Off" }
@@ -166,6 +170,12 @@ impl SettingsToggleTarget {
             }
             Self::FxParryEffectEnabled => {
                 settings.fx_parry_effect_enabled = !settings.fx_parry_effect_enabled;
+            }
+            Self::FxLandingEnabled => {
+                settings.fx_landing_enabled = !settings.fx_landing_enabled;
+            }
+            Self::FxMeshParticlesEnabled => {
+                settings.fx_mesh_particles_enabled = !settings.fx_mesh_particles_enabled;
             }
             Self::BgmPauseEnabled => settings.bgm_pause_enabled = !settings.bgm_pause_enabled,
         }

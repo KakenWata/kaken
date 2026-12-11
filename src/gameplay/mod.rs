@@ -28,6 +28,7 @@ pub mod ik;
 mod pause;
 pub mod player;
 pub(crate) mod ray_debug;
+pub mod run_stats;
 mod scene;
 pub mod sound;
 pub mod time_attack;
@@ -111,6 +112,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<player::weapon::WeaponAttachmentDiagnostics>()
             .init_resource::<scene::DragonEncounterSpawn>()
             .init_resource::<time_attack::RunTimer>()
+            .init_resource::<run_stats::RunStats>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
@@ -155,10 +157,20 @@ impl Plugin for GameplayPlugin {
                 OnEnter(AppState::InGame),
                 player::skill::reset_player_skill_bind,
             )
-            .add_systems(OnEnter(AppState::InGame), time_attack::start_run_timer)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                (time_attack::start_run_timer, run_stats::reset_run_stats),
+            )
             .add_systems(
                 Update,
                 time_attack::tick_run_timer.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                run_stats::start_run_stats_tracking
+                    .run_if(in_state(AppState::InGame))
+                    .before(player::attack::handle_normal_attack)
+                    .before(character::damage::damage_detection),
             )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(

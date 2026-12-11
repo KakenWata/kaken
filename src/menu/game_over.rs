@@ -1,4 +1,6 @@
+use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::time_attack::{self, RunTimer};
+use crate::menu::result;
 use crate::{AppState, UiFont};
 use bevy::prelude::*;
 
@@ -43,6 +45,7 @@ fn setup_game_over_screen(
     mut commands: Commands,
     ui_font: Res<UiFont>,
     run_timer: Res<RunTimer>,
+    stats: Res<RunStats>,
 ) {
     commands.spawn((GameOverScreenRoot, Camera2d::default()));
 
@@ -138,6 +141,8 @@ fn setup_game_over_screen(
                             GameOverText,
                         )],
                     ));
+
+                    result::spawn_run_stats(panel, &ui_font, &stats);
 
                     // リトライ / タイトルボタン（[B8]）。リトライは
                     // Loadingステートを経由し、`setup_game` がアリーナ

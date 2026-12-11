@@ -1,4 +1,5 @@
 use super::*;
+use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_combat_guard, play_combat_parry, play_combat_sword_hit};
 use avian3d::collision::*;
 
@@ -54,6 +55,7 @@ fn is_just_dodge(team: Team, character: &Character) -> bool {
 }
 
 /// 主たる攻撃判定ゾーンのダメージ経路。
+/// 戻り値はJUST回避で無効化した攻撃判定の数（リザルト集計用）。
 pub fn apply_zone_damage(
     hits: &mut AttackHits,
     center: Vec3,
@@ -61,8 +63,9 @@ pub fn apply_zone_damage(
     damage: i32,
     team: Team,
     characters: &mut Query<(Entity, &mut Character, &GlobalTransform)>,
-) {
+) -> u32 {
     let radius_sq = radius * radius;
+    let mut just_dodge_count = 0;
 
     for (entity, mut character, transform) in characters.iter_mut() {
         if character.team == team {
@@ -81,6 +84,7 @@ pub fn apply_zone_damage(
         if distance_sq <= radius_sq {
             if is_just_dodge(team, &character) {
                 hits.targets.push(entity);
+                just_dodge_count += 1;
                 info!(
                     "[JUST回避] target={:?}, attack_center={:?}, target_pos={:?}",
                     entity,
@@ -114,6 +118,8 @@ pub fn apply_zone_damage(
             );
         }
     }
+
+    just_dodge_count
 }
 
 // ============================================================================
@@ -202,6 +208,7 @@ pub fn damage_detection(
     settings: Res<crate::menu::settings::GameSettings>,
     mut hit_stop: ResMut<crate::gameplay::fx::hit_stop::HitStop>,
     damage_number_layers: Query<Entity, With<DamageNumberLayer>>,
+    mut run_stats: Option<ResMut<RunStats>>,
     mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
     if pause_menu.open {
@@ -268,6 +275,15 @@ pub fn damage_detection(
             character.hp = 0;
         }
 
+        if character.team == Team::Player
+            && let Some(stats) = run_stats.as_deref_mut()
+        {
+            stats.record_damage_taken(applied_damage);
+            if is_perfect_parry {
+                stats.record_parry_success();
+            }
+        }
+
         info!(
             "[DAMAGE APPLIED] entity={:?}, team={:?}, \
              incoming={}, applied={}, hp_after={}, perfect_parry={}",
@@ -322,12 +338,12 @@ pub fn damage_detection(
             );
         }
 
-        // パリィ成功時の専用演出：長めのヒットストップ＋衝撃波パーティクル。
+        // パリィ成功時の専用演出：長めのヒットストップ＋リングパーティクル。
         if is_perfect_parry && settings.fx_parry_effect_enabled {
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
                 &fx_assets,
-                crate::gameplay::fx::particles::FxKind::Skill,
+                crate::gameplay::fx::particles::FxKind::ParryRing,
                 transform.translation + Vec3::Y * 1.0,
             );
         }

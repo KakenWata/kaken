@@ -397,6 +397,8 @@ pub fn detect_breakable_hits(
     sound_assets: Res<SoundAssets>,
     sound_settings: Res<SoundSettings>,
     audio: Res<Audio>,
+    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    settings: Res<crate::menu::settings::GameSettings>,
 ) {
     if pause_menu.open {
         return;
@@ -468,7 +470,15 @@ pub fn detect_breakable_hits(
         if barrel.broken {
             continue;
         }
-        break_barrel(&mut commands, barrel_entity, barrel_pos, hit_center, &mut pieces);
+        break_barrel(
+            &mut commands,
+            barrel_entity,
+            barrel_pos,
+            hit_center,
+            &mut pieces,
+            &fx_assets,
+            settings.fx_mesh_particles_enabled,
+        );
         barrel.broken = true;
         broke_any = true;
     }
@@ -485,7 +495,20 @@ fn break_barrel(
     barrel_pos: Vec3,
     hit_center: Vec3,
     pieces: &mut BarrelPieces,
+    fx_assets: &crate::gameplay::fx::particles::FxAssets,
+    mesh_particles_enabled: bool,
 ) {
+    // メッシュパーティクルの破片バースト（暫定メッシュ）。
+    // 物理デブリに加えて小さな破片をばら撒き、破壊の手応えを出す。
+    if mesh_particles_enabled {
+        crate::gameplay::fx::particles::spawn_effect(
+            commands,
+            fx_assets,
+            crate::gameplay::fx::particles::FxKind::Debris,
+            barrel_pos + Vec3::Y * 0.5,
+        );
+    }
+
     // 組み立て状態のコライダーを除去（破片が床を貫通しないよう）。
     if let Some(collider) = pieces.intact_collider.take() {
         commands.entity(collider).despawn();

@@ -32,6 +32,15 @@ pub const SYNC_ANIMATION_SPEED_TO_MOVEMENT: bool = true;
 /// ゲーム開始時に操作チュートリアル（キー一覧オーバーレイ）を表示するか。
 /// `false` にするとチュートリアル自体をスポーンしない。
 pub const SHOW_CONTROLS_TUTORIAL: bool = true;
+
+/// リザルト画面にドラゴン戦統計・スコア/ランクを表示するか。
+/// `false` にすると従来のTIME/BEST表示だけに戻る。
+pub const SHOW_RUN_STATS_ON_RESULTS: bool = true;
+
+/// 近接攻撃時に swordEffect.png の円弧スラッシュを表示するか。
+/// `false` にすると剣振りの見た目エフェクトだけを無効化する
+/// （ダメージ・当たり判定には影響しない）。
+pub const SWORD_SLASH_ARC_FX: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 
@@ -88,6 +97,8 @@ pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
     PLAYER_CAST_ANIMATION_GLB,
 ];
 pub const SWORD_GLB: &str = "3d/sword.glb";
+/// 近接攻撃の円弧スラッシュに使うテクスチャ（assets/ 直下）。
+pub const SWORD_EFFECT_TEXTURE: &str = "swordEffect.png";
 /// スキルB（氷の範囲攻撃）の見た目に使うクリスタルGLB。
 pub const SKILL_CRYSTAL_GLTF: &str = "3d/crystal/crystal.glb";
 pub const UI_FONT: &str = "fonts/Orbitron-VariableFont_wght.ttf";

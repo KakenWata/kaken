@@ -30,7 +30,7 @@
 - [x] コンボ数のHUD表示（`hud/skill.rs` の `update_combo_display`。上部中央、最大コンボで金色）
 - [x] コンボ倍率の表示（コンボ表示に段階ダメージ 15/18/22 を併記。`combo_attack_damage` で攻撃側と共有）
 - [x] GameClear画面のボタン（Retry→Loading経由で再構築、Title→StartMenu。GameOverと同構成）
-- [x] リザルト要素（クリアタイム・ベストタイム・NEW! 表示。被ダメージ・評価は未実装）
+- [x] リザルト要素（クリアタイム・ベストタイム・NEW!・ドラゴン戦の被ダメージ/最大コンボ/回避/パリィ。GameClearのみスコアとS/A/B/C評価を表示）
 - [x] GameOver/GameClearのUI統一（GameOverにもタイム表示追加。ボタン構成を揃えた）
 
 ## アニメーション

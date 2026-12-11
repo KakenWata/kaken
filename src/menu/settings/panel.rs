@@ -211,6 +211,16 @@ fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
                 "Parry Effect",
                 ui_font,
             ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxLandingEnabled,
+                "Landing FX",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxMeshParticlesEnabled,
+                "Mesh Particles",
+                ui_font,
+            ));
         });
 }
 
