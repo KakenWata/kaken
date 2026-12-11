@@ -117,6 +117,11 @@ fn main() {
         .query_filtered::<&mut Window, With<bevy::window::PrimaryWindow>>();
     if let Ok(mut window) = window_query.single_mut(app.world_mut()) {
         window.visible = false;
+        // KAKEN_NO_VSYNC=1 で垂直同期を切り、実際のGPU性能限界を計測できる
+        // （パフォーマンス計測用。通常プレイでは未設定のままにする）。
+        if std::env::var_os("KAKEN_NO_VSYNC").is_some() {
+            window.present_mode = bevy::window::PresentMode::Immediate;
+        }
     }
 
     app.run();

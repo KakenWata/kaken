@@ -26,7 +26,7 @@ src/
     player/             # 移動・視点・攻撃・スキル・アニメーション・IK連携
     dragon/             # ボスAI・攻撃・アニメーション
     elevator/           # エレベーター（state/control/guide/spawn/tests）
-    map.rs              # マップGLBロード・コライダー生成・地形回復（最大ファイル）
+    map/                # マップGLBロード・コライダー生成・地形回復（colliders/proximity/recovery/debug/tests）
     scene.rs            # ステージ構築・ドラゴン出現管理・プレイヤーコライダー初期化
     breakable.rs        # 破壊可能物（木箱）と破片
     ik.rs               # 足IK・アーマチュア補正
@@ -59,8 +59,8 @@ cargo run                   # 実行（debug, opt-level=1）
 ```
 
 - `[profile.dev] opt-level = 1`、依存は `opt-level = 3`（起動を速くする設定）
-- `[profile.release] lto = "thin"`, `codegen-units = 16`, `incremental = true`, `panic = "abort"`（旧fat LTOから変更。実行性能は未A/B計測）
-- `default = ["inspector"]` feature で bevy-inspector-egui が有効。無効化は `--no-default-features`
+- `[profile.release]` は開発用に `lto="thin"` / `codegen-units=16` / `incremental=true`（差分約7分）。リリース物は `[profile.maxperf]`（fat LTO + cgu=1、release.ps1 が使用）
+- `inspector` feature（デフォルト無効）で bevy-inspector-egui が有効。使うときは `--features inspector`。リリースは `release.ps1` が `--no-default-features` でビルド
 
 ## コーディング規約
 

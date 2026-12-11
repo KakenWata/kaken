@@ -94,7 +94,7 @@ cargo build --release → 成功 19m18s（最終ソース、2026-12-11）
 ## 8. Releaseビルド結果
 
 - **成功**: `Finished release profile in 19m18s`（2026-12-11、最終ソース）
-- **プロファイル変更済み（2026-12-11後半）**: `lto="thin"` + `codegen-units=16` + `incremental=true`。フルリビルド16m33s、差分ビルド（main.rs touch）**7m19s**（旧約19分→約62%短縮）。実行性能のA/B計測は未実施
+- **プロファイル変更済み（2026-12-11後半）**: `release` = `lto="thin"` + `codegen-units=16` + `incremental=true`（差分ビルド7m19s、旧約19分→約62%短縮）。さらに `[profile.maxperf]`（fat LTO + cgu=1）を追加し `release.ps1` を `--profile maxperf` / `target\maxperf\kaken.exe` に変更 → **ビルド高速化とリリース最高性能を両立**
 - `docs/maintenance/performance.md` 更新済み
 
 ## 9. 次に実施する作業
@@ -112,3 +112,11 @@ cargo build --release → 成功 19m18s（最終ソース、2026-12-11）
 - ヒットストップ中は `Time<Virtual>` が停止するため delta_secs≈0 になる点に注意（RunTimerも実質停止する＝仕様として許容）
 - ドラゴンenum警告2件はアニメーション実装予定の意図的残置。`#[allow]` を付けない
 - `cargo test` 実行前に `cargo check` で警告が増えていないか確認すること
+
+## 11. ビルド高速化の追加施策（2026-12-11 後半）
+
+- `inspector` feature をデフォルト無効化（opt-in: `--features inspector`）
+- bevy を `default-features=false`（2d/3d/uiのみ）にし bevy_audio を除外 → 音声は bevy_kira_audio のみ
+- `.cargo/config.toml`: `rustc-wrapper = "sccache"`（要 `cargo install sccache`）、リンカは rust-lld 維持（link.exe比でフルビルド約23%高速、計測は TEST.md）
+- `cargo test` 117件全パス確認済み
+- **注意**: feature/linker変更は依存全体の再コンパイルを引き起こす。`cargo check` はsccacheで速い

@@ -67,12 +67,14 @@ Write-Host "[release] tag = $tag" -ForegroundColor Cyan
 
 # --- 2. ビルド ------------------------------------------------------------
 if (-not $SkipBuild) {
-    Write-Host "[release] cargo build --release ..." -ForegroundColor Cyan
-    cargo build --release --no-default-features
+    Write-Host "[release] cargo build --profile maxperf ..." -ForegroundColor Cyan
+    # maxperf = fat LTO + codegen-units=1（最高性能・低速）。
+    # 日常の cargo build --release は thin LTO で高速なまま。
+    cargo build --profile maxperf --no-default-features
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 
-$exe = 'target\release\kaken.exe'
+$exe = 'target\maxperf\kaken.exe'
 if (-not (Test-Path $exe)) { throw "$exe が見つかりません" }
 
 # --- 3. git コミット + タグ + push ---------------------------------------

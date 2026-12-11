@@ -53,10 +53,10 @@
 
 | ファイル | 行数 | 評価 |
 |---|---|---|
-| `src/gameplay/map.rs` | 1482 | 最大だがコライダー生成系で凝集性あり。分割は将来検討 |
-| `src/menu/settings/persistence.rs` | 1197 | 大半がテスト。実装部は小さい |
-| `src/menu/settings/handlers.rs` | 1085 | 設定UIハンドラ集約。許容範囲 |
-| `src/menu/settings/panel.rs` | 965 | UI構築。許容範囲 |
+| `src/gameplay/map/` | mod 50 + colliders 554 + proximity 175 + recovery 109 + debug 145 + tests 516 | 旧 `map.rs`(1482行) を責務別に分割済み（2026-12-11） |
+| `src/menu/settings/persistence.rs` + `persistence/tests.rs` | 1089 + 217 | テストを分離済み。実装部は妥当なサイズ |
+| `src/menu/settings/handlers/` | mod 52 + apply 265 + buttons 413 + sliders 97 + keys 102 + labels 169 + scroll 29 | 旧 `handlers.rs`(1085行) を責務別に分割済み |
+| `src/menu/settings/panel/` | mod 117 + widgets 378 + tabs 404 + readme 142 | 旧 `panel.rs`(1005行) を責務別に分割済み |
 | `src/gameplay/elevator/tests.rs` | 1014 | テストのみ |
 
 過剰な細分化を避ける方針のため、現時点での強制分割は行わない。

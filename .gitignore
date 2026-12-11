@@ -55,7 +55,10 @@ guide.rs
 memo_combined.txt
 *.log
 
-/assets/3d/map/*
+# Python / perf measurement artifacts
+__pycache__/
+perf_shots*/
 
+/assets/3d/map/*
 vhacd/*
 target/*

@@ -77,3 +77,76 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 
 - `cargo test` は dev プロファイル（`opt-level=1`、依存は `opt-level=3`）でビルドされる
 - テストは Bevy `App` をヘッドレスで起動する統合テストを含む（`gameplay::elevator::tests` 等）
+
+## ビルド時間の計測記録
+
+2026-12-11 計測。`cargo build`（dev プロファイル、依存フルビルド時）。
+
+| リンカ | ビルド時間 | 備考 |
+|---|---|---|
+| rust-lld（`.cargo/config.toml` 設定） | **15m42s** | 採用 |
+| MSVC link.exe（既定） | 20m25s | 約23%遅い |
+
+- lld の方が約4分43秒速いため `linker = "rust-lld.exe"` を維持
+- 差分ビルド（kaken本体のみ再コンパイル）: lld で約15〜35秒
+- プロファイル設定は `docs/maintenance/performance.md` 参照
+  （release=thin LTO速い版 / maxperf=fat LTO最高速版）
+- `inspector` feature はデフォルト無効。使うときは `--features inspector`
+- `bevy` は `default-features=false`（2d/3d/ui のみ）。音声は bevy_kira_audio に一本化し bevy_audio を除外済み
+- `.cargo/config.toml` の `rustc-wrapper = "sccache"` で依存コンパイルをキャッシュ（要 `cargo install sccache`）
+
+## 実行時パフォーマンス実測（2026-12-12）
+
+`cargo build --release`（thin LTO）で計測。`KAKEN_ANIMATION_TEST=1` でメニューをスキップして
+InGameへ自動遷移。計測地点はスポーン直後の静止状態（Idleアニメ強制、ドラゴン未出現の可能性あり。
+ドラゴン戦・エレベーター移動中・パーティクル多発時は未計測）。
+
+**環境**: Windows 11 / i5-11400（6C12T）/ RTX 3060 Ti 8GB / RAM 31.8GB
+**設定**: graphics_quality=High（MSAA 4x / 4カスケード / shadow map 2048）、
+bloom/SSAO/DoF/モーションブラー/色収差/ヴィネット全ON（settings.ron 実値）
+
+### 垂直同期あり（通常プレイ、PresentMode=AutoVsync）
+
+| 指標 | 値 | 計測方法 |
+|---|---|---|
+| FPS | **60**（1s avg、モニタ60Hz上限） | ゲーム内FPSオーバーレイを画面キャプチャ→OCR |
+| GPU利用率 | **約39.5%**（39-40%で安定） | nvidia-smi 5秒×12サンプル |
+| VRAM | wgpu確保 **515MiB**（システム全体では約2.84GB） | perfオーバーレイ + nvidia-smi |
+| CPU | オーバーレイ表示 約70〜117%（約1コア分） | perfオーバーレイ（sysinfo） |
+| RAM | プロセス **約1.12GB**、システム 18.4/31.8GB | perfオーバーレイ + psutil |
+
+### 垂直同期なし（`KAKEN_NO_VSYNC=1`、PresentMode::Immediate）
+
+`main.rs` に計測用の環境変数を追加済み（未設定なら従来通りvsync）。
+
+| 指標 | 値 | 備考 |
+|---|---|---|
+| FPS | **122 / 162 / 171**（1s avg、3サンプル） | ゲーム内オーバーレイOCR |
+| GPU利用率 | **60〜98%（平均約74%）** | nvidia-smi 5秒×15サンプル。瞬間98%まで到達 |
+| VRAM | 約2.9〜3.0GB（システム全体） | nvidia-smi |
+| CPU | **150〜300%**（6コア中2〜3コア分） | psutilプロセスCPU |
+| RAM | 約1.05〜1.12GB | psutil |
+
+### ボトルネック分析
+
+- **vsync時点では余裕あり**: 60FPSキャップに対しGPUは約4割しか使っていない
+- **vsync解除でGPUが主犯に**: 平均74%・瞬間98%まで上昇しFPSは120〜170へ。
+  この状態ではGPUバウンド気味（CPUは2〜3コアでまだ余裕）
+- つまり「60FPS固定なら何も問題ないが、高リフレッシュレート環境や
+  フレームレート上限開放ではGPUが先に限界に来る」構造
+- 高FPS化したい場合の削減候補は描画負荷側: `DOUBLE_SIDED_MAP_MATERIALS=false` 検証、
+  シャドウカスケード/解像度、ポストプロセス（DoF/MB/SSAO）の既定値見直し
+- CPU側は現状余裕あり（最大でも全コアの半分以下）。レイキャスト削減の効果は限定的と予想
+
+### 計測の再現方法
+
+```powershell
+# 通常計測（vsync）
+$env:KAKEN_ANIMATION_TEST="1"; .\target\release\kaken.exe
+
+# vsync解除計測
+$env:KAKEN_ANIMATION_TEST="1"; $env:KAKEN_NO_VSYNC="1"; .\target\release\kaken.exe
+```
+
+`perf_measure.py` / `perf_measure2.py`（リポジトリ直下）に自動計測スクリプトあり
+（nvidia-smi + psutil + 画面キャプチャ。FPS値はスクリーンショットのOCRで取得）。

@@ -79,7 +79,9 @@ fn direction_blocked(
     let filter = SpatialQueryFilter::from_excluded_entities(excluded);
 
     // 進行方向の壁チェック（中央＋左右）。
-    for angle in [-WHISKER_ANGLE, 0.0, WHISKER_ANGLE] {
+    // 正面中央を先に調べ、壁に真正面から向かっている場合は
+    // 左右のヒゲレイを撃たずに早期returnする（結果は同一）。
+    for angle in [0.0, -WHISKER_ANGLE, WHISKER_ANGLE] {
         let whisker_dir = Quat::from_rotation_y(angle) * dir;
         let hit = spatial_query.cast_ray(
             origin + Vec3::Y * 2.0,
