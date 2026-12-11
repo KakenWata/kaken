@@ -231,6 +231,11 @@ pub(super) fn toggle_pause_menu(
     mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
     blur_state: Res<PauseBlurState>,
+    // サウンド系リソースはサウンドプラグインなしのテストでも
+    // 動くよう Option で受け取る。
+    sound_assets: Option<Res<crate::gameplay::sound::SoundAssets>>,
+    sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
@@ -242,6 +247,15 @@ pub(super) fn toggle_pause_menu(
         .find(|visibility| **visibility != Visibility::Hidden)
     {
         *settings_visibility = Visibility::Hidden;
+
+        // 設定→ポーズメニューは「戻る」操作なので戻る音を鳴らす。
+        if let (Some(assets), Some(settings), Some(audio)) = (
+            sound_assets.as_ref(),
+            sound_settings.as_ref(),
+            audio.as_ref(),
+        ) {
+            crate::gameplay::sound::play_ui_menu_back(assets, settings, audio);
+        }
 
         if let Ok(mut visibility) = menu_query.single_mut() {
             *visibility = Visibility::Visible;
@@ -387,10 +401,23 @@ pub(super) fn pause_settings_back_button(
     mut pause_query: Query<&mut Visibility, (With<PauseMenuRoot>, Without<SettingsPanel>)>,
     mut pause_menu: ResMut<PauseMenuState>,
     mut camera_query: Query<&mut TpsCamera>,
+    // サウンド系リソースはサウンドプラグインなしのテストでも
+    // 動くよう Option で受け取る。
+    sound_assets: Option<Res<crate::gameplay::sound::SoundAssets>>,
+    sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     for interaction in &interactions {
         if *interaction != Interaction::Pressed {
             continue;
+        }
+
+        if let (Some(assets), Some(settings), Some(audio)) = (
+            sound_assets.as_ref(),
+            sound_settings.as_ref(),
+            audio.as_ref(),
+        ) {
+            crate::gameplay::sound::play_ui_menu_back(assets, settings, audio);
         }
 
         for mut visibility in &mut settings_query {

@@ -12,9 +12,14 @@ pub struct SoundAssets {
     pub player_sword_summon: Vec<Handle<KiraAudioSource>>,
     pub player_sword_guard: Handle<KiraAudioSource>,
     pub player_ice_sword_fly: Handle<KiraAudioSource>,
+    pub player_jump: Handle<KiraAudioSource>,
+    pub player_dodge: Handle<KiraAudioSource>,
+    pub player_hurt: Handle<KiraAudioSource>,
+    pub player_landing: Handle<KiraAudioSource>,
 
     // ドラゴンの効果音
     pub dragon_footstep: Handle<KiraAudioSource>,
+    pub dragon_roar: Vec<Handle<KiraAudioSource>>,
     pub dragon_fire: Vec<Handle<KiraAudioSource>>,
     pub dragon_breath: Vec<Handle<KiraAudioSource>>,
 
@@ -30,6 +35,8 @@ pub struct SoundAssets {
 
     // UIの効果音
     pub ui_menu_decide: Handle<KiraAudioSource>,
+    pub ui_menu_back: Handle<KiraAudioSource>,
+    pub ui_menu_hover: Handle<KiraAudioSource>,
 }
 
 impl Default for SoundAssets {
@@ -42,7 +49,12 @@ impl Default for SoundAssets {
             player_sword_summon: Vec::new(),
             player_sword_guard: Handle::default(),
             player_ice_sword_fly: Handle::default(),
+            player_jump: Handle::default(),
+            player_dodge: Handle::default(),
+            player_hurt: Handle::default(),
+            player_landing: Handle::default(),
             dragon_footstep: Handle::default(),
+            dragon_roar: Vec::new(),
             dragon_fire: Vec::new(),
             dragon_breath: Vec::new(),
             combat_guard: Vec::new(),
@@ -52,6 +64,8 @@ impl Default for SoundAssets {
             combat_parry: Vec::new(),
             environment_grass_field: Vec::new(),
             ui_menu_decide: Handle::default(),
+            ui_menu_back: Handle::default(),
+            ui_menu_hover: Handle::default(),
         }
     }
 }
@@ -84,9 +98,14 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         ],
         player_sword_guard: asset_server.load("sound/player_sword_guard_1.wav"),
         player_ice_sword_fly: asset_server.load("sound/player_ice_sword_fly_1.wav"),
+        player_jump: asset_server.load("sound/player_jump.wav"),
+        player_dodge: asset_server.load("sound/player_dodge.wav"),
+        player_hurt: asset_server.load("sound/player_hurt.wav"),
+        player_landing: asset_server.load("sound/player_landing_1.wav"),
 
         // ドラゴンの効果音
         dragon_footstep: asset_server.load("sound/dragon_footstep_1.wav"),
+        dragon_roar: vec![asset_server.load("sound/dragon_roar.wav")],
         dragon_fire: vec![
             asset_server.load("sound/dragon_fire_1.wav"),
             asset_server.load("sound/dragon_fire_2.wav"),
@@ -109,6 +128,7 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         combat_parry: vec![
             asset_server.load("sound/combat_parry_1.wav"),
             asset_server.load("sound/combat_parry_2.wav"),
+            asset_server.load("sound/combat_parry_3.wav"),
         ],
 
         // 環境音
@@ -117,10 +137,13 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
             asset_server.load("sound/environment_grass_field_2.wav"),
             asset_server.load("sound/environment_grass_field_3.wav"),
             asset_server.load("sound/environment_grass_field_4.wav"),
+            asset_server.load("sound/environment_ambience_1.wav"),
         ],
 
         // UIの効果音
         ui_menu_decide: asset_server.load("sound/ui_menu_select.wav"),
+        ui_menu_back: asset_server.load("sound/ui_menu_back.wav"),
+        ui_menu_hover: asset_server.load("sound/ui_menu_hover.wav"),
     };
 
     commands.insert_resource(sound_assets);

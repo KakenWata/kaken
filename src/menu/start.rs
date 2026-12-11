@@ -11,7 +11,9 @@ use super::settings::{
     sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
     update_settings_content, volume_slider_interaction,
 };
-use crate::gameplay::sound::{SoundAssets, SoundSettings, play_ui_menu_decide};
+use crate::gameplay::sound::{
+    SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
+};
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
 use bevy::prelude::*;
@@ -494,11 +496,23 @@ fn settings_back_button(
         (&Interaction, &mut BackgroundColor),
         (Changed<Interaction>, With<SettingsBackButton>, With<Button>),
     >,
+    // サウンド系リソースはサウンドプラグインなしのテストでも
+    // 動くよう Option で受け取る。
+    sound_assets: Option<Res<SoundAssets>>,
+    sound_settings: Option<Res<SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     for (interaction, mut color) in &mut back_button {
         match *interaction {
             Interaction::Pressed => {
                 *color = BackgroundColor(Color::srgb(0.1, 0.45, 0.65));
+                if let (Some(assets), Some(settings), Some(audio)) = (
+                    sound_assets.as_ref(),
+                    sound_settings.as_ref(),
+                    audio.as_ref(),
+                ) {
+                    play_ui_menu_back(assets, settings, audio);
+                }
                 if let Ok(mut visibility) = visibility_queries.p0().single_mut() {
                     *visibility = Visibility::Hidden;
                 }

@@ -22,6 +22,7 @@ use crate::gameplay::player::ground_stick::{
 };
 use crate::gameplay::ray_debug;
 use crate::gameplay::scene::PlayerColliderInitialized;
+use crate::gameplay::sound::{SoundAssets, SoundSettings, play_player_landing};
 use crate::gameplay::{PauseMenuState, Player};
 use crate::menu::settings::GameSettings;
 
@@ -78,6 +79,9 @@ pub fn spawn_landing_effects(
     pause_menu: Res<PauseMenuState>,
     settings: Res<GameSettings>,
     fx_assets: Res<FxAssets>,
+    sound_assets: Res<SoundAssets>,
+    sound_settings: Res<SoundSettings>,
+    audio: Res<bevy_kira_audio::Audio>,
     ground_probe: Res<PlayerGroundProbe>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
@@ -95,10 +99,8 @@ pub fn spawn_landing_effects(
     if pause_menu.open {
         return;
     }
-    if !settings.fx_landing_enabled {
-        tracks.clear();
-        return;
-    }
+    // `fx_landing_enabled` は見た目エフェクトのみを制御する。
+    // 着地の検出と着地音は設定に関わらず常に動かす。
 
     let now = time.elapsed_secs();
     let mut landed_feet: Vec<Vec3> = Vec::new();
@@ -139,8 +141,12 @@ pub fn spawn_landing_effects(
     tracks.retain(|entity, _| live_entities.contains(entity));
 
     for feet in landed_feet {
-        // リング状の砂煙＋従来の砂埃バーストを重ねて着地を強調する。
-        particles::spawn_effect(&mut commands, &fx_assets, FxKind::LandingRing, feet);
-        particles::spawn_effect(&mut commands, &fx_assets, FxKind::Dust, feet);
+        // 着地音はエフェクト設定に関わらず鳴らす。
+        play_player_landing(&sound_assets, &sound_settings, &audio);
+        if settings.fx_landing_enabled {
+            // リング状の砂煙＋従来の砂埃バーストを重ねて着地を強調する。
+            particles::spawn_effect(&mut commands, &fx_assets, FxKind::LandingRing, feet);
+            particles::spawn_effect(&mut commands, &fx_assets, FxKind::Dust, feet);
+        }
     }
 }

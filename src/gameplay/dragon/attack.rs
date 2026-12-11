@@ -27,6 +27,7 @@ use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
+    play_dragon_roar,
 };
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::Position;
@@ -174,7 +175,12 @@ pub fn spawn_dragon_attacks(
                 // 予兆はアニメーション非依存の手段で出す（[C1]）: 地面マーカー＋音。
                 match act {
                     DragonAct::Breath => play_dragon_breath(&sound_assets, &sound_settings, &audio),
-                    // 突進・尻尾払いは足音（地響き）を予兆にする。
+                    DragonAct::Charge => {
+                        // 突進直前は咆哮に地響きを重ねる。
+                        play_dragon_roar(&sound_assets, &sound_settings, &audio);
+                        play_dragon_footstep(&sound_assets, &sound_settings, &audio);
+                    }
+                    // 尻尾払いは足音（地響き）を予兆にする。
                     _ => play_dragon_footstep(&sound_assets, &sound_settings, &audio),
                 }
             }

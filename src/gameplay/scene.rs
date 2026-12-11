@@ -172,6 +172,11 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     named_query: Query<(Entity, &Name)>,
     children_query: Query<&Children>,
     mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
+    // サウンド系リソースはサウンドプラグインなしのテストでも
+    // 動くよう Option で受け取る。
+    sound_assets: Option<Res<super::sound::SoundAssets>>,
+    sound_settings: Option<Res<super::sound::SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     if encounter.spawned || elevator.phase != Some(super::elevator::ElevatorPhase::Arrived) {
         return;
@@ -198,6 +203,15 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     spawn_dragon(&mut commands, &asset_server, position);
     encounter.spawned = true;
     info!("[Dragon] Spawned at {position:?}");
+
+    // ドラゴン出現の咆哮（サウンド資産が揃っているときだけ鳴らす）。
+    if let (Some(assets), Some(settings), Some(audio)) = (
+        sound_assets.as_ref(),
+        sound_settings.as_ref(),
+        audio.as_ref(),
+    ) {
+        super::sound::play_dragon_roar(assets, settings, audio);
+    }
 }
 
 /// スカイドームをカメラ位置に追従させる。

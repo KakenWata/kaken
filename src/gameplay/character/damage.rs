@@ -1,6 +1,8 @@
 use super::*;
 use crate::gameplay::run_stats::RunStats;
-use crate::gameplay::sound::{play_combat_guard, play_combat_parry, play_combat_sword_hit};
+use crate::gameplay::sound::{
+    play_combat_guard, play_combat_parry, play_combat_sword_hit, play_player_hurt,
+};
 use avian3d::collision::*;
 
 #[derive(Component)]
@@ -273,6 +275,12 @@ pub fn damage_detection(
 
         if character.hp < 0 {
             character.hp = 0;
+        }
+
+        // プレイヤーが実際にダメージを受けたときだけ被弾リアクション音を鳴らす
+        // （ガード軽減・パリィで0ダメージの場合は鳴らさない）。
+        if character.team == Team::Player && applied_damage > 0 {
+            play_player_hurt(&sound_assets, &sound_settings, &audio);
         }
 
         if character.team == Team::Player

@@ -51,6 +51,11 @@ impl Plugin for SoundPlugin {
             )
             .init_resource::<GrassAmbienceState>()
             .add_systems(Update, playback::ui_decide_sound)
+            .add_systems(Update, playback::ui_hover_sound)
+            .add_systems(
+                Update,
+                playback::player_action_sounds.run_if(in_state(crate::AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 play_grass_card_ambience.run_if(in_state(crate::AppState::InGame)),
