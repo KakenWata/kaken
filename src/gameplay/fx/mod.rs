@@ -15,6 +15,7 @@ pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<hit_stop::HitStop>()
+            .init_resource::<slash_arc::SlashArcAssets>()
             .add_systems(Update, hit_stop::apply_hit_stop)
             .add_systems(
                 OnExit(crate::AppState::InGame),
