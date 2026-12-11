@@ -8,12 +8,12 @@
 //! テクスチャは円弧が画像中央からずれているため、メッシュのUVで
 //! 円弧が収まる領域だけを切り出している（`UV_WINDOW` 参照）。
 
+use bevy::mesh::Indices;
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
-use bevy::mesh::Indices;
 
 use crate::gameplay::constants::SWORD_SLASH_ARC_FX;
-use crate::gameplay::player::attack::{SwordAttack, sword_attack_offset};
+use crate::gameplay::player::attack::{sword_attack_offset, SwordAttack};
 use crate::gameplay::player::weapon::HeldSword;
 use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
 
@@ -91,7 +91,15 @@ pub fn sync_slash_arcs(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     attacks: Query<(Entity, &SwordAttack, &HeldSword)>,
-    players: Query<&Transform, (With<Player>, Without<SwordAttack>, Without<HeldSword>)>,
+    players: Query<
+        &Transform,
+        (
+            With<Player>,
+            Without<SwordAttack>,
+            Without<HeldSword>,
+            Without<SlashArcFx>,
+        ),
+    >,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     mut arcs: Query<(Entity, &SlashArcFx, &mut Transform)>,
 ) {
@@ -206,5 +214,24 @@ mod tests {
         assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_NORMAL));
         assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_UV_0));
         assert!(mesh.indices().is_some());
+    }
+
+    /// players/arcs の Transform クエリが disjoint であること。
+    /// 以前は read/write が競合して B0001 で起動時に落ちていた。
+    #[test]
+    fn sync_slash_arcs_queries_are_disjoint() {
+        use bevy::asset::{AssetApp, AssetPlugin};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<Image>()
+            .init_resource::<PauseMenuState>()
+            .init_resource::<SlashArcAssets>()
+            .add_systems(Update, sync_slash_arcs);
+
+        app.update();
     }
 }
