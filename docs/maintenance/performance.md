@@ -6,9 +6,10 @@
 |---|---|---|
 | `cargo test` | 約17-56s（debug test profile、環境依存） | 106 tests |
 | `cargo check --all-targets` | 約7-8s（差分時） | フルは要再計測 |
-| `cargo build --release` | **18m49s / 19m18s**（kaken本体のみ、依存キャッシュ済み） | LTO fat + codegen-units=1。フル依存込み初回は22m13s。ソース1行変更でもLTO再リンクで約19分かかる |
+| `cargo build --release` | **16m33s**（プロファイル変更後のフルリビルド：全依存込み） | 2026-12-11実測。`lto="thin"` + `codegen-units=16` + `incremental=true` に変更 |
+| `cargo build --release`（2回目・main.rsのみtouch） | **7m19s** | 旧設定（fat LTO + cgu=1）ではソース1行変更でも約19分かかっていた → **約62%短縮** |
 
-プロファイル設定（`Cargo.toml`）: dev は `[profile.dev] opt-level` 最適化＋debuginfo、release は LTO。詳細は Cargo.toml 参照。
+プロファイル設定（`Cargo.toml`）: dev は `[profile.dev] opt-level=1`＋依存はopt-level=3。release は `lto="thin"` / `codegen-units=16` / `incremental=true` / `panic="abort"`（旧: fat LTO + cgu=1）。実行性能は理論上数%低下する可能性があるが、体感差は未計測。気になる場合は `lto="fat"` に戻せば旧挙動（約19分/回）に戻る。
 
 ## 実行時パフォーマンス対策（実装済み）
 
@@ -24,7 +25,7 @@
 
 ## 未計測・要計測項目
 
-- [x] `cargo build --release` の正確な所要時間 → kaken本体のみ約19分（2026-12-11実測）
+- [x] `cargo build --release` の正確な所要時間 → 旧: kaken本体のみ約19分、新: フルリビルド16m33s / 差分ビルド7m19s（2026-12-11実測）
 - [ ] 実機FPS（ドラゴン戦・エレベーター移動中）
 - [ ] CPUプロファイル（`cargo flamegraph` 等）
 - [ ] メモリ使用量
@@ -33,6 +34,6 @@
 ## ビルド時間短縮の検討メモ
 
 - `bevy` のfeature見直しは効果が大きい可能性があるが、描画系（bevy_pbr, bevy_core_pipeline等）を削ると見た目が壊れるリスク大。現状維持を推奨。
-- LTO (`fat`) はリンク時間を大きく伸ばす。実行性能優先のため現状維持が無難。`lto = "thin"` への変更はビルド短縮になるが実行性能が数%落ちる可能性。要A/B計測。
-- `codegen-units` の増加はビルド高速化になるが同様に性能トレードオフ。
+- ~~LTO (`fat`) はリンク時間を大きく伸ばす~~ → **対応済み（2026-12-11）**: `lto="thin"` + `codegen-units=16` + `incremental=true` に変更し、差分ビルドを約19分→約7分に短縮。実行性能のA/B計測は未実施。
+- `codegen-units` の増加はビルド高速化になるが同様に性能トレードオフ → 16に増加済み。
 - 依存クレートの重複・不要featureの棚卸しは `cargo tree` / `cargo bloat` で要確認（未実施）。

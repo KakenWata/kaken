@@ -54,12 +54,12 @@ docs/maintenance/       # 監査・保守ドキュメント（このファイル
 ```powershell
 cargo check --all-targets   # コンパイル確認（高速）
 cargo test                  # ユニット+統合テスト（106件）
-cargo build --release       # リリースビルド（LTO fat のため長い）
+cargo build --release       # リリースビルド（thin LTO + incremental、差分約7分）
 cargo run                   # 実行（debug, opt-level=1）
 ```
 
 - `[profile.dev] opt-level = 1`、依存は `opt-level = 3`（起動を速くする設定）
-- `[profile.release] lto = "fat"`, `codegen-units = 1`, `panic = "abort"`
+- `[profile.release] lto = "thin"`, `codegen-units = 16`, `incremental = true`, `panic = "abort"`（旧fat LTOから変更。実行性能は未A/B計測）
 - `default = ["inspector"]` feature で bevy-inspector-egui が有効。無効化は `--no-default-features`
 
 ## コーディング規約

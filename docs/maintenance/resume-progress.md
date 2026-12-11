@@ -94,7 +94,7 @@ cargo build --release → 成功 19m18s（最終ソース、2026-12-11）
 ## 8. Releaseビルド結果
 
 - **成功**: `Finished release profile in 19m18s`（2026-12-11、最終ソース）
-- kaken本体のみの再ビルドでも LTO fat のため約19分。ソースを触るたびにほぼフル再リンクになる点に注意
+- **プロファイル変更済み（2026-12-11後半）**: `lto="thin"` + `codegen-units=16` + `incremental=true`。フルリビルド16m33s、差分ビルド（main.rs touch）**7m19s**（旧約19分→約62%短縮）。実行性能のA/B計測は未実施
 - `docs/maintenance/performance.md` 更新済み
 
 ## 9. 次に実施する作業
