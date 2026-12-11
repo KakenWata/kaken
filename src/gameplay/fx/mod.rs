@@ -1,5 +1,6 @@
 pub mod blob_shadow;
 pub mod hit_stop;
+pub mod ice_volley;
 pub mod landing;
 pub mod particles;
 pub mod slash_arc;
@@ -16,6 +17,7 @@ impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<hit_stop::HitStop>()
             .init_resource::<slash_arc::SlashArcAssets>()
+            .init_resource::<ice_volley::IceVolleyAssets>()
             .add_systems(Update, hit_stop::apply_hit_stop)
             .add_systems(
                 OnExit(crate::AppState::InGame),
@@ -27,6 +29,11 @@ impl Plugin for FxPlugin {
                 slash_arc::sync_slash_arcs
                     .run_if(in_state(crate::AppState::InGame))
                     .after(crate::gameplay::player::attack::update_sword_attacks),
+            )
+            .add_systems(
+                Update,
+                ice_volley::update_ice_volley
+                    .run_if(in_state(crate::AppState::InGame)),
             )
             .add_systems(
                 Update,

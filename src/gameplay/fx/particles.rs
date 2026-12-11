@@ -224,7 +224,7 @@ fn smooth01(t: f32) -> f32 {
 /// 不規則な四面体の破片メッシュ（メッシュパーティクル用の暫定品）。
 /// M作成の氷片・岩片メッシュが届いたら `FxAssets::debris_shard` を
 /// アセットパスのハンドルへ差し替えるだけで移行できる。
-fn debris_shard_mesh() -> Mesh {
+pub(crate) fn debris_shard_mesh() -> Mesh {
     // 頂点は底面1点＋側面3点の細長い破片。スケールはパーティクルの
     // SizeOverLifetime（約0.5→0.15）で調整するためここでは単位程度に作る。
     let positions: [[f32; 3]; 4] = [

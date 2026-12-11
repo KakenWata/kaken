@@ -136,6 +136,15 @@ pub fn act_player_skill(
             };
             spawn_ice_cone_attack(&mut commands, &asset_server, ice_position);
 
+            // 氷片の一斉射出エフェクト（純粋なビジュアル。ダメージは
+            // 上の IceConeAttack ゾーンが担当）。プレイヤー位置から
+            // カメラ視線の氷ポイントへ収束する。
+            crate::gameplay::fx::ice_volley::spawn_ice_volley(
+                &mut commands,
+                skill_transform.translation,
+                ice_position,
+            );
+
             // 氷の範囲攻撃の衝撃エフェクト
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,

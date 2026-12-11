@@ -58,7 +58,7 @@ memo_combined.txt
 # Python / perf measurement artifacts
 __pycache__/
 perf_shots*/
-
+TermShare/*
 /assets/3d/map/*
 vhacd/*
 target/*

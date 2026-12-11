@@ -41,6 +41,12 @@ pub const SHOW_RUN_STATS_ON_RESULTS: bool = true;
 /// `false` にすると剣振りの見た目エフェクトだけを無効化する
 /// （ダメージ・当たり判定には影響しない）。
 pub const SWORD_SLASH_ARC_FX: bool = true;
+
+/// スキルB（氷の範囲攻撃）で氷片の一斉射出エフェクトを表示するか。
+/// `false` にすると氷片の飛翔ビジュアルだけを無効化する
+/// （範囲ダメージ・当たり判定には影響しない）。
+/// 従来のクリスタルGLB表示はこのエフェクトとは別に常に出る。
+pub const ICE_VOLLEY_FX: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 
