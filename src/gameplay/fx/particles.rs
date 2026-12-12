@@ -9,6 +9,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy_hanabi::prelude::*;
+use bevy_hanabi::AlphaMode;
 
 /// bevy_ui の Gradient と衝突するため明示的に修飾する。
 use bevy_hanabi::Gradient as HanabiGradient;
@@ -111,6 +112,9 @@ fn size_gradient(stops: &[(f32, Vec3)]) -> HanabiGradient<Vec3> {
 }
 
 /// ワンショットのバースト系エフェクトを構築する。
+/// `alpha_mode` は火花・炎系に `AlphaMode::Add`（加算合成で発光感）、
+/// 砂埃・煙系に `AlphaMode::Blend`（通常合成）を渡す。
+/// `roundness` は板ポリの角を丸める度合い（1.0=完全な楕円、0.0=矩形）。
 #[allow(clippy::too_many_arguments)]
 fn burst_effect(
     name: &str,
@@ -122,6 +126,8 @@ fn burst_effect(
     gravity: Vec3,
     color_stops: &[(f32, Vec4)],
     size_stops: &[(f32, Vec3)],
+    alpha_mode: AlphaMode,
+    roundness: f32,
 ) -> EffectAsset {
     let writer = ExprWriter::new();
 
@@ -145,6 +151,7 @@ fn burst_effect(
     let drag = writer.lit(drag).expr();
     let gravity_expr = writer.lit(gravity).expr();
     let texture_slot = writer.lit(0u32).expr();
+    let roundness_expr = writer.lit(roundness).expr();
 
     let mut module = writer.finish();
     module.add_texture_slot("soft");
@@ -166,6 +173,9 @@ fn burst_effect(
         gradient: size_gradient(size_stops),
         screen_space_size: false,
     })
+    .render(RoundModifier {
+        roundness: roundness_expr,
+    })
     .render(OrientModifier {
         mode: OrientMode::FaceCameraPosition,
         rotation: None,
@@ -173,7 +183,8 @@ fn burst_effect(
     .render(ParticleTextureModifier {
         texture_slot,
         sample_mapping: ImageSampleMapping::ModulateOpacityFromR,
-    });
+    })
+    .with_alpha_mode(alpha_mode);
 
     effect
 }
@@ -268,6 +279,8 @@ fn ring_effect(
     gravity: Vec3,
     color_stops: &[(f32, Vec4)],
     size_stops: &[(f32, Vec3)],
+    alpha_mode: AlphaMode,
+    roundness: f32,
 ) -> EffectAsset {
     let writer = ExprWriter::new();
 
@@ -297,6 +310,7 @@ fn ring_effect(
     let drag = writer.lit(drag).expr();
     let gravity_expr = writer.lit(gravity).expr();
     let texture_slot = writer.lit(0u32).expr();
+    let roundness_expr = writer.lit(roundness).expr();
 
     let mut module = writer.finish();
     module.add_texture_slot("ring");
@@ -318,6 +332,9 @@ fn ring_effect(
         gradient: size_gradient(size_stops),
         screen_space_size: false,
     })
+    .render(RoundModifier {
+        roundness: roundness_expr,
+    })
     .render(OrientModifier {
         mode: OrientMode::FaceCameraPosition,
         rotation: None,
@@ -326,6 +343,7 @@ fn ring_effect(
         texture_slot,
         sample_mapping: ImageSampleMapping::ModulateOpacityFromR,
     })
+    .with_alpha_mode(alpha_mode)
 }
 
 /// [-1,1] のランダム方向ベクトルを返す式（成分ごとに独立した乱数）。
@@ -421,12 +439,13 @@ pub fn build_fx_assets(
     let debris_shard = meshes.add(debris_shard_mesh());
 
     // 敵ヒット: 細かい氷の火花。明るいシアン→透明。
+    // 加算合成で光らせ、粒子を増やして「当たった」瞬発力を出す。
     let hit_ice = effect_assets.add(burst_effect(
         "hit_ice",
-        256,
-        22,
+        384,
+        34,
         (2.5, 6.5),
-        (0.2, 0.45),
+        (0.25, 0.55),
         3.0,
         Vec3::new(0.0, -4.0, 0.0),
         &[
@@ -434,16 +453,22 @@ pub fn build_fx_assets(
             (0.5, Vec4::new(0.4, 0.8, 1.0, 0.8)),
             (1.0, Vec4::new(0.2, 0.5, 0.9, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.09)), (1.0, Vec3::splat(0.02))],
+        &[
+            (0.0, Vec3::splat(0.12)),
+            (0.6, Vec3::splat(0.08)),
+            (1.0, Vec3::splat(0.02)),
+        ],
+        AlphaMode::Add,
+        0.85,
     ));
 
     // プレイヤーヒット: オレンジの火花。やや大きめ・重め。
     let hit_player = effect_assets.add(burst_effect(
         "hit_player",
-        256,
-        26,
+        384,
+        38,
         (3.0, 8.0),
-        (0.25, 0.55),
+        (0.3, 0.65),
         2.5,
         Vec3::new(0.0, -7.0, 0.0),
         &[
@@ -451,16 +476,23 @@ pub fn build_fx_assets(
             (0.4, Vec4::new(1.0, 0.5, 0.15, 0.9)),
             (1.0, Vec4::new(0.8, 0.1, 0.05, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.11)), (1.0, Vec3::splat(0.03))],
+        &[
+            (0.0, Vec3::splat(0.14)),
+            (0.6, Vec3::splat(0.09)),
+            (1.0, Vec3::splat(0.03)),
+        ],
+        AlphaMode::Add,
+        0.85,
     ));
 
     // スキル: 広がるシアンの衝撃波。ゆっくり減衰。
+    // 加算合成＋粒子増量でスキル発動の華やかさを上げる。
     let skill = effect_assets.add(burst_effect(
         "skill",
-        512,
-        48,
+        768,
+        72,
         (1.5, 5.0),
-        (0.5, 1.0),
+        (0.5, 1.1),
         2.0,
         Vec3::new(0.0, 1.5, 0.0),
         &[
@@ -468,16 +500,23 @@ pub fn build_fx_assets(
             (0.15, Vec4::new(0.6, 0.95, 1.0, 0.9)),
             (1.0, Vec4::new(0.3, 0.6, 1.0, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.22)), (0.7, Vec3::splat(0.3)), (1.0, Vec3::splat(0.4))],
+        &[
+            (0.0, Vec3::splat(0.26)),
+            (0.7, Vec3::splat(0.34)),
+            (1.0, Vec3::splat(0.42)),
+        ],
+        AlphaMode::Add,
+        0.9,
     ));
 
     // ブレス: 炎色の大きな火球。速く拡散してすぐ消える。
+    // 加算合成で炎らしく発光させる。
     let breath = effect_assets.add(burst_effect(
         "breath",
-        512,
-        40,
+        768,
+        60,
         (4.0, 9.0),
-        (0.3, 0.6),
+        (0.3, 0.65),
         1.5,
         Vec3::new(0.0, 0.5, 0.0),
         &[
@@ -486,16 +525,22 @@ pub fn build_fx_assets(
             (0.6, Vec4::new(0.9, 0.2, 0.05, 0.7)),
             (1.0, Vec4::new(0.4, 0.05, 0.02, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.3)), (0.5, Vec3::splat(0.5)), (1.0, Vec3::splat(0.15))],
+        &[
+            (0.0, Vec3::splat(0.36)),
+            (0.5, Vec3::splat(0.55)),
+            (1.0, Vec3::splat(0.18)),
+        ],
+        AlphaMode::Add,
+        0.9,
     ));
 
-    // 砂埃: 低速で広がる土色のもや。
+    // 砂埃: 低速で広がる土色のもや。煙なので通常合成＋丸い形状。
     let dust = effect_assets.add(burst_effect(
         "dust",
-        256,
-        14,
+        384,
+        20,
         (0.6, 1.8),
-        (0.4, 0.8),
+        (0.4, 0.85),
         3.5,
         Vec3::new(0.0, 0.8, 0.0),
         &[
@@ -503,18 +548,20 @@ pub fn build_fx_assets(
             (0.25, Vec4::new(0.72, 0.62, 0.48, 0.55)),
             (1.0, Vec4::new(0.6, 0.52, 0.4, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.18)), (1.0, Vec3::splat(0.55))],
+        &[(0.0, Vec3::splat(0.22)), (1.0, Vec3::splat(0.62))],
+        AlphaMode::Blend,
+        1.0,
     ));
 
     // パリィリング: 白→水色の同心円が一瞬だけ外へ弾ける。
     // ごく短い寿命で「受け止めた」瞬発力を出す。
     let parry_ring = effect_assets.add(ring_effect(
         "parry_ring",
-        256,
-        48,
+        384,
+        64,
         0.25,
         (6.0, 10.0),
-        (0.22, 0.38),
+        (0.22, 0.4),
         4.0,
         Vec3::new(0.0, 0.5, 0.0),
         &[
@@ -523,20 +570,22 @@ pub fn build_fx_assets(
             (1.0, Vec4::new(0.4, 0.7, 1.0, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.14)),
-            (0.6, Vec3::splat(0.1)),
+            (0.0, Vec3::splat(0.16)),
+            (0.6, Vec3::splat(0.11)),
             (1.0, Vec3::splat(0.03)),
         ],
+        AlphaMode::Add,
+        0.9,
     ));
 
     // 着地リング: 土色のリングがゆっくり広がりながら消える砂煙。
     let landing_ring = effect_assets.add(ring_effect(
         "landing_ring",
-        256,
-        40,
+        384,
+        48,
         0.3,
         (2.0, 4.5),
-        (0.45, 0.75),
+        (0.45, 0.8),
         3.0,
         Vec3::new(0.0, 0.6, 0.0),
         &[
@@ -545,10 +594,12 @@ pub fn build_fx_assets(
             (1.0, Vec4::new(0.6, 0.52, 0.4, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.24)),
-            (0.5, Vec3::splat(0.4)),
-            (1.0, Vec3::splat(0.55)),
+            (0.0, Vec3::splat(0.26)),
+            (0.5, Vec3::splat(0.42)),
+            (1.0, Vec3::splat(0.58)),
         ],
+        AlphaMode::Blend,
+        1.0,
     ));
 
     // メッシュ破片: 暫定の四面体メッシュが重力でばら撒かれる。

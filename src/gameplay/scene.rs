@@ -42,20 +42,76 @@ const PLAYER_INITIAL_COLLIDER_RADIUS: f32 = 0.153;
 const PLAYER_INITIAL_COLLIDER_LENGTH: f32 = 0.786;
 
 /// true の場合、マップの法線の向きが不揃いな問題を回避するため
-/// すべてのStandardMaterialを両面描画にする。`false` にすると背面カリングが
+/// マップ配下のStandardMaterialを両面描画にする。`false` にすると背面カリングが
 /// 復活する（フラグメント負荷は減るが、一部の面が見えなくなる可能性がある）。
 const DOUBLE_SIDED_MAP_MATERIALS: bool = true;
 
+/// マップマテリアルの両面描画化が完了したことを示すマーカー。
+/// GLBの非同期ロード完了を待つ間は未挿入で、システムが再試行を続ける。
+#[derive(Resource)]
+pub struct MapMaterialsFixed;
+
 /// 法線の向きが一貫しないことによる描画不具合を修正するため、
-/// マップマテリアルの背面カリングを無効化する
-pub fn fix_map_materials(mut materials: ResMut<Assets<StandardMaterial>>) {
-    if !DOUBLE_SIDED_MAP_MATERIALS {
+/// **マップ配下の** StandardMaterial の背面カリングのみを無効化する。
+///
+/// 以前は OnEnter で全 StandardMaterial を一括変更していたため、
+/// プレイヤー・ドラゴン・エフェクト等の全モデルも両面描画になり
+/// バックフェースカリングが全滅していた。マップ限定にスコープすることで
+/// 他モデルのフラグメント負荷を削減する（GPUバウンド環境で効果大）。
+///
+/// マップGLBは非同期ロードされるため Update で毎フレーム確認し、
+/// マテリアルが見つかった時点で1回だけ処理して終了する。
+pub fn fix_map_materials(
+    mut commands: Commands,
+    time: Res<Time>,
+    fixed: Option<Res<MapMaterialsFixed>>,
+    map_roots: Query<&Children, With<MapSceneRoot>>,
+    children_query: Query<&Children>,
+    material_query: Query<&MeshMaterial3d<StandardMaterial>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    // ロード待ちの間はマップ全子孫（数千エンティティ）を舐めるため、
+    // 4Hz に間引いて走査コストを抑える。
+    mut scan_timer: Local<f32>,
+) {
+    if !DOUBLE_SIDED_MAP_MATERIALS || fixed.is_some() {
         return;
     }
-    // すべてのStandardMaterialの背面カリングを無効化する
-    // 法線が不正なために一部の面が見えなくなる問題を修正する
-    for (_handle, material) in materials.iter_mut() {
-        material.cull_mode = None;
+    *scan_timer -= time.delta_secs();
+    if *scan_timer > 0.0 {
+        return;
+    }
+    *scan_timer = 0.25;
+
+    let mut descendants = Vec::new();
+    for children in &map_roots {
+        crate::gameplay::player::animation::collect_descendants(
+            children,
+            &children_query,
+            &mut descendants,
+        );
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut changed = false;
+    for entity in descendants {
+        let Ok(material_handle) = material_query.get(entity) else {
+            continue;
+        };
+        // 同一マテリアルを共有するメッシュが多いので AssetId で重複排除。
+        if !seen.insert(material_handle.id()) {
+            continue;
+        }
+        // ロード未完了のハンドルは get_mut が None を返す。
+        // その場合は changed=false のままなので次フレーム再試行される。
+        if let Some(mut material) = materials.get_mut(material_handle) {
+            material.cull_mode = None;
+            changed = true;
+        }
+    }
+
+    if changed {
+        info!("[Scene] Map materials set to double-sided (cull_mode=None)");
+        commands.insert_resource(MapMaterialsFixed);
     }
 }
 

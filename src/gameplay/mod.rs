@@ -152,7 +152,11 @@ impl Plugin for GameplayPlugin {
                     .after(PhysicsSystems::StepSimulation),
             )
             .add_systems(OnEnter(AppState::Loading), scene::setup_game)
-            .add_systems(OnEnter(AppState::InGame), scene::fix_map_materials)
+            // マップの両面描画化はGLB非同期ロードを待つため Update で処理する。
+            .add_systems(
+                Update,
+                scene::fix_map_materials.run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 OnEnter(AppState::InGame),
                 player::skill::reset_player_skill_bind,

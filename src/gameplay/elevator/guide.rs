@@ -40,10 +40,16 @@ pub(crate) fn update_elevator_guide(
     elevator: Res<ElevatorState>,
     mut guide: ResMut<ElevatorGuideState>,
     players: Query<(Entity, &Transform), With<Player>>,
-    particles: Query<(Entity, &mut Transform, &ElevatorGuideParticle), Without<Player>>,
+    mut particles: Query<
+        (Entity, &mut Transform, &ElevatorGuideParticle),
+        Without<Player>,
+    >,
     spatial_query: SpatialQuery,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    // プレイヤーがほぼ静止している間はパスも粒子位置も変わらないため、
+    // レイキャスト（最大48本/フレーム）と行列更新をまるごと省略する。
+    mut last_player_position: Local<Option<Vec3>>,
 ) {
     if pause_menu.open {
         return;
@@ -88,12 +94,6 @@ pub(crate) fn update_elevator_guide(
         return;
     }
 
-    // プレイヤーに常に追従するよう粒子を毎回作り直す
-    for (entity, _, _) in &particles {
-        commands.entity(entity).despawn();
-    }
-    guide.created = false;
-
     let mesh = guide
         .mesh
         .get_or_insert_with(|| meshes.add(Sphere::new(1.0).mesh().uv(8, 6)))
@@ -111,9 +111,24 @@ pub(crate) fn update_elevator_guide(
         .clone();
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+
+    // 静止判定：プレイヤー位置がほぼ変わっていなければ粒子は既に
+    // 正しい位置にいるので、パス再計算・レイキャストをスキップする。
+    if last_player_position
+        .is_some_and(|last| (last - player_position).length_squared() < 0.0004)
+    {
+        return;
+    }
+    *last_player_position = Some(player_position);
+
     let path_points = guide_path_points(player_position, elevator_start);
-    for (_index, point) in path_points.into_iter().enumerate() {
-        let ray_origin = point + Vec3::Y * 40.0;
+
+    // 既存粒子をインプレースで更新し、パスの増減分だけ spawn/despawn する。
+    // 従来は毎フレーム全粒子（最大48個）を despawn→respawn しており、
+    // エンティティ生成・破棄のチャーンが非常に大きかった。
+    let mut particle_iter = particles.iter_mut();
+    for point in &path_points {
+        let ray_origin = *point + Vec3::Y * 40.0;
         let base_position = ray_debug::cast_ray(
             &spatial_query,
             ray_origin,
@@ -122,17 +137,28 @@ pub(crate) fn update_elevator_guide(
             true,
             &filter,
         )
-            .map(|hit| ray_origin - Vec3::Y * hit.distance + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
-            .unwrap_or(point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET);
+        .map(|hit| ray_origin - Vec3::Y * hit.distance + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
+        .unwrap_or(*point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET);
 
-        commands.spawn((
-            GameplayEntity,
-            ElevatorGuideParticle,
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
-            Transform::from_translation(base_position)
-                .with_scale(Vec3::splat(GUIDE_PARTICLE_RADIUS)),
-        ));
+        if let Some((_, mut transform, _)) = particle_iter.next() {
+            // 値が変わる時だけ書き込み、Transform 伝播を抑える。
+            if transform.translation != base_position {
+                transform.translation = base_position;
+            }
+        } else {
+            commands.spawn((
+                GameplayEntity,
+                ElevatorGuideParticle,
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(base_position)
+                    .with_scale(Vec3::splat(GUIDE_PARTICLE_RADIUS)),
+            ));
+        }
+    }
+    // パスが短くなった分の余剰粒子を消す。
+    for (entity, _, _) in particle_iter {
+        commands.entity(entity).despawn();
     }
     guide.created = true;
 }

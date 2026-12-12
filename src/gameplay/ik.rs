@@ -139,7 +139,13 @@ fn mark_foot_bones_recursive(
 }
 
 fn stabilize_armature_height(transform: &mut Transform) {
-    transform.translation.y = PLAYER_ARMATURE_BIND_TRANSLATION.y;
+    let target_y = PLAYER_ARMATURE_BIND_TRANSLATION.y;
+    // 毎フレーム同じ値を書き込むと Transform の change detection が立ち、
+    // アーマチュア配下（ボーン数十個）の GlobalTransform 伝播が毎フレーム
+    // 走ってしまう。値が既に正しければ書き込まない。
+    if transform.translation.y != target_y {
+        transform.translation.y = target_y;
+    }
 }
 
 fn stabilize_player_armature_vertical_motion(

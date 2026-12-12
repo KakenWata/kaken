@@ -139,6 +139,11 @@ pub(crate) fn update_perf_overlay(
     monitor.elapsed_seconds = 0.0;
     monitor.frame_count = 0;
 
+    // KAKEN_FPS_LOG=1 で計測用にFPSをログへ出す（perf_measure 系スクリプト用）。
+    if std::env::var_os("KAKEN_FPS_LOG").is_some() {
+        info!("[Perf] fps={:.1}", monitor.fps);
+    }
+
     let pid = monitor.pid;
     monitor.system.refresh_processes(
         sysinfo::ProcessesToUpdate::Some(&[pid]),

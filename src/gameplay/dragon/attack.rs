@@ -571,6 +571,16 @@ pub fn update_dragon_attacks(
 
     let dt = time.delta_secs();
     let player_position = player_query.single().ok().map(|t| t.translation);
+    // 突進ゾーンの追従に使うドラゴン姿勢はループ外で1回だけ取得する。
+    let dragon_pose = dragon_query
+        .single()
+        .ok()
+        .map(|(transform, lunge)| {
+            (
+                transform.translation,
+                lunge.map(|lunge| lunge.direction).unwrap_or(Vec3::NEG_Z),
+            )
+        });
 
     for (entity, mut attack, mut transform) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
@@ -582,10 +592,9 @@ pub fn update_dragon_attacks(
             }
             DragonAttackKind::Charge => {
                 // 突進ゾーンはドラゴンの足元に追従する（ボディアタック）。
-                if let Ok((dragon_transform, lunge)) = dragon_query.single() {
-                    let direction = lunge.map(|lunge| lunge.direction).unwrap_or(Vec3::NEG_Z);
+                if let Some((dragon_translation, direction)) = dragon_pose {
                     transform.translation =
-                        ground_level_center(dragon_transform.translation, player_position)
+                        ground_level_center(dragon_translation, player_position)
                             + direction * CHARGE_FOLLOW_OFFSET;
                 }
             }

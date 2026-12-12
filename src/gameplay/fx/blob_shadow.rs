@@ -145,12 +145,20 @@ pub fn update_blob_shadows(
         }
 
         *visibility = Visibility::Inherited;
-        transform.translation = Vec3::new(target_pos.x, ground_y + 0.04, target_pos.z);
+        // 静止時に同じ値を書き込むと change detection が立つので、
+        // 変化がある時だけ Transform を更新する。
+        let shadow_position = Vec3::new(target_pos.x, ground_y + 0.04, target_pos.z);
+        if transform.translation != shadow_position {
+            transform.translation = shadow_position;
+        }
 
         // 高いほど影は大きく薄くなる。
         let fade = 1.0 - (height / MAX_SHADOW_DISTANCE).clamp(0.0, 1.0);
         let scale = SHADOW_BASE_SCALE * (1.0 + height * SHADOW_GROWTH_PER_METER);
-        transform.scale = Vec3::splat(scale);
+        let shadow_scale = Vec3::splat(scale);
+        if transform.scale != shadow_scale {
+            transform.scale = shadow_scale;
+        }
 
         let alpha = (0.4 * fade).clamp(0.06, 0.4);
         if (alpha - shadow.last_alpha).abs() > 0.01 {

@@ -22,6 +22,7 @@ use bevy::animation::graph::{AnimationGraph, AnimationGraphHandle, AnimationNode
 use bevy::animation::{AnimationPlayer, RepeatAnimation};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
+use std::collections::HashMap;
 use std::time::Duration;
 
 /// クリップ名 → グラフノード。ファイル未配置のクリップは `None`。
@@ -153,6 +154,11 @@ pub fn dragon_animation(
     animations: Res<DragonAnimations>,
     pause_menu: Res<PauseMenuState>,
     mut warned_missing_player: Local<bool>,
+    // ドラゴンEntity → AnimationPlayer を持つ子孫Entityのキャッシュ。
+    // 子孫ツリー（ボーン100前後）を毎フレーム舐めて Query::get_mut するのを
+    // 避けるため、一度見つけたホストを使い回す。GLB未ロードや
+    // procedural リグ付与前は空のままなので、空の間は毎フレーム再スキャンする。
+    mut anim_hosts: Local<HashMap<Entity, Vec<Entity>>>,
     mut dragon_query: Query<(Entity, &Children, &DragonBehavior), With<Dragon>>,
     children_query: Query<&Children>,
     mut animation_players: Query<(
@@ -167,17 +173,25 @@ pub fn dragon_animation(
     }
 
     for (dragon_entity, children, behavior) in &mut dragon_query {
-        let mut descendants = Vec::new();
-        super::super::player::animation::collect_descendants(
-            children,
-            &children_query,
-            &mut descendants,
-        );
+        let hosts = anim_hosts.entry(dragon_entity).or_default();
+        if hosts.is_empty() {
+            let mut descendants = Vec::new();
+            super::super::player::animation::collect_descendants(
+                children,
+                &children_query,
+                &mut descendants,
+            );
+            hosts.extend(
+                descendants
+                    .into_iter()
+                    .filter(|entity| animation_players.contains(*entity)),
+            );
+        }
 
         let node = dragon_animation_node(behavior.state, &animations);
         let mut found_player = false;
 
-        for entity in descendants {
+        for &entity in hosts.iter() {
             let Ok((animation_entity, mut player, transitions, graph)) =
                 animation_players.get_mut(entity)
             else {

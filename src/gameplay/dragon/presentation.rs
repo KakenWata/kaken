@@ -69,19 +69,24 @@ pub fn update_placeholder_animator(
             }
         }
 
+        // パルスなしの基準スケールは 0.5。フラッシュ/脈動があれば上書きする。
+        let mut uniform_scale = 0.5f32;
         if animator.flash_timer > 0.0 {
             animator.flash_timer -= dt;
             let flash_intensity = (animator.flash_timer / 0.5).sin().abs();
-            let pulse = 1.0 + flash_intensity * 0.1;
-            transform.scale = Vec3::splat(0.5 * pulse);
-        } else {
-            transform.scale = Vec3::splat(0.5);
+            uniform_scale = 0.5 * (1.0 + flash_intensity * 0.1);
         }
-
         if animator.current_act.is_some() && animator.scale_pulse_timer > 0.0 {
             animator.scale_pulse_timer -= dt;
-            let pulse = 1.0 + (animator.scale_pulse_timer * 3.0).sin() * 0.05;
-            transform.scale = Vec3::splat(0.5 * pulse);
+            uniform_scale = 0.5 * (1.0 + (animator.scale_pulse_timer * 3.0).sin() * 0.05);
+        }
+
+        // 毎フレーム同じスケールを書き込むと change detection が立ち、
+        // ドラゴンのボーン配下（約100エンティティ）の GlobalTransform 伝播が
+        // 毎フレーム走る。値が変わる時だけ書き込む。
+        let target_scale = Vec3::splat(uniform_scale);
+        if transform.scale != target_scale {
+            transform.scale = target_scale;
         }
     }
 }
@@ -183,6 +188,13 @@ pub fn update_dragon_facing(
         // +Z を direction に向けるヨー角。
         let target_yaw = direction.x.atan2(direction.z) + DRAGON_MODEL_YAW_OFFSET;
         let target_rotation = Quat::from_rotation_y(target_yaw);
+
+        // 既に目標へ十分近い場合は書き込まない。slerp は収束後も微小な
+        // 回転を書き続け、Transform の change detection 経由でボーン配下へ
+        // 伝播コストが毎フレーム発生するのを防ぐ。
+        if transform.rotation.angle_between(target_rotation) < 0.001 {
+            continue;
+        }
         let t = (dt * DRAGON_FACING_TURN_SPEED).clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target_rotation, t);
     }

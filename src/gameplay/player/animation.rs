@@ -439,6 +439,11 @@ pub(in crate::gameplay) fn player_animation(
     mut last_test_restart: Local<Option<u64>>,
     mut last_grounded_time: Local<HashMap<Entity, f32>>,
     mut smoothed_weights: Local<HashMap<Entity, HashMap<AnimationNodeIndex, f32>>>,
+    // プレイヤーEntity → AnimationPlayer を持つ子孫Entityのキャッシュ。
+    // ボーン数十個の子孫ツリーを毎フレーム舐めるのを避けるため、
+    // 一度見つけたホストを使い回す。リグ未ロードの間は空のまま
+    // 再スキャンが続く。
+    mut anim_hosts: Local<HashMap<Entity, Vec<Entity>>>,
     mut player_query: Query<
         (
             Entity,
@@ -470,9 +475,16 @@ pub(in crate::gameplay) fn player_animation(
     for (player_entity, children, transform, velocity, mut character, collider_info) in
         &mut player_query
     {
-        let mut descendants = Vec::new();
-
-        collect_descendants(children, &children_query, &mut descendants);
+        let hosts = anim_hosts.entry(player_entity).or_default();
+        if hosts.is_empty() {
+            let mut descendants = Vec::new();
+            collect_descendants(children, &children_query, &mut descendants);
+            hosts.extend(
+                descendants
+                    .into_iter()
+                    .filter(|entity| animation_players.contains(*entity)),
+            );
+        }
 
         let planar_velocity = Vec3::new(velocity.x, 0.0, velocity.z);
         let half_height = collider_info
@@ -506,7 +518,7 @@ pub(in crate::gameplay) fn player_animation(
                 .get(&player_entity)
                 .is_some_and(|last| now - *last <= 0.14);
 
-        for entity in descendants {
+        for &entity in hosts.iter() {
             let Ok((animation_entity, mut player, graph)) =
                 animation_players.get_mut(entity)
             else {

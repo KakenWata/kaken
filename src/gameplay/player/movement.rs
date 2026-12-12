@@ -704,7 +704,12 @@ pub(in crate::gameplay) fn player_move_and_slide(
             },
         );
 
-        transform.translation = output.position;
+        // 静止時に同じ座標を書き込むと Transform の change detection が立ち、
+        // ボーン配下への GlobalTransform 伝播が毎ティック走る。
+        // 位置が実際に変わった時だけ書き込む。
+        if transform.translation != output.position {
+            transform.translation = output.position;
+        }
         velocity.0 = output.projected_velocity;
         if let Some(mut colliding) = colliding {
             colliding.0 = contacts.0;
@@ -725,7 +730,11 @@ pub(in crate::gameplay) fn player_sync_position(
     mut players: Query<(&Transform, &mut Position), With<Player>>,
 ) {
     for (transform, mut position) in &mut players {
-        position.0 = transform.translation;
+        // 変化がないのに Position を書き込むと Changed<Position> が立ち、
+        // Writeback の Transform 上書きと伝播が毎ティック無駄に走る。
+        if position.0 != transform.translation {
+            position.0 = transform.translation;
+        }
     }
 }
 

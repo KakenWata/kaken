@@ -48,8 +48,9 @@
 ### [ ] BGMが仮素材
 - `assets/sound/bgm.wav` のみ。DEV_PLANでも「現行bgm.wavで代用可」とリスク記載。本BGM未制作。
 
-### [ ] ドラゴン専用の咆哮・登場SEなし
-- `assets/sound/` に dragon_breath(4)/dragon_fire(2)/dragon_footstep(1) はあるが、咆哮・地鳴り・登場ファンファーレは無し。
+### [~] ドラゴン専用の咆哮・登場SEなし
+- `assets/sound/dragon_roar.wav` を追加済みで、ドラゴン出現時・突進テレグラフ時・アイドル咆哮（7〜14秒間隔）で再生中。dragon_breath(4)/dragon_fire(2)/dragon_footstep(1) も既存。
+- 残: 地鳴り・登場ファンファーレ等の専用SEは無し。
 
 ### [x] ポーズ時にBGMが鳴り続ける
 - 対応: `GameSettings::bgm_pause_enabled`（デフォルトON、設定v14）＋ `sound/mod.rs` の `sync_bgm_pause` でポーズ中はBGM音量0。環境音(草原)はゲームワールドの音として継続する仕様。
@@ -62,3 +63,7 @@
 ### [ ] 戦闘演出の残件
 - ヒットストップ・パリィ演出・被弾フラッシュ・画面シェイク・パーティクルは実装済み＋個別ON/OFF設定あり（`fx_*` トグル5種）。
 - 残: 被弾/死亡リアクションアニメーション（素材待ち）、コンボ倍率表示、ボス登場演出。
+
+### [!] マップ以外のマテリアルが片面描画に戻った（要目視確認）
+- `scene.rs::fix_map_materials` を「全 StandardMaterial 一括」から「`MapSceneRoot` 配下のみ」にスコープ化（GPU負荷削減のため）。
+- 以前は全モデルが `cull_mode=None`（両面）だったため、**プレイヤー/ドラゴン/スカイドーム等のGLBで面の巻き順や法線が不正な場合、見た目が欠ける可能性がある**。通常のGLBは問題ないはずだが、実機でキャラやドラゴンが消える/暗くなる場合はこの変更が原因。対処は `DOUBLE_SIDED_MAP_MATERIALS` の適用範囲拡大。
