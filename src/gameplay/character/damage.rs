@@ -1,7 +1,7 @@
 use super::*;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
-    play_combat_guard, play_combat_parry, play_combat_sword_hit, play_player_hurt,
+    play_combat_guard, play_combat_parry, play_combat_sword_hit, play_dragon_roar, play_player_hurt,
 };
 use avian3d::collision::*;
 
@@ -198,7 +198,7 @@ pub fn damage_detection_collision_start(
 
 /// 累積ダメージを適用し、無敵処理と死亡遷移を行う。
 pub fn damage_detection(
-    mut characters: Query<(Entity, &mut Character, &mut Transform)>,
+    mut characters: Query<(Entity, &mut Character, &mut Transform, Has<crate::gameplay::Dragon>)>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut commands: Commands,
     mut screen_shake: ResMut<crate::gameplay::camera::ScreenShake>,
@@ -219,7 +219,7 @@ pub fn damage_detection(
 
     let mut reflected_damage = 0;
 
-    for (entity, mut character, transform) in characters.iter_mut() {
+    for (entity, mut character, transform, is_dragon) in characters.iter_mut() {
         let incoming_damage = character.damage_detection_total;
         let invincibility_remaining = character.invincibility_timer.remaining_secs();
 
@@ -381,6 +381,19 @@ pub fn damage_detection(
                 entity,
             );
 
+            // ドラゴン撃破時は消滅の瞬間に衝撃波と咆哮で締める。
+            // 衝撃波は足元（entity原点より DRAGON_FEET_OFFSET 分下）に出す。
+            if is_dragon {
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    &fx_assets,
+                    crate::gameplay::fx::particles::FxKind::Skill,
+                    transform.translation
+                        - Vec3::Y * crate::gameplay::dragon::attack::DRAGON_FEET_OFFSET,
+                );
+                play_dragon_roar(&sound_assets, &sound_settings, &audio);
+            }
+
             commands.entity(entity).despawn();
             next_state.set(crate::AppState::GameClear);
         }
@@ -397,7 +410,7 @@ pub fn damage_detection(
     }
 
     if reflected_damage > 0 {
-        for (entity, mut character, _) in characters.iter_mut() {
+        for (entity, mut character, _, _) in characters.iter_mut() {
             if character.team == Team::Enemy {
                 info!(
                     "[PARRY REFLECT] target={:?}, reflected_damage={}, \

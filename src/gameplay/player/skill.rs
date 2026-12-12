@@ -274,8 +274,13 @@ pub fn spawn_ice_cone_attack(
     let crystal_scene =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF));
 
-    // 氷の範囲を球コライダーとしてスポーン（円錐の簡略表現）
-    // 射程：8.0ユニット、ダメージ：25
+    // 氷の範囲攻撃をスポーンする。
+    // ダメージは物理コリジョンではなく update_ice_cone_attacks の
+    // ゾーンチェック（apply_zone_damage）と breakable.rs の距離判定で
+    // 適用されるため、物理コライダーは付けない。
+    // 以前は半径4mの静的球コライダーを付けていたが、スポーン地点が
+    // プレイヤーの至近にあるためプレイヤーが球の内側に埋まり、
+    // 地形回復・物理に押し戻されて動けなくなる問題があった。
     commands.spawn((
         IceConeAttack {
             duration: ICE_CONE_DURATION,
@@ -284,13 +289,9 @@ pub fn spawn_ice_cone_attack(
                 targets: Vec::new(),
             },
         },
-        // ダメージは物理コリジョンではなく update_ice_cone_attacks の
-        // ゾーンチェックで適用される。damage.rs の apply_zone_damage を参照。
         Transform::from_translation(position).with_scale(Vec3::splat(ICE_CONE_CRYSTAL_SCALE)),
         GlobalTransform::default(),
         WorldAssetRoot(crystal_scene),
-        Collider::sphere(ICE_CONE_RANGE), // 直径8.0の範囲
-        RigidBody::Static,
         GameplayEntity,
     ));
 }

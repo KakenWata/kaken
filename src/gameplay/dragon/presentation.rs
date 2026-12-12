@@ -1,7 +1,25 @@
 use super::attack::DragonLunge;
 use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState};
+use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
 use bevy::prelude::*;
+use rand::Rng;
+
+/// アイドル時の咆哮（ambient roar）の間隔タイマー。
+/// 戦闘中は鳴らさず、Idle に戻ってからランダム間隔で鳴らす。
+#[derive(Component)]
+pub struct DragonAmbience {
+    pub roar_timer: Timer,
+}
+
+impl Default for DragonAmbience {
+    fn default() -> Self {
+        Self {
+            // 出現直後ではなく、少し落ち着いてから最初の咆哮を鳴らす。
+            roar_timer: Timer::from_seconds(6.0, TimerMode::Once),
+        }
+    }
+}
 
 #[derive(Component)]
 pub struct PlaceholderAnimator {
@@ -65,6 +83,43 @@ pub fn update_placeholder_animator(
             let pulse = 1.0 + (animator.scale_pulse_timer * 3.0).sin() * 0.05;
             transform.scale = Vec3::splat(0.5 * pulse);
         }
+    }
+}
+
+/// アイドル中のドラゴンが時折咆哮する（存在感の演出）。
+/// 戦闘行動中は鳴らさず、タイマーだけ進めて Idle 復帰後に鳴らす。
+/// サウンド系リソースはテスト環境でも動くよう Option で受け取る。
+pub fn update_dragon_idle_roars(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut dragon_query: Query<(&DragonBehavior, &mut DragonAmbience), With<Dragon>>,
+    sound_assets: Option<Res<SoundAssets>>,
+    sound_settings: Option<Res<SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    let (Some(assets), Some(settings), Some(audio)) =
+        (sound_assets.as_ref(), sound_settings.as_ref(), audio.as_ref())
+    else {
+        return;
+    };
+
+    let mut rng = rand::thread_rng();
+    for (behavior, mut ambience) in dragon_query.iter_mut() {
+        ambience.roar_timer.tick(time.delta());
+        if !ambience.roar_timer.is_finished() {
+            continue;
+        }
+        if behavior.state == DragonBehaviorState::Idle {
+            play_dragon_roar(assets, settings, audio);
+        }
+        // 次の咆哮までの間隔は 7〜14 秒のランダム。
+        ambience
+            .roar_timer
+            .set_duration(std::time::Duration::from_secs_f32(rng.gen_range(7.0..14.0)));
+        ambience.roar_timer.reset();
     }
 }
 

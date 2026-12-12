@@ -200,6 +200,11 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .before(dragon::update_dragon_behavior),
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
+                    dragon::update_dragon_stagger
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::update_dragon_behavior)
+                        .before(dragon::plan_dragon_steering)
+                        .before(dragon::attack::spawn_dragon_attacks),
                     dragon::plan_dragon_steering
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::update_dragon_behavior),
@@ -222,6 +227,10 @@ impl Plugin for GameplayPlugin {
                 (
                     dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_facing.run_if(in_state(AppState::InGame)),
+                    dragon::update_dragon_idle_roars.run_if(in_state(AppState::InGame)),
+                    dragon::ensure_dragon_procedural_rig
+                        .run_if(in_state(AppState::InGame))
+                        .before(dragon::dragon_animation),
                     dragon::dragon_animation.run_if(in_state(AppState::InGame)),
                     dragon::update_placeholder_animator.run_if(in_state(AppState::InGame)),
                     player::player_look.run_if(in_state(AppState::InGame)),

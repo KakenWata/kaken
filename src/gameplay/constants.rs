@@ -79,6 +79,10 @@ pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
 /// `assets/3d/dragon/animations/<name>.glb` に置くと自動で読み込まれる
 /// （存在しないクリップはスキップされ、プレースホルダ表示のままになる）。
 pub const DRAGON_ANIMATIONS_DIR: &str = "3d/dragon/animations";
+/// ドラゴンのプロシージャル仮アニメーション（dragon/procedural_animation.rs）。
+/// 本番GLBクリップが1本でも配置されると自動的に無効化される。
+/// 見た目の確認用にOFFにしたい場合は false にする。
+pub const DRAGON_PROCEDURAL_ANIMATION: bool = true;
 pub const PLAYER_GLB: &str = "3d/player/panime.glb"; // Mixamo互換アニメーションに対応したSiroinoのPCメッシュ。
 pub const PLAYER_IDLE_ANIMATION_GLB: &str = "3d/player/animations/converted/idle.glb";
 pub const PLAYER_WALK_ANIMATION_GLB: &str = "3d/player/animations/converted/walk.glb";

@@ -99,6 +99,7 @@ fn spawn_dragon(commands: &mut Commands, asset_server: &AssetServer, position: V
         super::dragon::DragonBehavior::default(),
         super::dragon::DragonActCues::default(),
         super::dragon::PlaceholderAnimator::default(),
+        super::dragon::DragonAmbience::default(),
         super::dragon::DragonSteerPlan::default(),
     ));
 }
@@ -294,6 +295,7 @@ pub fn setup_game(
                 super::dragon::DragonBehavior::default(),
                 super::dragon::DragonActCues::default(),
                 super::dragon::PlaceholderAnimator::default(),
+                super::dragon::DragonAmbience::default(),
             ))
             .id();
         dragon_encounter.spawned = true;

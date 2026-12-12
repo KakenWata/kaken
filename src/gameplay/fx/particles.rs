@@ -240,6 +240,14 @@ pub(crate) fn debris_shard_mesh() -> Mesh {
         RenderAssetUsages::default(),
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions.to_vec());
+    // bevy_hanabi のメッシュパーティクルは POSITION/UV_0/NORMAL の
+    // 3属性が揃ったメッシュしか受け付けず、欠けると
+    // 「Vertex buffer layout not present」でパニックする。
+    // 破片はテクスチャを使わないのでUVは適当な値でよい。
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+    );
     mesh.insert_indices(Indices::U32(indices.to_vec()));
     mesh.compute_smooth_normals();
     mesh
@@ -652,11 +660,14 @@ mod tests {
         assert_eq!(alpha_at(0, 0), 0);
     }
 
-    /// 暫定破片メッシュが位置・法線・インデックスを持つこと。
+    /// 暫定破片メッシュが位置・UV・法線・インデックスを持つこと。
+    /// UV_0 が無いと bevy_hanabi のメッシュパーティクルが
+    /// 「Vertex buffer layout not present」でパニックする。
     #[test]
     fn debris_shard_mesh_is_valid() {
         let mesh = debris_shard_mesh();
         assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_POSITION));
+        assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_UV_0));
         assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_NORMAL));
         assert!(mesh.indices().is_some());
     }

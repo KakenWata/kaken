@@ -23,7 +23,8 @@
 
 ### [!] ドラゴンのアニメーションが0本
 - `assets/3d/dragon/animations/` ディレクトリ自体が存在しない。
-- `dragon/animation.rs` は idle/telegraph/breath/charge/tail_sweep/recover/stagger の7クリップ規約だが、`dragon.glb` 自体にもアニメーションが1本もなく、BevyのglTFローダ仕様上 `AnimationPlayer` が付かない。`PlaceholderAnimator`（発光＋脈動）で代替中。
+- `dragon/animation.rs` は idle/telegraph/breath/charge/tail_sweep/recover/stagger の7クリップ規約だが、`dragon.glb` 自体にもアニメーションが1本もなく、BevyのglTFローダ仕様上 `AnimationPlayer` が付かない。
+- 暫定対応済み: `dragon/procedural_animation.rs` がコード生成の `AnimationClip` 7本をボーンへ焼き、`AnimationTargetId`/`AnimatedBy`/`AnimationPlayer` を手動付与してループ/単発再生する（溜め→攻撃→戻りが読める動き）。実GLBが1本でも配置されると自動で無効化される。`DRAGON_PROCEDURAL_ANIMATION` でON/OFF可。
 - 影響: ボスがモーション無しで滑る。発表物で最も目立つ欠陥。
 - 対応: Mixamo/Blender等でのアニメーション制作が必要（外部素材待ち）。
 

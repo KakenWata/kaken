@@ -4,13 +4,20 @@ pub mod animation;
 pub mod attack;
 mod behavior;
 pub mod presentation;
+pub mod procedural_animation;
 mod steering;
-pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior};
+pub(crate) use behavior::{
+    get_pattern_by_act, update_dragon_behavior, update_dragon_stagger,
+};
 pub(crate) use steering::{
     apply_dragon_steering, plan_dragon_steering, DragonSteerPlan,
 };
 pub use animation::{build_dragon_animations, dragon_animation};
-pub use presentation::{PlaceholderAnimator, update_dragon_facing, update_placeholder_animator};
+pub use presentation::{
+    DragonAmbience, PlaceholderAnimator, update_dragon_facing, update_dragon_idle_roars,
+    update_placeholder_animator,
+};
+pub use procedural_animation::ensure_dragon_procedural_rig;
 
 // ============================================================================
 // ドラゴン攻撃の定数
@@ -36,6 +43,19 @@ pub const TAIL_SWEEP_RECOVER_DURATION: f32 = 1.5;
 pub const TAIL_SWEEP_COOLDOWN: f32 = 4.0;
 pub const TAIL_SWEEP_DAMAGE: i32 = 25;
 pub const TAIL_SWEEP_RANGE: f32 = 8.0;
+
+/// 怯み（Stagger）の持続時間[秒]。この間ドラゴンは行動せず隙になる。
+pub const STAGGER_DURATION: f32 = 0.9;
+/// 被弾ごとに怯みへ移る確率。
+pub const STAGGER_CHANCE: f32 = 0.35;
+/// 怯み後の再発動クールダウン[秒]。
+pub const STAGGER_COOLDOWN: f32 = 5.0;
+/// 出現直後は怯まないようにする初期クールダウン[秒]。
+pub const STAGGER_WARMUP: f32 = 3.0;
+
+/// 激昂時（phase 3 = HP25%以下）のブレス拡散角[rad]。
+/// この角度で左右にずれた弾を追加で吐く。
+pub const BREATH_ENRAGE_SPREAD_ANGLE: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DragonAct {
@@ -122,6 +142,10 @@ pub struct DragonBehavior {
     pub cooldown_timer: f32,
     pub phase: u32, // 1: 通常, 2: HP50%以下, 3: HP25%以下
     pub attack_patterns: Vec<AttackPattern>,
+    /// 直前フレームのHP。減少を検出して怯み（Stagger）を発生させる。
+    pub last_hp: i32,
+    /// 怯みの再発動クールダウン[秒]。
+    pub stagger_cooldown: f32,
 }
 
 /// 1つのアクションにつき「テレグラフ」「攻撃の実体」を1回だけ出すためのフラグ。
@@ -153,6 +177,8 @@ impl Default for DragonBehavior {
                 AttackPattern::charge(),
                 AttackPattern::tail_sweep(),
             ],
+            last_hp: 0,
+            stagger_cooldown: STAGGER_WARMUP,
         }
     }
 }

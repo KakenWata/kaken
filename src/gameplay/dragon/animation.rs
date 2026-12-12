@@ -35,6 +35,10 @@ pub struct DragonAnimations {
     pub tail_sweep: Option<AnimationNodeIndex>,
     pub recover: Option<AnimationNodeIndex>,
     pub stagger: Option<AnimationNodeIndex>,
+    /// このグラフが procedural_animation によるコード生成クリップか。
+    /// 実GLB由来の場合は false。プロシージャル構築システムが
+    /// 「実クリップ優先・2体目以降のドラゴンにもリグを張る」判定に使う。
+    pub procedural: bool,
 }
 
 impl DragonAnimations {
@@ -51,7 +55,8 @@ impl DragonAnimations {
 }
 
 /// 期待するクリップ名（`assets/3d/dragon/animations/<name>.glb`）。
-const DRAGON_CLIP_NAMES: [&str; 7] = [
+/// procedural_animation の仮クリップもこの順序に合わせる。
+pub(crate) const DRAGON_CLIP_NAMES: [&str; 7] = [
     "idle",
     "telegraph",
     "breath",
@@ -136,6 +141,7 @@ pub fn build_dragon_animations(
         tail_sweep,
         recover,
         stagger,
+        procedural: false,
     }
 }
 

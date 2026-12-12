@@ -421,21 +421,24 @@ fn spawn_attack_entity(
             let aim = player_position
                 .map(breath_aim_position)
                 .unwrap_or(origin + Vec3::NEG_Z);
-            let direction = (aim - origin).normalize_or_zero();
-            let direction = if direction == Vec3::ZERO {
+            let base_direction = (aim - origin).normalize_or_zero();
+            let base_direction = if base_direction == Vec3::ZERO {
                 Vec3::NEG_Z
             } else {
-                direction
+                base_direction
             };
-            let spawn_position = origin + direction * 2.0;
 
-            // ブレス発射の火炎エフェクト。
-            crate::gameplay::fx::particles::spawn_effect(
-                commands,
-                fx_assets,
-                crate::gameplay::fx::particles::FxKind::Breath,
-                spawn_position,
-            );
+            // phase 3（HP25%以下）は激昂し、左右へ拡散した3方向に吐く。
+            // それ以外は従来どおり正面1方向。
+            let spread_angles: &[f32] = if behavior.phase >= 3 {
+                &[
+                    -super::BREATH_ENRAGE_SPREAD_ANGLE,
+                    0.0,
+                    super::BREATH_ENRAGE_SPREAD_ANGLE,
+                ]
+            } else {
+                &[0.0]
+            };
 
             let material = materials.add(StandardMaterial {
                 base_color_texture: Some(asset_server.load(DRAGON_FIRE_TEXTURE)),
@@ -444,25 +447,38 @@ fn spawn_attack_entity(
                 ..default()
             });
 
-            commands.spawn((
-                GameplayEntity,
-                DragonAttack {
-                    kind,
-                    timer,
-                    hit_radius: BREATH_HIT_RADIUS,
-                    damage,
-                    hit: AttackHits {
-                        targets: Vec::new(),
+            for &angle in spread_angles {
+                let direction = Quat::from_rotation_y(angle) * base_direction;
+                let spawn_position = origin + direction * 2.0;
+
+                // ブレス発射の火炎エフェクト。
+                crate::gameplay::fx::particles::spawn_effect(
+                    commands,
+                    fx_assets,
+                    crate::gameplay::fx::particles::FxKind::Breath,
+                    spawn_position,
+                );
+
+                commands.spawn((
+                    GameplayEntity,
+                    DragonAttack {
+                        kind,
+                        timer: timer.clone(),
+                        hit_radius: BREATH_HIT_RADIUS,
+                        damage,
+                        hit: AttackHits {
+                            targets: Vec::new(),
+                        },
+                        velocity: direction * BREATH_PROJECTILE_SPEED,
+                        origin: spawn_position,
+                        max_travel: range,
                     },
-                    velocity: direction * BREATH_PROJECTILE_SPEED,
-                    origin: spawn_position,
-                    max_travel: range,
-                },
-                Mesh3d(meshes.add(Sphere::new(BREATH_HIT_RADIUS))),
-                MeshMaterial3d(material),
-                Transform::from_translation(spawn_position),
-                GlobalTransform::default(),
-            ));
+                    Mesh3d(meshes.add(Sphere::new(BREATH_HIT_RADIUS))),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_translation(spawn_position),
+                    GlobalTransform::default(),
+                ));
+            }
         }
         DragonAttackKind::Charge => {
             // 突進中のボディ（足元）に追従するゾーン。位置は update_dragon_attacks が更新する。
