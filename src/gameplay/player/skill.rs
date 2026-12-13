@@ -21,7 +21,8 @@ pub const ICE_CONE_SPAWN_DISTANCE: f32 = 5.0;
 /// ホーミング剣がドラゴンを狙う正面コーンの半角（ラジアン）。
 /// カメラの正面からこの角度を超れたドラゴンは狙わない
 /// （背後のドラゴンへ勝手にホーミングしない）。
-pub const HOMING_SWORD_TARGET_MAX_ANGLE: f32 = 0.7;
+/// 狭めに取って「こちらを向いている時だけロック」されるようにする。
+pub const HOMING_SWORD_TARGET_MAX_ANGLE: f32 = 0.35;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum PlayerSkillBind {
@@ -249,7 +250,9 @@ pub fn reset_player_skill_bind(mut next_state: ResMut<NextState<PlayerSkillBind>
 /// ホーミング剣の狙い先を決める。
 /// ドラゴンが照準の正面コーン内にいればドラゴン、そうでなければ
 /// プレイヤー（= 実質不発のフォールバック）を返す。
-fn homing_sword_target(
+/// ターゲティングマーカー（target_marker.rs）も同じ条件で
+/// 「いま狙われている敵」を表示するため pub(crate) で共有する。
+pub(crate) fn homing_sword_target(
     dragon: Option<(Entity, Vec3)>,
     aim_forward: Vec3,
     player_pos: Vec3,

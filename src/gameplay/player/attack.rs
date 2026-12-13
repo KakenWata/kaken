@@ -79,6 +79,10 @@ pub struct SwordAttack {
 
     /// この攻撃がすでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
+
+    /// この振りでコンボを進め済みか（1振りにつき1回だけ）。
+    /// 空振りではコンボが増えないよう、実際にダメージが入った時だけ立てる。
+    pub combo_registered: bool,
 }
 
 pub(crate) fn sword_attack_offset(progress: f32) -> Vec3 {
@@ -353,7 +357,6 @@ pub fn handle_normal_attack(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
-    mut run_stats: Option<ResMut<RunStats>>,
 ) {
     // ポーズメニュー中は攻撃しない（[B3]）。
     if pause_menu.open {
@@ -373,14 +376,10 @@ pub fn handle_normal_attack(
                 continue;
             };
 
-            character.combo_step = (character.combo_step + 1).min(3);
-            character.combo_timer = COMBO_WINDOW;
+            // コンボは「実際に敵へ当たった時」に update_sword_attacks が
+            // 進める。ここでは次段階のダメージだけを先に決めておく。
+            let next_step = (character.combo_step + 1).min(3).max(1);
             character.combat_state = CombatState::Attacking;
-
-            if let Some(stats) = run_stats.as_deref_mut() {
-                stats.record_max_combo(character.combo_step);
-            }
-
             character.attack_cooldown = character.attack_max_cooldown;
 
             // 剣を振る音を再生
@@ -388,10 +387,11 @@ pub fn handle_normal_attack(
 
             commands.entity(sword).insert(SwordAttack {
                 timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
-                damage: combo_attack_damage(character.combo_step),
+                damage: combo_attack_damage(next_step),
                 hit: AttackHits {
                     targets: Vec::new(),
                 },
+                combo_registered: false,
             });
         }
     }
@@ -427,6 +427,7 @@ pub fn update_sword_attacks(
     >,
     hand_globals: Query<&GlobalTransform>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    mut run_stats: Option<ResMut<RunStats>>,
 ) {
     // ポーズメニュー中はゲームワールド時間が止まる（[B3]）：
     // 攻撃タイマーを動かし続けてはいけない（振りモーションが
@@ -504,6 +505,7 @@ pub fn update_sword_attacks(
                     max_angle: SWORD_ATTACK_FACING_ANGLE,
                 }
             });
+            let hits_before = attack.hit.targets.len();
             apply_zone_damage(
                 &mut attack.hit,
                 zone_center,
@@ -514,6 +516,20 @@ pub fn update_sword_attacks(
                 None,
                 &mut characters,
             );
+
+            // この振りで初めて敵へ当たった時だけコンボを進める。
+            // 空振りでは combo_step/combo_timer を更新しないので、
+            // HUDのコンボ表示も最大コンボ記録も「当たり」だけを数える。
+            if !attack.combo_registered && attack.hit.targets.len() > hits_before {
+                attack.combo_registered = true;
+                if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
+                    character.combo_step = (character.combo_step + 1).min(3);
+                    character.combo_timer = COMBO_WINDOW;
+                    if let Some(stats) = run_stats.as_deref_mut() {
+                        stats.record_max_combo(character.combo_step);
+                    }
+                }
+            }
         }
 
         if attack.timer.is_finished() {
@@ -586,6 +602,7 @@ mod sword_attack_tests {
                 hit: AttackHits {
                     targets: Vec::new(),
                 },
+                combo_registered: false,
             },
             super::super::weapon::HeldSword { player },
             ChildOf(hand),

@@ -113,6 +113,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<scene::DragonEncounterSpawn>()
             .init_resource::<time_attack::RunTimer>()
             .init_resource::<run_stats::RunStats>()
+            .init_resource::<dragon::attack::DragonFireTexture>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
@@ -279,6 +280,7 @@ impl Plugin for GameplayPlugin {
                         .after(player::player_move),
                     player::skill::act_player_skill.run_if(in_state(AppState::InGame)),
                     player::skill::update_ice_cone_attacks.run_if(in_state(AppState::InGame)),
+                    player::target_marker::update_target_marker.run_if(in_state(AppState::InGame)),
                     player::animation_test::control_player_animation_test
                         .run_if(in_state(AppState::InGame))
                         .before(player::player_animation),

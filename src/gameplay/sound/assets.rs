@@ -4,6 +4,8 @@ use bevy_kira_audio::AudioSource as KiraAudioSource;
 #[derive(Resource)]
 pub struct SoundAssets {
     pub bgm: Handle<KiraAudioSource>,
+    /// ドラゴン戦闘中に使うBGM（sound/gameBGM.mp3）。
+    pub bgm_combat: Handle<KiraAudioSource>,
 
     // プレイヤーの効果音
     pub player_footstep_stone: Vec<Handle<KiraAudioSource>>,
@@ -43,6 +45,7 @@ impl Default for SoundAssets {
     fn default() -> Self {
         Self {
             bgm: Handle::default(),
+            bgm_combat: Handle::default(),
             player_footstep_stone: Vec::new(),
             player_footstep_ground: Vec::new(),
             player_sword_swing: Vec::new(),
@@ -73,6 +76,7 @@ impl Default for SoundAssets {
 pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
     let sound_assets = SoundAssets {
         bgm: asset_server.load("sound/bgm.wav"),
+        bgm_combat: asset_server.load("sound/gameBGM.mp3"),
 
         // プレイヤーの効果音
         player_footstep_stone: vec![

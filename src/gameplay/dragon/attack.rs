@@ -38,7 +38,9 @@ use crate::gameplay::sound::{
 };
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::Position;
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 // ============================================================================
 // 攻撃の数値（根拠コメント付き・[C6]）
@@ -64,7 +66,7 @@ pub const CHARGE_LUNGE_DISTANCE: f32 = 8.0;
 /// そのため原点は足元すれすれ（この値分だけ浮かせる）の高さに置く。
 /// 実機での微調整は環境変数 `KAKEN_DRAGON_FEET_OFFSET` で上書きできる
 /// （`dragon_feet_offset()` を参照）。
-pub const DRAGON_FEET_OFFSET: f32 = 0.3;
+pub const DRAGON_FEET_OFFSET: f32 = 0.05;
 
 /// ドラゴン原点から足元までの距離[ m ]。
 /// 既定は [`DRAGON_FEET_OFFSET`]。環境変数 `KAKEN_DRAGON_FEET_OFFSET`
@@ -199,6 +201,8 @@ pub fn spawn_dragon_attacks(
         (Entity, &Transform, &DragonBehavior, &mut DragonActCues),
         With<Dragon>,
     >,
+    mut images: Option<ResMut<Assets<Image>>>,
+    mut fire_texture_cache: Option<ResMut<DragonFireTexture>>,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -297,6 +301,15 @@ pub fn spawn_dragon_attacks(
                     continue;
                 }
 
+                // ブレスの火球テクスチャ。画像アセットが無い環境
+                // （テスト等）ではテクスチャ無しの発光球へフォールバック。
+                let fire_texture = match (images.as_deref_mut(), fire_texture_cache.as_deref_mut()) {
+                    (Some(images), Some(cache)) => {
+                        Some(dragon_fire_texture(&asset_server, images, cache))
+                    }
+                    _ => None,
+                };
+
                 spawn_attack_entity(
                     &mut commands,
                     &asset_server,
@@ -307,6 +320,7 @@ pub fn spawn_dragon_attacks(
                     behavior,
                     origin,
                     attack_player_position,
+                    fire_texture,
                 );
 
                 match act {
@@ -563,6 +577,69 @@ fn spawn_telegraph_marker(
 /// 炎テクスチャ（未使用だったアセットを [C1] の方針どおり活用する）。
 pub const DRAGON_FIRE_TEXTURE: &str = "dragon/textures/Ani_Fire_A.png";
 
+/// ブレスの火球テクスチャ。ファイルが存在すればそれを、
+/// 無ければコード生成の炎グラデーションへフォールバックする
+/// （暫定措置。[C1] の素材が揃ったらファイル側へ戻す）。
+#[derive(Resource, Default)]
+pub struct DragonFireTexture(Option<Handle<Image>>);
+
+/// 炎テクスチャのハンドルを返す。初回だけ生成/ロードしてキャッシュする。
+fn dragon_fire_texture(
+    asset_server: &AssetServer,
+    images: &mut Assets<Image>,
+    cache: &mut DragonFireTexture,
+) -> Handle<Image> {
+    if cache.0.is_none() {
+        // asset_server.load のパスは assets/ からの相対。
+        // 実ファイルは assets/dragon/textures/Ani_Fire_A.png。
+        const FILE_PATH: &str = "assets/dragon/textures/Ani_Fire_A.png";
+        cache.0 = Some(if std::path::Path::new(FILE_PATH).is_file() {
+            asset_server.load(DRAGON_FIRE_TEXTURE)
+        } else {
+            images.add(fire_fallback_texture())
+        });
+    }
+    cache.0.clone().expect("fire texture cache initialized")
+}
+
+/// コード生成の炎テクスチャ（暫定）：
+/// 中心が白黄→橙→端が透明へ抜ける放射グラデーション。
+fn fire_fallback_texture() -> Image {
+    const SIZE: u32 = 64;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let dx = x as f32 / SIZE as f32 - 0.5;
+            let dy = y as f32 / SIZE as f32 - 0.5;
+            // 中心0 → 端およそ0.71
+            let dist = (dx * dx + dy * dy).sqrt() * 2.0;
+            let heat = (1.0 - dist).clamp(0.0, 1.0);
+            // 白熱→橙→赤のグラデーション。不透明度は二次で減衰。
+            let r = 1.0;
+            let g = 0.35 + 0.6 * heat;
+            let b = 0.05 + 0.55 * heat * heat;
+            let a = heat * heat;
+            data.extend_from_slice(&[
+                (r * 255.0) as u8,
+                (g * 255.0) as u8,
+                (b * 255.0) as u8,
+                (a * 255.0) as u8,
+            ]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
 /// 突進ゾーンをボディの前方どれだけに置くか（体の前半分）。
 pub const CHARGE_FOLLOW_OFFSET: f32 = 2.5;
 
@@ -605,7 +682,7 @@ fn pattern_values(behavior: &DragonBehavior, act: DragonAct) -> (i32, f32, f32) 
 /// 攻撃の実体を spawn する（[P0-1] の中心）。
 fn spawn_attack_entity(
     commands: &mut Commands,
-    asset_server: &Res<AssetServer>,
+    _asset_server: &Res<AssetServer>,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
     fx_assets: &crate::gameplay::fx::particles::FxAssets,
@@ -613,6 +690,7 @@ fn spawn_attack_entity(
     behavior: &DragonBehavior,
     origin: Vec3,
     player_position: Option<Vec3>,
+    fire_texture: Option<Handle<Image>>,
 ) {
     let (damage, range, attack_duration) = pattern_values(behavior, act);
     let timer = Timer::from_seconds(attack_duration, TimerMode::Once);
@@ -651,7 +729,9 @@ fn spawn_attack_entity(
             };
 
             let material = materials.add(StandardMaterial {
-                base_color_texture: Some(asset_server.load(DRAGON_FIRE_TEXTURE)),
+                // テクスチャがあればそれを、無ければ暖色の発光球。
+                base_color_texture: fire_texture,
+                base_color: Color::srgb(1.0, 0.72, 0.4),
                 unlit: true,
                 alpha_mode: AlphaMode::Add,
                 ..default()

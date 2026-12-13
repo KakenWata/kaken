@@ -14,6 +14,13 @@ use rand::Rng;
 #[derive(Resource)]
 pub struct BgmChannel;
 
+/// ドラゴン戦闘中BGMの切り替え状態を追跡する。
+#[derive(Resource, Default)]
+pub struct BattleBgmState {
+    /// 現在 combat BGM を再生中かどうか。
+    pub combat: bool,
+}
+
 /// grass_card への近接判定と環境音の再生間隔を管理するタイマー。
 #[derive(Resource)]
 pub struct GrassAmbienceState {
@@ -50,6 +57,7 @@ impl Plugin for SoundPlugin {
                     .chain(),
             )
             .init_resource::<GrassAmbienceState>()
+            .init_resource::<BattleBgmState>()
             .add_systems(Update, playback::ui_decide_sound)
             .add_systems(Update, playback::ui_hover_sound)
             .add_systems(
@@ -59,6 +67,10 @@ impl Plugin for SoundPlugin {
             .add_systems(
                 Update,
                 play_grass_card_ambience.run_if(in_state(crate::AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                sync_battle_bgm.run_if(in_state(crate::AppState::InGame)),
             )
             .add_systems(
                 Update,
@@ -75,19 +87,51 @@ impl Plugin for SoundPlugin {
     }
 }
 
+fn bgm_volume_db(sound_settings: &SoundSettings) -> f32 {
+    if sound_settings.enabled {
+        sound_settings.music_volume_decibels()
+    } else {
+        volume_amplitude_to_decibels(0.0)
+    }
+}
+
 fn start_bgm(
     sound_assets: Res<SoundAssets>,
     sound_settings: Res<SoundSettings>,
     bgm: Res<AudioChannel<BgmChannel>>,
 ) {
-    let volume_db = if sound_settings.enabled {
-        sound_settings.music_volume_decibels()
-    } else {
-        volume_amplitude_to_decibels(0.0)
-    };
     bgm.play(sound_assets.bgm.clone())
         .looped()
-        .with_volume(volume_db);
+        .with_volume(bgm_volume_db(&sound_settings));
+}
+
+/// ドラゴンが出現している間は戦闘BGM（gameBGM.mp3）に切り替え、
+/// 倒す/消えると通常BGM（bgm.wav）へ戻す。
+/// `constants::BATTLE_BGM` でON/OFF可能。
+fn sync_battle_bgm(
+    dragon_query: Query<(), With<crate::gameplay::Dragon>>,
+    sound_assets: Res<SoundAssets>,
+    sound_settings: Res<SoundSettings>,
+    bgm: Res<AudioChannel<BgmChannel>>,
+    mut state: ResMut<BattleBgmState>,
+) {
+    if !crate::gameplay::constants::BATTLE_BGM {
+        return;
+    }
+    let combat = !dragon_query.is_empty();
+    if combat == state.combat {
+        return;
+    }
+    state.combat = combat;
+    let track = if combat {
+        &sound_assets.bgm_combat
+    } else {
+        &sound_assets.bgm
+    };
+    bgm.stop();
+    bgm.play(track.clone())
+        .looped()
+        .with_volume(bgm_volume_db(&sound_settings));
 }
 
 /// grass_card の環境音が聞こえる距離。

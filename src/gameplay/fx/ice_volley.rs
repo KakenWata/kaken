@@ -10,10 +10,11 @@
 //! 担当するため、このモジュールは純粋に見た目だけを担当する。
 //! `constants.rs` の `ICE_VOLLEY_FX` を `false` にすると無効化できる。
 
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 
 use super::particles::{debris_shard_mesh, FxAssets, FxKind};
-use crate::gameplay::constants::ICE_VOLLEY_FX;
+use crate::gameplay::constants::{ICE_VOLLEY_FX, SKILL_CRYSTAL_GLTF};
 use crate::gameplay::PauseMenuState;
 
 // ---------------------------------------------------------------------------
@@ -26,26 +27,41 @@ const SMALL_SHARD_COUNT: usize = 18;
 const SHARD_SPAWN_INTERVAL: f32 = 0.04;
 /// 小氷片の飛行時間：手前の着弾点ほど速く、目標に近いほど遅い。
 /// 距離に応じて変えることで「敵へ向かって順にボンと着弾する」
-/// リズムが生まれる。
-const SHARD_FLIGHT_NEAR: f32 = 0.35;
-const SHARD_FLIGHT_FAR: f32 = 0.75;
+/// リズムが生まれる。軌道が見えるようある程度の時間を取る。
+const SHARD_FLIGHT_NEAR: f32 = 0.5;
+const SHARD_FLIGHT_FAR: f32 = 0.95;
 const SHARD_FLIGHT_JITTER: f32 = 0.05;
 /// 発生リングの半径（キャスト地点中心）。
-const SHARD_RING_RADIUS: f32 = 1.6;
+/// 広めに取って発射位置自体をばらけさせ、直線の列に見えないようにする。
+const SHARD_RING_RADIUS: f32 = 2.4;
 /// 大氷片の出現ディレイと飛行時間（合計で着弾タイミングを決める）。
 /// 小氷片の最後の着弾より後に来るよう遅めに取る。
-const FINAL_SHARD_DELAY: f32 = 1.0;
-const FINAL_SHARD_FLIGHT: f32 = 0.5;
+const FINAL_SHARD_DELAY: f32 = 1.6;
+const FINAL_SHARD_FLIGHT: f32 = 0.7;
+/// 氷片の発生高さ（キャスト地点の上空）。地面スレスレだと
+/// 「地面から生える」ように見えるので、ある程度上から放つ。
+const SHARD_SPAWN_HEIGHT: f32 = 2.4;
+/// 小氷片の着弾点の高さ（地面からの浮き）。空中で弾けるよう
+/// 目標の少し上に着弾させる。
+const SHARD_BURST_HEIGHT: f32 = 1.4;
+/// 大氷片の発生・着弾の高さ。
+const FINAL_SHARD_SPAWN_HEIGHT: f32 = 3.2;
+const FINAL_SHARD_BURST_HEIGHT: f32 = 2.2;
+/// 左右への着弾点のずれの基礎量（大きめに取って扇状に散らす）。
+const SHARD_LATERAL_STEP: f32 = 1.3;
 /// 着弾後に消え始めるまでの余韻と、縮小にかける時間。
 const SHARD_FADE_DELAY: f32 = 0.12;
 const SHARD_FADE_TIME: f32 = 0.32;
-/// 小氷片の基本スケールと大氷片のスケール。
+/// 小氷片の基本スケールと大氷片のスケール（メッシュフォールバック用）。
 /// メッシュ自体が約0.2単位と小さいので、あまり小さくすると
 /// 遠目に1個の「ボン」にしか見えない。控えめだが視認できる値。
 const SMALL_SHARD_SCALE: f32 = 1.6;
 const FINAL_SHARD_SCALE: f32 = 3.5;
-/// 小氷片の左右交互の着弾点のずれ量。
-const SHARD_LATERAL_STEP: f32 = 0.8;
+/// 氷片に使う3Dモデル（crystal.glb）のスケール。
+/// GLBは高さ約12mあるので、氷片として見える大きさへ縮める。
+const GLB_SMALL_SHARD_SCALE: f32 = 0.065;
+const GLB_FINAL_SHARD_SCALE: f32 = 0.22;
+/// 小氷片の左右交互の着弾点のずれ量は SHARD_LATERAL_STEP を参照。
 /// 最初の小氷片が狙う進行度（0=キャスト地点、1=目標地点）。
 /// 0より大きくすることで、最初の「ボン」は手前に落ちる。
 const SHARD_PROGRESS_START: f32 = 0.3;
@@ -78,6 +94,8 @@ pub struct IceShard {
     spin_axis: Vec3,
     spin_speed: f32,
     base_scale: f32,
+    /// 弧の高さ（個体ごとに変えて軌道をばらけさせる）。
+    arc_height: f32,
     /// 大氷片か（着弾時に衝撃エフェクトを出す）。
     is_final: bool,
     /// 着弾イベントを一度だけ処理したか。
@@ -139,6 +157,7 @@ pub fn update_ice_volley(
     mut assets: ResMut<IceVolleyAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    asset_server: Option<Res<AssetServer>>,
     fx_assets: Option<Res<FxAssets>>,
 ) {
     if pause_menu.open {
@@ -151,6 +170,12 @@ pub fn update_ice_volley(
         volley.elapsed += dt;
         if !volley.spawned {
             volley.spawned = true;
+            // 氷片は氷の3Dモデル（crystal.glb）をそのまま使う。
+            // アセットサーバーが無い環境（テスト）では従来の
+            // 破片メッシュへフォールバックする。
+            let crystal_scene = asset_server.as_ref().map(|server| {
+                server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF))
+            });
             spawn_all_shards(
                 &mut commands,
                 &mut assets,
@@ -158,6 +183,7 @@ pub fn update_ice_volley(
                 &mut materials,
                 volley.origin,
                 volley.target,
+                crystal_scene,
             );
         }
         // 全氷片の寿命（最大ディレイ＋飛行＋フェード）を超えたら親を消す。
@@ -179,11 +205,12 @@ pub fn update_ice_volley(
         *visibility = Visibility::Inherited;
 
         let flight_t = ((shard.age - shard.delay) / shard.flight_time).clamp(0.0, 1.0);
-        // 加速しながら目標へ飛ぶ（t² のイーズイン）。
-        let eased = flight_t * flight_t;
+        // イーズアウト（速く飛び出して着弾で減速）にして、
+        // 発射直後から軌道が目で追えるようにする。
+        let eased = 1.0 - (1.0 - flight_t) * (1.0 - flight_t);
         let mut position = shard.start.lerp(shard.end, eased);
         // わずかに弧を描く（直線的すぎないように）。
-        position.y += (flight_t * std::f32::consts::PI).sin() * 0.35;
+        position.y += (flight_t * std::f32::consts::PI).sin() * shard.arc_height;
         transform.translation = position;
 
         // 常に回転しながら飛ぶ。
@@ -238,23 +265,31 @@ fn spawn_all_shards(
     materials: &mut Assets<StandardMaterial>,
     origin: Vec3,
     target: Vec3,
+    crystal_scene: Option<Handle<WorldAsset>>,
 ) {
-    if assets.mesh.is_none() {
-        // 氷片メッシュは particles の破片メッシュを共用する
-        // （M作成メッシュが届いたら FxAssets::debris_shard 差し替えで追従）。
-        assets.mesh = Some(meshes.add(debris_shard_mesh()));
+    // GLBモデルを使う場合はメッシュ/マテリアルは不要
+    // （アセットサーバーが無いテスト環境のみ従来メッシュを構築）。
+    let use_glb = crystal_scene.is_some();
+    if !use_glb {
+        if assets.mesh.is_none() {
+            // 氷片メッシュは particles の破片メッシュを共用する
+            // （M作成メッシュが届いたら FxAssets::debris_shard 差し替えで追従）。
+            assets.mesh = Some(meshes.add(debris_shard_mesh()));
+        }
+        if assets.material.is_none() {
+            assets.material = Some(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.55, 0.8, 1.0),
+                metallic: 0.15,
+                perceptual_roughness: 0.18,
+                emissive: LinearRgba::new(0.15, 0.35, 0.6, 1.0),
+                ..default()
+            }));
+        }
     }
-    if assets.material.is_none() {
-        assets.material = Some(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.55, 0.8, 1.0),
-            metallic: 0.15,
-            perceptual_roughness: 0.18,
-            emissive: LinearRgba::new(0.15, 0.35, 0.6, 1.0),
-            ..default()
-        }));
-    }
-    let (Some(mesh), Some(material)) = (assets.mesh.clone(), assets.material.clone()) else {
-        return;
+    let fallback_assets = if use_glb {
+        None
+    } else {
+        assets.mesh.clone().zip(assets.material.clone())
     };
 
     // 視線方向（水平）と、それに直交する右方向。
@@ -278,14 +313,15 @@ fn spawn_all_shards(
         // 左右交互にずらして散らす。
         let side = if i % 2 == 0 { 1.0 } else { -1.0 };
         let lateral_offset =
-            side * SHARD_LATERAL_STEP * (1.0 + (i % 3) as f32 * 0.4);
-        // 発生位置：キャスト地点の周囲のリング上（時間差で増えていく）。
+            side * SHARD_LATERAL_STEP * (1.0 + (i % 3) as f32 * 0.5);
+        // 発生位置：キャスト地点の上空のリング上（時間差で増えていく）。
+        // 地面からではなく頭上から放つので「飛んでくる」見え方になる。
         let angle = i as f32 * 2.399_963;
         let ring_radius = SHARD_RING_RADIUS + (i % 4) as f32 * 0.22;
         let start = origin
             + right_dir * angle.cos() * ring_radius
             + aim_dir * angle.sin() * ring_radius * 0.8
-            + Vec3::Y * (0.6 + (i % 3) as f32 * 0.45);
+            + Vec3::Y * (SHARD_SPAWN_HEIGHT + (i % 4) as f32 * 0.7);
 
         // 決定論的な小さなばらつき。
         let jitter = Vec3::new(
@@ -293,17 +329,27 @@ fn spawn_all_shards(
             (i as f32 * 78.233).sin() * 0.4,
             (i as f32 * 37.719).sin(),
         ) * 0.5;
+        // 着弾点は地面ではなく空中（目標の少し上）。
+        // 地面に刺さるのではなく宙で弾ける「ボン」の見え方にする。
         let end = origin
             + aim_dir * (path_len * progress)
             + right_dir * lateral_offset
-            + jitter;
+            + Vec3::Y * (SHARD_BURST_HEIGHT + (i % 4) as f32 * 0.45)
+            + jitter * Vec3::new(1.0, 0.3, 1.0);
 
-        let delay = i as f32 * SHARD_SPAWN_INTERVAL;
+        let delay = i as f32 * SHARD_SPAWN_INTERVAL * 1.4;
         let flight_time = SHARD_FLIGHT_NEAR
             + (SHARD_FLIGHT_FAR - SHARD_FLIGHT_NEAR) * progress
             + (i % 5) as f32 * SHARD_FLIGHT_JITTER;
 
-        commands.spawn((
+        // GLB使用時は氷の3Dモデルをそのまま縮小して使う。
+        let base_scale = if use_glb {
+            GLB_SMALL_SHARD_SCALE * (0.8 + (i % 3) as f32 * 0.15)
+        } else {
+            SMALL_SHARD_SCALE * (0.8 + (i % 3) as f32 * 0.15)
+        };
+
+        let mut shard_entity = commands.spawn((
             IceShard {
                 delay,
                 age: 0.0,
@@ -317,39 +363,58 @@ fn spawn_all_shards(
                 )
                 .normalize_or_zero(),
                 spin_speed: 6.0 + (i % 4) as f32 * 3.0,
-                base_scale: SMALL_SHARD_SCALE * (0.8 + (i % 3) as f32 * 0.15),
+                base_scale,
+                arc_height: 0.9 + (i % 3) as f32 * 0.5,
                 is_final: false,
                 arrived: false,
             },
             Transform::from_translation(start).with_scale(Vec3::splat(0.001)),
             Visibility::Hidden,
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
             crate::gameplay::GameplayEntity,
         ));
+        if let Some(scene) = &crystal_scene {
+            shard_entity.insert(WorldAssetRoot(scene.clone()));
+        } else if let Some((mesh, material)) = &fallback_assets {
+            shard_entity.insert((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+            ));
+        }
     }
 
     // --- 大氷片：遅れて飛んでくる主役。着弾時に衝撃エフェクト ---
-    commands.spawn((
+    let final_base_scale = if use_glb {
+        GLB_FINAL_SHARD_SCALE
+    } else {
+        FINAL_SHARD_SCALE
+    };
+    let mut final_entity = commands.spawn((
         IceShard {
             delay: FINAL_SHARD_DELAY,
             age: 0.0,
             flight_time: FINAL_SHARD_FLIGHT,
-            start: origin + Vec3::Y * 1.6,
-            end: target,
+            start: origin + Vec3::Y * FINAL_SHARD_SPAWN_HEIGHT,
+            end: target + Vec3::Y * FINAL_SHARD_BURST_HEIGHT,
             spin_axis: Vec3::Y,
             spin_speed: 2.5,
-            base_scale: FINAL_SHARD_SCALE,
+            base_scale: final_base_scale,
+            arc_height: 1.8,
             is_final: true,
             arrived: false,
         },
-        Transform::from_translation(origin + Vec3::Y * 1.6)
+        Transform::from_translation(origin + Vec3::Y * FINAL_SHARD_SPAWN_HEIGHT)
             .with_scale(Vec3::splat(0.001)),
         Visibility::Hidden,
-        Mesh3d(mesh),
-        MeshMaterial3d(material),
         crate::gameplay::GameplayEntity,
     ));
+    if let Some(scene) = &crystal_scene {
+        final_entity.insert(WorldAssetRoot(scene.clone()));
+    } else if let Some((mesh, material)) = &fallback_assets {
+        final_entity.insert((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material.clone()),
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -385,9 +450,9 @@ mod tests {
             .count();
         assert_eq!(shard_count, SMALL_SHARD_COUNT + 1);
 
-        // 寿命（最大約2.1秒）を超えるまで時間を進めると全て消える。
+        // 寿命（大氷片で約2.74秒）を超えるまで時間を進めると全て消える。
         // テストでは Time が自動進行しないため手動で進める。
-        for _ in 0..160 {
+        for _ in 0..200 {
             app.world_mut()
                 .resource_mut::<Time>()
                 .advance_by(std::time::Duration::from_millis(16));
@@ -434,8 +499,14 @@ mod tests {
         }
 
         assert_eq!(small_ends.len(), SMALL_SHARD_COUNT);
-        // 大氷片は目標地点ちょうどに着弾する。
-        assert_eq!(final_end, Some(Vec3::new(0.0, 0.0, 10.0)));
+        // 大氷片は目標地点の上空（空中で弾ける高さ）に着弾する。
+        let final_end = final_end.expect("大氷片がスポーンされていない");
+        assert!(
+            (final_end.x - 0.0).abs() < 1e-3
+                && (final_end.z - 10.0).abs() < 1e-3
+                && final_end.y > FINAL_SHARD_BURST_HEIGHT * 0.5,
+            "大氷片の着弾点が想定と違う: {final_end:?}"
+        );
 
         // 小氷片は目標方向（+Z）へ 30%〜100% の範囲に分散して着弾する。
         let zs: Vec<f32> = small_ends.iter().map(|end| end.z).collect();

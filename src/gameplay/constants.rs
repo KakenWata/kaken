@@ -47,6 +47,10 @@ pub const SWORD_SLASH_ARC_FX: bool = true;
 /// （範囲ダメージ・当たり判定には影響しない）。
 /// 従来のクリスタルGLB表示はこのエフェクトとは別に常に出る。
 pub const ICE_VOLLEY_FX: bool = true;
+
+/// ドラゴン戦闘中に専用BGM（sound/gameBGM.mp3）へ切り替えるか。
+/// `false` にすると戦闘中も通常BGM（sound/bgm.wav）のまま。
+pub const BATTLE_BGM: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 

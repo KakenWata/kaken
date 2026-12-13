@@ -10,6 +10,7 @@ pub mod movement;
 pub mod root_motion;
 pub mod skill;
 pub mod step_up;
+pub mod target_marker;
 pub mod weapon;
 pub(super) mod walking_bob_test;
 
