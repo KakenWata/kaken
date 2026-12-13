@@ -15,9 +15,13 @@ pub const ICE_CONE_DAMAGE: i32 = 25;
 pub const ICE_CONE_DURATION: f32 = 1.5;
 pub const ICE_CONE_RANGE: f32 = 4.0;
 /// スキルBで召喚するクリスタルGLBのスケール。
-pub const ICE_CONE_CRYSTAL_SCALE: f32 = 1.0;
+pub const ICE_CONE_CRYSTAL_SCALE: f32 = 0.4;
 /// スキルBのクリスタルをカメラの視線の先に出す距離。
 pub const ICE_CONE_SPAWN_DISTANCE: f32 = 5.0;
+/// ホーミング剣がドラゴンを狙う正面コーンの半角（ラジアン）。
+/// カメラの正面からこの角度を超れたドラゴンは狙わない
+/// （背後のドラゴンへ勝手にホーミングしない）。
+pub const HOMING_SWORD_TARGET_MAX_ANGLE: f32 = 0.7;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum PlayerSkillBind {
@@ -34,7 +38,7 @@ pub fn act_player_skill(
     pause_menu: Res<PauseMenuState>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
     mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
-    dragon_query: Query<Entity, With<crate::gameplay::Dragon>>,
+    dragon_query: Query<(Entity, &GlobalTransform), With<crate::gameplay::Dragon>>,
     camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -66,8 +70,28 @@ pub fn act_player_skill(
             play_sword_summon(&sound_assets, &sound_settings, &audio);
 
             // ドラゴンを探す。
-            // ドラゴンがいなければプレイヤーをフォールバックに使う。
-            let target_entity = dragon_query.single().unwrap_or(player_entity);
+            // カメラの正面コーン内にいる時だけ狙う（背後や真横の
+            // ドラゴンへはホーミングしない）。コーン外・未出現なら
+            // プレイヤーをフォールバックに使う。
+            let dragon_target = dragon_query
+                .single()
+                .ok()
+                .map(|(entity, global)| (entity, global.translation()));
+            let aim_forward = camera_query
+                .single()
+                .ok()
+                .map(|camera| {
+                    let forward = camera.forward();
+                    Vec3::new(forward.x, 0.0, forward.z)
+                })
+                .filter(|forward| forward.length_squared() > 1e-4)
+                .unwrap_or_else(|| transform.rotation * Vec3::NEG_Z);
+            let target_entity = homing_sword_target(
+                dragon_target,
+                aim_forward,
+                skill_transform.translation,
+                player_entity,
+            );
 
             // 追尾する氷の剣を3本スポーンする。
             //
@@ -137,12 +161,28 @@ pub fn act_player_skill(
             spawn_ice_cone_attack(&mut commands, &asset_server, ice_position);
 
             // 氷片の一斉射出エフェクト（純粋なビジュアル。ダメージは
-            // 上の IceConeAttack ゾーンが担当）。プレイヤー位置から
-            // カメラ視線の氷ポイントへ収束する。
+            // 上の IceConeAttack ゾーンが担当）。照準の正面にドラゴンが
+            // いればその足元へ向かって氷片が伸び、いなければ
+            // 氷の設置地点へ収束する。
+            let aim_forward = camera_query
+                .single()
+                .ok()
+                .map(|camera| {
+                    let forward = camera.forward();
+                    Vec3::new(forward.x, 0.0, forward.z)
+                })
+                .filter(|forward| forward.length_squared() > 1e-4)
+                .unwrap_or_else(|| transform.rotation * Vec3::NEG_Z);
+            let volley_target = ice_volley_target(
+                dragon_query.single().ok().map(|(_, global)| global.translation()),
+                aim_forward,
+                skill_transform.translation,
+                ice_position,
+            );
             crate::gameplay::fx::ice_volley::spawn_ice_volley(
                 &mut commands,
                 skill_transform.translation,
-                ice_position,
+                volley_target,
             );
 
             // 氷の範囲攻撃の衝撃エフェクト
@@ -204,6 +244,64 @@ pub fn act_player_skill(
 /// 動けなくなるのを防ぐ。
 pub fn reset_player_skill_bind(mut next_state: ResMut<NextState<PlayerSkillBind>>) {
     next_state.set(PlayerSkillBind::NotBinding);
+}
+
+/// ホーミング剣の狙い先を決める。
+/// ドラゴンが照準の正面コーン内にいればドラゴン、そうでなければ
+/// プレイヤー（= 実質不発のフォールバック）を返す。
+fn homing_sword_target(
+    dragon: Option<(Entity, Vec3)>,
+    aim_forward: Vec3,
+    player_pos: Vec3,
+    player_entity: Entity,
+) -> Entity {
+    let Some((entity, dragon_pos)) = dragon else {
+        return player_entity;
+    };
+    let to_dragon = Vec2::new(dragon_pos.x - player_pos.x, dragon_pos.z - player_pos.z);
+    let forward = Vec2::new(aim_forward.x, aim_forward.z);
+    if to_dragon.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
+        return entity;
+    }
+    if to_dragon
+        .normalize()
+        .dot(forward.normalize())
+        >= HOMING_SWORD_TARGET_MAX_ANGLE.cos()
+    {
+        entity
+    } else {
+        player_entity
+    }
+}
+
+/// 氷の一斉射出（ビジュアル）の目標点を決める。
+/// ドラゴンが照準の正面コーン内にいればその足元を返し、
+/// 敵へ向かって氷片が伸びていく見た目にする。
+/// コーン外・未出現なら氷の設置地点（フォールバック）を返す。
+fn ice_volley_target(
+    dragon_pos: Option<Vec3>,
+    aim_forward: Vec3,
+    player_pos: Vec3,
+    fallback: Vec3,
+) -> Vec3 {
+    let Some(dragon_pos) = dragon_pos else {
+        return fallback;
+    };
+    let to_dragon = Vec2::new(dragon_pos.x - player_pos.x, dragon_pos.z - player_pos.z);
+    let forward = Vec2::new(aim_forward.x, aim_forward.z);
+    if to_dragon.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
+        return fallback;
+    }
+    if to_dragon
+        .normalize()
+        .dot(forward.normalize())
+        >= HOMING_SWORD_TARGET_MAX_ANGLE.cos()
+    {
+        // 着弾点は地面高さに揃える（ドラゴン原点は宙に浮いているため）。
+        Vec3::new(dragon_pos.x, player_pos.y, dragon_pos.z)
+    } else {
+        fallback
+    }
 }
 
 fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
@@ -321,6 +419,8 @@ pub fn update_ice_cone_attacks(
             ICE_CONE_RANGE,
             damage,
             Team::Player,
+            None,
+            None,
             &mut characters,
         );
 
@@ -335,6 +435,7 @@ pub fn update_ice_cone_attacks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::prelude::World;
 
     #[test]
     fn cooldowns_count_down_to_zero_and_end_expired_combo() {
@@ -362,6 +463,53 @@ mod tests {
         assert_eq!(character.guard_cooldown, 0.0);
         assert_eq!(character.sprint_cooldown, 0.0);
         assert_eq!(character.dodge_cooldown, 0.25);
+    }
+
+    #[test]
+    fn homing_swords_only_target_a_dragon_inside_the_aim_cone() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let dragon = world.spawn_empty().id();
+        let player_pos = Vec3::ZERO;
+        // 正面は -Z（Bevy の forward）。
+        let aim = Vec3::NEG_Z;
+
+        // 正面のドラゴン → 狙う。
+        let front = Some((dragon, Vec3::new(0.0, 10.0, -15.0)));
+        assert_eq!(
+            homing_sword_target(front, aim, player_pos, player),
+            dragon
+        );
+
+        // 背後のドラゴン → 狙わない（プレイヤーへフォールバック）。
+        let behind = Some((dragon, Vec3::new(0.0, 10.0, 15.0)));
+        assert_eq!(
+            homing_sword_target(behind, aim, player_pos, player),
+            player
+        );
+
+        // ドラゴン未出現 → フォールバック。
+        assert_eq!(homing_sword_target(None, aim, player_pos, player), player);
+    }
+
+    #[test]
+    fn ice_volley_aims_at_a_dragon_inside_the_aim_cone() {
+        let player_pos = Vec3::ZERO;
+        let fallback = Vec3::new(0.0, 0.0, -5.0);
+        // 正面は -Z（Bevy の forward）。
+        let aim = Vec3::NEG_Z;
+
+        // 正面のドラゴン → その足元（プレイヤーと同じ高さ）を狙う。
+        let front = Some(Vec3::new(3.0, 9.5, -15.0));
+        let target = ice_volley_target(front, aim, player_pos, fallback);
+        assert_eq!(target, Vec3::new(3.0, 0.0, -15.0));
+
+        // 背後のドラゴン → フォールバック（氷の設置地点）。
+        let behind = Some(Vec3::new(0.0, 9.5, 15.0));
+        assert_eq!(ice_volley_target(behind, aim, player_pos, fallback), fallback);
+
+        // ドラゴン未出現 → フォールバック。
+        assert_eq!(ice_volley_target(None, aim, player_pos, fallback), fallback);
     }
 
     #[test]

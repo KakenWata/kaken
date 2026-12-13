@@ -90,6 +90,33 @@ impl CombatSelfTest {
     }
 }
 
+/// 環境変数 `KAKEN_DRAGON_TEST` が設定されている時だけtrueを返す。
+/// 「プレイヤーが実際に遊べる」ドラゴン戦テストモードのスイッチ。
+/// 自動戦闘ハーネス（`KAKEN_COMBAT_SELFTEST`）と違い、
+/// プレイヤー操作も攻撃入力の自動化も行わない。
+pub fn dragon_test_enabled() -> bool {
+    let Ok(value) = std::env::var("KAKEN_DRAGON_TEST") else {
+        return false;
+    };
+
+    let normalized = value.trim().to_ascii_lowercase();
+    !normalized.is_empty()
+        && normalized != "0"
+        && normalized != "false"
+        && normalized != "off"
+        && normalized != "disable"
+}
+
+/// ドラゴン戦テストモードの状態。
+/// `KAKEN_DRAGON_TEST` が設定されている時だけ `GameplayPlugin` が挿入する。
+#[derive(Resource, Default)]
+pub struct DragonArenaTest {
+    /// プレイヤーをアリーナへ移動済みか。
+    pub(crate) player_placed: bool,
+    /// 専用アリーナ（当たり判定付きの床＋壁）を生成済みか。
+    pub(crate) arena_spawned: bool,
+}
+
 /// 環境変数が明示的な真値に設定されている時だけtrueを返す。
 /// 通常起動（古い/空の環境変数を含む）で自動戦闘ハーネスが
 /// 有効にならないようにする。

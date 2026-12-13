@@ -1,5 +1,5 @@
 use super::attack::DragonLunge;
-use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState};
+use super::{DragonActCues, DragonBehavior, DragonBehaviorState};
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
 use bevy::prelude::*;
@@ -149,7 +149,7 @@ pub fn update_dragon_facing(
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
-        (&DragonBehavior, &DragonActCues, Option<&DragonLunge>, &mut Transform),
+        (&DragonActCues, Option<&DragonLunge>, &mut Transform),
         With<Dragon>,
     >,
 ) {
@@ -160,19 +160,16 @@ pub fn update_dragon_facing(
     let dt = time.delta_secs();
     let player_position = player_query.single().ok().map(|t| t.translation());
 
-    for (behavior, cues, lunge, mut transform) in dragon_query.iter_mut() {
+    for (cues, lunge, mut transform) in dragon_query.iter_mut() {
         let origin = transform.translation;
 
+        // テレグラフで固定した地点があればそちらを向く
+        // （攻撃がどこに出るかをドラゴンの姿勢で予告する）。
+        // 突進中は進行方向を向く。
         let target = if let Some(lunge) = lunge {
             Some(origin + lunge.direction)
         } else {
-            match behavior.state {
-                DragonBehaviorState::Telegraph(DragonAct::Breath)
-                | DragonBehaviorState::Attack(DragonAct::Breath) => {
-                    cues.locked_target.or(player_position)
-                }
-                _ => player_position,
-            }
+            cues.locked_target.or(player_position)
         };
 
         let Some(target) = target else {

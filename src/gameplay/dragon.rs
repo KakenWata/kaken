@@ -44,6 +44,34 @@ pub const TAIL_SWEEP_COOLDOWN: f32 = 4.0;
 pub const TAIL_SWEEP_DAMAGE: i32 = 25;
 pub const TAIL_SWEEP_RANGE: f32 = 8.0;
 
+pub const BITE_TELEGRAPH_DURATION: f32 = 0.55;
+pub const BITE_ATTACK_DURATION: f32 = 0.45;
+pub const BITE_RECOVER_DURATION: f32 = 1.3;
+pub const BITE_COOLDOWN: f32 = 5.0;
+pub const BITE_DAMAGE: i32 = 35;
+/// Bite が選択されるプレイヤーとの最大距離。
+/// 遠い時は絶対に選ばれない（近づいてきた時だけ差し込まれる近接技）。
+/// 実効射程（attack::BITE_REACH + attack::BITE_HIT_RADIUS）と一致させ、
+/// 「選ばれたのに必ず空振りする」距離帯を作らない。
+pub const BITE_SELECT_RANGE: f32 = attack::BITE_REACH + attack::BITE_HIT_RADIUS;
+
+// 急降下（Swoop）：テレグラフ後にドラゴンが宙を弧を描いて飛び、
+// ロック地点の上空から地面へ叩きつける。着地位置はプレイヤーへ
+// 最大 SWOOP_TRAVEL まで近づくため「近づいてくる」圧迫感がある。
+pub const SWOOP_TELEGRAPH_DURATION: f32 = 0.9;
+pub const SWOOP_ATTACK_DURATION: f32 = 1.1;
+pub const SWOOP_RECOVER_DURATION: f32 = 1.8;
+pub const SWOOP_COOLDOWN: f32 = 7.0;
+pub const SWOOP_DAMAGE: i32 = 45;
+/// 着地判定の半径。
+pub const SWOOP_HIT_RADIUS: f32 = 4.0;
+/// ロック地点へ水平に進める最大距離。
+pub const SWOOP_TRAVEL: f32 = 10.0;
+/// 弧の高さ（原点の上昇量[m]）。この分だけ一時的に足が地面から離れる。
+pub const SWOOP_ARC_HEIGHT: f32 = 6.0;
+/// 着地ダメージを与え始める進行度（0.0〜1.0）。
+pub const SWOOP_SLAM_PROGRESS: f32 = 0.7;
+
 /// 怯み（Stagger）の持続時間[秒]。この間ドラゴンは行動せず隙になる。
 pub const STAGGER_DURATION: f32 = 0.9;
 /// 被弾ごとに怯みへ移る確率。
@@ -64,6 +92,10 @@ pub enum DragonAct {
     Breath,
     Charge,
     TailSweep,
+    /// 近接の噛みつき。テレグラフが短く、ガード/回避の判断を迫る。
+    Bite,
+    /// 急降下。宙を弧を描いて飛び、ロック地点へ着地する接近技。
+    Swoop,
     Stagger,
     Recover,
 }
@@ -119,6 +151,30 @@ impl AttackPattern {
             range: TAIL_SWEEP_RANGE,
         }
     }
+
+    pub fn bite() -> Self {
+        Self {
+            name: "Bite",
+            telegraph_duration: BITE_TELEGRAPH_DURATION,
+            attack_duration: BITE_ATTACK_DURATION,
+            recover_duration: BITE_RECOVER_DURATION,
+            cooldown: BITE_COOLDOWN,
+            damage: BITE_DAMAGE,
+            range: BITE_SELECT_RANGE,
+        }
+    }
+
+    pub fn swoop() -> Self {
+        Self {
+            name: "Swoop",
+            telegraph_duration: SWOOP_TELEGRAPH_DURATION,
+            attack_duration: SWOOP_ATTACK_DURATION,
+            recover_duration: SWOOP_RECOVER_DURATION,
+            cooldown: SWOOP_COOLDOWN,
+            damage: SWOOP_DAMAGE,
+            range: SWOOP_TRAVEL,
+        }
+    }
 }
 
 // ============================================================================
@@ -161,7 +217,9 @@ pub struct DragonActCues {
     pub telegraph_done: bool,
     /// この Attack で攻撃エンティティ・攻撃音を出したか。
     pub attack_done: bool,
-    /// Breath のテレグラフ開始時に固定した着弾位置。
+    /// テレグラフ開始時点で固定した対象位置。
+    /// 全アクション共通: 攻撃の照準・予兆マーカー・正面追従はこの値を使い、
+    /// プレイヤーがテレグラフ中に動いても誘導しない（回避可能性の担保）。
     pub locked_target: Option<Vec3>,
 }
 
@@ -176,6 +234,8 @@ impl Default for DragonBehavior {
                 AttackPattern::breath(),
                 AttackPattern::charge(),
                 AttackPattern::tail_sweep(),
+                AttackPattern::bite(),
+                AttackPattern::swoop(),
             ],
             last_hp: 0,
             stagger_cooldown: STAGGER_WARMUP,

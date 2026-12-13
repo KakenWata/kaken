@@ -23,23 +23,32 @@ use crate::gameplay::PauseMenuState;
 /// 小さい氷片の総数（最後の大氷片は別枠）。
 const SMALL_SHARD_COUNT: usize = 18;
 /// 小氷片が出現し始める間隔（増えていく感じを出す）。
-const SHARD_SPAWN_INTERVAL: f32 = 0.022;
-/// 小氷片の飛行時間のばらつき（基準＋個体差）。
-const SHARD_FLIGHT_BASE: f32 = 0.45;
+const SHARD_SPAWN_INTERVAL: f32 = 0.04;
+/// 小氷片の飛行時間：手前の着弾点ほど速く、目標に近いほど遅い。
+/// 距離に応じて変えることで「敵へ向かって順にボンと着弾する」
+/// リズムが生まれる。
+const SHARD_FLIGHT_NEAR: f32 = 0.35;
+const SHARD_FLIGHT_FAR: f32 = 0.75;
 const SHARD_FLIGHT_JITTER: f32 = 0.05;
 /// 発生リングの半径（キャスト地点中心）。
-const SHARD_RING_RADIUS: f32 = 1.35;
+const SHARD_RING_RADIUS: f32 = 1.6;
 /// 大氷片の出現ディレイと飛行時間（合計で着弾タイミングを決める）。
-const FINAL_SHARD_DELAY: f32 = 0.55;
+/// 小氷片の最後の着弾より後に来るよう遅めに取る。
+const FINAL_SHARD_DELAY: f32 = 1.0;
 const FINAL_SHARD_FLIGHT: f32 = 0.5;
 /// 着弾後に消え始めるまでの余韻と、縮小にかける時間。
 const SHARD_FADE_DELAY: f32 = 0.12;
 const SHARD_FADE_TIME: f32 = 0.32;
 /// 小氷片の基本スケールと大氷片のスケール。
-const SMALL_SHARD_SCALE: f32 = 3.0;
-const FINAL_SHARD_SCALE: f32 = 7.0;
-/// 目標点への到達時にばらける距離（集束感を出すため小さめ）。
-const TARGET_SPREAD: f32 = 0.45;
+/// メッシュ自体が約0.2単位と小さいので、あまり小さくすると
+/// 遠目に1個の「ボン」にしか見えない。控えめだが視認できる値。
+const SMALL_SHARD_SCALE: f32 = 1.6;
+const FINAL_SHARD_SCALE: f32 = 3.5;
+/// 小氷片の左右交互の着弾点のずれ量。
+const SHARD_LATERAL_STEP: f32 = 0.8;
+/// 最初の小氷片が狙う進行度（0=キャスト地点、1=目標地点）。
+/// 0より大きくすることで、最初の「ボン」は手前に落ちる。
+const SHARD_PROGRESS_START: f32 = 0.3;
 
 // ---------------------------------------------------------------------------
 // コンポーネント
@@ -257,28 +266,42 @@ fn spawn_all_shards(
     };
     let right_dir = Vec3::new(-aim_dir.z, 0.0, aim_dir.x);
 
-    // --- 小氷片：リング状に時間差で出現し、目標へ収束する ---
+    // --- 小氷片：リング状に時間差で出現し、目標へ向かって
+    //     順番に着弾点を進める（左にボン、右にボン…の流れ） ---
+    let path_len = to_target.length().max(1.0);
+    let progress_span = 1.0 - SHARD_PROGRESS_START;
+    let last_index = (SMALL_SHARD_COUNT - 1) as f32;
     for i in 0..SMALL_SHARD_COUNT {
-        // 黄金角で均等に広がるリング上の発生位置。
+        // 目標に向かう進行度。個体番号が大きいほど遠くに着弾する。
+        let progress =
+            SHARD_PROGRESS_START + progress_span * i as f32 / last_index;
+        // 左右交互にずらして散らす。
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let lateral_offset =
+            side * SHARD_LATERAL_STEP * (1.0 + (i % 3) as f32 * 0.4);
+        // 発生位置：キャスト地点の周囲のリング上（時間差で増えていく）。
         let angle = i as f32 * 2.399_963;
         let ring_radius = SHARD_RING_RADIUS + (i % 4) as f32 * 0.22;
-        let lateral = right_dir * angle.cos() * ring_radius;
-        let forward_back = aim_dir * angle.sin() * ring_radius * 0.8;
         let start = origin
-            + lateral
-            + forward_back
+            + right_dir * angle.cos() * ring_radius
+            + aim_dir * angle.sin() * ring_radius * 0.8
             + Vec3::Y * (0.6 + (i % 3) as f32 * 0.45);
 
-        // 目標点の周辺に決定論的なばらつきを持たせて集束させる。
-        let spread = Vec3::new(
+        // 決定論的な小さなばらつき。
+        let jitter = Vec3::new(
             (i as f32 * 12.989_8).sin(),
-            (i as f32 * 78.233).sin() * 0.5,
+            (i as f32 * 78.233).sin() * 0.4,
             (i as f32 * 37.719).sin(),
-        ) * TARGET_SPREAD;
-        let end = target + spread;
+        ) * 0.5;
+        let end = origin
+            + aim_dir * (path_len * progress)
+            + right_dir * lateral_offset
+            + jitter;
 
         let delay = i as f32 * SHARD_SPAWN_INTERVAL;
-        let flight_time = SHARD_FLIGHT_BASE + (i % 5) as f32 * SHARD_FLIGHT_JITTER;
+        let flight_time = SHARD_FLIGHT_NEAR
+            + (SHARD_FLIGHT_FAR - SHARD_FLIGHT_NEAR) * progress
+            + (i % 5) as f32 * SHARD_FLIGHT_JITTER;
 
         commands.spawn((
             IceShard {
@@ -362,9 +385,9 @@ mod tests {
             .count();
         assert_eq!(shard_count, SMALL_SHARD_COUNT + 1);
 
-        // 寿命（最大約1.5秒）を超えるまで時間を進めると全て消える。
+        // 寿命（最大約2.1秒）を超えるまで時間を進めると全て消える。
         // テストでは Time が自動進行しないため手動で進める。
-        for _ in 0..120 {
+        for _ in 0..160 {
             app.world_mut()
                 .resource_mut::<Time>()
                 .advance_by(std::time::Duration::from_millis(16));
@@ -376,5 +399,67 @@ mod tests {
             .iter(app.world())
             .count();
         assert_eq!(remaining, 0);
+    }
+
+    /// 小氷片の着弾点が「プレイヤー→目標」へ向かって順に分散し、
+    /// 左右に散らばること（左ボン右ボン…の流れの配置検証）。
+    #[test]
+    fn ice_volley_shards_march_toward_the_target() {
+        if !ICE_VOLLEY_FX {
+            return;
+        }
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<IceVolleyAssets>()
+            .insert_resource(Time::<()>::default())
+            .insert_resource(PauseMenuState::default())
+            .add_systems(Startup, |mut commands: Commands| {
+                spawn_ice_volley(&mut commands, Vec3::ZERO, Vec3::new(0.0, 0.0, 10.0));
+            })
+            .add_systems(Update, update_ice_volley);
+
+        // 親スポーン → 氷片一括スポーンまで2フレーム。
+        app.update();
+        app.update();
+
+        let mut small_ends: Vec<Vec3> = Vec::new();
+        let mut final_end: Option<Vec3> = None;
+        for shard in app.world_mut().query::<&IceShard>().iter(app.world()) {
+            if shard.is_final {
+                final_end = Some(shard.end);
+            } else {
+                small_ends.push(shard.end);
+            }
+        }
+
+        assert_eq!(small_ends.len(), SMALL_SHARD_COUNT);
+        // 大氷片は目標地点ちょうどに着弾する。
+        assert_eq!(final_end, Some(Vec3::new(0.0, 0.0, 10.0)));
+
+        // 小氷片は目標方向（+Z）へ 30%〜100% の範囲に分散して着弾する。
+        let zs: Vec<f32> = small_ends.iter().map(|end| end.z).collect();
+        let min_z = zs.iter().copied().fold(f32::MAX, f32::min);
+        let max_z = zs.iter().copied().fold(f32::MIN, f32::max);
+        assert!(
+            min_z > 1.5 && min_z < 4.5,
+            "最初の着弾点が手前すぎる/遠すぎる: min_z={min_z}"
+        );
+        assert!(
+            max_z > 8.0 && max_z <= 11.0,
+            "最後の着弾点が目標に届いていない: max_z={max_z}"
+        );
+        // 全て同一点に潰れていないこと（分散している）。
+        assert!(
+            max_z - min_z > 4.0,
+            "着弾点が1箇所に集中している: range={}",
+            max_z - min_z
+        );
+        // 左右に散らばっていること（x方向のばらつき）。
+        let max_abs_x = small_ends
+            .iter()
+            .map(|end| end.x.abs())
+            .fold(0.0_f32, f32::max);
+        assert!(max_abs_x > 0.5, "左右への散らばりがない: {max_abs_x}");
     }
 }

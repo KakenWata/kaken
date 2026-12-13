@@ -56,14 +56,46 @@ fn is_just_dodge(team: Team, character: &Character) -> bool {
         && character.combat_state == super::CombatState::Dodging
 }
 
+/// ゾーン攻撃へ「攻撃者の正面方向」制約を付ける指定。
+/// `origin` から見て `forward` の水平方向 `max_angle` 以内にいる対象だけが
+/// ダメージを受ける。`None` なら従来どおり全方向にヒットする
+/// （投射物・範囲攻撃・ドラゴン攻撃はこちらを使う）。
+#[derive(Clone, Copy, Debug)]
+pub struct ZoneFacing {
+    pub origin: Vec3,
+    pub forward: Vec3,
+    /// 許容する半角（ラジアン）。
+    pub max_angle: f32,
+}
+
+/// `target_pos` が `facing` の正面コーン内にいるか（水平方向で判定）。
+/// 真上・真下や forward が潰れた場合は判定不能として true を返す。
+fn zone_facing_allows(facing: ZoneFacing, target_pos: Vec3) -> bool {
+    let to_target = Vec2::new(target_pos.x - facing.origin.x, target_pos.z - facing.origin.z);
+    let forward = Vec2::new(facing.forward.x, facing.forward.z);
+    if to_target.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
+        return true;
+    }
+    to_target
+        .normalize()
+        .dot(forward.normalize())
+        >= facing.max_angle.cos()
+}
+
 /// 主たる攻撃判定ゾーンのダメージ経路。
 /// 戻り値はJUST回避で無効化した攻撃判定の数（リザルト集計用）。
+/// `facing` を渡すと、攻撃者の正面コーン外にいる対象はダメージを受けない
+/// （その対象は hits にも登録されないので、向きを変えれば後から当てられる）。
+/// `only_target` を渡すとそのエンティティ以外にはダメージを与えない
+/// （ホーミング武器が「狙った対象にだけ当たる」ための絞り込み）。
 pub fn apply_zone_damage(
     hits: &mut AttackHits,
     center: Vec3,
     radius: f32,
     damage: i32,
     team: Team,
+    facing: Option<ZoneFacing>,
+    only_target: Option<Entity>,
     characters: &mut Query<(Entity, &mut Character, &GlobalTransform)>,
 ) -> u32 {
     let radius_sq = radius * radius;
@@ -71,6 +103,10 @@ pub fn apply_zone_damage(
 
     for (entity, mut character, transform) in characters.iter_mut() {
         if character.team == team {
+            continue;
+        }
+
+        if only_target.is_some_and(|target| entity != target) {
             continue;
         }
 
@@ -82,8 +118,11 @@ pub fn apply_zone_damage(
         let half = hit_half_size(&character);
         let closest = to_center.clamp(-half, half);
         let distance_sq = (to_center - closest).length_squared();
+        let facing_ok = facing.is_none_or(|facing| {
+            zone_facing_allows(facing, transform.translation())
+        });
 
-        if distance_sq <= radius_sq {
+        if distance_sq <= radius_sq && facing_ok {
             if is_just_dodge(team, &character) {
                 hits.targets.push(entity);
                 just_dodge_count += 1;
@@ -389,7 +428,7 @@ pub fn damage_detection(
                     &fx_assets,
                     crate::gameplay::fx::particles::FxKind::Skill,
                     transform.translation
-                        - Vec3::Y * crate::gameplay::dragon::attack::DRAGON_FEET_OFFSET,
+                        - Vec3::Y * crate::gameplay::dragon::attack::dragon_feet_offset(),
                 );
                 play_dragon_roar(&sound_assets, &sound_settings, &audio);
             }
@@ -624,5 +663,115 @@ mod tests {
 
         player.combat_state = super::super::CombatState::Idle;
         assert!(!is_just_dodge(Team::Enemy, &player));
+    }
+
+    // ------------------------------------------------------------------
+    // apply_zone_damage の検証用プローブシステム。
+    // パラメータをリソース経由で受け取り、本物の関数をそのまま呼ぶ。
+    // ------------------------------------------------------------------
+
+    #[derive(Resource)]
+    struct ZoneProbe {
+        center: Vec3,
+        radius: f32,
+        damage: i32,
+        facing: Option<ZoneFacing>,
+        only_target: Option<Entity>,
+    }
+
+    fn apply_probe_zone(
+        probe: Res<ZoneProbe>,
+        mut hits: Query<&mut AttackHits>,
+        mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    ) {
+        let mut hits = hits.single_mut().unwrap();
+        apply_zone_damage(
+            &mut hits,
+            probe.center,
+            probe.radius,
+            probe.damage,
+            Team::Player,
+            probe.facing,
+            probe.only_target,
+            &mut characters,
+        );
+    }
+
+    fn spawn_enemy(app: &mut App, pos: Vec3) -> Entity {
+        app.world_mut()
+            .spawn((
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Enemy),
+                GlobalTransform::from_translation(pos),
+            ))
+            .id()
+    }
+
+    fn probe_app() -> App {
+        let mut app = App::new();
+        app.add_systems(Update, apply_probe_zone);
+        app.world_mut().spawn(AttackHits {
+            targets: Vec::new(),
+        });
+        app
+    }
+
+    fn damage_of(app: &App, entity: Entity) -> i32 {
+        app.world()
+            .get::<Character>(entity)
+            .unwrap()
+            .damage_detection_total
+    }
+
+    /// ホーミング武器の only_target：射程内に複数敵がいても
+    /// 狙った1体にしかダメージが入らないこと。
+    #[test]
+    fn zone_damage_only_hits_the_locked_target() {
+        let mut app = probe_app();
+        let target = spawn_enemy(&mut app, Vec3::ZERO);
+        let bystander = spawn_enemy(&mut app, Vec3::ZERO);
+        app.insert_resource(ZoneProbe {
+            center: Vec3::ZERO,
+            radius: 3.0,
+            damage: 10,
+            facing: None,
+            only_target: Some(target),
+        });
+
+        app.update();
+
+        assert_eq!(damage_of(&app, target), 10);
+        assert_eq!(damage_of(&app, bystander), 0);
+    }
+
+    /// ZoneFacing：攻撃者の正面コーン内だけがダメージを受け、
+    /// 背後・横の敵は範囲内でも無傷であること。
+    #[test]
+    fn zone_damage_respects_the_attacker_facing_cone() {
+        let mut app = probe_app();
+        // ゾーン中心はプレイヤー正面（-Z）2m先。
+        let center = Vec3::new(0.0, 0.0, -2.0);
+        // 正面の敵（コーン内）。
+        let front = spawn_enemy(&mut app, Vec3::new(0.0, 0.0, -2.0));
+        // 真横の敵（半径内だがコーン外。正面- Zから約70°）。
+        let side = spawn_enemy(&mut app, Vec3::new(3.0, 0.0, -1.0));
+        // 背後の敵（半径内だが正面と逆）。
+        let behind = spawn_enemy(&mut app, Vec3::new(0.0, 0.0, 0.5));
+        app.insert_resource(ZoneProbe {
+            center,
+            radius: 3.0,
+            damage: 10,
+            facing: Some(ZoneFacing {
+                origin: Vec3::ZERO,
+                forward: Vec3::NEG_Z,
+                max_angle: 1.1,
+            }),
+            only_target: None,
+        });
+
+        app.update();
+
+        assert_eq!(damage_of(&app, front), 10);
+        assert_eq!(damage_of(&app, side), 0);
+        assert_eq!(damage_of(&app, behind), 0);
     }
 }

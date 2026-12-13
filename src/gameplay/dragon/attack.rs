@@ -16,7 +16,14 @@
 //! |------------|-------------------------------------------------------------|-----------------------------------|
 //! | Breath     | プレイヤーへ飛ぶ炎弾（前方へ直進）                          | `damage` = `BREATH_DAMAGE`(30)    |
 //! | Charge     | 突進中のボディに追従するゾーン                              | `damage` = `CHARGE_DAMAGE`(40)    |
-//! | TailSweep  | ドラゴン足元の静止ゾーン（`AttackPattern.range` を半径に）  | `damage` = `TAIL_SWEEP_DAMAGE`(25)|
+//! | TailSweep  | ロック位置方向へ寄せた扇状の静止ゾーン                      | `damage` = `TAIL_SWEEP_DAMAGE`(25)|
+//! | Bite       | ドラゴン足元からロック方向への近接静止ゾーン                | `damage` = `BITE_DAMAGE`(35)      |
+//! | Swoop      | ドラゴン自体が弧を描いて飛び、着地点で範囲ダメージ          | `damage` = `SWOOP_DAMAGE`(45)     |
+//!
+//! **照準の固定**: 全アクションともテレグラフ開始時にプレイヤー位置を
+//! `DragonActCues.locked_target` へ固定し、予兆マーカー・攻撃の向き・
+//! ゾーン配置はその値だけを使う。テレグラフ中にプレイヤーが動けば
+//! 攻撃は空振りする（ホーミングしない＝回避可能性の担保）。
 //!
 //! ダメージの適用は `character/damage.rs::damage_detection` の1箇所に集約されている。
 //! ここは `Character.damage_detection_total` に加算するだけ（[B5] の運用ルール 4）。
@@ -52,14 +59,41 @@ pub const CHARGE_LUNGE_DISTANCE: f32 = 8.0;
 
 /// 地上攻撃ゾーンの高さに使う「ドラゴンの脚」フォールバック値。
 ///
-/// 見た目メッシュは entity 原点（y=10, scale 0.5）から下へ約10.5まで広がり、
-/// 脚はほぼ地面の高さにある（GLB のワールドバウンスから算出）。
-/// プレイヤーの現在高さが取得できる場合はそちらを使う（地面の高さを持つ
-/// リソースが未実装のための暫定。地形リソース導入時に差し替えること）。
-pub const DRAGON_FEET_OFFSET: f32 = 9.5;
+/// ドラゴンの見た目メッシュは GLB のスキン済みバインドポーズで
+/// entity 原点の高さに足元がある（GLB アクセサリとボーン行列から算出）。
+/// そのため原点は足元すれすれ（この値分だけ浮かせる）の高さに置く。
+/// 実機での微調整は環境変数 `KAKEN_DRAGON_FEET_OFFSET` で上書きできる
+/// （`dragon_feet_offset()` を参照）。
+pub const DRAGON_FEET_OFFSET: f32 = 0.3;
+
+/// ドラゴン原点から足元までの距離[ m ]。
+/// 既定は [`DRAGON_FEET_OFFSET`]。環境変数 `KAKEN_DRAGON_FEET_OFFSET`
+/// が有限の f32 として解釈できればそちらを優先する（実機調整用）。
+pub fn dragon_feet_offset() -> f32 {
+    static OVERRIDE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *OVERRIDE.get_or_init(|| {
+        std::env::var("KAKEN_DRAGON_FEET_OFFSET")
+            .ok()
+            .and_then(|value| value.trim().parse::<f32>().ok())
+            .filter(|value| value.is_finite())
+            .unwrap_or(DRAGON_FEET_OFFSET)
+    })
+}
 
 /// 予兆マーカーの地面からの浮かせ量（Zファイティング回避）。
 pub const TELEGRAPH_MARKER_LIFT: f32 = 0.05;
+
+/// Bite（噛みつき）の判定半径。
+pub const BITE_HIT_RADIUS: f32 = 3.0;
+/// Bite のゾーンをドラゴン足元からプレイヤー方向へ置く最大距離。
+/// これより遠い対象は「届かない」として手前にクランプする。
+pub const BITE_REACH: f32 = 5.0;
+/// TailSweep のゾーン中心をプレイヤー方向へ寄せる最大割合（range に対する比）。
+/// ドラゴン足元固定だと遠距離のプレイヤーに当たらず「薙いでいない」ため、
+/// ロック位置方向へこの割合まで中心を寄せて扇状の脅威にする。
+pub const TAIL_SWEEP_FORWARD_RATIO: f32 = 0.7;
+/// Charge 予兆マーカーの帯の片側半径（命中半径＋余裕）。
+pub const CHARGE_MARKER_HALF_WIDTH: f32 = CHARGE_HIT_RADIUS + 1.0;
 
 // ============================================================================
 // コンポーネント
@@ -73,6 +107,8 @@ pub enum DragonAttackKind {
     Charge,
     /// 尻尾払い（足元の広範囲）
     TailSweep,
+    /// 噛みつき（近接の短い予兆を持つ即応技）
+    Bite,
 }
 
 /// ドラゴンの攻撃エンティティ。`AttackPattern` の数値をそのまま持つ。
@@ -97,7 +133,10 @@ pub struct DragonAttack {
 #[derive(Component)]
 pub struct TelegraphMarker {
     pub timer: Timer,
+    /// ローカルX方向の半径。
     pub base_scale: f32,
+    /// ローカルY方向への伸長率。1.0 で正円、>1 で帯状（Charge の経路表示用）。
+    pub stretch: f32,
 }
 
 /// 突進中のドラゴンの移動（Behavior 側）。
@@ -114,6 +153,29 @@ pub struct DragonLunge {
     pub elapsed: f32,
 }
 
+/// 急降下（Swoop）中のドラゴンの飛行。
+///
+/// ロック地点へ向かって宙を弧を描いて飛び、着地時に範囲ダメージを与える。
+/// 着地後はその場（プレイヤーに近い位置）に留まるため、
+/// 「距離を詰めてくる」圧迫感のある接近技になる。
+#[derive(Component)]
+pub struct DragonSwoop {
+    /// 離陸時のドラゴン原点。
+    pub start: Vec3,
+    /// 着地時のドラゴン原点（開始時と同じ高さ＝同じ地面を想定）。
+    pub land: Vec3,
+    /// 着地ダメージ判定の中心（地面高さ）。
+    pub damage_center: Vec3,
+    pub duration: f32,
+    pub elapsed: f32,
+    pub damage: i32,
+    pub hit_radius: f32,
+    /// 1つの急降下が敵1体に与えるヒットは1回だけ。
+    pub hit: AttackHits,
+    /// 着地ダメージとエフェクトを出したか。
+    pub slammed: bool,
+}
+
 // ============================================================================
 // 生成システム
 // ============================================================================
@@ -127,9 +189,9 @@ pub fn spawn_dragon_attacks(
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    sound_assets: Res<crate::gameplay::sound::SoundAssets>,
-    sound_settings: Res<crate::gameplay::sound::SoundSettings>,
-    audio: Res<bevy_kira_audio::Audio>,
+    sound_assets: Option<Res<crate::gameplay::sound::SoundAssets>>,
+    sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
@@ -141,6 +203,20 @@ pub fn spawn_dragon_attacks(
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
         return;
+    }
+
+    // サウンド系はテスト環境でも動くよう Option で受け、
+    // 3つ揃った時だけ鳴らす（presentation.rs と同じ方式）。
+    macro_rules! sfx {
+        ($play:expr) => {
+            if let (Some(assets), Some(settings), Some(audio)) = (
+                sound_assets.as_ref(),
+                sound_settings.as_ref(),
+                audio.as_ref(),
+            ) {
+                $play(assets, settings, audio);
+            }
+        };
     }
 
     let player_position = player_query.single().ok().map(|t| t.translation);
@@ -155,14 +231,11 @@ pub fn spawn_dragon_attacks(
                 }
                 cues.telegraph_done = true;
 
-                if act == DragonAct::Breath {
-                    cues.locked_target = Some(breath_target(origin, player_position));
-                }
-                let telegraph_player_position = if act == DragonAct::Breath {
-                    cues.locked_target
-                } else {
-                    player_position
-                };
+                // 全アクションでテレグラフ開始時のプレイヤー位置を固定する。
+                // 攻撃の照準・予兆マーカー・正面追従はこの値だけを使い、
+                // テレグラフ中にプレイヤーが動けば攻撃は空振りする
+                // （＝回避可能性の担保。ホーミングしない）。
+                cues.locked_target = player_position;
                 spawn_telegraph_marker(
                     &mut commands,
                     &mut meshes,
@@ -170,18 +243,23 @@ pub fn spawn_dragon_attacks(
                     act,
                     behavior,
                     origin,
-                    telegraph_player_position,
+                    cues.locked_target,
                 );
                 // 予兆はアニメーション非依存の手段で出す（[C1]）: 地面マーカー＋音。
                 match act {
-                    DragonAct::Breath => play_dragon_breath(&sound_assets, &sound_settings, &audio),
+                    DragonAct::Breath => sfx!(play_dragon_breath),
                     DragonAct::Charge => {
                         // 突進直前は咆哮に地響きを重ねる。
-                        play_dragon_roar(&sound_assets, &sound_settings, &audio);
-                        play_dragon_footstep(&sound_assets, &sound_settings, &audio);
+                        sfx!(play_dragon_roar);
+                        sfx!(play_dragon_footstep);
+                    }
+                    // 急降下：咆哮と風切り音を予兆にする。
+                    DragonAct::Swoop => {
+                        sfx!(play_dragon_roar);
+                        sfx!(play_combat_wind_cut);
                     }
                     // 尻尾払いは足音（地響き）を予兆にする。
-                    _ => play_dragon_footstep(&sound_assets, &sound_settings, &audio),
+                    _ => sfx!(play_dragon_footstep),
                 }
             }
             DragonBehaviorState::Attack(act) => {
@@ -190,15 +268,35 @@ pub fn spawn_dragon_attacks(
                 }
                 cues.attack_done = true;
 
-                let attack_player_position = if act == DragonAct::Breath {
-                    Some(breath_attack_target(
-                        cues.locked_target,
-                        origin,
-                        player_position,
-                    ))
-                } else {
-                    player_position
-                };
+                // テレグラフで固定した位置を使う（ホーミングしない）。
+                // テレグラフを経ずに攻撃が始まった場合のみ現在位置にフォールバック。
+                let attack_player_position = cues.locked_target.or(player_position);
+
+                if act == DragonAct::Swoop {
+                    // 急降下：ドラゴン自体が弧を描いて飛ぶ（DragonLunge と同じく
+                    // Transform/Position を直接書き換える方式）。
+                    // 着地点はロック位置方向へ最大 SWOOP_TRAVEL まで。
+                    let (land_root, damage_center) =
+                        swoop_landing(origin, attack_player_position);
+                    let duration = behavior_attack_duration(behavior, act, 1.1);
+                    commands.entity(entity).insert(DragonSwoop {
+                        start: origin,
+                        land: land_root,
+                        damage_center,
+                        duration,
+                        elapsed: 0.0,
+                        damage: pattern_values(behavior, act).0,
+                        hit_radius: super::SWOOP_HIT_RADIUS,
+                        hit: AttackHits {
+                            targets: Vec::new(),
+                        },
+                        slammed: false,
+                    });
+                    sfx!(play_dragon_roar);
+                    sfx!(play_combat_wind_cut);
+                    continue;
+                }
+
                 spawn_attack_entity(
                     &mut commands,
                     &asset_server,
@@ -212,11 +310,13 @@ pub fn spawn_dragon_attacks(
                 );
 
                 match act {
-                    DragonAct::Breath => play_dragon_fire(&sound_assets, &sound_settings, &audio),
+                    DragonAct::Breath => sfx!(play_dragon_fire),
                     DragonAct::Charge => {
-                        play_dragon_footstep(&sound_assets, &sound_settings, &audio);
+                        sfx!(play_dragon_footstep);
                         // 突進中はボディが前方へ往復する（Behavior 側の移動）。
-                        let direction = lunge_direction(origin, player_position);
+                        // 向きはテレグラフで固定した地点への方向（追尾しない）。
+                        let direction =
+                            lunge_direction(origin, cues.locked_target.or(player_position));
                         let duration = behavior_attack_duration(behavior, act, 1.5);
                         commands.entity(entity).insert(DragonLunge {
                             origin,
@@ -227,7 +327,7 @@ pub fn spawn_dragon_attacks(
                         });
                     }
                     // 尻尾の風切り音。
-                    _ => play_combat_wind_cut(&sound_assets, &sound_settings, &audio),
+                    _ => sfx!(play_combat_wind_cut),
                 }
             }
             _ => {}
@@ -248,23 +348,13 @@ fn lunge_direction(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
 fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     let y = player_position
         .map(|target| target.y)
-        .unwrap_or(origin.y - DRAGON_FEET_OFFSET);
+        .unwrap_or(origin.y - dragon_feet_offset());
     Vec3::new(origin.x, y, origin.z)
 }
 
 /// ブレスはテレグラフが最初に表示された時点で選ばれた地点を狙う。
 fn breath_target(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     player_position.unwrap_or_else(|| ground_level_center(origin, None))
-}
-
-/// 発射までテレグラフで選ばれたターゲットを維持する。
-/// 先行するテレグラフなしで攻撃が始まった場合のみ現在位置を使う。
-fn breath_attack_target(
-    locked_target: Option<Vec3>,
-    origin: Vec3,
-    player_position: Option<Vec3>,
-) -> Vec3 {
-    locked_target.unwrap_or_else(|| breath_target(origin, player_position))
 }
 
 fn breath_aim_position(target: Vec3) -> Vec3 {
@@ -285,41 +375,149 @@ fn behavior_telegraph_duration(behavior: &DragonBehavior, act: DragonAct, fallba
         .unwrap_or(fallback)
 }
 
-/// 予兆マーカーを置く場所と半径。
+/// 予兆マーカーの形状指定。
+struct TelegraphSpec {
+    center: Vec3,
+    /// ローカルX方向の半径。
+    radius: f32,
+    /// ローカルY方向への伸長率（Charge の帯状予兆用）。
+    stretch: f32,
+    /// 帯の向き（ラジアン）。None なら回転なしの正円。
+    yaw: Option<f32>,
+}
+
+/// 予兆マーカーを置く場所と形。`player_position` には
+/// テレグラフで固定した `locked_target` が渡される前提。
 ///
-/// * Breath  : 炎弾が飛んでくる先（プレイヤーの足元）
-/// * Charge  : 突進の起点（ドラゴンの足元）
-/// * TailSweep: ドラゴンの足元（`AttackPattern.range` がそのまま半径）
+/// * Breath   : 炎弾が飛んでくる先（プレイヤーの足元）
+/// * Charge   : 突進経路全体を覆う帯（ドラゴン→ロック方向に伸びる楕円）
+/// * TailSweep: ロック位置方向へ寄せた扇状の範囲
+/// * Bite     : 噛みつきの届く範囲（ドラゴン足元からロック方向へ）
 fn telegraph_target(
     act: DragonAct,
     behavior: &DragonBehavior,
     origin: Vec3,
     player_position: Option<Vec3>,
-) -> (Vec3, f32) {
+) -> TelegraphSpec {
     let ground_center = ground_level_center(origin, player_position);
     match act {
-        DragonAct::Breath => (
-            breath_target(origin, player_position),
-            BREATH_HIT_RADIUS + 1.0,
-        ),
-        DragonAct::Charge => (ground_center, CHARGE_HIT_RADIUS + 1.0),
-        _ => (
-            ground_center,
-            super::get_pattern_by_act(behavior, act)
+        DragonAct::Breath => TelegraphSpec {
+            center: breath_target(origin, player_position),
+            radius: BREATH_HIT_RADIUS + 1.0,
+            stretch: 1.0,
+            yaw: None,
+        },
+        DragonAct::Charge => {
+            // 突進はロック方向へ往復するので、経路全体を帯で示す。
+            // 帯のローカル+Yを突進方向に合わせるヨー角。
+            let direction = lunge_direction(origin, player_position);
+            let half_length = CHARGE_LUNGE_DISTANCE * 0.5 + CHARGE_HIT_RADIUS;
+            let center = Vec3::new(
+                origin.x + direction.x * (CHARGE_LUNGE_DISTANCE * 0.5),
+                ground_center.y,
+                origin.z + direction.z * (CHARGE_LUNGE_DISTANCE * 0.5),
+            );
+            TelegraphSpec {
+                center,
+                radius: CHARGE_MARKER_HALF_WIDTH,
+                stretch: half_length / CHARGE_MARKER_HALF_WIDTH,
+                yaw: Some((-direction.x).atan2(-direction.z)),
+            }
+        }
+        DragonAct::Bite => {
+            let center = ground_attack_center(origin, player_position, BITE_REACH, true);
+            TelegraphSpec {
+                center,
+                radius: BITE_HIT_RADIUS + 1.0,
+                stretch: 1.0,
+                yaw: None,
+            }
+        }
+        DragonAct::Swoop => {
+            // 着地地点（＝実際に降りてくる場所）を円で示す。
+            let center =
+                ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
+            TelegraphSpec {
+                center,
+                radius: super::SWOOP_HIT_RADIUS + 1.0,
+                stretch: 1.0,
+                yaw: None,
+            }
+        }
+        _ => {
+            let radius = super::get_pattern_by_act(behavior, act)
                 .map(|pattern| pattern.range)
-                .unwrap_or(TAIL_SWEEP_FALLBACK_RADIUS),
-        ),
+                .unwrap_or(TAIL_SWEEP_FALLBACK_RADIUS);
+            let center =
+                ground_attack_center(origin, player_position, radius * TAIL_SWEEP_FORWARD_RATIO, false);
+            TelegraphSpec {
+                center,
+                radius,
+                stretch: 1.0,
+                yaw: None,
+            }
+        }
     }
+}
+
+/// ドラゴン足元を基点に、ロック位置方向へ `reach` だけ寄せた
+/// 地上攻撃ゾーンの中心を返す。`use_target_y` が true なら高さは
+/// ロック位置（プレイヤー）の Y、false なら地面基準の Y を使う。
+fn ground_attack_center(
+    origin: Vec3,
+    player_position: Option<Vec3>,
+    reach: f32,
+    use_target_y: bool,
+) -> Vec3 {
+    let ground_y = ground_level_center(origin, player_position).y;
+    let feet = Vec3::new(origin.x, ground_y, origin.z);
+    let Some(target) = player_position else {
+        return feet;
+    };
+    let to_target = Vec3::new(target.x - origin.x, 0.0, target.z - origin.z);
+    let dist = to_target.length();
+    if dist < f32::EPSILON {
+        return feet;
+    }
+    let offset = to_target / dist * dist.min(reach);
+    Vec3::new(
+        origin.x + offset.x,
+        if use_target_y { target.y } else { ground_y },
+        origin.z + offset.z,
+    )
+}
+
+/// 急降下（Swoop）の着地点。
+/// ロック位置方向へ水平に最大 `SWOOP_TRAVEL` まで進み、着地後は
+/// プレイヤーの近くに留まる（＝距離を詰める接近技）。
+/// 戻り値は (ドラゴン原点としての着地位置, ダメージ判定中心)。
+fn swoop_landing(origin: Vec3, player_position: Option<Vec3>) -> (Vec3, Vec3) {
+    // ground_attack_center は地面高さの中心を返す。
+    // ドラゴン原点はそこから DRAGON_FEET_OFFSET 上に置く必要があるため、
+    // 水平成分だけを使い高さは現在地を維持する。
+    let ground =
+        ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
+    let land_root = Vec3::new(ground.x, origin.y, ground.z);
+    (land_root, ground)
 }
 
 /// `AttackPattern` が見つからない場合の尻尾払い半径（`TAIL_SWEEP_RANGE` 相当）。
 const TAIL_SWEEP_FALLBACK_RADIUS: f32 = 8.0;
 
 /// 地面に置く円盤の Transform（Bevy の `Circle` は XY 平面なので X で倒す）。
-fn ground_disc_transform(center: Vec3, radius: f32) -> Transform {
-    Transform::from_translation(center + Vec3::Y * TELEGRAPH_MARKER_LIFT)
-        .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
-        .with_scale(Vec3::splat(radius))
+/// `stretch`/`yaw` で帯状の楕円にもできる（Charge の経路予兆用）。
+fn ground_disc_transform(spec: &TelegraphSpec) -> Transform {
+    let rotation = match spec.yaw {
+        Some(yaw) => Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        None => Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+    };
+    Transform::from_translation(spec.center + Vec3::Y * TELEGRAPH_MARKER_LIFT)
+        .with_rotation(rotation)
+        .with_scale(Vec3::new(
+            spec.radius,
+            spec.radius * spec.stretch,
+            1.0,
+        ))
 }
 
 /// 予兆の地面マーカー（アニメーション非依存の予兆表現・[C1]）。
@@ -332,7 +530,7 @@ fn spawn_telegraph_marker(
     origin: Vec3,
     player_position: Option<Vec3>,
 ) {
-    let (center, radius) = telegraph_target(act, behavior, origin, player_position);
+    let spec = telegraph_target(act, behavior, origin, player_position);
 
     let material = materials.add(StandardMaterial {
         base_color: Color::srgba(1.0, 0.35, 0.1, 0.30),
@@ -349,11 +547,12 @@ fn spawn_telegraph_marker(
                 behavior_telegraph_duration(behavior, act, 1.0),
                 TimerMode::Once,
             ),
-            base_scale: radius,
+            base_scale: spec.radius,
+            stretch: spec.stretch,
         },
         Mesh3d(meshes.add(Circle::new(1.0))),
         MeshMaterial3d(material),
-        ground_disc_transform(center, radius),
+        ground_disc_transform(&spec),
     ));
 }
 
@@ -380,6 +579,16 @@ fn pattern_values(behavior: &DragonBehavior, act: DragonAct) -> (i32, f32, f32) 
             super::CHARGE_DAMAGE,
             super::CHARGE_RANGE,
             super::CHARGE_ATTACK_DURATION,
+        ),
+        DragonAct::Bite => (
+            super::BITE_DAMAGE,
+            super::BITE_SELECT_RANGE,
+            super::BITE_ATTACK_DURATION,
+        ),
+        DragonAct::Swoop => (
+            super::SWOOP_DAMAGE,
+            super::SWOOP_TRAVEL,
+            super::SWOOP_ATTACK_DURATION,
         ),
         _ => (
             super::TAIL_SWEEP_DAMAGE,
@@ -412,6 +621,7 @@ fn spawn_attack_entity(
     let kind = match act {
         DragonAct::Breath => DragonAttackKind::Breath,
         DragonAct::Charge => DragonAttackKind::Charge,
+        DragonAct::Bite => DragonAttackKind::Bite,
         _ => DragonAttackKind::TailSweep,
     };
 
@@ -509,13 +719,28 @@ fn spawn_attack_entity(
                 },
                 Mesh3d(meshes.add(Circle::new(1.0))),
                 MeshMaterial3d(material),
-                ground_disc_transform(center, CHARGE_HIT_RADIUS),
+                disc_transform(center, CHARGE_HIT_RADIUS),
             ));
         }
-        DragonAttackKind::TailSweep => {
-            // ドラゴン足元の静止ゾーン。半径は AttackPattern.range をそのまま使う。
+        DragonAttackKind::TailSweep | DragonAttackKind::Bite => {
+            // ロック位置方向へ寄せた静止ゾーン。
+            // TailSweep は扇状の広域、Bite は届く範囲の狭域。
+            let (reach, radius) = if kind == DragonAttackKind::Bite {
+                (BITE_REACH, BITE_HIT_RADIUS)
+            } else {
+                (
+                    range * TAIL_SWEEP_FORWARD_RATIO,
+                    range,
+                )
+            };
+            let center = ground_attack_center(origin, player_position, reach, kind == DragonAttackKind::Bite);
+
             let material = materials.add(StandardMaterial {
-                base_color: Color::srgba(0.7, 0.9, 1.0, 0.28),
+                base_color: if kind == DragonAttackKind::Bite {
+                    Color::srgba(1.0, 0.25, 0.15, 0.35)
+                } else {
+                    Color::srgba(0.7, 0.9, 1.0, 0.28)
+                },
                 unlit: true,
                 alpha_mode: AlphaMode::Blend,
                 cull_mode: None,
@@ -527,21 +752,31 @@ fn spawn_attack_entity(
                 DragonAttack {
                     kind,
                     timer,
-                    hit_radius: range,
+                    hit_radius: radius,
                     damage,
                     hit: AttackHits {
                         targets: Vec::new(),
                     },
                     velocity: Vec3::ZERO,
-                    origin: ground_center,
+                    origin: center,
                     max_travel: 0.0,
                 },
                 Mesh3d(meshes.add(Circle::new(1.0))),
                 MeshMaterial3d(material),
-                ground_disc_transform(ground_center, range),
+                disc_transform(center, radius),
             ));
         }
     }
+}
+
+/// 攻撃ゾーン用の正円ディスク Transform（予兆の楕円版と対になる簡易版）。
+fn disc_transform(center: Vec3, radius: f32) -> Transform {
+    ground_disc_transform(&TelegraphSpec {
+        center,
+        radius,
+        stretch: 1.0,
+        yaw: None,
+    })
 }
 
 // ============================================================================
@@ -598,8 +833,8 @@ pub fn update_dragon_attacks(
                             + direction * CHARGE_FOLLOW_OFFSET;
                 }
             }
-            // 尻尾払いは発生位置に固定。
-            DragonAttackKind::TailSweep => {}
+            // 尻尾払い・噛みつきは発生位置に固定。
+            DragonAttackKind::TailSweep | DragonAttackKind::Bite => {}
         }
 
         let center = transform.translation;
@@ -611,6 +846,8 @@ pub fn update_dragon_attacks(
             hit_radius,
             damage,
             Team::Enemy,
+            None,
+            None,
             &mut characters,
         );
         if let Some(stats) = run_stats.as_deref_mut() {
@@ -665,6 +902,81 @@ pub fn update_dragon_lunge(
     }
 }
 
+/// 急降下中のドラゴンの飛行と着地ダメージ。
+///
+/// `DragonLunge` と同じく `RigidBody::Static` の位置を直接書き換える。
+/// 水平はスムースステップで加速→減速し、垂直は sin 弧で一度跳んでから
+/// 着地点へ降りる。着地時に範囲ダメージと砂埃エフェクトを一度だけ出す。
+pub fn update_dragon_swoop(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut query: Query<
+        (Entity, &mut DragonSwoop, &mut Transform, &mut Position),
+        With<Dragon>,
+    >,
+    mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
+    mut run_stats: Option<ResMut<RunStats>>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    let dt = time.delta_secs();
+
+    for (entity, mut swoop, mut transform, mut position) in query.iter_mut() {
+        swoop.elapsed += dt;
+
+        let progress = if swoop.duration > 0.0 {
+            (swoop.elapsed / swoop.duration).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        // 水平はスムースステップ、垂直は sin 弧（上がってから急降下）。
+        let ease = progress * progress * (3.0 - 2.0 * progress);
+        let mut pos = swoop.start.lerp(swoop.land, ease);
+        pos.y = swoop.start.y + (swoop.land.y - swoop.start.y) * ease
+            + (std::f32::consts::PI * progress).sin() * super::SWOOP_ARC_HEIGHT;
+
+        transform.translation = pos;
+        position.0 = pos;
+
+        // 着地：範囲ダメージと砂埃を一度だけ出す。
+        if !swoop.slammed && progress >= super::SWOOP_SLAM_PROGRESS {
+            swoop.slammed = true;
+            let center = swoop.damage_center;
+            let damage = swoop.damage;
+            let radius = swoop.hit_radius;
+            let just_dodges = apply_zone_damage(
+                &mut swoop.hit,
+                center,
+                radius,
+                damage,
+                Team::Enemy,
+                None,
+                None,
+                &mut characters,
+            );
+            if let Some(stats) = run_stats.as_deref_mut() {
+                stats.record_dodge_successes(just_dodges);
+            }
+            if let Some(fx) = &fx_assets {
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    fx,
+                    crate::gameplay::fx::particles::FxKind::Dust,
+                    center + Vec3::Y * 0.5,
+                );
+            }
+        }
+
+        if progress >= 1.0 {
+            commands.entity(entity).remove::<DragonSwoop>();
+        }
+    }
+}
+
 /// 予兆マーカーを進行に合わせて拡大し、予兆時間の経過で消す。
 pub fn update_telegraph_markers(
     mut commands: Commands,
@@ -680,8 +992,14 @@ pub fn update_telegraph_markers(
         marker.timer.tick(time.delta());
 
         // 予兆の進行に合わせてわずかに広げ「これから来る」ことを示す。
+        // stretch を掛けて帯状（Charge）にも対応する。
         let progress = marker.timer.fraction();
-        transform.scale = Vec3::splat(marker.base_scale * (0.9 + 0.1 * progress));
+        let grow = 0.9 + 0.1 * progress;
+        transform.scale = Vec3::new(
+            marker.base_scale * grow,
+            marker.base_scale * marker.stretch * grow,
+            1.0,
+        );
 
         if marker.timer.is_finished() {
             commands.entity(entity).despawn();
@@ -691,6 +1009,7 @@ pub fn update_telegraph_markers(
 
 #[cfg(test)]
 mod tests {
+    use super::super::{SWOOP_DAMAGE, SWOOP_HIT_RADIUS, SWOOP_TRAVEL};
     use super::*;
 
     #[test]
@@ -700,11 +1019,14 @@ mod tests {
         let player_at_launch = Vec3::new(-7.0, 0.0, 4.0);
         let behavior = DragonBehavior::default();
 
+        // テレグラフ時に locked_target へ固定され、攻撃時はそれを使う
+        // （= breath_attack_target の旧仕様を呼び出し側で `locked.or(current)` に統一）。
         let locked_target = breath_target(origin, Some(player_at_telegraph));
-        let (marker_center, _) =
-            telegraph_target(DragonAct::Breath, &behavior, origin, Some(locked_target));
-        let projectile_target =
-            breath_attack_target(Some(locked_target), origin, Some(player_at_launch));
+        let (marker_center, _) = {
+            let spec = telegraph_target(DragonAct::Breath, &behavior, origin, Some(locked_target));
+            (spec.center, spec.radius)
+        };
+        let projectile_target = Some(locked_target).or(Some(player_at_launch)).unwrap();
         let projectile_aim = breath_aim_position(projectile_target);
 
         assert_eq!(marker_center, player_at_telegraph);
@@ -712,5 +1034,288 @@ mod tests {
         assert_eq!(projectile_aim.x, marker_center.x);
         assert_eq!(projectile_aim.z, marker_center.z);
         assert_ne!(projectile_target, player_at_launch);
+    }
+
+    #[test]
+    fn tail_sweep_center_shifts_toward_locked_player() {
+        let origin = Vec3::new(0.0, 20.0, 0.0);
+        // プレイヤーがドラゴンの8m先にいる → reach(5.6) だけ寄る。
+        let target = Vec3::new(8.0, 1.0, 0.0);
+        let center = ground_attack_center(origin, Some(target), 8.0 * TAIL_SWEEP_FORWARD_RATIO, false);
+        assert!((center.x - 8.0 * TAIL_SWEEP_FORWARD_RATIO).abs() < 0.001);
+        assert_eq!(center.z, 0.0);
+
+        // プレイヤーが真上/真下にいても水平距離0ならドラゴン足元。
+        let above = Vec3::new(0.0, 30.0, 0.0);
+        let center = ground_attack_center(origin, Some(above), 5.0, false);
+        assert_eq!(center.x, 0.0);
+        assert_eq!(center.z, 0.0);
+    }
+
+    #[test]
+    fn bite_center_is_clamped_to_reach() {
+        let origin = Vec3::new(0.0, 20.0, 0.0);
+        // 遠い対象 → BITE_REACH でクランプ。
+        let far = Vec3::new(20.0, 1.0, 0.0);
+        let center = ground_attack_center(origin, Some(far), BITE_REACH, true);
+        assert!((center.x - BITE_REACH).abs() < 0.001);
+        assert_eq!(center.y, 1.0); // use_target_y でプレイヤー高さ
+        // 近い対象 → そのまま。
+        let near = Vec3::new(3.0, 1.0, 0.0);
+        let center = ground_attack_center(origin, Some(near), BITE_REACH, true);
+        assert!((center.x - 3.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn charge_telegraph_is_an_ellipse_covering_the_lunge_path() {
+        let behavior = DragonBehavior::default();
+        let origin = Vec3::new(0.0, 20.0, 0.0);
+        // ロック位置は +X 方向。
+        let locked = Vec3::new(10.0, 1.0, 0.0);
+        let spec = telegraph_target(DragonAct::Charge, &behavior, origin, Some(locked));
+
+        // 中心はドラゴンから突進距離の半分先、帯は経路長をカバーする伸長率。
+        assert!((spec.center.x - CHARGE_LUNGE_DISTANCE * 0.5).abs() < 0.001);
+        assert!(spec.stretch > 1.5);
+        assert!(spec.yaw.is_some());
+        // 帯のローカル+Yが +X を向くヨー角であること
+        // （atan2(-dx,-dz): dir=(1,0) → atan2(-1,0) = -PI/2）。
+        assert!((spec.yaw.unwrap() - (-std::f32::consts::FRAC_PI_2)).abs() < 0.001);
+    }
+
+    /// 急降下の着地点：ロック位置方向へ最大 SWOOP_TRAVEL まで進み、
+    /// 高さは現在地を維持する（ドラゴン原点の着地高さ）。
+    #[test]
+    fn swoop_landing_moves_toward_locked_target() {
+        let origin = Vec3::new(0.0, 20.0, 0.0);
+        // プレイヤーが30m先 → TRAVEL(10) でクランプ。
+        let far = Vec3::new(30.0, 1.0, 0.0);
+        let (land, damage_center) = swoop_landing(origin, Some(far));
+        assert!((land.x - SWOOP_TRAVEL).abs() < 0.001);
+        assert_eq!(land.y, origin.y);
+        assert_eq!(damage_center.x, land.x);
+
+        // 近い対象 → そのままの距離。
+        let near = Vec3::new(6.0, 1.0, 0.0);
+        let (land, _) = swoop_landing(origin, Some(near));
+        assert!((land.x - 6.0).abs() < 0.001);
+    }
+
+    /// 急降下が「跳んで→降りて→着地ダメージ→消える」まで実際に動くことを検証。
+    /// 「ドラゴンが降りてこない」不具合の回帰テスト。
+    #[test]
+    fn swoop_flies_up_lands_and_damages() {
+        let mut app = App::new();
+        app.insert_resource(PauseMenuState::default())
+            // Time プラグインを入れないため手動で進める。
+            .init_resource::<Time<()>>()
+            .add_systems(Update, update_dragon_swoop);
+
+        // プレイヤー：着地点の真下に立つ。
+        app.world_mut().spawn((
+            Player,
+            Transform::from_xyz(10.0, 1.0, 0.0),
+            GlobalTransform::from_xyz(10.0, 1.0, 0.0),
+            Character::new(100, 100, 0, 0, 2, Vec3::ONE, Team::Player),
+        ));
+
+        // ドラゴン：原点 (0,20,0) から (10,20,0) へ飛ぶ急降下中。
+        app.world_mut().spawn((
+            Dragon,
+            DragonSwoop {
+                start: Vec3::new(0.0, 20.0, 0.0),
+                land: Vec3::new(10.0, 20.0, 0.0),
+                damage_center: Vec3::new(10.0, 1.0, 0.0),
+                duration: 1.0,
+                elapsed: 0.0,
+                damage: SWOOP_DAMAGE,
+                hit_radius: SWOOP_HIT_RADIUS,
+                hit: AttackHits { targets: Vec::new() },
+                slammed: false,
+            },
+            Transform::from_xyz(0.0, 20.0, 0.0),
+            Position(Vec3::new(0.0, 20.0, 0.0)),
+        ));
+
+        let mut max_y = 20.0f32;
+        // 約1.5秒分（16ms × 95フレーム）進める。
+        for _ in 0..95 {
+            app.world_mut()
+                .resource_mut::<Time<()>>()
+                .advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            let y = {
+                let world = app.world_mut();
+                let mut query = world.query_filtered::<&Transform, With<Dragon>>();
+                query.single(world).unwrap().translation.y
+            };
+            max_y = max_y.max(y);
+        }
+
+        // 弧を描いて上昇していること（SWOOP_ARC_HEIGHT=6 → 頂点は約26）。
+        assert!(
+            max_y > 23.0,
+            "急降下が上昇していない: max_y={max_y}"
+        );
+
+        // 着地して着地点に留まり、コンポーネントが外れていること。
+        let world = app.world_mut();
+        let transform = {
+            let mut query = world.query_filtered::<&Transform, With<Dragon>>();
+            query.single(world).unwrap().translation
+        };
+        assert!(
+            (transform.x - 10.0).abs() < 0.5 && (transform.y - 20.0).abs() < 0.5,
+            "着地点に着地していない: {transform:?}"
+        );
+        assert!(
+            world
+                .query_filtered::<Entity, With<DragonSwoop>>()
+                .iter(world)
+                .next()
+                .is_none(),
+            "DragonSwoop が終了後も残っている"
+        );
+
+        // 着地ダメージがプレイヤーへ1回だけ入っていること。
+        let player_damage = {
+            let mut query = world.query_filtered::<&Character, With<Player>>();
+            query.single(world).unwrap().damage_detection_total
+        };
+        assert_eq!(player_damage, SWOOP_DAMAGE);
+    }
+
+    /// 平らな地面の上で、実際のドラゴンAIシステム群
+    /// （行動→ステアリング→攻撃生成→突進/急降下/攻撃更新）を
+    /// フレームごとに回し、ドラゴンがプレイヤーへ近づき、
+    /// 攻撃を繰り出し、プレイヤーにダメージを与えることを検証する
+    /// 結合テスト。「ドラゴンが動かない/降りてこない」不具合の回帰テスト。
+    #[test]
+    fn dragon_battle_on_flat_ground() {
+        use crate::gameplay::dragon::{
+            DragonSteerPlan, apply_dragon_steering, plan_dragon_steering,
+            update_dragon_behavior, update_dragon_stagger,
+        };
+        use crate::gameplay::fx::particles::build_fx_assets;
+        use avian3d::prelude::{Collider, PhysicsPlugins, RigidBody, Rotation};
+        use bevy::asset::AssetApp;
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::MinimalPlugins;
+        use bevy_hanabi::prelude::EffectAsset;
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+            PhysicsPlugins::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .init_asset::<EffectAsset>()
+        .insert_resource(PauseMenuState::default())
+        .add_systems(Startup, build_fx_assets);
+
+        // 平らな床（天面 y=0）。
+        app.world_mut().spawn((
+            RigidBody::Static,
+            Collider::cuboid(80.0, 2.0, 80.0),
+            Transform::from_xyz(0.0, -1.0, 0.0),
+            GlobalTransform::from_xyz(0.0, -1.0, 0.0),
+            Position(Vec3::new(0.0, -1.0, 0.0)),
+            Rotation::IDENTITY,
+        ));
+
+        // プレイヤー：ドラゴンの +X 15m 先に静止して立つ。
+        let player_pos = Vec3::new(15.0, 1.0, 0.0);
+        app.world_mut().spawn((
+            Player,
+            Character::new(200, 200, 0, 0, 0, Vec3::ONE, Team::Player),
+            Transform::from_translation(player_pos),
+            GlobalTransform::from_translation(player_pos),
+        ));
+
+        // ドラゴン：原点は足元より約9.5m上（DRAGON_FEET_OFFSET）。
+        let dragon_pos = Vec3::new(0.0, 9.5, 0.0);
+        app.world_mut().spawn((
+            Dragon,
+            Character::new(1000, 1000, 0, 0, 0, Vec3::splat(6.0), Team::Enemy),
+            DragonBehavior::default(),
+            DragonActCues::default(),
+            DragonSteerPlan::default(),
+            Transform::from_translation(dragon_pos),
+            GlobalTransform::from_translation(dragon_pos),
+            Position(dragon_pos),
+            Rotation::IDENTITY,
+        ));
+
+        // 物理と FxAssets の初期化を数フレーム待つ。
+        for _ in 0..5 {
+            app.update();
+        }
+
+        // 実際のゲーム（gameplay/mod.rs）と同じ順序でシステムを回す。
+        // app.update() は time_system が Time<()> を実時間で上書きするため、
+        // システムを直接実行し Time<()> を手動で進める。
+        let mut saw_combat_state = false;
+        for _ in 0..900 {
+            app.world_mut()
+                .resource_mut::<Time<()>>()
+                .advance_by(std::time::Duration::from_millis(16));
+            let _ = app.world_mut().run_system_once(update_dragon_behavior);
+            let _ = app.world_mut().run_system_once(update_dragon_stagger);
+            let _ = app.world_mut().run_system_once(plan_dragon_steering);
+            let _ = app.world_mut().run_system_once(apply_dragon_steering);
+            app.world_mut()
+                .run_system_once(spawn_dragon_attacks)
+                .expect("spawn_dragon_attacks failed");
+            let _ = app.world_mut().run_system_once(update_dragon_lunge);
+            let _ = app.world_mut().run_system_once(update_dragon_swoop);
+            let _ = app.world_mut().run_system_once(update_dragon_attacks);
+
+            let in_combat = app
+                .world_mut()
+                .query_filtered::<&DragonBehavior, With<Dragon>>()
+                .single(app.world())
+                .is_ok_and(|behavior| {
+                    !matches!(behavior.state, DragonBehaviorState::Idle)
+                });
+            saw_combat_state |= in_combat;
+        }
+
+        let world = app.world_mut();
+
+        // 1) ドラゴンがプレイヤーへ近づいた（水平距離が縮んでいる）。
+        let dragon_pos = {
+            let mut query = world.query_filtered::<&Transform, With<Dragon>>();
+            query.single(world).unwrap().translation
+        };
+        let horizontal = Vec2::new(
+            dragon_pos.x - player_pos.x,
+            dragon_pos.z - player_pos.z,
+        )
+        .length();
+        assert!(
+            horizontal < 10.0,
+            "ドラゴンがプレイヤーへ近づいていない: dist={horizontal}, pos={dragon_pos:?}"
+        );
+
+        // 2) 戦闘状態（テレグラフ/攻撃/硬直/怯み）に一度は入った。
+        assert!(
+            saw_combat_state,
+            "ドラゴンが一度も攻撃態勢に入らなかった"
+        );
+
+        // 3) プレイヤーがダメージを受けた。
+        //    damage_detection（HP反映）はこのテストでは回さないため、
+        //    damage_detection_total が蓄積したまま残る。
+        let player_damage = {
+            let mut query = world.query_filtered::<&Character, With<Player>>();
+            query.single(world).unwrap().damage_detection_total
+        };
+        assert!(
+            player_damage > 0,
+            "ドラゴンの攻撃がプレイヤーに一度も当たっていない"
+        );
     }
 }

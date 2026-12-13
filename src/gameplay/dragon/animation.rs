@@ -77,7 +77,7 @@ fn dragon_animation_node(
         DragonBehaviorState::Telegraph(_) => animations.telegraph,
         DragonBehaviorState::Attack(act) => match act {
             DragonAct::Breath => animations.breath,
-            DragonAct::Charge => animations.charge,
+            DragonAct::Charge | DragonAct::Bite | DragonAct::Swoop => animations.charge,
             DragonAct::TailSweep => animations.tail_sweep,
             // Idle/Telegraph/Stagger/Recover が Attack に来ることは
             // 現状の behavior では無いが、来ても破綻しないようにする。

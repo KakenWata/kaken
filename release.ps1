@@ -5,14 +5,17 @@
 #   .\release.ps1 -Bump major     # major を上げる (1.3.5 -> 2.0.0)
 #   .\release.ps1 -Bump none      # バージョン据え置きでリリース
 #   .\release.ps1 -SkipBuild      # ビルドしない (既存exeをそのままリリース)
-#   .\release.ps1 -SkipRelease    # gh release を作らない (コミット+タグ+pushのみ)
 #   .\release.ps1 -SkipCommit     # gitコミット/タグ/push を作らない
 #   .\release.ps1 -SkipPush       # push しない (ローカルのコミット+タグのみ)
+#
+# GitHub Release は .github/workflows/release.yml が v* タグの push を
+# 検知して自動作成する（kaken-windows-vX.Y.Z.zip を添付）。
+# かつては末尾で `gh release create` していたが、CIと二重になる上、
+# gh が PATH に無い環境では失敗していたため廃止した。
 param(
     [ValidateSet('patch', 'minor', 'major', 'none')]
     [string]$Bump = 'patch',
     [switch]$SkipBuild,
-    [switch]$SkipRelease,
     [switch]$SkipCommit,
     [switch]$SkipPush
 )
@@ -103,11 +106,13 @@ if (-not $SkipCommit) {
 }
 
 # --- 4. GitHub Release ----------------------------------------------------
-if (-not $SkipRelease) {
-    Write-Host "[release] gh release create $tag ..." -ForegroundColor Cyan
-    gh release create $tag $exe --title "kaken $tag" --notes "Release $tag"
-    if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
-    Write-Host "[release] done: $tag" -ForegroundColor Green
+# release.yml (GitHub Actions) が v* タグ push で自動作成するため、
+# ここでは何もしない。-SkipPush 時はリモートにタグが無いので CI は走らず、
+# Release も作られない（その場合は手動で gh release create すること）。
+if ($SkipPush) {
+    Write-Host "[release] push をスキップしたため GitHub Release は作られません" -ForegroundColor DarkGray
+    Write-Host "[release] 後で push するか: gh release create $tag $exe --title `"kaken $tag`"" -ForegroundColor DarkGray
 } else {
-    Write-Host "[release] skip gh release" -ForegroundColor DarkGray
+    Write-Host "[release] GitHub Release は Actions が自動作成します (release.yml)" -ForegroundColor DarkGray
 }
+Write-Host "[release] done: $tag" -ForegroundColor Green

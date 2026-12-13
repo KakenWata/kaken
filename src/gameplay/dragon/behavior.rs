@@ -1,16 +1,17 @@
 use super::{
-    AttackPattern, DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState,
-    STAGGER_CHANCE, STAGGER_COOLDOWN, STAGGER_DURATION,
+    AttackPattern, BITE_SELECT_RANGE, DragonAct, DragonActCues, DragonBehavior,
+    DragonBehaviorState, STAGGER_CHANCE, STAGGER_COOLDOWN, STAGGER_DURATION,
 };
-use crate::gameplay::{Character, Dragon, PauseMenuState};
+use crate::gameplay::{Character, Dragon, PauseMenuState, Player};
 use bevy::prelude::*;
 use rand::Rng;
 
 pub fn update_dragon_behavior(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
+    player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
-        (&mut DragonBehavior, &Character, &mut super::DragonActCues),
+        (&Transform, &mut DragonBehavior, &Character, &mut super::DragonActCues),
         With<Dragon>,
     >,
 ) {
@@ -18,7 +19,9 @@ pub fn update_dragon_behavior(
         return;
     }
 
-    for (mut behavior, character, mut cues) in dragon_query.iter_mut() {
+    let player_position = player_query.single().ok().map(|t| t.translation());
+
+    for (transform, mut behavior, character, mut cues) in dragon_query.iter_mut() {
         let dt = time.delta_secs();
 
         if behavior.cooldown_timer > 0.0 {
@@ -37,8 +40,18 @@ pub fn update_dragon_behavior(
         match behavior.state {
             super::DragonBehaviorState::Idle => {
                 if behavior.cooldown_timer <= 0.0 {
-                    if let Some((pattern, act)) = select_attack_pattern(&behavior)
-                        .map(|(pattern, act)| (pattern.clone(), act))
+                    // 高さを含めるとドラゴン原点（足元より約9.5m上）との
+                    // 3D距離が常に Bite の選択範囲を超えてしまうため、
+                    // 足元同士の水平距離で判定する。
+                    let distance_to_player = player_position.map(|player| {
+                        let delta = transform.translation - player;
+                        Vec2::new(delta.x, delta.z).length()
+                    });
+                    if let Some((pattern, act)) = select_attack_pattern(
+                        &behavior,
+                        distance_to_player,
+                    )
+                    .map(|(pattern, act)| (pattern.clone(), act))
                     {
                         if cfg!(debug_assertions) {
                             info!(
@@ -143,6 +156,9 @@ pub fn update_dragon_stagger(
         commands
             .entity(entity)
             .remove::<super::attack::DragonLunge>();
+        commands
+            .entity(entity)
+            .remove::<super::attack::DragonSwoop>();
 
         info!("[Dragon] staggered by hit (hp={})", character.hp);
     }
@@ -170,11 +186,24 @@ pub(crate) fn cooldown_scale(phase: u32) -> f32 {
     }
 }
 
-fn attack_weights(phase: u32) -> [f32; 3] {
+/// 重み: [Breath, Charge, TailSweep, Bite, Swoop]。
+/// Bite は近距離限定のため、距離が `BITE_SELECT_RANGE` を超えるか
+/// プレイヤーが取れない場合は重み 0（選択肢から外れる）。
+/// Swoop は距離を詰める汎用の接近技として全フェーズで一定の重みを持つ。
+fn attack_weights(phase: u32, bite_allowed: bool) -> [f32; 5] {
+    let bite = if bite_allowed {
+        match phase {
+            1 => 0.15,
+            2 => 0.25,
+            _ => 0.34,
+        }
+    } else {
+        0.0
+    };
     match phase {
-        1 => [0.60, 0.25, 0.15],
-        2 => [0.45, 0.30, 0.25],
-        _ => [0.35, 0.30, 0.35],
+        1 => [0.40, 0.17, 0.16, bite, 0.14],
+        2 => [0.31, 0.16, 0.15, bite, 0.20],
+        _ => [0.26, 0.14, 0.14, bite, 0.25],
     }
 }
 
@@ -182,18 +211,24 @@ fn act_of(pattern: &AttackPattern) -> DragonAct {
     match pattern.name {
         "Charge" => DragonAct::Charge,
         "TailSweep" => DragonAct::TailSweep,
+        "Bite" => DragonAct::Bite,
+        "Swoop" => DragonAct::Swoop,
         _ => DragonAct::Breath,
     }
 }
 
 pub(crate) fn select_attack_pattern(
     behavior: &DragonBehavior,
+    distance_to_player: Option<f32>,
 ) -> Option<(&AttackPattern, DragonAct)> {
     if behavior.attack_patterns.is_empty() {
         return None;
     }
 
-    let weights = attack_weights(behavior.phase);
+    let bite_allowed = distance_to_player
+        .map(|distance| distance <= BITE_SELECT_RANGE)
+        .unwrap_or(false);
+    let weights = attack_weights(behavior.phase, bite_allowed);
     let total: f32 = weights.iter().sum();
     let mut roll = rand::thread_rng().gen_range(0.0..total.max(f32::EPSILON));
 
@@ -222,6 +257,8 @@ pub(crate) fn get_pattern_by_act(
             .attack_patterns
             .iter()
             .find(|p| p.name == "TailSweep"),
+        DragonAct::Bite => behavior.attack_patterns.iter().find(|p| p.name == "Bite"),
+        DragonAct::Swoop => behavior.attack_patterns.iter().find(|p| p.name == "Swoop"),
         _ => None,
     }
 }

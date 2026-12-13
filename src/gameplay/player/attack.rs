@@ -1,7 +1,9 @@
 use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
 use crate::gameplay::GameplayEntity;
 use crate::gameplay::character::Character;
-use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
+use crate::gameplay::character::damage::{
+    AttackHits, Team, ZoneFacing, apply_zone_damage,
+};
 use crate::gameplay::combat::{CombatState, GuardLevel};
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
@@ -29,6 +31,9 @@ pub const SWORD_ATTACK_DURATION: f32 = 0.3;
 
 /// 近接攻撃ゾーンのヒット半径（剣の位置を中心とする）。
 pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
+/// 近接攻撃が命中する正面コーンの半角（ラジアン）。
+/// これを超えて背後・真横にいる敵には当たらない（向きを変えれば届く）。
+pub const SWORD_ATTACK_FACING_ANGLE: f32 = 1.1;
 /// 近接ゾーン（と剣メッシュ）をプレイヤーの前方に配置する距離。
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
 pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
@@ -287,12 +292,18 @@ pub fn update_homing_swords(
         // 剣の位置の届く範囲にいる敵にダメージ。
         // 剣ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
         let damage = homing.damage;
+        let target = homing.target;
+        // 追尾剣は「狙った対象にだけ」ダメージを与える。
+        // 狙っていない敵（ドラゴンの巨大なヒットボックスに
+        // 剣の経路がかかった場合など）には当たらない。
         apply_zone_damage(
             &mut homing.hit,
             position,
             HOMING_SWORD_HIT_RADIUS,
             damage,
             Team::Player,
+            None,
+            Some(target),
             &mut characters,
         );
 
@@ -387,6 +398,11 @@ pub fn handle_normal_attack(
 }
 
 /// 剣を前方へ振って敵に当て、振り終わりに手元へ戻す。
+///
+/// 剣の見た目は「手のボーンの子」でありながら、攻撃中はワールド空間の
+/// 斬撃アーク（ダメージゾーンと同じ軌道）へ変換してローカル姿勢を書き込む。
+/// これによりアニメーションクリップ無しでも「持ったまま大きく振り抜く」
+/// 動きになる。終了時はローカル姿勢を恒等へ戻して手の位置に復帰する。
 pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
@@ -397,6 +413,7 @@ pub fn update_sword_attacks(
             &mut Transform,
             &mut SwordAttack,
             &super::weapon::HeldSword,
+            &ChildOf,
         ),
         Without<HomingSword>,
     >,
@@ -408,6 +425,7 @@ pub fn update_sword_attacks(
             Without<super::weapon::HeldSword>,
         ),
     >,
+    hand_globals: Query<&GlobalTransform>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
 ) {
     // ポーズメニュー中はゲームワールド時間が止まる（[B3]）：
@@ -417,15 +435,21 @@ pub fn update_sword_attacks(
         return;
     }
 
-    for (entity, mut transform, mut attack, held_sword) in attack_query.iter_mut() {
+    for (entity, mut transform, mut attack, held_sword, child_of) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
 
         let progress = attack.timer.fraction();
         let is_swinging = progress <= SWORD_ATTACK_RETURN_START;
 
-        let zone_center = if let Ok(player_transform) = player_query.get(held_sword.player) {
+        let mut zone_center = transform.translation;
+        let mut world_rotation = Quat::IDENTITY;
+        let mut has_pose = false;
+
+        if let Ok(player_transform) = player_query.get(held_sword.player) {
             let local_offset = sword_attack_offset(progress);
-            let center = player_transform.translation + player_transform.rotation * local_offset;
+            let mut center =
+                player_transform.translation + player_transform.rotation * local_offset;
+
             let swing_progress = (progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0);
             let swing_angle = if is_swinging {
                 (swing_progress - 0.5) * super::weapon::SWORD_SWING_ANGLE * 2.0
@@ -435,28 +459,69 @@ pub fn update_sword_attacks(
                     .clamp(0.0, 1.0);
                 (1.0 - return_progress) * (super::weapon::SWORD_SWING_ANGLE * 0.5)
             };
-            transform.rotation = Quat::from_rotation_y(swing_angle);
-            center
-        } else {
-            transform.translation
-        };
+            world_rotation = player_transform.rotation * Quat::from_rotation_y(swing_angle);
+
+            // 復帰フェーズは固定の手位置ではなく実際の手のワールド位置へ
+            // ブレンドし、終了時のスナップを目立たなくする。
+            if progress > SWORD_ATTACK_RETURN_START {
+                if let Ok(hand_global) = hand_globals.get(child_of.parent()) {
+                    let return_progress = ((progress - SWORD_ATTACK_RETURN_START)
+                        / (1.0 - SWORD_ATTACK_RETURN_START))
+                        .clamp(0.0, 1.0);
+                    center = center.lerp(hand_global.translation(), return_progress);
+                }
+            }
+
+            zone_center = center;
+            has_pose = true;
+        }
+
+        // ワールド空間の目標姿勢を手ボーンのローカルへ変換して書き込む。
+        // ボーンの向きに依存しないので、どんなリグでも同じ斬撃が見える。
+        if has_pose {
+            if let Ok(hand_global) = hand_globals.get(child_of.parent()) {
+                let desired = Mat4::from_scale_rotation_translation(
+                    Vec3::ONE,
+                    world_rotation,
+                    zone_center,
+                );
+                let local = hand_global.to_matrix().inverse() * desired;
+                let (scale, rotation, translation) = local.to_scale_rotation_translation();
+                transform.translation = translation;
+                transform.rotation = rotation;
+                transform.scale = scale;
+            }
+        }
 
         // 斬りつけ中に剣の周囲へいる敵全員に、それぞれ一度だけダメージを与える。
+        // 正面コーン外の敵は対象外（向きを変えれば当てられる）。
         if is_swinging {
             let damage = attack.damage;
+            let facing = player_query.get(held_sword.player).ok().map(|player_transform| {
+                ZoneFacing {
+                    origin: player_transform.translation,
+                    forward: player_transform.rotation * Vec3::NEG_Z,
+                    max_angle: SWORD_ATTACK_FACING_ANGLE,
+                }
+            });
             apply_zone_damage(
                 &mut attack.hit,
                 zone_center,
                 SWORD_ATTACK_RADIUS,
                 damage,
                 Team::Player,
+                facing,
+                None,
                 &mut characters,
             );
         }
 
         if attack.timer.is_finished() {
             commands.entity(entity).remove::<SwordAttack>();
+            // ローカル姿勢を恒等へ戻し、剣を手の位置へ復帰させる。
+            transform.translation = Vec3::ZERO;
             transform.rotation = Quat::IDENTITY;
+            transform.scale = Vec3::ONE;
 
             // 戦闘状態をIdleにリセットする。
             if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
@@ -471,6 +536,7 @@ pub fn update_sword_attacks(
 #[cfg(test)]
 mod sword_attack_tests {
     use super::*;
+    use crate::gameplay::PauseMenuState;
 
     #[test]
     fn sword_sweeps_across_the_front_and_returns_to_the_hand() {
@@ -485,6 +551,88 @@ mod sword_attack_tests {
         assert!(middle.z < start.z);
         assert!(middle.z < end.z);
         assert_eq!(hand, Vec3::new(0.45, SWORD_ATTACK_HEIGHT_OFFSET, -0.2));
+    }
+
+    /// 持ったまま振る剣攻撃：斬撃ゾーンはプレイヤー正面の弧にあり、
+    /// 正面の敵にだけダメージが入ることをECSごと検証する。
+    #[test]
+    fn sword_attack_hits_only_enemies_inside_the_front_arc() {
+        let mut app = App::new();
+        app.init_resource::<Time<()>>()
+            .insert_resource(PauseMenuState::default())
+            .add_systems(Update, update_sword_attacks);
+
+        // プレイヤー：回転なし＝正面は -Z。
+        let player = app
+            .world_mut()
+            .spawn((
+                crate::gameplay::Player,
+                Transform::from_xyz(0.0, 0.0, 0.0),
+                GlobalTransform::from_xyz(0.0, 0.0, 0.0),
+            ))
+            .id();
+
+        // 手のボーン相当（剣の親）。ワールド位置はプレイヤー前方の腰あたり。
+        let hand = app
+            .world_mut()
+            .spawn(GlobalTransform::from_xyz(0.0, 1.0, -0.4))
+            .id();
+
+        // 振り途中（進行度0.4＝スイング中央）の剣エンティティ。
+        app.world_mut().spawn((
+            SwordAttack {
+                timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
+                damage: 10,
+                hit: AttackHits {
+                    targets: Vec::new(),
+                },
+            },
+            super::super::weapon::HeldSword { player },
+            ChildOf(hand),
+            Transform::default(),
+            GlobalTransform::default(),
+        ));
+
+        // 敵3体：正面（ヒットするはず）、斜め後ろ（半径内だが正面コーン外）、
+        // 真後ろ（半径内だが正面と逆）。
+        // ゾーン中心は進行度0.4でおよそ (0, 1.0, -1.9)、半径 2.5。
+        let front = app
+            .world_mut()
+            .spawn((
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Enemy),
+                GlobalTransform::from_xyz(0.0, 1.0, -1.9),
+            ))
+            .id();
+        let side = app
+            .world_mut()
+            .spawn((
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Enemy),
+                GlobalTransform::from_xyz(2.0, 1.0, 0.5),
+            ))
+            .id();
+        let behind = app
+            .world_mut()
+            .spawn((
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Enemy),
+                GlobalTransform::from_xyz(0.0, 1.0, 0.5),
+            ))
+            .id();
+
+        // タイマーを進行度0.4（スイング中央）まで進めて1フレーム実行。
+        app.world_mut()
+            .resource_mut::<Time<()>>()
+            .advance_by(std::time::Duration::from_secs_f32(0.12));
+        app.update();
+
+        let damage_of = |app: &App, entity: Entity| {
+            app.world()
+                .get::<Character>(entity)
+                .unwrap()
+                .damage_detection_total
+        };
+        assert_eq!(damage_of(&app, front), 10);
+        assert_eq!(damage_of(&app, side), 0);
+        assert_eq!(damage_of(&app, behind), 0);
     }
 }
 

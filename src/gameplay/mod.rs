@@ -203,6 +203,23 @@ impl Plugin for GameplayPlugin {
                     scene::spawn_dragon_after_elevator_arrival
                         .run_if(in_state(AppState::InGame))
                         .before(dragon::update_dragon_behavior),
+                    // ドラゴン戦テスト：専用アリーナ（床＋壁）を生成する。
+                    scene::setup_dragon_test_arena
+                        .run_if(in_state(AppState::InGame))
+                        .run_if(resource_exists::<combat_selftest::DragonArenaTest>)
+                        .before(scene::spawn_dragon_after_elevator_arrival),
+                    // ドラゴン戦テスト：エレベーター到着扱いにして即出現させる。
+                    scene::dragon_test_prepare_elevator
+                        .run_if(in_state(AppState::InGame))
+                        .run_if(resource_exists::<combat_selftest::DragonArenaTest>),
+                    // ドラゴン戦テスト：ドラゴン出現後にプレイヤーをアリーナへ置く。
+                    scene::place_player_for_dragon_test
+                        .run_if(in_state(AppState::InGame))
+                        .run_if(resource_exists::<combat_selftest::DragonArenaTest>),
+                    // ドラゴン戦テスト：足元オフセット実測用のデバッグログ。
+                    scene::dragon_test_log_dragon_feet
+                        .run_if(in_state(AppState::InGame))
+                        .run_if(resource_exists::<combat_selftest::DragonArenaTest>),
                     dragon::update_dragon_behavior.run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_stagger
                         .run_if(in_state(AppState::InGame))
@@ -219,6 +236,9 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::update_dragon_behavior),
                     dragon::attack::update_dragon_lunge
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::attack::spawn_dragon_attacks),
+                    dragon::attack::update_dragon_swoop
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::attack::spawn_dragon_attacks),
                     dragon::attack::update_dragon_attacks
@@ -443,6 +463,20 @@ impl Plugin for GameplayPlugin {
             );
 
             app.insert_resource(selftest);
+
+            app.insert_resource(bevy::winit::WinitSettings {
+                focused_mode: bevy::winit::UpdateMode::Continuous,
+                unfocused_mode: bevy::winit::UpdateMode::Continuous,
+            });
+        }
+
+        // ドラゴン戦テスト：プレイヤーが実際に遊べる検証モード。
+        // 自動化はせず、アリーナにドラゴンを即出現させて
+        // プレイヤーをその近くへ置くだけ。
+        if combat_selftest::dragon_test_enabled() {
+            info!("dragon_test: enabled - spawning the dragon on the arena immediately");
+
+            app.insert_resource(combat_selftest::DragonArenaTest::default());
 
             app.insert_resource(bevy::winit::WinitSettings {
                 focused_mode: bevy::winit::UpdateMode::Continuous,

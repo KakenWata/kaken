@@ -8,6 +8,30 @@ use bevy::render::render_resource::Face;
 const DRAGON_SPAWN_OFFSET_FROM_ELEVATOR: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
 const SELFTEST_DRAGON_POSITION: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
 
+/// ドラゴン戦テスト（`KAKEN_DRAGON_TEST`）専用アリーナの中心。
+/// マップとは無関係の場所に、当たり判定付きの平らな床と外周の壁を
+/// 生成し、ドラゴンとプレイヤーはその中で戦う。
+const DRAGON_TEST_ARENA_CENTER: Vec3 = Vec3::new(0.0, 0.0, -2000.0);
+/// アリーナ床の半幅（床は一辺 2*HALF の正方形）。
+const DRAGON_TEST_ARENA_HALF: f32 = 40.0;
+/// 床の厚さ（上面が `DRAGON_TEST_ARENA_CENTER.y` に来る）。
+const DRAGON_TEST_FLOOR_THICKNESS: f32 = 2.0;
+/// 外周の壁の高さと厚さ。
+const DRAGON_TEST_WALL_HEIGHT: f32 = 8.0;
+const DRAGON_TEST_WALL_THICKNESS: f32 = 2.0;
+
+/// ドラゴン戦テスト用アリーナでのドラゴン出現位置。
+/// 原点は足元より `DRAGON_FEET_OFFSET` 上にある（attack.rs 参照）。
+/// 中央より少し -Z 側に置き、プレイヤーは +Z 側へ配置される。
+fn dragon_test_dragon_position() -> Vec3 {
+    DRAGON_TEST_ARENA_CENTER
+        + Vec3::new(
+            0.0,
+            super::dragon::attack::dragon_feet_offset(),
+            -8.0,
+        )
+}
+
 /// ドラゴンのスポーン先となる闘技場メッシュの名前（部分一致）。
 const ARENA_SPAWN_NAME: &str = "stone_arena31";
 
@@ -214,7 +238,7 @@ fn arena_spawn_origin(
     // DRAGON_FEET_OFFSET だけ上にある（attack.rs の説明を参照）。
     Some(Vec3::new(
         (min.x + max.x) * 0.5,
-        max.y + super::dragon::attack::DRAGON_FEET_OFFSET,
+        max.y + super::dragon::attack::dragon_feet_offset(),
         (min.z + max.z) * 0.5,
     ))
 }
@@ -226,6 +250,8 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     time: Res<Time>,
     elevator: Res<super::elevator::ElevatorState>,
     mut encounter: ResMut<DragonEncounterSpawn>,
+    // ドラゴン戦テスト（KAKEN_DRAGON_TEST）では専用アリーナへ出す。
+    arena_test: Option<Res<super::combat_selftest::DragonArenaTest>>,
     named_query: Query<(Entity, &Name)>,
     children_query: Query<&Children>,
     mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
@@ -239,19 +265,25 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         return;
     }
 
-    let arena_position = arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
+    let position = if arena_test.is_some() {
+        // テストモード：マップのアリーナを探さず、専用アリーナへ即出す。
+        Some(dragon_test_dragon_position())
+    } else {
+        let arena_position =
+            arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
 
-    let position = arena_position.or_else(|| {
-        // マップ未読込などでアリーナが見つからない場合は少し待ち、
-        // それでも駄目なら従来のエレベータ地点へフォールバックする。
-        encounter.wait_elapsed += time.delta_secs();
-        if encounter.wait_elapsed < encounter.fallback_delay {
-            return None;
-        }
-        elevator
-            .destination
-            .map(|destination| destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR)
-    });
+        arena_position.or_else(|| {
+            // マップ未読込などでアリーナが見つからない場合は少し待ち、
+            // それでも駄目なら従来のエレベータ地点へフォールバックする。
+            encounter.wait_elapsed += time.delta_secs();
+            if encounter.wait_elapsed < encounter.fallback_delay {
+                return None;
+            }
+            elevator
+                .destination
+                .map(|destination| destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR)
+        })
+    };
 
     let Some(position) = position else {
         return;
@@ -269,6 +301,230 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     ) {
         super::sound::play_dragon_roar(assets, settings, audio);
     }
+}
+
+/// ドラゴン戦テスト（`KAKEN_DRAGON_TEST`）用：
+/// エレベーターを「到着済み」にして、ドラゴンをアリーナへ即出現させる。
+/// 通常フローではプレイヤーがエレベーターでアリーナへ上がるまで
+/// ドラゴンは出ないが、テストでは待たずに戦闘を始められる。
+pub fn dragon_test_prepare_elevator(
+    mut elevator: ResMut<super::elevator::ElevatorState>,
+    encounter: Res<DragonEncounterSpawn>,
+) {
+    if encounter.spawned {
+        return;
+    }
+    elevator.phase = Some(super::elevator::ElevatorPhase::Arrived);
+}
+
+/// ドラゴン戦テスト用：マップとは無関係の専用アリーナを一度だけ生成する。
+/// 当たり判定付きの平らな床（上面が `DRAGON_TEST_ARENA_CENTER.y`）と、
+/// 外周を囲む高さ `DRAGON_TEST_WALL_HEIGHT` の壁4枚。
+/// プレイヤーもドラゴンもこの中だけで戦い、端から落ちない。
+pub fn setup_dragon_test_arena(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut test: ResMut<super::combat_selftest::DragonArenaTest>,
+) {
+    if test.arena_spawned {
+        return;
+    }
+    test.arena_spawned = true;
+
+    let center = DRAGON_TEST_ARENA_CENTER;
+    let floor_center_y = center.y - DRAGON_TEST_FLOOR_THICKNESS * 0.5;
+    let wall_center_y = center.y + DRAGON_TEST_WALL_HEIGHT * 0.5;
+
+    // 床：上面が center.y に来る厚さ DRAGON_TEST_FLOOR_THICKNESS の板。
+    commands.spawn((
+        GameplayEntity,
+        Name::new("dragon_test_arena_floor"),
+        Mesh3d(meshes.add(Cuboid::new(
+            DRAGON_TEST_ARENA_HALF * 2.0,
+            DRAGON_TEST_FLOOR_THICKNESS,
+            DRAGON_TEST_ARENA_HALF * 2.0,
+        ))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgb(0.32, 0.42, 0.30),
+            ..default()
+        })),
+        Transform::from_xyz(center.x, floor_center_y, center.z),
+        GlobalTransform::from_xyz(center.x, floor_center_y, center.z),
+        // 物理側の Position/Rotation は Transform とは別管理。
+        // Static ボディでも明示しないと原点に置かれてしまう。
+        Position(Vec3::new(center.x, floor_center_y, center.z)),
+        Rotation::IDENTITY,
+        RigidBody::Static,
+        // Collider::cuboid は全長を取る（内部で0.5倍）。
+        // 床は 80x2x80、上面が center.y=0 になる。
+        Collider::cuboid(
+            DRAGON_TEST_ARENA_HALF * 2.0,
+            DRAGON_TEST_FLOOR_THICKNESS,
+            DRAGON_TEST_ARENA_HALF * 2.0,
+        ),
+    ));
+
+    // 外周の壁4枚（Z方向2枚・X方向2枚）。
+    let wall_z_size = Vec3::new(
+        DRAGON_TEST_ARENA_HALF * 2.0 + DRAGON_TEST_WALL_THICKNESS * 2.0,
+        DRAGON_TEST_WALL_HEIGHT,
+        DRAGON_TEST_WALL_THICKNESS,
+    );
+    let wall_x_size = Vec3::new(
+        DRAGON_TEST_WALL_THICKNESS,
+        DRAGON_TEST_WALL_HEIGHT,
+        DRAGON_TEST_ARENA_HALF * 2.0,
+    );
+    let wall_specs = [
+        (
+            Vec3::new(center.x, wall_center_y, center.z - DRAGON_TEST_ARENA_HALF),
+            wall_z_size,
+        ),
+        (
+            Vec3::new(center.x, wall_center_y, center.z + DRAGON_TEST_ARENA_HALF),
+            wall_z_size,
+        ),
+        (
+            Vec3::new(center.x - DRAGON_TEST_ARENA_HALF, wall_center_y, center.z),
+            wall_x_size,
+        ),
+        (
+            Vec3::new(center.x + DRAGON_TEST_ARENA_HALF, wall_center_y, center.z),
+            wall_x_size,
+        ),
+    ];
+    for (translation, size) in wall_specs {
+        commands.spawn((
+            GameplayEntity,
+            Name::new("dragon_test_arena_wall"),
+            Mesh3d(meshes.add(Cuboid::new(size.x, size.y, size.z))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.45, 0.35, 0.25),
+                ..default()
+            })),
+            Transform::from_translation(translation),
+            GlobalTransform::from_translation(translation),
+            Position(translation),
+            Rotation::IDENTITY,
+            RigidBody::Static,
+            Collider::cuboid(size.x, size.y, size.z),
+        ));
+    }
+
+    info!("[DragonTest] Arena spawned at {center:?}");
+}
+
+/// ドラゴン戦テスト用：ドラゴン出現後、プレイヤーをアリーナの床へ
+/// ドラゴンの近くへ一度だけ移動させ、ドラゴンの方を向かせる。
+/// 床の高さはドラゴン原点（足元+DRAGON_FEET_OFFSET）から逆算するため、
+/// マップの実形状が読み込まれてからでないと配置できない。
+pub fn place_player_for_dragon_test(
+    mut test: ResMut<super::combat_selftest::DragonArenaTest>,
+    dragon_query: Query<&Transform, (With<Dragon>, Without<Player>)>,
+    mut player_query: Query<
+        (
+            &mut Transform,
+            &mut Position,
+            &mut LinearVelocity,
+            &mut LookAngles,
+            Option<&mut super::player::PlayerRecoveryCheckpoint>,
+            Option<&PlayerColliderInitialized>,
+        ),
+        With<Player>,
+    >,
+) {
+    if test.player_placed {
+        return;
+    }
+    let Ok(dragon_transform) = dragon_query.single() else {
+        return;
+    };
+    let dragon_pos = dragon_transform.translation;
+
+    // ドラゴン足元の床から10m離れた水平位置へ置き、ドラゴンの方を向かせる。
+    // Position はカプセルの中心なので、床上面 + 半高 + わずかな隙間に置く
+    // （床にめり込んだ状態でスポーンすると抜け落ちる）。
+    let floor_y = dragon_pos.y - super::dragon::attack::dragon_feet_offset();
+    let feet_pos = Vec3::new(dragon_pos.x, floor_y, dragon_pos.z + 10.0);
+    let to_dragon = Vec3::new(dragon_pos.x - feet_pos.x, 0.0, dragon_pos.z - feet_pos.z);
+    // LookAngles/rotation の forward は -Z 基準：
+    // yaw = atan2(-dir.x, -dir.z) で目的方向を向く。
+    let yaw = if to_dragon.length_squared() > 1e-4 {
+        (-to_dragon.x).atan2(-to_dragon.z)
+    } else {
+        0.0
+    };
+
+    for (mut transform, mut position, mut velocity, mut look, checkpoint, collider_info) in
+        player_query.iter_mut()
+    {
+        let half_height = collider_info
+            .map(|info| info.half_height)
+            .unwrap_or(crate::gameplay::PLAYER_COLLIDER_HALF_HEIGHT);
+        let target = feet_pos + Vec3::Y * (half_height + 0.05);
+        transform.translation = target;
+        transform.rotation = Quat::from_rotation_y(yaw);
+        // GlobalTransform は TransformSystems::Propagate が
+        // 次フレームにワールド座標へ伝播する。
+        position.0 = target;
+        *velocity = LinearVelocity::ZERO;
+        look.yaw = yaw;
+        look.pitch = 0.0;
+        if let Some(mut checkpoint) = checkpoint {
+            checkpoint.position = target;
+        }
+    }
+    test.player_placed = true;
+    info!("[DragonTest] Player placed at feet_pos={feet_pos:?} facing the dragon");
+}
+
+/// ドラゴン戦テスト用デバッグ：ドラゴンの子孫ノード（ボーン）の
+/// 最も低いワールドYを1秒ごとにログ出力する。
+/// `DRAGON_FEET_OFFSET`（足元までの距離）の実測調整用。
+/// 最初の15サンプルだけ出す。
+pub fn dragon_test_log_dragon_feet(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut timer: Local<f32>,
+    mut count: Local<u8>,
+    dragon_query: Query<Entity, (With<Dragon>, Without<Player>)>,
+    children_query: Query<&Children>,
+    transform_query: Query<&GlobalTransform>,
+) {
+    if pause_menu.open || *count >= 15 {
+        return;
+    }
+    *timer += time.delta_secs();
+    if *timer < 1.0 {
+        return;
+    }
+    *timer = 0.0;
+    *count += 1;
+
+    let Ok(dragon) = dragon_query.single() else {
+        return;
+    };
+    // ドラゴン自身と全子孫の GlobalTransform を走査する。
+    let mut min_y = f32::MAX;
+    let mut origin_y = f32::NAN;
+    let mut stack = vec![dragon];
+    while let Some(entity) = stack.pop() {
+        if let Ok(global) = transform_query.get(entity) {
+            let y = global.translation().y;
+            if entity == dragon {
+                origin_y = y;
+            }
+            min_y = min_y.min(y);
+        }
+        if let Ok(children) = children_query.get(entity) {
+            stack.extend(children.iter());
+        }
+    }
+    info!(
+        "[DragonTest] feet probe: origin_y={origin_y:.3} lowest_node_y={min_y:.3} (sample {})",
+        *count
+    );
 }
 
 /// スカイドームをカメラ位置に追従させる。
@@ -791,7 +1047,104 @@ mod tests {
         let dragon_transform = world.get::<Transform>(dragon_entities[0]).unwrap();
         assert_eq!(
             dragon_transform.translation,
-            Vec3::new(50.0, 30.5, -80.0)
+            Vec3::new(
+                50.0,
+                21.0 + super::dragon::attack::dragon_feet_offset(),
+                -80.0
+            )
+        );
+    }
+
+    /// ドラゴン戦テスト（KAKEN_DRAGON_TEST）：エレベーターが強制到着扱いに
+    /// なり、ドラゴン出現後にプレイヤーがアリーナの床へ置かれること。
+    #[test]
+    fn dragon_test_mode_places_player_near_the_dragon() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin::default())
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(PauseMenuState::default())
+            .init_resource::<super::elevator::ElevatorState>()
+            .init_resource::<DragonEncounterSpawn>()
+            .insert_resource(super::combat_selftest::DragonArenaTest::default())
+            .add_systems(
+                Update,
+                (
+                    setup_dragon_test_arena,
+                    dragon_test_prepare_elevator,
+                    place_player_for_dragon_test,
+                ),
+            );
+
+        // エレベーターが「到着済み」に強制される（ドラゴン即出現のトリガー）。
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<super::elevator::ElevatorState>()
+                .phase,
+            Some(super::elevator::ElevatorPhase::Arrived)
+        );
+
+        // 専用アリーナ（床＋壁）が一度だけ生成される。
+        {
+            let world = app.world_mut();
+            let floor_count = world
+                .query_filtered::<Entity, With<Name>>()
+                .iter(world)
+                .filter(|entity| {
+                    world
+                        .get::<Name>(*entity)
+                        .is_some_and(|name| name.as_str() == "dragon_test_arena_floor")
+                })
+                .count();
+            assert_eq!(floor_count, 1);
+        }
+
+        // テストアリーナのドラゴン出現位置とプレイヤーを配置。
+        app.world_mut()
+            .spawn((Dragon, Transform::from_translation(dragon_test_dragon_position())));
+        app.world_mut().spawn((
+            Player,
+            Transform::from_xyz(0.0, -7.98, 5.0),
+            Position(Vec3::new(0.0, -7.98, 5.0)),
+            LinearVelocity::ZERO,
+            LookAngles {
+                yaw: 0.0,
+                pitch: 0.0,
+            },
+            super::player::PlayerRecoveryCheckpoint {
+                position: Vec3::ZERO,
+            },
+        ));
+
+        app.update();
+
+        let world = app.world_mut();
+        // プレイヤーはドラゴン足元の床（y=0）から10m、ドラゴンの方（-Z）を向く。
+        // Position はカプセル中心なので床 + 半高(0.546) + 0.05 の高さに置かれる。
+        let player_transform = {
+            let mut query = world.query_filtered::<&Transform, With<Player>>();
+            *query.single(world).unwrap()
+        };
+        assert_eq!(
+            player_transform.translation,
+            Vec3::new(
+                0.0,
+                crate::gameplay::PLAYER_COLLIDER_HALF_HEIGHT + 0.05,
+                -1998.0
+            )
+        );
+        let look = {
+            let mut query = world.query_filtered::<&LookAngles, With<Player>>();
+            let look = query.single(world).unwrap();
+            (look.yaw, look.pitch)
+        };
+        assert_eq!(look, (0.0, 0.0));
+        assert!(
+            app.world()
+                .resource::<super::combat_selftest::DragonArenaTest>()
+                .player_placed
         );
     }
 }
