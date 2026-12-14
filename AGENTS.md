@@ -45,20 +45,24 @@ src/
     video.rs            # タイトル動画
 assets/                 # GLB・wav・フォント・テクスチャ（mainMap.glbはGit管理外）
 tmp_anim/               # Mixamo FBX→GLB変換作業場（convert_all.py 等）
-documents/              # DEV_PLAN.md, TEST.md（テスト仕様）
-docs/maintenance/       # 監査・保守ドキュメント（このファイル群）
+docs/                   # 開発計画・テスト仕様・WBS・保守ドキュメント
 ```
 
 ## ビルド・テスト
 
 ```powershell
+.\dev.ps1                  # dev-release でビルド＆起動（普段使い・差分1〜2分）
+.\dev.ps1 -DragonTest      # ドラゴン戦テストモード（専用アリーナ）
+.\dev.ps1 -Release         # ビルド確認→リリースまで自動
 cargo check --all-targets   # コンパイル確認（高速）
-cargo test                  # ユニット+統合テスト（106件）
-cargo build --release       # リリースビルド（thin LTO + incremental、差分約7分）
-cargo run                   # 実行（debug, opt-level=1）
+cargo test                  # ユニット+統合テスト（139件）
+cargo build --release       # リリース確認用（thin LTO + incremental、差分約7分）
+cargo run                   # 実行（dev, opt-level=1）
+.\release.ps1               # バージョンbump→maxperfビルド→タグ→push
 ```
 
 - `[profile.dev] opt-level = 1`、依存は `opt-level = 3`（起動を速くする設定）
+- `[profile.dev-release]` は `dev.ps1` 用の高速リリース（release継承 + LTO無し + cgu=256 + opt-level=2）。差分1〜2分
 - `[profile.release]` は開発用に `lto="thin"` / `codegen-units=16` / `incremental=true`（差分約7分）。リリース物は `[profile.maxperf]`（fat LTO + cgu=1、release.ps1 が使用）
 - `inspector` feature（デフォルト無効）で bevy-inspector-egui が有効。使うときは `--features inspector`。リリースは `release.ps1` が `--no-default-features` でビルド
 
@@ -91,7 +95,7 @@ cargo run                   # 実行（debug, opt-level=1）
 
 - **既存UX・ゲームバランスを壊さない**。新演出は個別ON/OFF可能に。
 - **既存機能を勝手に削除しない**。デッドコード削除時は呼び出し経路をgrepで確認。
-- `cargo test` 全件成功を維持（現在106件）。`Documents/TEST.md` にテスト仕様あり。
+- `cargo test` 全件成功を維持（現在139件）。`docs/test.md` にテスト仕様あり。
 - 警告を増やさない。dead_code警告が出たら `docs/maintenance/unused-code.md` の判断基準に従う。
 - `git` 管理: 作業前に `git status` でユーザーの既存変更を確認・保護。
 
@@ -106,12 +110,14 @@ cargo run                   # 実行（debug, opt-level=1）
 
 ## ドキュメント管理
 
-- `Documents/DEV_PLAN.md` — 開発計画・フェーズ
-- `Documents/TEST.md` — テスト仕様・既知失敗の記録
+- `docs/dev-plan.md` — 開発計画・フェーズ・バックログ
+- `docs/test.md` — テスト仕様・デバッグ環境変数・性能実測
+- `docs/wbs.md` — 作業分解構成（WBS）
 - `docs/maintenance/project-audit.md` — 監査結果・完成度
 - `docs/maintenance/unused-code.md` — 未使用コード調査
 - `docs/maintenance/performance.md` — ビルド/実行性能
 - `docs/maintenance/known-issues.md` — バグ・未解決問題
 - `docs/maintenance/feature-roadmap.md` — 今後の機能計画
+- `docs/maintenance/resume-progress.md` — 作業再開メモ
 
 状態マーカー: `[ ]` 未調査 / `[ ]` 調査済み / `[ ]` 修正予定 / `[ ]` 作業中 / `[x]` 修正済み / `[!]` 要判断・外部素材待ち

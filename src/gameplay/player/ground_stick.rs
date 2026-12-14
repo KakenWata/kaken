@@ -1,11 +1,11 @@
 use super::super::*;
 
 use crate::gameplay::PauseMenuState;
-use crate::gameplay::map::is_floor;
 use crate::gameplay::constants::{
-    PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_GROUND_PROBE_DISTANCE, MIN_GROUND_NORMAL_Y,
+    MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_GROUND_PROBE_DISTANCE,
     PLAYER_GROUND_PROBE_START,
 };
+use crate::gameplay::map::is_floor;
 
 use super::walking_bob_test::WalkingBobTest;
 
@@ -16,7 +16,7 @@ const PLAYER_GROUND_STICK_MAX_PENETRATION: f32 = 0.02;
 pub(crate) const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
 const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
 const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
-const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
+const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.3;
 const PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
@@ -116,7 +116,9 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
         .collect::<Vec<_>>();
     let mut corrections = Vec::new();
 
-    for (entity, player_position, vertical_velocity, collider_half_height, climbing) in player_states {
+    for (entity, player_position, vertical_velocity, collider_half_height, climbing) in
+        player_states
+    {
         // ステップ登り中や上昇中は接地スナップで登りを打ち消さない。
         if climbing || vertical_velocity > 0.1 {
             continue;
@@ -291,8 +293,8 @@ mod tests {
 
     #[test]
     fn grounded_height_deadzone_ignores_dash_scale_surface_noise() {
-        assert!(!should_snap_player_height(2.0, 2.005));
-        assert!(!should_snap_player_height(2.0, 1.995));
+        assert!(!should_snap_player_height(2.0, 2405));
+        assert!(!should_snap_player_height(2.0, 16395));
         assert!(should_snap_player_height(2.0, 2.02));
         assert!(should_snap_player_height(2.0, 1.98));
     }

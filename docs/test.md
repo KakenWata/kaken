@@ -1,176 +1,141 @@
 # テストのやり方と結果
 
-最終更新: 2026-12-11（`cargo test` 実測）
-
 ## 実行方法
 
 ```powershell
-# 全テスト（ユニット＋ヘッドレス統合テスト）
-cargo test
-
-# モジュール名で絞り込み
-cargo test gameplay::combat::tests
-cargo test menu::settings::persistence::tests
-cargo test gameplay::elevator::tests
-
-# 特定のテストだけ（完全名 + --exact）
+cargo test                                          # 全部
+cargo test gameplay::combat::tests                  # モジュールで絞る
 cargo test gameplay::elevator::tests::elevator_completes_all_route_phases -- --exact
-
-# ログも表示
-cargo test -- --nocapture
-
-# テスト名一覧
-cargo test -- --list
+cargo test -- --nocapture                           # ログ付き
+cargo test -- --list                                # テスト名一覧
 ```
 
-このプロジェクトは単一バイナリクレート。テストは `#[cfg(test)] mod tests` で各モジュールに同居。
+単一バイナリクレートで、テストは各モジュール末尾の `#[cfg(test)] mod tests` に置く。
 
-## 現在の結果（2026-12-11 実行）
+## 現在の結果
 
-**106 passed / 0 failed / 0 ignored**（2.43s）
+**139 passed / 0 failed**（2026-12-14 時点）
 
-全テスト成功。過去に失敗していた `gameplay::ik` のテストは
-`PLAYER_VISUAL_CENTER_OFFSET_Y` の意図的オフセットを考慮する形に修正済み
-（`docs/maintenance/known-issues.md` 参照）。
+## ドラゴン戦のテスト
 
-## テストモジュール一覧（README準拠）
+### ユニット・統合テスト
 
-| モジュール | 確認内容 | 実行コマンド |
+| テスト | 場所 | 見ているもの |
 |---|---|---|
-| `gameplay::combat::tests` | ガード段階と軽減率 | `cargo test gameplay::combat::tests` |
-| `gameplay::character::damage::tests` | ダメージ、パリィ、最小ヒット範囲 | `cargo test gameplay::character::damage::tests` |
-| `gameplay::player::skill::tests` | クールダウン、範囲攻撃の重複命中防止 | `cargo test gameplay::player::skill::tests` |
-| `gameplay::scene::tests` | ゲームシーン生成とプレイヤー・ボスの初期値 | `cargo test gameplay::scene::tests` |
-| `gameplay::map::tests` | 地形デバッグ色、移動床コライダー分類 | `cargo test gameplay::map::tests` |
-| `gameplay::elevator::tests` | 起動、全移動段階、輸送、一時停止、リセット | `cargo test gameplay::elevator::tests` |
-| `menu::loading::tests` | 必須アセット待機と状態遷移 | `cargo test menu::loading::tests` |
-| `menu::hud::hp::tests` | HP比率とバー幅 | `cargo test menu::hud::hp::tests` |
-| `menu::hud::skill::tests` | スキルHUDのアセット順 | `cargo test menu::hud::skill::tests` |
-| `menu::settings::persistence::tests` | 設定保存、復元、破損データ処理 | `cargo test menu::settings::persistence::tests` |
+| `dragon_battle_on_flat_ground` | `dragon/attack.rs` | 平らな床＋物理ありのECSで実際のシステムを回し、ドラゴンが近づく・攻撃状態に入る・プレイヤーにダメージが入ることを確認 |
+| `swoop_flies_up_lands_and_damages` | `dragon/attack.rs` | Swoop が弧を描いて飛び、着地で範囲ダメージが出ること |
+| `dragon_steers_toward_player_over_flat_ground` | `dragon/steering.rs` | 床コライダー上でプレイヤー方向へ実際に移動すること |
+| `ice_volley_shards_march_toward_the_target` | `fx/ice_volley.rs` | 氷片の着弾点が目標方向へ順に分散すること |
+| `ice_volley_aims_at_a_dragon_inside_the_aim_cone` | `player/skill.rs` | 照準コーン内のドラゴンだけを狙うこと |
+| `zone_damage_only_hits_the_locked_target` ほか | `character/damage.rs` | `only_target` / `ZoneFacing` の対象限定・正面コーン判定 |
+| `sword_attack_hits_only_enemies_inside_the_front_arc` | `player/attack.rs` | 通常攻撃が正面の敵にだけ当たること |
+| `target_marker_shows_only_when_the_dragon_is_aimed_at` | `player/target_marker.rs` | ターゲティングマーカーが照準時だけ出ること |
+| `dragon_test_mode_places_player_near_the_dragon` | `scene.rs` | テストモードでエレベーター強制到着・プレイヤー転送が効くこと |
+
+### 実機で遊べるテストモード
+
+```powershell
+$env:KAKEN_DRAGON_TEST = "1"     # または "player"
+cargo run --release
+```
+
+`(0, 0, -2000)` に専用アリーナ（80×80m の床＋高さ8mの壁）を生成し、
+エレベーターをスキップしてドラゴンをスポーン、プレイヤーを足元から10mの位置へ転送する。
+カメラ・移動・剣・スキル・ガードは通常通り使える。
 
 ## ウィンドウを使った確認（自動テスト外）
 
-実アセット＋実ウィンドウでゲームフローを確認するセルフテスト。別途起動が必要。
-
 ```powershell
-# ボス撃破ルート
-$env:KAKEN_COMBAT_SELFTEST = "1"; cargo run
-
-# プレイヤー敗北ルート
-$env:KAKEN_COMBAT_SELFTEST = "player"; cargo run
-
-# 無効化して通常起動に戻す
+$env:KAKEN_COMBAT_SELFTEST = "1"; cargo run       # ボス撃破ルート
+$env:KAKEN_COMBAT_SELFTEST = "player"; cargo run  # プレイヤー敗北ルート
 Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 ```
 
-## その他のデバッグ用環境変数
+## デバッグ用の環境変数
 
 | 変数 | 効果 |
 |---|---|
-| `KAKEN_DEBUG_MOVE=1` | 移動デバッグログ |
-| `KAKEN_DEBUG_STEP_UP=1` | 段差昇降デバッグログ |
-| `KAKEN_ANIMATION_TEST` | アニメーションテストモード |
-| `KAKEN_WALK_BOB_TEST=1` | 歩行ボブ計測 |
-| `KAKEN_WALK_BOB_DIRECTION` | ボブ計測の方向指定 |
-
-## 補足
-
-- `cargo test` は dev プロファイル（`opt-level=1`、依存は `opt-level=3`）でビルドされる
-- テストは Bevy `App` をヘッドレスで起動する統合テストを含む（`gameplay::elevator::tests` 等）
+| `KAKEN_DRAGON_TEST` | ドラゴン戦テストモード（専用アリーナ） |
+| `KAKEN_DRAGON_FEET_OFFSET` | ドラゴンの足元オフセット上書き（既定 0.05） |
+| `KAKEN_COMBAT_SELFTEST` | ボス撃破/敗北ルートのセルフテスト |
+| `KAKEN_DEBUG_MOVE` / `KAKEN_DEBUG_STEP_UP` | 移動・段差のデバッグログ |
+| `KAKEN_ANIMATION_TEST` | アニメーションテストモード（メニュー自動スキップ） |
+| `KAKEN_WALK_BOB_TEST` / `KAKEN_WALK_BOB_DIRECTION` | 歩行ボブ計測 |
+| `KAKEN_NO_VSYNC` | PresentMode::Immediate（FPS計測用） |
+| `KAKEN_FPS_LOG` | `[Perf] fps=` をログ出力 |
 
 ## ビルド時間の計測記録
 
-2026-12-11 計測。`cargo build`（dev プロファイル、依存フルビルド時）。
+2026-12-11 計測。dev プロファイルのフルビルド。
 
-| リンカ | ビルド時間 | 備考 |
+| リンカ | 時間 | 備考 |
 |---|---|---|
-| rust-lld（`.cargo/config.toml` 設定） | **15m42s** | 採用 |
-| MSVC link.exe（既定） | 20m25s | 約23%遅い |
+| rust-lld（`.cargo/config.toml`） | 15m42s | 採用 |
+| MSVC link.exe | 20m25s | 約23%遅い |
 
-- lld の方が約4分43秒速いため `linker = "rust-lld.exe"` を維持
-- 差分ビルド（kaken本体のみ再コンパイル）: lld で約15〜35秒
-- プロファイル設定は `docs/maintenance/performance.md` 参照
-  （release=thin LTO速い版 / maxperf=fat LTO最高速版）
-- `inspector` feature はデフォルト無効。使うときは `--features inspector`
-- `bevy` は `default-features=false`（2d/3d/ui のみ）。音声は bevy_kira_audio に一本化し bevy_audio を除外済み
-- `.cargo/config.toml` の `rustc-wrapper = "sccache"` で依存コンパイルをキャッシュ（要 `cargo install sccache`）
+差分ビルド（kaken本体のみ）は lld で約15〜35秒。
+
+プロファイルは3系統ある（`Cargo.toml` 参照）:
+
+| プロファイル | 用途 | 設定 | 目安 |
+|---|---|---|---|
+| `dev` | `cargo run` / `cargo test` | opt-level=1、依存は3 | 最速コンパイル |
+| `dev-release` | `dev.ps1` | release継承 + LTO無し + cgu=256 + opt-level=2 | 差分1〜2分 |
+| `release` | `cargo build --release` | thin LTO + cgu=16 + incremental | 差分約7分 |
+| `maxperf` | `release.ps1` | fat LTO + cgu=1 | 約17〜19分 |
+
+`dev.ps1` の使い方:
+
+```powershell
+.\dev.ps1                    # dev-release でビルドして起動
+.\dev.ps1 -DragonTest        # ドラゴン戦テストモード
+.\dev.ps1 -BuildOnly         # ビルドのみ
+.\dev.ps1 -Dev               # dev プロファイルで起動
+.\dev.ps1 -Release           # ビルド確認後にリリースまで自動
+```
 
 ## 実行時パフォーマンス実測（2026-12-12）
 
-`cargo build --release`（thin LTO）で計測。`KAKEN_ANIMATION_TEST=1` でメニューをスキップして
-InGameへ自動遷移。計測地点はスポーン直後の静止状態（Idleアニメ強制、ドラゴン未出現の可能性あり。
+`cargo build --release` で計測。`KAKEN_ANIMATION_TEST=1` でメニューをスキップして
+InGameへ自動遷移。計測地点はスポーン直後の静止状態（ドラゴン未出現の可能性あり。
 ドラゴン戦・エレベーター移動中・パーティクル多発時は未計測）。
 
-**環境**: Windows 11 / i5-11400（6C12T）/ RTX 3060 Ti 8GB / RAM 31.8GB
-**設定**: graphics_quality=High（MSAA 4x / 4カスケード / shadow map 2048）、
-bloom/SSAO/DoF/モーションブラー/色収差/ヴィネット全ON（settings.ron 実値）
+環境: Windows 11 / i5-11400 / RTX 3060 Ti 8GB / RAM 31.8GB
+設定: graphics_quality=High、bloom/SSAO/DoF/モーションブラー等すべてON
 
-### 垂直同期あり（通常プレイ、PresentMode=AutoVsync）
+### vsyncあり（通常プレイ）
 
-| 指標 | 値 | 計測方法 |
-|---|---|---|
-| FPS | **60**（1s avg、モニタ60Hz上限） | ゲーム内FPSオーバーレイを画面キャプチャ→OCR |
-| GPU利用率 | **約39.5%**（39-40%で安定） | nvidia-smi 5秒×12サンプル |
-| VRAM | wgpu確保 **515MiB**（システム全体では約2.84GB） | perfオーバーレイ + nvidia-smi |
-| CPU | オーバーレイ表示 約70〜117%（約1コア分） | perfオーバーレイ（sysinfo） |
-| RAM | プロセス **約1.12GB**、システム 18.4/31.8GB | perfオーバーレイ + psutil |
+| 指標 | 値 |
+|---|---|
+| FPS | 60（モニタ上限） |
+| GPU | 約39.5% |
+| VRAM | wgpu確保 515MiB |
+| CPU | 約1コア分 |
+| RAM | プロセス約1.12GB |
 
-### 垂直同期なし（`KAKEN_NO_VSYNC=1`、PresentMode::Immediate）
+### vsyncなし（`KAKEN_NO_VSYNC=1`）
 
-`main.rs` に計測用の環境変数を追加済み（未設定なら従来通りvsync）。
+| 指標 | 値 |
+|---|---|
+| FPS | 122 / 162 / 171 |
+| GPU | 平均約74%（瞬間98%） |
+| CPU | 2〜3コア分 |
 
-| 指標 | 値 | 備考 |
-|---|---|---|
-| FPS | **122 / 162 / 171**（1s avg、3サンプル） | ゲーム内オーバーレイOCR |
-| GPU利用率 | **60〜98%（平均約74%）** | nvidia-smi 5秒×15サンプル。瞬間98%まで到達 |
-| VRAM | 約2.9〜3.0GB（システム全体） | nvidia-smi |
-| CPU | **150〜300%**（6コア中2〜3コア分） | psutilプロセスCPU |
-| RAM | 約1.05〜1.12GB | psutil |
+60FPSキャップならGPU・CPUとも余裕がある。高FPS化するならGPU描画負荷が先に限界になる。
+削減候補は `DOUBLE_SIDED_MAP_MATERIALS`、シャドウカスケード、ポストプロセスの既定値。
 
-### ボトルネック分析
+### 再計測（最適化後）
 
-- **vsync時点では余裕あり**: 60FPSキャップに対しGPUは約4割しか使っていない
-- **vsync解除でGPUが主犯に**: 平均74%・瞬間98%まで上昇しFPSは120〜170へ。
-  この状態ではGPUバウンド気味（CPUは2〜3コアでまだ余裕）
-- つまり「60FPS固定なら何も問題ないが、高リフレッシュレート環境や
-  フレームレート上限開放ではGPUが先に限界に来る」構造
-- 高FPS化したい場合の削減候補は描画負荷側: `DOUBLE_SIDED_MAP_MATERIALS=false` 検証、
-  シャドウカスケード/解像度、ポストプロセス（DoF/MB/SSAO）の既定値見直し
-- CPU側は現状余裕あり（最大でも全コアの半分以下）。レイキャスト削減の効果は限定的と予想
+最適化適用後は dev/release 両ビルドで約60.0fpsに頭打ち。
+`PresentMode::Immediate` がこの環境（リモート/間接ディスプレイ経由の可能性）で
+効いていないと思われ、前回の122〜171fpsは環境要因の差。ローカルモニタ直結での再計測が必要。
 
-### 計測の再現方法
+計測スクリプトは `perf_measure.py` / `perf_measure2.py`（リポジトリ直下）。
 
-```powershell
-# 通常計測（vsync）
-$env:KAKEN_ANIMATION_TEST="1"; .\target\release\kaken.exe
+## 補足
 
-# vsync解除計測
-$env:KAKEN_ANIMATION_TEST="1"; $env:KAKEN_NO_VSYNC="1"; .\target\release\kaken.exe
-```
-
-`perf_measure.py` / `perf_measure2.py`（リポジトリ直下）に自動計測スクリプトあり
-（nvidia-smi + psutil + 画面キャプチャ。FPS値はスクリーンショットのOCRで取得）。
-
-### 再計測（2026-12-12・最適化後）
-
-最適化適用後の release/dev 両ビルドで `KAKEN_NO_VSYNC=1 KAKEN_FPS_LOG=1` を計測。
-`KAKEN_FPS_LOG=1` を `menu/hud/perf.rs` に追加し、0.25秒ごとのFPSをログ出力可能にした
-（`[Perf] fps=X.X`、perf_run2.log で確認可能）。
-
-| 指標 | 値 | 前回比 |
-|---|---|---|
-| FPS | **約60.0で頭打ち** | 前回vsync解除時 122/162/171 → **低下** |
-| GPU利用率 | 平均38.2%（33〜42%） | vsync時 39.5% とほぼ同等 |
-| CPU | 平均約90%（1コア分弱） | 同等 |
-| RAM | 約1.0GB | 同等 |
-
-**FPS頭打ちの分析**: dev ビルド（opt-level=1）でも同じく60.0固定のため、
-ゲームロジックではなく **PresentMode::Immediate が現環境で効いていない**
-（テアリング非対応のディスプレイ/リモートセッション経由の間接ディスプレイで
-vsync相当にフォールバックしている可能性）。前回計測時は122〜171fpsが出ていたため、
-コード側の回帰ではなく環境要因の可能性が高い。ローカルモニタ直結で再計測推奨。
-
-今回の最適化（マテリアルの両面描画スコープ化・エレベーターガイド粒子の
-インプレース化・Transform変更検出抑制・アニメーションホストキャッシュ）は
-フレームあたりのコストを下げるもので、60fpsキャップ環境では数値に出にくい。
-高FPS環境での再計測が本来の効果測定になる。
+- `cargo test` は dev プロファイルでビルドされる
+- テストは Bevy `App` をヘッドレスで起動する統合テストを含む
+- `inspector` feature はデフォルト無効。使うときは `--features inspector`
+- bevy は `default-features=false`。音声は bevy_kira_audio（wav/mp3/ogg）に一本化
+- `.cargo/config.toml` の `rustc-wrapper = "sccache"` で依存コンパイルをキャッシュ
