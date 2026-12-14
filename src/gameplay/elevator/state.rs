@@ -14,6 +14,16 @@ pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 48;
 pub(crate) const GUIDE_PARTICLE_RADIUS: f32 = 0.14;
 pub(crate) const GUIDE_PARTICLE_GROUND_OFFSET: f32 = 0.65;
 pub(crate) const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
+/// ガイド粒子の地面プローブ上端。基準地面高さからこの高さにレイ原点を置き、
+/// それより上の屋根・オーバーハングには当たらないようにする。
+pub(crate) const GUIDE_PROBE_UP: f32 = 1.2;
+/// プローブ下端までの深さ。崖下の地面も拾えるよう深めに取る。
+pub(crate) const GUIDE_PROBE_DOWN: f32 = 8.0;
+/// 「段差を超える」とみなす基準地面からの最大上昇。プレイヤーの
+/// ステップアップ上限（0.6m）に余裕を持たせた値。
+pub(crate) const GUIDE_STEP_OVER_MAX_RISE: f32 = 0.7;
+/// 障害物をよける際の横オフセット量（経路垂直方向、正負で左右）。
+pub(crate) const GUIDE_AVOID_OFFSETS: [f32; 4] = [1.5, -1.5, 3.0, -3.0];
 // GLBエレベーターコライダーの最上部頂点はローカルY=1.0で、Yスケールは
 // 0.101197585のため、乗り場の天面はトランスポート原点から約0.1012m上にある。
 // コライダーの下部スカート/シャフト形状とは分けて扱う。

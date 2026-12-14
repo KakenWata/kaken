@@ -1,10 +1,113 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
+use crate::gameplay::player::ground_stick::is_player_walkable_surface;
 use crate::gameplay::ray_debug;
-use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
+use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState, Player};
 
 use super::state::*;
+
+/// ガイド粒子1点分の地面プローブ結果。
+enum GuideGroundProbe {
+    /// コライダーに一切当たらなかった（地面なし・テスト環境など）。
+    Miss,
+    /// 歩行可能な面が見つからなかった、または段差上限を超える天面だった。
+    Blocked,
+    /// 採用できる歩行面の高さ。
+    Surface(f32),
+}
+
+/// 指定XZの列について、基準地面高さ `baseline_y` 付近の歩行可能な面を探す。
+///
+/// レイは `baseline_y + GUIDE_PROBE_UP` から下向きに飛ばすため、
+/// その上にある屋根・オーバーハングの天面には当たらず、
+/// 橋や建物の下にある地面を正しく拾える。
+fn probe_guide_ground(
+    spatial_query: &SpatialQuery,
+    names: &Query<&Name>,
+    filter: &SpatialQueryFilter,
+    x: f32,
+    z: f32,
+    baseline_y: f32,
+) -> GuideGroundProbe {
+    let origin = Vec3::new(x, baseline_y + GUIDE_PROBE_UP, z);
+    let Some(hit) = ray_debug::cast_ray_predicate(
+        spatial_query,
+        origin,
+        Dir3::NEG_Y,
+        GUIDE_PROBE_UP + GUIDE_PROBE_DOWN,
+        true,
+        filter,
+        &|entity| names.get(entity).is_ok_and(is_player_walkable_surface),
+    ) else {
+        return GuideGroundProbe::Miss;
+    };
+
+    // 上向きでない面（壁・下面）は歩行面ではない。
+    if hit.normal.y < MIN_GROUND_NORMAL_Y {
+        return GuideGroundProbe::Blocked;
+    }
+
+    let surface_y = origin.y - hit.distance;
+    // 基準地面から登れない高さの天面（ビルの屋根など）は障害物として扱う。
+    // 段差上限以内の天面は「超える」対象なのでそのまま採用する。
+    if surface_y - baseline_y > GUIDE_STEP_OVER_MAX_RISE {
+        return GuideGroundProbe::Blocked;
+    }
+
+    GuideGroundProbe::Surface(surface_y)
+}
+
+/// パス点1つ分の粒子位置を決める。
+/// 歩行面が取れればそこへ、障害物で塞がれていれば経路垂直方向へ
+/// よけた位置を探し、それでも駄目なら `None`（粒子を出さない）。
+/// コライダー自体が無い場合は従来通り補間位置にフォールバックする。
+fn guide_particle_position(
+    spatial_query: &SpatialQuery,
+    names: &Query<&Name>,
+    filter: &SpatialQueryFilter,
+    point: &Vec3,
+    baseline_y: f32,
+    perp: Vec2,
+) -> Option<Vec3> {
+    match probe_guide_ground(
+        spatial_query,
+        names,
+        filter,
+        point.x,
+        point.z,
+        baseline_y,
+    ) {
+        GuideGroundProbe::Surface(surface_y) => Some(Vec3::new(
+            point.x,
+            surface_y + GUIDE_PARTICLE_GROUND_OFFSET,
+            point.z,
+        )),
+        GuideGroundProbe::Miss => {
+            Some(*point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
+        }
+        GuideGroundProbe::Blocked => {
+            for &offset in &GUIDE_AVOID_OFFSETS {
+                let candidate = Vec2::new(point.x, point.z) + perp * offset;
+                if let GuideGroundProbe::Surface(surface_y) = probe_guide_ground(
+                    spatial_query,
+                    names,
+                    filter,
+                    candidate.x,
+                    candidate.y,
+                    baseline_y,
+                ) {
+                    return Some(Vec3::new(
+                        candidate.x,
+                        surface_y + GUIDE_PARTICLE_GROUND_OFFSET,
+                        candidate.y,
+                    ));
+                }
+            }
+            None
+        }
+    }
+}
 
 pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) -> Vec<Vec3> {
     let start = Vec2::new(player_position.x, player_position.z);
@@ -45,10 +148,11 @@ pub(crate) fn update_elevator_guide(
         Without<Player>,
     >,
     spatial_query: SpatialQuery,
+    names: Query<&Name>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     // プレイヤーがほぼ静止している間はパスも粒子位置も変わらないため、
-    // レイキャスト（最大48本/フレーム）と行列更新をまるごと省略する。
+    // 地面プローブ（レイキャスト）と行列更新をまるごと省略する。
     mut last_player_position: Local<Option<Vec3>>,
 ) {
     if pause_menu.open {
@@ -123,22 +227,44 @@ pub(crate) fn update_elevator_guide(
 
     let path_points = guide_path_points(player_position, elevator_start);
 
+    // パスの進行方向に垂直なベクトル。障害物をよける際の左右判定に使う。
+    let path_direction = Vec2::new(
+        elevator_start.x - player_position.x,
+        elevator_start.z - player_position.z,
+    );
+    let perp = if path_direction.length_squared() > 1e-6 {
+        let dir = path_direction.normalize();
+        Vec2::new(-dir.y, dir.x)
+    } else {
+        Vec2::X
+    };
+
+    // 各パス点の基準地面高さ。パスの高さ補間（プレイヤー中心→
+    // エレベーター天面）から、両端それぞれの「足元／天面」の
+    // 高さへ補正したものを lerp で求める。
+    let player_ground_y = player_position.y - PLAYER_HALF_HEIGHT;
+    let elevator_ground_y = elevator_start.y + PLATFORM_TOP_OFFSET;
+    let point_count = path_points.len();
+
     // 既存粒子をインプレースで更新し、パスの増減分だけ spawn/despawn する。
     // 従来は毎フレーム全粒子（最大48個）を despawn→respawn しており、
     // エンティティ生成・破棄のチャーンが非常に大きかった。
     let mut particle_iter = particles.iter_mut();
-    for point in &path_points {
-        let ray_origin = *point + Vec3::Y * 40.0;
-        let base_position = ray_debug::cast_ray(
+    for (index, point) in path_points.iter().enumerate() {
+        let progress = (index + 1) as f32 / point_count as f32;
+        let baseline_y = player_ground_y.lerp(elevator_ground_y, progress);
+        let Some(base_position) = guide_particle_position(
             &spatial_query,
-            ray_origin,
-            Dir3::NEG_Y,
-            80.0,
-            true,
+            &names,
             &filter,
-        )
-        .map(|hit| ray_origin - Vec3::Y * hit.distance + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
-        .unwrap_or(*point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET);
+            point,
+            baseline_y,
+            perp,
+        ) else {
+            // 障害物をよけられなかった点は粒子を出さない
+            // （誤った位置に誘導するより消す方が安全）。
+            continue;
+        };
 
         if let Some((_, mut transform, _)) = particle_iter.next() {
             // 値が変わる時だけ書き込み、Transform 伝播を抑える。

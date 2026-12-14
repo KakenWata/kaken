@@ -1,0 +1,8 @@
+{
+  "name": "kaken",
+  "engine": "generic",
+  "launch": { "cmd": "./target/dev-release/kaken.exe" },
+  "log": { "stdout": false },
+  "window": "kaken",
+  "sourceRoots": ["src"]
+}

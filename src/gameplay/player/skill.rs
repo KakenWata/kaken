@@ -21,7 +21,7 @@ pub const ICE_WAVE_START_DISTANCE: f32 = 4.0;
 pub const ICE_WAVE_SPACING: f32 = 1.6;
 /// 視線の左右どちらかへずらす距離[ m ]。毎回同じ量。
 /// 0.0 = ずらしなし（全ての氷が照準の直線上に一直線に並ぶ）。
-pub const ICE_WAVE_LATERAL_OFFSET: f32 = 0.0;
+pub const ICE_WAVE_LATERAL_OFFSET: f32 = 1.2;
 /// 小さい氷のダメージ・判定半径・見た目スケール。
 pub const ICE_WAVE_SMALL_DAMAGE: i32 = 8;
 pub const ICE_WAVE_SMALL_RADIUS: f32 = 1.6;
@@ -189,7 +189,8 @@ pub fn act_player_skill(
 
             // 氷の波：発動時の視線を高さ無視で水平にした直線に沿って、
             // 地面へ3Dの氷を出す。小さい氷を ICE_WAVE_COUNT 個、
-            // 最後に大きな氷を1つ出す（全て照準の直線上）。
+            // 最後に大きな氷を1つ出す。小さい氷は左右へ交互に
+            // ICE_WAVE_LATERAL_OFFSET ずらし、大きな氷は中央に出す。
             // 最初の氷は 4m 先なので自分には出ない。
             // 実際の出現は IceWaveVolley が手前から順に
             // ICE_WAVE_SPAWN_INTERVAL 間隔で1つずつ行う。
@@ -251,6 +252,12 @@ pub fn act_player_skill(
         // ============================================================
         // スキル状態を処理
         // ============================================================
+        // 詠唱中は水平速度を毎フレーム止める。
+        // player_move は Binding 中に停止するため、発動フレームで
+        // player_move が act_player_skill より後に走ると速度が
+        // 再加算され、その残存速度が詠唱中ずっと残ってしまう
+        // （キーを離しても旧移動方向へ滑り続けるバグ）。
+        hold_skill_cast_velocity(&mut velocity, character_data.skill_condition.skill_index);
         match character_data.skill_condition.skill_index {
             Some(1) => {
                 // スキルA：追尾する氷の剣
@@ -330,6 +337,15 @@ pub(crate) fn homing_sword_target(
         }
     }
     best.map(|(_, entity)| entity).unwrap_or(player_entity)
+}
+
+/// 詠唱中（スキル再生中）は水平速度をゼロに保つ。
+/// 垂直速度はジャンプ用に残す。`skill_index` が `None` の間は何もしない。
+fn hold_skill_cast_velocity(velocity: &mut LinearVelocity, skill_index: Option<usize>) {
+    if skill_index.is_some() {
+        velocity.x = 0.0;
+        velocity.z = 0.0;
+    }
 }
 
 fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
@@ -681,6 +697,29 @@ mod tests {
     }
 
     #[test]
+    fn skill_cast_holds_horizontal_velocity_at_zero() {
+        // 詠唱中は水平速度を毎フレーム止め、キーを離しても
+        // 旧移動方向へ滑り続けないことを確認する。
+        let mut velocity = LinearVelocity(Vec3::new(4.0, -2.0, -3.0));
+        hold_skill_cast_velocity(&mut velocity, Some(1));
+        assert_eq!(velocity.x, 0.0);
+        assert_eq!(velocity.z, 0.0);
+        // 垂直速度（ジャンプ・落下）は残す。
+        assert_eq!(velocity.y, -2.0);
+
+        hold_skill_cast_velocity(&mut velocity, Some(2));
+        assert_eq!(velocity.x, 0.0);
+        assert_eq!(velocity.z, 0.0);
+
+        // スキル未発動・終了後は速度に触れない。
+        velocity.0.x = 5.0;
+        velocity.0.z = -5.0;
+        hold_skill_cast_velocity(&mut velocity, None);
+        assert_eq!(velocity.x, 5.0);
+        assert_eq!(velocity.z, -5.0);
+    }
+
+    #[test]
     fn skill_spawn_transform_uses_physics_position() {
         let physics_position = Vec3::new(4.0, 7.0, -2.0);
         let transform =
@@ -704,12 +743,15 @@ mod tests {
         }
         assert!(slots[0].0 >= 3.0, "最初の氷が自分に近すぎる");
 
-        // 横ずれは無効化されているので全スロット中央(0)。
-        // （ICE_WAVE_LATERAL_OFFSET を戻せば交互配置に戻る）
-        assert!(
-            slots.iter().all(|&(_, side)| side == 0.0),
-            "横にずれた氷が残っている"
-        );
+        // 小さい氷は左右へ交互に同じ距離だけずれ、最後の大きな氷は中央。
+        for index in 0..ICE_WAVE_COUNT {
+            let expected_side = if index % 2 == 0 { -1.0 } else { 1.0 };
+            assert_eq!(
+                slots[index].1, expected_side,
+                "index={index} の左右が交互になっていない"
+            );
+        }
+        assert_eq!(slots[ICE_WAVE_COUNT].1, 0.0, "大きな氷は中央のはず");
     }
 
     #[test]

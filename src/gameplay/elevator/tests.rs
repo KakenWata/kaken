@@ -101,6 +101,94 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
 }
 
 #[test]
+fn elevator_guide_steps_over_crates_and_avoids_tall_walls() {
+    // パーティクルの地面判定：小さい段差は上に乗せ（超える）、
+    // 登れない障害物は横に避ける（よける）ことを検証する。
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::asset::AssetPlugin::default(),
+        PhysicsPlugins::default(),
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<StandardMaterial>()
+    .insert_resource(PauseMenuState::default())
+    .insert_resource(ElevatorState {
+        // 距離15m → パス点は x=5,10,15 の3点になる。
+        start: Some(Vec3::new(15.0, 0.0, 0.0)),
+        phase: Some(ElevatorPhase::Idle),
+        ..default()
+    })
+    .init_resource::<ElevatorGuideState>()
+    .init_resource::<ElevatorDestinationGuideState>()
+    .add_systems(Update, update_elevator_guide);
+
+    // 足元が y=0 になるようプレイヤーは中心高さ=半身高で置く。
+    app.world_mut().spawn((
+        Player,
+        Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0),
+    ));
+
+    // 歩行可能な床（上面 y=0）。
+    app.world_mut().spawn((
+        Name::new("ground"),
+        Transform::from_xyz(7.5, -0.5, 0.0),
+        Collider::cuboid(60.0, 1.0, 60.0),
+    ));
+    // パス点1（x=5）を塞ぐ高さ0.5mの木箱：ステップアップ可能なので
+    // 粒子は箱の上に乗るはず。
+    app.world_mut().spawn((
+        Name::new("crate"),
+        Transform::from_xyz(5.0, 0.25, 0.0),
+        Collider::cuboid(1.5, 0.5, 1.5),
+    ));
+    // パス点2（x=10）を塞ぐ高さ5mの壁：登れないので粒子は
+    // 経路垂直方向（Z軸）へよけるはず。
+    app.world_mut().spawn((
+        Name::new("wall"),
+        Transform::from_xyz(10.0, 2.5, 0.0),
+        Collider::cuboid(2.0, 5.0, 2.0),
+    ));
+
+    app.update();
+
+    let mut positions: Vec<Vec3> = app
+        .world_mut()
+        .query_filtered::<&Transform, With<ElevatorGuideParticle>>()
+        .iter(app.world())
+        .map(|transform| transform.translation)
+        .collect();
+    positions.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
+    assert_eq!(positions.len(), 3, "particles={positions:?}");
+
+    // 木箱の上（地面0 + 箱0.5 + オフセット0.65 = 1.15）に乗る。
+    let on_crate = positions[0];
+    assert!(
+        (on_crate.y - (0.5 + GUIDE_PARTICLE_GROUND_OFFSET)).abs() < 0.01,
+        "crate particle should sit on the crate top: {on_crate:?}"
+    );
+    assert!(on_crate.z.abs() < 0.5, "crate particle should stay centered: {on_crate:?}");
+
+    // 壁をよけてZ方向へ逃げ、地面（y≈0.65）に留まる。
+    let avoided = positions[1];
+    assert!(
+        avoided.z.abs() > 1.0,
+        "wall particle should sidestep the wall: {avoided:?}"
+    );
+    assert!(
+        (avoided.y - GUIDE_PARTICLE_GROUND_OFFSET).abs() < 0.01,
+        "avoided particle should stay on the ground: {avoided:?}"
+    );
+
+    // エレベーター直下の点はそのまま地面に置かれる。
+    let at_elevator = positions[2];
+    assert!(
+        (at_elevator.y - GUIDE_PARTICLE_GROUND_OFFSET).abs() < 0.01,
+        "elevator particle should stay on the ground: {at_elevator:?}"
+    );
+}
+
+#[test]
 fn elevator_guide_is_not_dismissed_before_initialization_completes() {
     // initialize_elevator が走るまでは数フレーム phase が None のまま
     // になり得る（ゲーム開始直後）。ガイドはその隙間を耐えて
