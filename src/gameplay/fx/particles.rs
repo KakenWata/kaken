@@ -29,10 +29,14 @@ pub struct FxAssets {
     pub dust: Handle<EffectAsset>,
     /// パリィ成功時の専用リング（半径方向へ広がる同心円）。
     pub parry_ring: Handle<EffectAsset>,
+    /// ガード中の淡い粒子と被弾ブロックの火花（シアン系）。
+    pub guard: Handle<EffectAsset>,
     /// 着地時のショックウェーブリング（砂煙）。
     pub landing_ring: Handle<EffectAsset>,
     /// メッシュパーティクルの破片バースト（暫定メッシュ使用）。
     pub debris: Handle<EffectAsset>,
+    /// ドラゴン出現時の黒い霧（`DRAGON_SPAWN_FOG_ENABLED` で制御）。
+    pub fog: Handle<EffectAsset>,
     /// ソフトな円形パーティクルテクスチャ（バースト系エフェクト共通）。
     pub soft_particle: Handle<Image>,
     /// リング状パーティクルテクスチャ（ParryRing/LandingRing 共通）。
@@ -60,10 +64,16 @@ pub enum FxKind {
     Dust,
     /// パリィ成功時の専用リング（`fx_parry_effect_enabled` で制御）。
     ParryRing,
+    /// ガードチャージ中のオーラ粒子／ガードで受け止めた時の火花
+    /// （`fx_hit_particles_enabled` で制御）。
+    Guard,
     /// 着地時のショックウェーブリング（`fx_landing_enabled` で制御）。
     LandingRing,
     /// メッシュパーティクルの破片（`fx_mesh_particles_enabled` で制御）。
     Debris,
+    /// ドラゴン出現時の黒い霧（scene.rs の `DRAGON_SPAWN_FOG_ENABLED` で制御）。
+    /// 他のエフェクトより長く残るため `spawn_effect_lifetime` で使う。
+    Fog,
 }
 
 /// 32x32 の放射グラデーション（中心が白く外周が透明）。
@@ -578,6 +588,30 @@ pub fn build_fx_assets(
         0.9,
     ));
 
+    // ガード: 淡いシアンの粒子がゆるやかに立ち上る。
+    // 加算合成で「纏っている」感じを出し、粒子数は控えめにする。
+    let guard = effect_assets.add(burst_effect(
+        "guard",
+        256,
+        20,
+        (0.4, 1.6),
+        (0.4, 0.8),
+        2.5,
+        Vec3::new(0.0, 1.4, 0.0),
+        &[
+            (0.0, Vec4::new(0.95, 1.0, 1.0, 0.9)),
+            (0.4, Vec4::new(0.55, 0.85, 1.0, 0.7)),
+            (1.0, Vec4::new(0.3, 0.55, 0.95, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.12)),
+            (0.6, Vec3::splat(0.08)),
+            (1.0, Vec3::splat(0.03)),
+        ],
+        AlphaMode::Add,
+        0.9,
+    ));
+
     // 着地リング: 土色のリングがゆっくり広がりながら消える砂煙。
     let landing_ring = effect_assets.add(ring_effect(
         "landing_ring",
@@ -597,6 +631,30 @@ pub fn build_fx_assets(
             (0.0, Vec3::splat(0.26)),
             (0.5, Vec3::splat(0.42)),
             (1.0, Vec3::splat(0.58)),
+        ],
+        AlphaMode::Blend,
+        1.0,
+    ));
+
+    // 闇霧: ドラゴン出現時に闘技場へ立ち込める黒い煙。
+    // 通常合成で、ゆっくり這って広がりながら消える。
+    let fog = effect_assets.add(burst_effect(
+        "fog",
+        512,
+        32,
+        (0.3, 1.0),
+        (1.8, 2.8),
+        1.4,
+        Vec3::new(0.0, 0.5, 0.0),
+        &[
+            (0.0, Vec4::new(0.02, 0.02, 0.03, 0.0)),
+            (0.3, Vec4::new(0.03, 0.03, 0.045, 0.6)),
+            (1.0, Vec4::new(0.02, 0.02, 0.03, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.5)),
+            (0.6, Vec3::splat(1.4)),
+            (1.0, Vec3::splat(2.2)),
         ],
         AlphaMode::Blend,
         1.0,
@@ -625,8 +683,10 @@ pub fn build_fx_assets(
         breath,
         dust,
         parry_ring,
+        guard,
         landing_ring,
         debris,
+        fog,
         soft_particle,
         ring_particle,
         debris_shard,
@@ -635,6 +695,18 @@ pub fn build_fx_assets(
 
 /// 指定位置にワンショットエフェクトを1つ発生させる。
 pub fn spawn_effect(commands: &mut Commands, fx: &FxAssets, kind: FxKind, position: Vec3) {
+    spawn_effect_lifetime(commands, fx, kind, position, 1.5);
+}
+
+/// `spawn_effect` の寿命指定版。パーティクル自体の寿命より長い
+/// エンティティ寿命が必要なエフェクト（黒霧など）で使う。
+pub fn spawn_effect_lifetime(
+    commands: &mut Commands,
+    fx: &FxAssets,
+    kind: FxKind,
+    position: Vec3,
+    lifetime_secs: f32,
+) {
     let handle = match kind {
         FxKind::HitIce => &fx.hit_ice,
         FxKind::HitPlayer => &fx.hit_player,
@@ -642,15 +714,17 @@ pub fn spawn_effect(commands: &mut Commands, fx: &FxAssets, kind: FxKind, positi
         FxKind::Breath => &fx.breath,
         FxKind::Dust => &fx.dust,
         FxKind::ParryRing => &fx.parry_ring,
+        FxKind::Guard => &fx.guard,
         FxKind::LandingRing => &fx.landing_ring,
         FxKind::Debris => &fx.debris,
+        FxKind::Fog => &fx.fog,
     };
 
     let entity = commands
         .spawn((
             ParticleEffect::new(handle.clone()),
             Transform::from_translation(position),
-            FxLifetime(Timer::from_seconds(1.5, TimerMode::Once)),
+            FxLifetime(Timer::from_seconds(lifetime_secs, TimerMode::Once)),
         ))
         .id();
 
@@ -744,8 +818,10 @@ mod tests {
             &fx.breath,
             &fx.dust,
             &fx.parry_ring,
+            &fx.guard,
             &fx.landing_ring,
             &fx.debris,
+            &fx.fog,
         ] {
             assert!(app
                 .world()

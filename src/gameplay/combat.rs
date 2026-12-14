@@ -21,7 +21,7 @@ pub enum CombatState {
     CastingSkillB,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GuardLevel {
     None,
     Level1, // ダメージ20%軽減

@@ -36,7 +36,7 @@ use super::ray_debug;
 use super::player::attack::{
     SWORD_ATTACK_RETURN_START, SwordAttack, sword_attack_offset,
 };
-use super::player::skill::{ICE_CONE_RANGE, IceConeAttack};
+use super::player::skill::IceConeAttack;
 use super::player::weapon::HeldSword;
 use super::player::attack::HomingSword;
 use crate::gameplay::LocalPlayer;
@@ -74,11 +74,10 @@ const BARREL_SNAP_RAY_START_HEIGHT: f32 = 2.0;
 /// 床スナップ用レイの最大距離。
 const BARREL_SNAP_RAY_DISTANCE: f32 = 10.0;
 
-/// スポーンさせる木箱の位置（プレイヤースポーン (0,-7.98,5) のすぐ近く）。
-const BARREL_SPAWN_POSITIONS: [Vec3; 3] = [
-    Vec3::new(1.8, -8.3, 7.0),
-    Vec3::new(-1.8, -8.3, 7.0),
-    Vec3::new(0.0, -8.3, 8.5),
+/// スポーンさせる木箱の位置。
+const BARREL_SPAWN_POSITIONS: [Vec3; 2] = [
+    Vec3::new(21.0, -9.0, -70.0),
+    Vec3::new(66.0, -8.0, 56.0),
 ];
 
 // ============================================================================
@@ -377,6 +376,50 @@ impl VisualNode {
 // 攻撃ゾーンとの距離判定 → 破壊
 // ============================================================================
 
+/// このフレームに存在する攻撃ヒットゾーンを
+/// `(中心, 半径, 1ゾーンが破壊できる対象の最大数)` で返す。
+/// 木箱（breakable.rs）と闘技場クリスタル（dragon/crystal.rs）で共用する。
+/// 近接/追尾剣は1個だけ——武器が触れていない近くの対象まで
+/// 巻き込んで壊さないため。氷の範囲攻撃はAoEなので無制限。
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(crate) fn collect_attack_zones(
+    sword_attacks: &Query<(&SwordAttack, &HeldSword), Without<HomingSword>>,
+    homing_swords: &Query<(Entity, &HomingSword)>,
+    homing_positions: &Query<&GlobalTransform, With<HomingSword>>,
+    ice_cones: &Query<(&IceConeAttack, &GlobalTransform)>,
+    player_transforms: &Query<&Transform, With<LocalPlayer>>,
+) -> Vec<(Vec3, f32, usize)> {
+    let mut hits: Vec<(Vec3, f32, usize)> = Vec::with_capacity(8);
+
+    // 近接攻撃：斬りつけ中のゾーン中心を攻撃側と同じ式で再計算する。
+    for (attack, held) in sword_attacks.iter() {
+        let progress = attack.timer.fraction();
+        if progress > SWORD_ATTACK_RETURN_START {
+            continue; // 振り戻し中はヒットしない（attack.rs と同じ条件）
+        }
+        let Ok(player_transform) = player_transforms.get(held.player) else {
+            continue;
+        };
+        let local_offset = sword_attack_offset(progress);
+        let center = player_transform.translation + player_transform.rotation * local_offset;
+        hits.push((center, BARREL_MELEE_CONTACT_RADIUS, 1));
+    }
+
+    // 追尾する氷の剣：剣の現在位置がヒットゾーン。
+    for (entity, _homing) in homing_swords.iter() {
+        if let Ok(transform) = homing_positions.get(entity) {
+            hits.push((transform.translation(), BARREL_HOMING_CONTACT_RADIUS, 1));
+        }
+    }
+
+    // 氷の波：各氷のゾーンが効果時間中ずっと存在する。
+    for (ice, transform) in ice_cones.iter() {
+        hits.push((transform.translation(), ice.radius, usize::MAX));
+    }
+
+    hits
+}
+
 /// 攻撃ゾーン（剣・追尾剣・氷範囲）の中心と半径が木箱に届いたら破壊する。
 ///
 /// 攻撃側のシステムは変更せず、ここで同じ攻撃コンポーネントを読み、
@@ -404,37 +447,13 @@ pub fn detect_breakable_hits(
         return;
     }
 
-    // このフレームに存在するヒットゾーン: (center, radius, 1ゾーンが
-    // 破壊できる木箱の最大数)。近接/追尾剣は1個だけ——剣が触れていない
-    // 近くの木箱まで巻き込んで壊さないため。氷の範囲攻撃はAoEなので無制限。
-    let mut hits: Vec<(Vec3, f32, usize)> = Vec::with_capacity(8);
-
-    // 近接攻撃：斬りつけ中のゾーン中心を攻撃側と同じ式で再計算する。
-    for (attack, held) in &sword_attacks {
-        let progress = attack.timer.fraction();
-        if progress > SWORD_ATTACK_RETURN_START {
-            continue; // 振り戻し中はヒットしない（attack.rs と同じ条件）
-        }
-        let Ok(player_transform) = player_transforms.get(held.player) else {
-            continue;
-        };
-        let local_offset = sword_attack_offset(progress);
-        let center = player_transform.translation + player_transform.rotation * local_offset;
-        hits.push((center, BARREL_MELEE_CONTACT_RADIUS, 1));
-    }
-
-    // 追尾する氷の剣：剣の現在位置がヒットゾーン。
-    for (entity, _homing) in &homing_swords {
-        if let Ok(transform) = homing_positions.get(entity) {
-            hits.push((transform.translation(), BARREL_HOMING_CONTACT_RADIUS, 1));
-        }
-    }
-
-    // 氷の範囲攻撃：効果時間中ずっとゾーンが存在する。
-    for (_ice, transform) in &ice_cones {
-        hits.push((transform.translation(), ICE_CONE_RANGE, usize::MAX));
-    }
-
+    let hits = collect_attack_zones(
+        &sword_attacks,
+        &homing_swords,
+        &homing_positions,
+        &ice_cones,
+        &player_transforms,
+    );
     if hits.is_empty() {
         return;
     }

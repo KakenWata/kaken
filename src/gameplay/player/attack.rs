@@ -1,5 +1,7 @@
 use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
-use crate::gameplay::GameplayEntity;
+use crate::gameplay::fx::particles::{FxAssets, FxKind, spawn_effect};
+use crate::gameplay::dragon::crystal::BreakableCrystal;
+use crate::gameplay::{Dragon, GameplayEntity};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{
     AttackHits, Team, ZoneFacing, apply_zone_damage,
@@ -7,6 +9,7 @@ use crate::gameplay::character::damage::{
 use crate::gameplay::combat::{CombatState, GuardLevel};
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
+use crate::menu::settings::GameSettings;
 use bevy::prelude::*;
 
 // ============================================================================
@@ -43,12 +46,25 @@ pub(crate) const SWORD_ATTACK_RETURN_START: f32 = 0.8;
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 /// ホーミング剣が敵ではなく木箱を優先して狙う距離（対象位置からの半径）。
 pub const HOMING_SWORD_BARREL_PRIORITY_RADIUS: f32 = 3.0;
+/// ロック対象がいない時に剣が飛んでいく「視線の先」の距離。
+pub const HOMING_SWORD_FREE_RANGE: f32 = 15.0;
+/// ホーミング剣がドラゴンを狙う時の照準高さ（ドラゴン原点=足元からのオフセット）。
+/// 胴体中央あたりを指すようにする。
+const HOMING_DRAGON_AIM_HEIGHT: f32 = 5.0;
+/// ホーミング剣がクリスタルを狙う時の照準高さ（底面原点からのオフセット）。
+const HOMING_CRYSTAL_AIM_HEIGHT: f32 = 2.0;
 
 // 剣エンティティはトランスフォーム駆動のヒットゾーン表示であり、物理ボディではない。
 
 #[derive(Component)]
 pub struct HomingSword {
     pub target: Entity,
+
+    /// ロック対象がいない時の飛行終点（ワールド座標）。
+    /// Some の場合はエンティティを追わずこの点へ向かって
+    /// 弧を描かず一直線に飛ぶ（ダメージは `target`＝プレイヤーに
+    /// 限定されるため実質不発）。
+    pub free_flight_target: Option<Vec3>,
 
     /// アニメーションタイマー
     pub timer: Timer,
@@ -120,6 +136,7 @@ pub fn spawn_homing_sword(
     player_transform: &Transform,
     target_entity: Entity,
     sword_index: usize,
+    free_flight_target: Option<Vec3>,
 ) {
     let sword_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset("3d/sword.glb"));
 
@@ -153,6 +170,7 @@ pub fn spawn_homing_sword(
         GlobalTransform::default(),
         HomingSword {
             target: target_entity,
+            free_flight_target,
 
             timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
 
@@ -197,6 +215,8 @@ pub fn update_homing_swords(
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     barrels: Query<(&GlobalTransform, &BreakableBarrel), Without<BreakableLifetime>>,
+    dragon_marker: Query<&Dragon>,
+    crystals: Query<&BreakableCrystal>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -209,34 +229,51 @@ pub fn update_homing_swords(
     for (entity, mut transform, mut homing) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
 
-        // --------------------------------------------------------
-        // ターゲットのトランスフォームを取得
-        // --------------------------------------------------------
+        // ロック対象がいない剣は、発動時に決めた「視線の先」の
+        // 固定点まで一直線に飛ぶ（追尾も木箱優先もホーミングもなし）。
+        let free_flight = homing.free_flight_target.is_some();
+        let target_position = if let Some(point) = homing.free_flight_target {
+            point
+        } else {
+            // --------------------------------------------------------
+            // ターゲットのトランスフォームを取得
+            // --------------------------------------------------------
 
-        let Ok(target_transform) = transform_query.get(homing.target) else {
-            commands.entity(entity).despawn();
-            continue;
-        };
-
-        let mut target_position = target_transform.translation;
-
-        // ホーミング対象の近くに破壊可能な木箱があれば、そちらを優先して狙う。
-        let mut best_barrel: Option<(f32, Vec3)> = None;
-        for (barrel_transform, barrel) in &barrels {
-            if barrel.broken {
+            let Ok(target_transform) = transform_query.get(homing.target) else {
+                commands.entity(entity).despawn();
                 continue;
+            };
+
+            let mut target_position = target_transform.translation;
+
+            // 照準の高さ補正：ドラゴンは原点=足元なので胴体中央へ、
+            // クリスタルは底面原点なので少し上へ狙う。
+            // （そのままだとドラゴンの足元の地面を狙っているように見える）
+            if dragon_marker.get(homing.target).is_ok() {
+                target_position.y += HOMING_DRAGON_AIM_HEIGHT;
+            } else if crystals.get(homing.target).is_ok() {
+                target_position.y += HOMING_CRYSTAL_AIM_HEIGHT;
             }
-            let barrel_position = barrel_transform.translation() + Vec3::Y * 0.5;
-            let distance = barrel_position.distance(target_position);
-            if distance <= HOMING_SWORD_BARREL_PRIORITY_RADIUS
-                && best_barrel.is_none_or(|(best, _)| distance < best)
-            {
-                best_barrel = Some((distance, barrel_position));
+
+            // ホーミング対象の近くに破壊可能な木箱があれば、そちらを優先して狙う。
+            let mut best_barrel: Option<(f32, Vec3)> = None;
+            for (barrel_transform, barrel) in &barrels {
+                if barrel.broken {
+                    continue;
+                }
+                let barrel_position = barrel_transform.translation() + Vec3::Y * 0.5;
+                let distance = barrel_position.distance(target_position);
+                if distance <= HOMING_SWORD_BARREL_PRIORITY_RADIUS
+                    && best_barrel.is_none_or(|(best, _)| distance < best)
+                {
+                    best_barrel = Some((distance, barrel_position));
+                }
             }
-        }
-        if let Some((_, barrel_position)) = best_barrel {
-            target_position = barrel_position;
-        }
+            if let Some((_, barrel_position)) = best_barrel {
+                target_position = barrel_position;
+            }
+            target_position
+        };
 
         // --------------------------------------------------------
         // 進行度：0.0 -> 1.0
@@ -282,11 +319,16 @@ pub fn update_homing_swords(
         let p1 = homing.control_position;
         let p2 = target_position;
 
-        let one_minus_t = 1.0 - progress;
-
-        let position = one_minus_t * one_minus_t * p0
-            + 2.0 * one_minus_t * progress * p1
-            + progress * progress * p2;
+        // 自由飛行（ロックなし）は開始点→目標点の一直線。
+        // ロック時は従来通り二次ベジェで弧を描く。
+        let position = if free_flight {
+            p0.lerp(p2, progress)
+        } else {
+            let one_minus_t = 1.0 - progress;
+            one_minus_t * one_minus_t * p0
+                + 2.0 * one_minus_t * progress * p1
+                + progress * progress * p2
+        };
 
         transform.translation = position;
 
@@ -320,11 +362,14 @@ pub fn update_homing_swords(
         // これにより剣は実際に飛んでいる方向へ回転できる。
         let next_progress = (progress + 0.01).min(1.0);
 
-        let next_one_minus_t = 1.0 - next_progress;
-
-        let next_position = next_one_minus_t * next_one_minus_t * p0
-            + 2.0 * next_one_minus_t * next_progress * p1
-            + next_progress * next_progress * p2;
+        let next_position = if free_flight {
+            p0.lerp(p2, next_progress)
+        } else {
+            let next_one_minus_t = 1.0 - next_progress;
+            next_one_minus_t * next_one_minus_t * p0
+                + 2.0 * next_one_minus_t * next_progress * p1
+                + next_progress * next_progress * p2
+        };
 
         let direction = (next_position - position).normalize_or_zero();
 
@@ -696,6 +741,82 @@ pub fn handle_guard(
 
                 play_sword_guard(&sound_assets, &sound_settings, &audio);
             }
+        }
+    }
+}
+
+// ============================================================================
+// ガードのパーティクル演出
+// ============================================================================
+
+/// ガード中のオーラ粒子を定期的に出すためのタイマー。
+/// `CombatState::Guarding` の間だけプレイヤーに付く。
+#[derive(Component)]
+pub struct GuardFx {
+    timer: Timer,
+    /// 直前フレームのガードレベル。上がった瞬間に成長の衝撃波を出す。
+    last_level: GuardLevel,
+}
+
+/// ガードオーラ粒子を出す間隔[秒]。
+const GUARD_FX_INTERVAL: f32 = 0.35;
+
+/// ガード中は淡い粒子をまとわせ続け、チャージレベルが上がるたびに
+/// 衝撃波エフェクトを出して「溜まっている」ことを分かりやすくする。
+/// パーティクルのON/OFFは `fx_hit_particles_enabled` 設定に従う。
+pub fn update_guard_fx(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    mut query: Query<
+        (Entity, &Character, &Transform, Option<&mut GuardFx>),
+        With<crate::gameplay::Player>,
+    >,
+    fx_assets: Option<Res<FxAssets>>,
+    settings: Res<GameSettings>,
+) {
+    // ゲームワールド時間なのでポーズメニューで止まる（[B3]）。
+    if pause_menu.open {
+        return;
+    }
+    let (Some(fx), true) = (fx_assets, settings.fx_hit_particles_enabled) else {
+        return;
+    };
+
+    for (entity, character, transform, guard_fx) in &mut query {
+        let guarding = character.combat_state == CombatState::Guarding;
+        match (guarding, guard_fx) {
+            (true, None) => {
+                commands.entity(entity).insert(GuardFx {
+                    timer: Timer::from_seconds(GUARD_FX_INTERVAL, TimerMode::Repeating),
+                    last_level: character.guard_level,
+                });
+            }
+            (true, Some(mut fx_state)) => {
+                fx_state.timer.tick(time.delta());
+                if fx_state.timer.just_finished() {
+                    spawn_effect(
+                        &mut commands,
+                        &fx,
+                        FxKind::Guard,
+                        transform.translation + Vec3::Y * 1.2,
+                    );
+                }
+                // チャージレベルアップ：成長を知らせる衝撃波。
+                if character.guard_level > fx_state.last_level {
+                    spawn_effect(
+                        &mut commands,
+                        &fx,
+                        FxKind::Skill,
+                        transform.translation + Vec3::Y * 1.2,
+                    );
+                }
+                fx_state.last_level = character.guard_level;
+            }
+            (false, Some(_)) => {
+                commands.entity(entity).remove::<GuardFx>();
+            }
+            (false, None) => {}
         }
     }
 }

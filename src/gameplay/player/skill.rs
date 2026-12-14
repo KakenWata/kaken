@@ -5,19 +5,39 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_combat_wind_cut, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
-use avian3d::prelude::Position;
+use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 
 // ============================================================================
 // スキル定数
 // ============================================================================
 
-pub const ICE_CONE_DAMAGE: i32 = 25;
+/// Eスキル（氷の波）の各氷が地面に残る時間[秒]。
 pub const ICE_CONE_DURATION: f32 = 1.5;
-pub const ICE_CONE_RANGE: f32 = 4.0;
-/// スキルBで召喚するクリスタルGLBのスケール。
-pub const ICE_CONE_CRYSTAL_SCALE: f32 = 0.4;
-/// スキルBのクリスタルをカメラの視線の先に出す距離。
-pub const ICE_CONE_SPAWN_DISTANCE: f32 = 5.0;
+/// Eスキルで地面に並べる小さい氷の数（この後に大きな氷が1つ出る）。
+pub const ICE_WAVE_COUNT: usize = 8;
+/// 照準の正面線に沿った、最初の氷までの距離と氷同士の間隔[ m ]。
+/// 最初を 4m にして自分や至近の足元に氷が出ないようにする。
+pub const ICE_WAVE_START_DISTANCE: f32 = 4.0;
+pub const ICE_WAVE_SPACING: f32 = 1.6;
+/// 視線の左右どちらかへずらす距離[ m ]。毎回同じ量。
+/// 0.0 = ずらしなし（全ての氷が照準の直線上に一直線に並ぶ）。
+pub const ICE_WAVE_LATERAL_OFFSET: f32 = 0.0;
+/// 小さい氷のダメージ・判定半径・見た目スケール。
+pub const ICE_WAVE_SMALL_DAMAGE: i32 = 8;
+pub const ICE_WAVE_SMALL_RADIUS: f32 = 1.6;
+pub const ICE_WAVE_SMALL_SCALE: f32 = 0.3;
+/// 最後に出る大きな氷（一直線上・ずれなし）の性能。
+pub const ICE_WAVE_BIG_DAMAGE: i32 = 30;
+pub const ICE_WAVE_BIG_RADIUS: f32 = 3.0;
+pub const ICE_WAVE_BIG_SCALE: f32 = 0.55;
+/// 氷を手前側から順に1つずつ出す間隔[秒]。
+/// 9個なら合計 約0.48秒で全て出揃う。
+pub const ICE_WAVE_SPAWN_INTERVAL: f32 = 0.06;
+/// 氷を地面に置くための下向きレイ：開始位置の上乗せ高さと飛距離。
+const ICE_GROUND_RAY_UP: f32 = 30.0;
+const ICE_GROUND_RAY_DISTANCE: f32 = 80.0;
+/// 地面ヒット点からさらに浮かせる量（めり込み・z-fighting 防止）。
+const ICE_GROUND_LIFT: f32 = 0.2;
 /// ホーミング剣がドラゴンを狙う正面コーンの半角（ラジアン）。
 /// カメラの正面からこの角度を超れたドラゴンは狙わない
 /// （背後のドラゴンへ勝手にホーミングしない）。
@@ -40,6 +60,9 @@ pub fn act_player_skill(
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
     mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
     dragon_query: Query<(Entity, &GlobalTransform), With<crate::gameplay::Dragon>>,
+    crystal_query: Query<
+        (Entity, &GlobalTransform, &crate::gameplay::dragon::crystal::BreakableCrystal),
+    >,
     camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -47,6 +70,7 @@ pub fn act_player_skill(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    spatial_query: SpatialQuery,
 ) {
     // スキル（とそのバインド状態機械）はゲームワールドと共に凍結する（[B3]）。
     if pause_menu.open {
@@ -87,12 +111,26 @@ pub fn act_player_skill(
                 })
                 .filter(|forward| forward.length_squared() > 1e-4)
                 .unwrap_or_else(|| transform.rotation * Vec3::NEG_Z);
+            // 未破壊の闘技場クリスタルもホーミング対象にする。
+            let crystal_targets: Vec<(Entity, Vec3)> = crystal_query
+                .iter()
+                .filter(|(_, _, crystal)| !crystal.broken)
+                .map(|(entity, global, _)| (entity, global.translation()))
+                .collect();
             let target_entity = homing_sword_target(
                 dragon_target,
+                &crystal_targets,
                 aim_forward,
                 skill_transform.translation,
                 player_entity,
             );
+
+            // ロック対象がいない時は「視線の先」の固定点へ向かって飛ばす。
+            // ダメージは target=プレイヤーに限定されるため実質不発。
+            let free_flight_target = (target_entity == player_entity).then(|| {
+                skill_transform.translation
+                    + aim_forward.normalize_or_zero() * attack::HOMING_SWORD_FREE_RANGE
+            });
 
             // 追尾する氷の剣を3本スポーンする。
             //
@@ -113,6 +151,7 @@ pub fn act_player_skill(
                     &skill_transform,
                     target_entity,
                     sword_index,
+                    free_flight_target,
                 );
             }
 
@@ -138,33 +177,13 @@ pub fn act_player_skill(
             play_combat_ice(&sound_assets, &sound_settings, &audio);
             play_combat_wind_cut(&sound_assets, &sound_settings, &audio);
 
-            // カメラの視線の少し先に氷の範囲攻撃をスポーンする。
-            // カメラが取れない場合はプレイヤー前方にフォールバック。
-            let ice_position = match camera_query.single() {
-                Ok(camera) => {
-                    // ピッチに関係なく水平方向へ一定距離出す。
-                    let forward = camera.forward();
-                    let flat_forward = Vec3::new(forward.x, 0.0, forward.z);
-                    let direction = if flat_forward.length_squared() > 1e-4 {
-                        flat_forward.normalize()
-                    } else {
-                        Vec3::Z
-                    };
-                    let camera_position = camera.translation();
-                    Vec3::new(
-                        camera_position.x + direction.x * ICE_CONE_SPAWN_DISTANCE,
-                        skill_transform.translation.y,
-                        camera_position.z + direction.z * ICE_CONE_SPAWN_DISTANCE,
-                    )
-                }
-                Err(_) => skill_transform.translation + skill_transform.forward() * 2.0,
-            };
-            spawn_ice_cone_attack(&mut commands, &asset_server, ice_position);
-
-            // 氷片の一斉射出エフェクト（純粋なビジュアル。ダメージは
-            // 上の IceConeAttack ゾーンが担当）。照準の正面にドラゴンが
-            // いればその足元へ向かって氷片が伸び、いなければ
-            // 氷の設置地点へ収束する。
+            // 氷の波：発動時の視線を高さ無視で水平にした直線に沿って、
+            // 地面へ3Dの氷を出す。小さい氷を ICE_WAVE_COUNT 個、
+            // 最後に大きな氷を1つ出す（全て照準の直線上）。
+            // 最初の氷は 4m 先なので自分には出ない。
+            // 実際の出現は IceWaveVolley が手前から順に
+            // ICE_WAVE_SPAWN_INTERVAL 間隔で1つずつ行う。
+            // カメラが取れない場合はプレイヤー正面にフォールバック。
             let aim_forward = camera_query
                 .single()
                 .ok()
@@ -174,24 +193,41 @@ pub fn act_player_skill(
                 })
                 .filter(|forward| forward.length_squared() > 1e-4)
                 .unwrap_or_else(|| transform.rotation * Vec3::NEG_Z);
-            let volley_target = ice_volley_target(
-                dragon_query.single().ok().map(|(_, global)| global.translation()),
-                aim_forward,
-                skill_transform.translation,
-                ice_position,
-            );
-            crate::gameplay::fx::ice_volley::spawn_ice_volley(
-                &mut commands,
-                skill_transform.translation,
-                volley_target,
-            );
+            let aim_dir = aim_forward.normalize_or_zero();
+            let aim_dir = if aim_dir.length_squared() > 1e-4 {
+                aim_dir
+            } else {
+                Vec3::NEG_Z
+            };
+            // 視線の右方向（水平）。左側はこの逆側。
+            let right_dir = Vec3::new(-aim_dir.z, 0.0, aim_dir.x);
 
-            // 氷の範囲攻撃の衝撃エフェクト
+            let wave_origin = skill_transform.translation;
+            commands.spawn((
+                IceWaveVolley {
+                    origin: wave_origin,
+                    aim_dir,
+                    right_dir,
+                    elapsed: 0.0,
+                    next_index: 0,
+                },
+                Transform::default(),
+                GlobalTransform::default(),
+                GameplayEntity,
+            ));
+
+            // 氷の波の衝撃エフェクト（最後の大きな氷の位置で出す）。
+            let (big_distance, _) = ice_wave_slots()[ICE_WAVE_COUNT];
+            let big_x = wave_origin.x + aim_dir.x * big_distance;
+            let big_z = wave_origin.z + aim_dir.z * big_distance;
+            let big_y =
+                ice_ground_height(&spatial_query, big_x, big_z, wave_origin.y) + ICE_GROUND_LIFT;
+            let ice_anchor = Vec3::new(big_x, big_y, big_z);
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
                 &fx_assets,
                 crate::gameplay::fx::particles::FxKind::Skill,
-                ice_position + Vec3::Y * 0.5,
+                ice_anchor + Vec3::Y * 0.5,
             );
 
             character_data.skill_condition.skill_index = Some(2);
@@ -248,63 +284,42 @@ pub fn reset_player_skill_bind(mut next_state: ResMut<NextState<PlayerSkillBind>
 }
 
 /// ホーミング剣の狙い先を決める。
-/// ドラゴンが照準の正面コーン内にいればドラゴン、そうでなければ
-/// プレイヤー（= 実質不発のフォールバック）を返す。
+/// ドラゴンと闘技場クリスタルのうち、照準の正面コーン内で
+/// 最も正面に近いものを返す。どれもコーン外ならプレイヤー
+/// （= 実質不発のフォールバック）を返す。
+/// `crystals` は `(エンティティ, 位置)` のリスト（未破壊のみ渡すこと）。
 /// ターゲティングマーカー（target_marker.rs）も同じ条件で
 /// 「いま狙われている敵」を表示するため pub(crate) で共有する。
 pub(crate) fn homing_sword_target(
     dragon: Option<(Entity, Vec3)>,
+    crystals: &[(Entity, Vec3)],
     aim_forward: Vec3,
     player_pos: Vec3,
     player_entity: Entity,
 ) -> Entity {
-    let Some((entity, dragon_pos)) = dragon else {
-        return player_entity;
-    };
-    let to_dragon = Vec2::new(dragon_pos.x - player_pos.x, dragon_pos.z - player_pos.z);
     let forward = Vec2::new(aim_forward.x, aim_forward.z);
-    if to_dragon.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
-        return entity;
+    if forward.length_squared() < 1e-4 {
+        return dragon.map(|(entity, _)| entity).unwrap_or(player_entity);
     }
-    if to_dragon
-        .normalize()
-        .dot(forward.normalize())
-        >= HOMING_SWORD_TARGET_MAX_ANGLE.cos()
-    {
-        entity
-    } else {
-        player_entity
-    }
-}
+    let forward = forward.normalize();
+    let max_cos = HOMING_SWORD_TARGET_MAX_ANGLE.cos();
 
-/// 氷の一斉射出（ビジュアル）の目標点を決める。
-/// ドラゴンが照準の正面コーン内にいればその足元を返し、
-/// 敵へ向かって氷片が伸びていく見た目にする。
-/// コーン外・未出現なら氷の設置地点（フォールバック）を返す。
-fn ice_volley_target(
-    dragon_pos: Option<Vec3>,
-    aim_forward: Vec3,
-    player_pos: Vec3,
-    fallback: Vec3,
-) -> Vec3 {
-    let Some(dragon_pos) = dragon_pos else {
-        return fallback;
-    };
-    let to_dragon = Vec2::new(dragon_pos.x - player_pos.x, dragon_pos.z - player_pos.z);
-    let forward = Vec2::new(aim_forward.x, aim_forward.z);
-    if to_dragon.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
-        return fallback;
+    // ドラゴン→クリスタルの順に評価し、コーン内で最も正面に近いものを選ぶ。
+    // 同角度なら先に評価したドラゴンが優先される。
+    let mut best: Option<(f32, Entity)> = None;
+    for (entity, pos) in dragon.into_iter().chain(crystals.iter().copied()) {
+        let to = Vec2::new(pos.x - player_pos.x, pos.z - player_pos.z);
+        if to.length_squared() < 1e-4 {
+            // 真上/真下はコーン判定不能。最優先で狙う。
+            best = Some((f32::INFINITY, entity));
+            break;
+        }
+        let cos = to.normalize().dot(forward);
+        if cos >= max_cos && best.is_none_or(|(best_cos, _)| cos > best_cos) {
+            best = Some((cos, entity));
+        }
     }
-    if to_dragon
-        .normalize()
-        .dot(forward.normalize())
-        >= HOMING_SWORD_TARGET_MAX_ANGLE.cos()
-    {
-        // 着弾点は地面高さに揃える（ドラゴン原点は宙に浮いているため）。
-        Vec3::new(dragon_pos.x, player_pos.y, dragon_pos.z)
-    } else {
-        fallback
-    }
+    best.map(|(_, entity)| entity).unwrap_or(player_entity)
 }
 
 fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
@@ -360,22 +375,87 @@ fn tick_character_cooldowns(character: &mut Character, delta_time: f32) {
 pub struct IceConeAttack {
     pub duration: f32,
     pub damage: i32,
+    /// この氷のダメージ判定半径（中心からの距離）。
+    pub radius: f32,
 
     /// この攻撃ですでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
 }
 
-/// 見た目の範囲攻撃と、それに対応する時間制限付きダメージゾーンを生成する。
+/// Eスキルの氷の波を、手前の氷から順に時間差で1つずつ地面へ出す親エンティティ。
+/// `update_ice_wave_volley` が `ICE_WAVE_SPAWN_INTERVAL` 間隔で
+/// `ice_wave_slots` の順に `spawn_ice_pillar` を呼ぶ。
+#[derive(Component)]
+pub struct IceWaveVolley {
+    /// 発動時のプレイヤー位置（氷の配置距離の基準）。
+    origin: Vec3,
+    /// 視線の水平方向（正規化済み）。
+    aim_dir: Vec3,
+    /// 視線の右方向（左右オフセット用）。
+    right_dir: Vec3,
+    /// 発動からの経過時間[秒]。
+    elapsed: f32,
+    /// 次に出すスロットのインデックス。
+    next_index: usize,
+}
+
+/// Eスキルの氷の配置スロット `(距離, 左右符号)` を返す。
+/// 符号は -1=視線の左 / +1=視線の右 / 0=中央。
+/// `ICE_WAVE_LATERAL_OFFSET` が 0 なら全て中央（一直線）になる。
+fn ice_wave_slots() -> [(f32, f32); ICE_WAVE_COUNT + 1] {
+    let mut slots = [(0.0, 0.0); ICE_WAVE_COUNT + 1];
+    for (index, slot) in slots.iter_mut().enumerate() {
+        let is_big = index == ICE_WAVE_COUNT;
+        *slot = (
+            ICE_WAVE_START_DISTANCE + index as f32 * ICE_WAVE_SPACING,
+            if is_big || ICE_WAVE_LATERAL_OFFSET == 0.0 {
+                0.0
+            } else if index % 2 == 0 {
+                -1.0
+            } else {
+                1.0
+            },
+        );
+    }
+    slots
+}
+
+/// 指定XZの地面高さを真下へのレイで求める。
+/// 地面が見つからない（マップ未生成など）場合は fallback_y を返す。
+fn ice_ground_height(
+    spatial_query: &SpatialQuery,
+    x: f32,
+    z: f32,
+    fallback_y: f32,
+) -> f32 {
+    let origin = Vec3::new(x, fallback_y + ICE_GROUND_RAY_UP, z);
+    crate::gameplay::ray_debug::cast_ray(
+        spatial_query,
+        origin,
+        Dir3::NEG_Y,
+        ICE_GROUND_RAY_DISTANCE,
+        true,
+        &SpatialQueryFilter::default(),
+    )
+    .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+    .map(|hit| origin.y - hit.distance)
+    .unwrap_or(fallback_y)
+}
+
+/// 地面に置く氷の見た目と、それに対応する時間制限付きダメージゾーンを生成する。
 /// 見た目は `3d/crystal/crystal.glb` のGLBオブジェクトを召喚する。
-pub fn spawn_ice_cone_attack(
+fn spawn_ice_pillar(
     commands: &mut Commands,
     asset_server: &Res<AssetServer>,
     position: Vec3,
+    scale: f32,
+    radius: f32,
+    damage: i32,
 ) {
     let crystal_scene =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF));
 
-    // 氷の範囲攻撃をスポーンする。
+    // 氷をスポーンする。
     // ダメージは物理コリジョンではなく update_ice_cone_attacks の
     // ゾーンチェック（apply_zone_damage）と breakable.rs の距離判定で
     // 適用されるため、物理コライダーは付けない。
@@ -385,16 +465,74 @@ pub fn spawn_ice_cone_attack(
     commands.spawn((
         IceConeAttack {
             duration: ICE_CONE_DURATION,
-            damage: ICE_CONE_DAMAGE,
+            damage,
+            radius,
             hit: AttackHits {
                 targets: Vec::new(),
             },
         },
-        Transform::from_translation(position).with_scale(Vec3::splat(ICE_CONE_CRYSTAL_SCALE)),
+        Transform::from_translation(position).with_scale(Vec3::splat(scale)),
         GlobalTransform::default(),
         WorldAssetRoot(crystal_scene),
         GameplayEntity,
     ));
+}
+
+/// `IceWaveVolley` を進め、手前の氷から順に
+/// `ICE_WAVE_SPAWN_INTERVAL` 間隔で1つずつ地面へ出す。
+/// 全スロットを出し終えたら自身を消す。
+pub fn update_ice_wave_volley(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut commands: Commands,
+    spatial_query: SpatialQuery,
+    asset_server: Res<AssetServer>,
+    mut query: Query<(Entity, &mut IceWaveVolley)>,
+) {
+    // ポーズ中は出現を止める（[B3]）。
+    if pause_menu.open {
+        return;
+    }
+
+    let dt = time.delta_secs();
+    let slots = ice_wave_slots();
+
+    for (entity, mut volley) in &mut query {
+        volley.elapsed += dt;
+        while volley.next_index < slots.len()
+            && volley.elapsed >= volley.next_index as f32 * ICE_WAVE_SPAWN_INTERVAL
+        {
+            let index = volley.next_index;
+            let (distance, side) = slots[index];
+            let is_big = index == ICE_WAVE_COUNT;
+            let (scale, radius, damage) = if is_big {
+                (ICE_WAVE_BIG_SCALE, ICE_WAVE_BIG_RADIUS, ICE_WAVE_BIG_DAMAGE)
+            } else {
+                (
+                    ICE_WAVE_SMALL_SCALE,
+                    ICE_WAVE_SMALL_RADIUS,
+                    ICE_WAVE_SMALL_DAMAGE,
+                )
+            };
+            let lateral = volley.right_dir * (side * ICE_WAVE_LATERAL_OFFSET);
+            let x = volley.origin.x + volley.aim_dir.x * distance + lateral.x;
+            let z = volley.origin.z + volley.aim_dir.z * distance + lateral.z;
+            let y =
+                ice_ground_height(&spatial_query, x, z, volley.origin.y) + ICE_GROUND_LIFT;
+            spawn_ice_pillar(
+                &mut commands,
+                &asset_server,
+                Vec3::new(x, y, z),
+                scale,
+                radius,
+                damage,
+            );
+            volley.next_index += 1;
+        }
+        if volley.next_index >= slots.len() {
+            commands.entity(entity).despawn();
+        }
+    }
 }
 
 /// 氷の範囲内の敵に対象ごと1回ずつダメージを与え、期限切れの攻撃を削除する。
@@ -416,10 +554,11 @@ pub fn update_ice_cone_attacks(
         // 攻撃ゾーンチェック：氷の範囲内の敵にダメージ。
         // 攻撃ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
         let damage = ice_cone.damage;
+        let radius = ice_cone.radius;
         apply_zone_damage(
             &mut ice_cone.hit,
             transform.translation(),
-            ICE_CONE_RANGE,
+            radius,
             damage,
             Team::Player,
             None,
@@ -480,39 +619,55 @@ mod tests {
         // 正面のドラゴン → 狙う。
         let front = Some((dragon, Vec3::new(0.0, 10.0, -15.0)));
         assert_eq!(
-            homing_sword_target(front, aim, player_pos, player),
+            homing_sword_target(front, &[], aim, player_pos, player),
             dragon
         );
 
         // 背後のドラゴン → 狙わない（プレイヤーへフォールバック）。
         let behind = Some((dragon, Vec3::new(0.0, 10.0, 15.0)));
         assert_eq!(
-            homing_sword_target(behind, aim, player_pos, player),
+            homing_sword_target(behind, &[], aim, player_pos, player),
             player
         );
 
         // ドラゴン未出現 → フォールバック。
-        assert_eq!(homing_sword_target(None, aim, player_pos, player), player);
+        assert_eq!(
+            homing_sword_target(None, &[], aim, player_pos, player),
+            player
+        );
     }
 
     #[test]
-    fn ice_volley_aims_at_a_dragon_inside_the_aim_cone() {
+    fn homing_swords_target_crystals_inside_the_aim_cone() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let dragon = world.spawn_empty().id();
+        let crystal = world.spawn_empty().id();
         let player_pos = Vec3::ZERO;
-        let fallback = Vec3::new(0.0, 0.0, -5.0);
-        // 正面は -Z（Bevy の forward）。
         let aim = Vec3::NEG_Z;
 
-        // 正面のドラゴン → その足元（プレイヤーと同じ高さ）を狙う。
-        let front = Some(Vec3::new(3.0, 9.5, -15.0));
-        let target = ice_volley_target(front, aim, player_pos, fallback);
-        assert_eq!(target, Vec3::new(3.0, 0.0, -15.0));
+        // ドラゴンが背後・クリスタルが正面 → クリスタルを狙う。
+        let behind_dragon = Some((dragon, Vec3::new(0.0, 10.0, 15.0)));
+        let front_crystal = [(crystal, Vec3::new(3.0, 0.0, -12.0))];
+        assert_eq!(
+            homing_sword_target(behind_dragon, &front_crystal, aim, player_pos, player),
+            crystal
+        );
 
-        // 背後のドラゴン → フォールバック（氷の設置地点）。
-        let behind = Some(Vec3::new(0.0, 9.5, 15.0));
-        assert_eq!(ice_volley_target(behind, aim, player_pos, fallback), fallback);
+        // 両方正面 → 照準に近い方（クリスタル側）を狙う。
+        let front_dragon = Some((dragon, Vec3::new(0.0, 10.0, -20.0)));
+        let side_crystal = [(crystal, Vec3::new(8.0, 0.0, -14.0))];
+        assert_eq!(
+            homing_sword_target(front_dragon, &side_crystal, aim, player_pos, player),
+            dragon
+        );
 
-        // ドラゴン未出現 → フォールバック。
-        assert_eq!(ice_volley_target(None, aim, player_pos, fallback), fallback);
+        // 全てコーン外 → フォールバック。
+        let back_crystal = [(crystal, Vec3::new(0.0, 0.0, 20.0))];
+        assert_eq!(
+            homing_sword_target(None, &back_crystal, aim, player_pos, player),
+            player
+        );
     }
 
     #[test]
@@ -525,6 +680,26 @@ mod tests {
 
         assert_eq!(skill_transform.translation, physics_position);
         assert_eq!(skill_transform.rotation, transform.rotation);
+    }
+
+    #[test]
+    fn ice_wave_slots_stay_on_the_aim_line() {
+        let slots = ice_wave_slots();
+        assert_eq!(slots.len(), ICE_WAVE_COUNT + 1);
+
+        // 距離は等間隔で進み、最初は自分から十分離れている。
+        for (index, &(distance, _)) in slots.iter().enumerate() {
+            let expected = ICE_WAVE_START_DISTANCE + index as f32 * ICE_WAVE_SPACING;
+            assert!((distance - expected).abs() < 1e-4);
+        }
+        assert!(slots[0].0 >= 3.0, "最初の氷が自分に近すぎる");
+
+        // 横ずれは無効化されているので全スロット中央(0)。
+        // （ICE_WAVE_LATERAL_OFFSET を戻せば交互配置に戻る）
+        assert!(
+            slots.iter().all(|&(_, side)| side == 0.0),
+            "横にずれた氷が残っている"
+        );
     }
 
     #[test]
@@ -544,7 +719,8 @@ mod tests {
         app.world_mut().spawn((
             IceConeAttack {
                 duration: ICE_CONE_DURATION,
-                damage: ICE_CONE_DAMAGE,
+                damage: 10,
+                radius: 4.0,
                 hit: AttackHits {
                     targets: Vec::new(),
                 },
@@ -556,6 +732,6 @@ mod tests {
         app.update();
 
         let character = app.world().get::<Character>(enemy).unwrap();
-        assert_eq!(character.damage_detection_total, ICE_CONE_DAMAGE);
+        assert_eq!(character.damage_detection_total, 10);
     }
 }

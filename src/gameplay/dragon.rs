@@ -3,6 +3,7 @@ use super::*;
 pub mod animation;
 pub mod attack;
 mod behavior;
+pub mod crystal;
 pub mod presentation;
 pub mod procedural_animation;
 mod steering;
@@ -10,7 +11,7 @@ pub(crate) use behavior::{
     get_pattern_by_act, update_dragon_behavior, update_dragon_stagger,
 };
 pub(crate) use steering::{
-    apply_dragon_steering, plan_dragon_steering, DragonSteerPlan,
+    apply_dragon_steering, plan_dragon_steering, DragonFlightCeiling, DragonSteerPlan,
 };
 pub use animation::{build_dragon_animations, dragon_animation};
 pub use presentation::{
@@ -28,7 +29,8 @@ pub const BREATH_ATTACK_DURATION: f32 = 2.0;
 pub const BREATH_RECOVER_DURATION: f32 = 1.0;
 pub const BREATH_COOLDOWN: f32 = 5.0;
 pub const BREATH_DAMAGE: i32 = 30;
-pub const BREATH_RANGE: f32 = 15.0;
+/// ブレス炎弾の最大飛距離[m]。広い闘技場の端まで届くよう長めに取る。
+pub const BREATH_RANGE: f32 = 30.0;
 
 pub const CHARGE_TELEGRAPH_DURATION: f32 = 1.0;
 pub const CHARGE_ATTACK_DURATION: f32 = 1.5;
@@ -69,6 +71,13 @@ pub const SWOOP_HIT_RADIUS: f32 = 4.0;
 pub const SWOOP_TRAVEL: f32 = 10.0;
 /// 弧の高さ（原点の上昇量[m]）。この分だけ一時的に足が地面から離れる。
 pub const SWOOP_ARC_HEIGHT: f32 = 6.0;
+
+/// ドラゴンが飛行中に到達できる最高高度（着地位置の地面からの高さ[m]）。
+/// `DragonFlightCeiling` リソースとして spawn 時に設定され、
+/// `apply_dragon_steering` が毎フレーム上限を適用する。
+/// これより上（例：プロップの上面を地面と誤認した上昇、
+/// 出現シーケンス中の高所など）には行けない。
+pub const DRAGON_MAX_FLIGHT_HEIGHT: f32 = 12.0;
 /// 着地ダメージを与え始める進行度（0.0〜1.0）。
 pub const SWOOP_SLAM_PROGRESS: f32 = 0.7;
 
@@ -181,6 +190,12 @@ impl AttackPattern {
 // DragonBehavior：状態機械
 // ============================================================================
 
+/// 地上技が終わってから再び飛び立つまでの余韻時間[秒]。
+/// テレグラフ開始時に「テレグラフ〜回復の全工程＋この時間」分だけ
+/// `grounded_timer` を積むため、回復中と直後の待機中も地上に留まり、
+/// プレイヤーが反撃する隙になる。0 にすると着地時間は従来通り最小。
+pub const DRAGON_GROUNDED_DWELL: f32 = 2.5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DragonBehaviorState {
     #[default]
@@ -202,6 +217,11 @@ pub struct DragonBehavior {
     pub last_hp: i32,
     /// 怯みの再発動クールダウン[秒]。
     pub stagger_cooldown: f32,
+    /// 地上に留まるべき残り時間[秒]。
+    /// 地上技のテレグラフ開始時に全工程分＋`DRAGON_GROUNDED_DWELL` を積み、
+    /// 毎フレーム減算する。残っている間は Idle/Recover でも接地を維持する
+    /// （steering.rs の高度目標が参照）。ブレス選択時は 0。
+    pub grounded_timer: f32,
 }
 
 /// 1つのアクションにつき「テレグラフ」「攻撃の実体」を1回だけ出すためのフラグ。
@@ -223,6 +243,20 @@ pub struct DragonActCues {
     pub locked_target: Option<Vec3>,
 }
 
+/// 出現シーケンス中のドラゴン。空の出現点から闘技場へ
+/// `duration` 秒かけて滑空・着地する。付いている間は
+/// 行動・ステアリング・攻撃生成を全て停止する
+/// （各システムの `Without<DragonSpawnIntro>` で除外）。
+#[derive(Component)]
+pub struct DragonSpawnIntro {
+    /// 出現時の位置（空中）。
+    pub from: Vec3,
+    /// 着地位置（闘技場）。
+    pub to: Vec3,
+    pub elapsed: f32,
+    pub duration: f32,
+}
+
 impl Default for DragonBehavior {
     fn default() -> Self {
         Self {
@@ -239,6 +273,7 @@ impl Default for DragonBehavior {
             ],
             last_hp: 0,
             stagger_cooldown: STAGGER_WARMUP,
+            grounded_timer: 0.0,
         }
     }
 }

@@ -114,6 +114,8 @@ impl Plugin for GameplayPlugin {
             .init_resource::<time_attack::RunTimer>()
             .init_resource::<run_stats::RunStats>()
             .init_resource::<dragon::attack::DragonFireTexture>()
+            .init_resource::<dragon::crystal::CrystalWaveTracker>()
+            .init_resource::<dragon::DragonFlightCeiling>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
@@ -250,6 +252,8 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 (
+                    // ドラゴン出現シーケンス（空からの滑空・着地）。
+                    scene::update_dragon_spawn_intro.run_if(in_state(AppState::InGame)),
                     dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_facing.run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_idle_roars.run_if(in_state(AppState::InGame)),
@@ -280,6 +284,7 @@ impl Plugin for GameplayPlugin {
                         .after(player::player_move),
                     player::skill::act_player_skill.run_if(in_state(AppState::InGame)),
                     player::skill::update_ice_cone_attacks.run_if(in_state(AppState::InGame)),
+                    player::skill::update_ice_wave_volley.run_if(in_state(AppState::InGame)),
                     player::target_marker::update_target_marker.run_if(in_state(AppState::InGame)),
                     player::animation_test::control_player_animation_test
                         .run_if(in_state(AppState::InGame))
@@ -363,6 +368,8 @@ impl Plugin for GameplayPlugin {
                     player::attack::update_sword_attacks,
                     player::attack::handle_normal_attack,
                     player::attack::handle_guard,
+                    player::attack::update_guard_fx
+                        .after(player::attack::handle_guard),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -388,6 +395,24 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 breakable::detect_breakable_hits
+                    .run_if(in_state(AppState::InGame))
+                    .after(player::attack::update_sword_attacks)
+                    .after(player::attack::update_homing_swords)
+                    .after(player::skill::update_ice_cone_attacks),
+            )
+            .add_systems(
+                Update,
+                (
+                    dragon::crystal::update_crystal_waves,
+                    dragon::crystal::tick_crystal_waves,
+                    dragon::crystal::update_crystal_link_beams,
+                )
+                    .run_if(in_state(AppState::InGame))
+                    .after(dragon::update_dragon_behavior),
+            )
+            .add_systems(
+                Update,
+                dragon::crystal::detect_crystal_hits
                     .run_if(in_state(AppState::InGame))
                     .after(player::attack::update_sword_attacks)
                     .after(player::attack::update_homing_swords)

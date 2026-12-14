@@ -293,8 +293,8 @@ mod tests {
 
     #[test]
     fn grounded_height_deadzone_ignores_dash_scale_surface_noise() {
-        assert!(!should_snap_player_height(2.0, 2405));
-        assert!(!should_snap_player_height(2.0, 16395));
+        assert!(!should_snap_player_height(2.0, 2.405));
+        assert!(!should_snap_player_height(2.0, 1.6395));
         assert!(should_snap_player_height(2.0, 2.02));
         assert!(should_snap_player_height(2.0, 1.98));
     }

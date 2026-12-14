@@ -28,9 +28,10 @@
 //! ダメージの適用は `character/damage.rs::damage_detection` の1箇所に集約されている。
 //! ここは `Character.damage_detection_total` に加算するだけ（[B5] の運用ルール 4）。
 
-use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState};
+use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
+use crate::gameplay::player::animation::collect_descendants;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
@@ -51,6 +52,15 @@ pub const BREATH_PROJECTILE_SPEED: f32 = 22.0;
 
 /// 炎弾の見た目／ヒット半径。弾の見た目と判定を一致させる。
 pub const BREATH_HIT_RADIUS: f32 = 2.0;
+
+/// 炎弾を口（頭ボーン）から進行方向へ離す距離。
+/// 弾は半径 `BREATH_HIT_RADIUS` の球なので、頭のメッシュを
+/// 内側から突き抜けない程度に前へ出す。
+pub const BREATH_MUZZLE_FORWARD: f32 = 3.0;
+
+/// 頭ボーンが見つからない場合の発射高さフォールバック。
+/// ドラゴン原点（足元）からの高さ[m]。
+const BREATH_HEAD_HEIGHT_FALLBACK: f32 = 7.0;
 
 /// 突進ゾーンのヒット半径。ドラゴンの胴体幅（見た目スケールで概ね4〜6）の半分＋余裕。
 pub const CHARGE_HIT_RADIUS: f32 = 3.0;
@@ -199,8 +209,11 @@ pub fn spawn_dragon_attacks(
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
         (Entity, &Transform, &DragonBehavior, &mut DragonActCues),
-        With<Dragon>,
+        (With<Dragon>, Without<DragonSpawnIntro>),
     >,
+    // ブレスの発射位置を頭ボーンから取るための子孫走査用。
+    children_query: Query<&Children>,
+    named_transform_query: Query<(&Name, &GlobalTransform)>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut fire_texture_cache: Option<ResMut<DragonFireTexture>>,
 ) {
@@ -310,6 +323,13 @@ pub fn spawn_dragon_attacks(
                     _ => None,
                 };
 
+                // ブレスは口（頭ボーン）から発射する。
+                // ボーンが取れない環境では原点+フォールバック高さを使う。
+                let breath_origin = (act == DragonAct::Breath).then(|| {
+                    dragon_head_position(entity, &children_query, &named_transform_query)
+                        .unwrap_or(origin + Vec3::Y * BREATH_HEAD_HEIGHT_FALLBACK)
+                });
+
                 spawn_attack_entity(
                     &mut commands,
                     &asset_server,
@@ -321,6 +341,7 @@ pub fn spawn_dragon_attacks(
                     origin,
                     attack_player_position,
                     fire_texture,
+                    breath_origin,
                 );
 
                 match act {
@@ -347,6 +368,35 @@ pub fn spawn_dragon_attacks(
             _ => {}
         }
     }
+}
+
+/// ドラゴンの頭ボーン（`head` / `head.*`）のワールド座標を返す。
+/// ブレスの発射位置に使う。ボーンが見つからなければ None
+/// （呼び出し側でフォールバック高さを使う）。
+fn dragon_head_position(
+    dragon: Entity,
+    children_query: &Query<&Children>,
+    named_transform_query: &Query<(&Name, &GlobalTransform)>,
+) -> Option<Vec3> {
+    let children = children_query.get(dragon).ok()?;
+    let mut descendants = Vec::new();
+    collect_descendants(children, children_query, &mut descendants);
+
+    // "head" 完全一致を優先し、無ければ "head.*" の先頭を使う。
+    let mut fallback = None;
+    for entity in descendants {
+        let Ok((name, global_transform)) = named_transform_query.get(entity) else {
+            continue;
+        };
+        let name = name.as_str();
+        if name == "head" {
+            return Some(global_transform.translation());
+        }
+        if name.starts_with("head") && fallback.is_none() {
+            fallback = Some(global_transform.translation());
+        }
+    }
+    fallback
 }
 
 /// 突進の向き（水平）。プレイヤーがいなければドラゴンの -Z。
@@ -502,16 +552,16 @@ fn ground_attack_center(
 }
 
 /// 急降下（Swoop）の着地点。
-/// ロック位置方向へ水平に最大 `SWOOP_TRAVEL` まで進み、着地後は
-/// プレイヤーの近くに留まる（＝距離を詰める接近技）。
+/// ロック位置方向へ水平に最大 `SWOOP_TRAVEL` まで進む。
+/// ドラゴンは飛行しながら戦うため、着地原点の高さは推定地面へ下ろす。
+/// ただし現在地より上にはならない（接地済みなら従来通り現在地を維持）。
 /// 戻り値は (ドラゴン原点としての着地位置, ダメージ判定中心)。
 fn swoop_landing(origin: Vec3, player_position: Option<Vec3>) -> (Vec3, Vec3) {
     // ground_attack_center は地面高さの中心を返す。
-    // ドラゴン原点はそこから DRAGON_FEET_OFFSET 上に置く必要があるため、
-    // 水平成分だけを使い高さは現在地を維持する。
     let ground =
         ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
-    let land_root = Vec3::new(ground.x, origin.y, ground.z);
+    let land_y = origin.y.min(ground.y + dragon_feet_offset());
+    let land_root = Vec3::new(ground.x, land_y, ground.z);
     (land_root, ground)
 }
 
@@ -691,6 +741,8 @@ fn spawn_attack_entity(
     origin: Vec3,
     player_position: Option<Vec3>,
     fire_texture: Option<Handle<Image>>,
+    // ブレスの発射原点（頭ボーン位置）。Breath 以外では None。
+    breath_origin: Option<Vec3>,
 ) {
     let (damage, range, attack_duration) = pattern_values(behavior, act);
     let timer = Timer::from_seconds(attack_duration, TimerMode::Once);
@@ -705,11 +757,12 @@ fn spawn_attack_entity(
 
     match kind {
         DragonAttackKind::Breath => {
-            // 発射位置は胴体前面（リギング後は口のボーン位置へ差し替える）。
+            // 発射位置は口（頭ボーン）。取れない場合はドラゴン原点。
+            let launch_origin = breath_origin.unwrap_or(origin);
             let aim = player_position
                 .map(breath_aim_position)
                 .unwrap_or(origin + Vec3::NEG_Z);
-            let base_direction = (aim - origin).normalize_or_zero();
+            let base_direction = (aim - launch_origin).normalize_or_zero();
             let base_direction = if base_direction == Vec3::ZERO {
                 Vec3::NEG_Z
             } else {
@@ -739,7 +792,7 @@ fn spawn_attack_entity(
 
             for &angle in spread_angles {
                 let direction = Quat::from_rotation_y(angle) * base_direction;
-                let spawn_position = origin + direction * 2.0;
+                let spawn_position = launch_origin + direction * BREATH_MUZZLE_FORWARD;
 
                 // ブレス発射の火炎エフェクト。
                 crate::gameplay::fx::particles::spawn_effect(
@@ -1164,7 +1217,7 @@ mod tests {
     }
 
     /// 急降下の着地点：ロック位置方向へ最大 SWOOP_TRAVEL まで進み、
-    /// 高さは現在地を維持する（ドラゴン原点の着地高さ）。
+    /// 高さは推定地面まで下ろす（飛行中のドラゴンが実際に着地する）。
     #[test]
     fn swoop_landing_moves_toward_locked_target() {
         let origin = Vec3::new(0.0, 20.0, 0.0);
@@ -1172,7 +1225,9 @@ mod tests {
         let far = Vec3::new(30.0, 1.0, 0.0);
         let (land, damage_center) = swoop_landing(origin, Some(far));
         assert!((land.x - SWOOP_TRAVEL).abs() < 0.001);
-        assert_eq!(land.y, origin.y);
+        // 着地高さはプレイヤーの地面推定 + 足元オフセットまで降りる。
+        let expected_land_y = 1.0 + dragon_feet_offset();
+        assert!((land.y - expected_land_y).abs() < 0.001);
         assert_eq!(damage_center.x, land.x);
 
         // 近い対象 → そのままの距離。

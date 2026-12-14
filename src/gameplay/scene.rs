@@ -4,6 +4,7 @@ use super::map::MapColliderScene;
 use super::*;
 use bevy::gltf::GltfAssetLabel;
 use bevy::render::render_resource::Face;
+use rand::Rng;
 
 const DRAGON_SPAWN_OFFSET_FROM_ELEVATOR: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
 const SELFTEST_DRAGON_POSITION: Vec3 = Vec3::new(-3.0, 10.0, 5.0);
@@ -31,6 +32,18 @@ fn dragon_test_dragon_position() -> Vec3 {
             -8.0,
         )
 }
+
+/// ドラゴン出現シーケンス：着地位置からの出現オフセット。
+/// 真上より少し水平にずらし、闘技場へ向かって滑空してくる見た目にする。
+const DRAGON_SPAWN_INTRO_OFFSET: Vec3 = Vec3::new(0.0, 30.0, -20.0);
+/// 出現シーケンスの所要時間[秒]。
+const DRAGON_SPAWN_INTRO_DURATION: f32 = 3.0;
+/// 出現時の黒い霧エフェクトのON/OFF（`DOUBLE_SIDED_MAP_MATERIALS` と同じ
+/// const bool トグル文化）。
+const DRAGON_SPAWN_FOG_ENABLED: bool = true;
+/// 黒い霧を撒く発生源の数と、各エフェクトの表示寿命[秒]。
+const DRAGON_SPAWN_FOG_PUFFS: usize = 8;
+const DRAGON_SPAWN_FOG_LIFETIME: f32 = 4.0;
 
 /// ドラゴンのスポーン先となる闘技場メッシュの名前（部分一致）。
 const ARENA_SPAWN_NAME: &str = "stone_arena31";
@@ -139,49 +152,104 @@ pub fn fix_map_materials(
     }
 }
 
-fn dragon_collision_shape() -> Collider {
-    let vertices = vec![
-        Vec3::new(-2.5, -10.0, -2.0),
-        Vec3::new(2.5, -10.0, -2.0),
-        Vec3::new(-2.5, -10.0, 2.0),
-        Vec3::new(2.5, -10.0, 2.0),
-        Vec3::new(-3.0, 0.0, -2.5),
-        Vec3::new(3.0, 0.0, -2.5),
-        Vec3::new(-3.0, 0.0, 2.5),
-        Vec3::new(3.0, 0.0, 2.5),
-        Vec3::new(-1.8, 10.0, -1.5),
-        Vec3::new(1.8, 10.0, -1.5),
-        Vec3::new(-1.8, 10.0, 1.5),
-        Vec3::new(1.8, 10.0, 1.5),
-    ];
-
-    Collider::convex_hull(vertices).unwrap_or_else(|| Collider::cuboid(2.0, 2.0, 2.0))
+/// ドラゴンの当たり判定ボックス `(中心, 全長サイズ)` の一覧。
+/// 座標は GLB と同じローカル空間で書く（entity の 0.5 スケールが
+/// 子コライダーの Transform/Collider 双方に掛かるため、メッシュと
+/// 同じ単位系＝ワールドでは半分の大きさになる）。
+/// dragon.glb のバインドポーズのボーン配置から主要部位ごとに分割：
+/// 胴体・腹部/脚・首・頭・尾2節・左右の翼。
+fn dragon_hitbox_layout() -> [(Vec3, Vec3); 8] {
+    [
+        (Vec3::new(0.0, 8.0, 2.0), Vec3::new(8.0, 8.0, 16.0)), // 胴体
+        (Vec3::new(0.0, 3.5, 0.5), Vec3::new(6.0, 7.0, 12.0)), // 腹部・脚
+        (Vec3::new(0.0, 12.2, 17.0), Vec3::new(3.5, 4.5, 13.0)), // 首
+        (Vec3::new(0.0, 13.5, 25.5), Vec3::new(5.0, 5.0, 6.0)), // 頭
+        (Vec3::new(0.0, 7.8, -9.0), Vec3::new(3.0, 3.5, 10.0)), // 尾（付け根側）
+        (Vec3::new(0.0, 7.2, -24.0), Vec3::new(2.0, 2.5, 18.0)), // 尾（先端側）
+        (Vec3::new(-13.0, 15.0, 0.5), Vec3::new(26.0, 9.5, 14.0)), // 左翼
+        (Vec3::new(13.0, 15.0, 0.5), Vec3::new(26.0, 9.5, 14.0)), // 右翼
+    ]
 }
 
-fn spawn_dragon(commands: &mut Commands, asset_server: &AssetServer, position: Vec3) {
-    commands.spawn((
-        GameplayEntity,
-        Dragon,
-        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
-        Transform::from_translation(position).with_scale(Vec3::splat(0.5)),
-        GlobalTransform::default(),
-        RigidBody::Static,
-        dragon_collision_shape(),
-        super::character::Character::new(
-            1000,
-            1000,
-            100,
-            100,
-            2,
-            Vec3::new(6.0, 20.0, 6.0),
-            super::character::damage::Team::Enemy,
-        ),
-        super::dragon::DragonBehavior::default(),
-        super::dragon::DragonActCues::default(),
-        super::dragon::PlaceholderAnimator::default(),
-        super::dragon::DragonAmbience::default(),
-        super::dragon::DragonSteerPlan::default(),
-    ));
+/// ドラゴン entity の子として部位別のボックスコライダーを生やす。
+/// avian はコライダーを最も近い RigidBody 祖先へ自動で結び付けるため、
+/// `ChildOf` でぶら下げるだけでコンパウンド当たり判定になる。
+fn spawn_dragon_hitboxes(commands: &mut Commands, dragon: Entity) {
+    for (center, size) in dragon_hitbox_layout() {
+        commands.spawn((
+            GameplayEntity,
+            Collider::cuboid(size.x, size.y, size.z),
+            Transform::from_translation(center),
+            GlobalTransform::default(),
+            ChildOf(dragon),
+        ));
+    }
+}
+
+/// `intro_flight` が true の場合、ドラゴンは着地位置の空中
+/// （`DRAGON_SPAWN_INTRO_OFFSET` 分ずれた高所）に出現し、
+/// `DragonSpawnIntro` によって闘技場へ滑空・着地する。
+/// false の場合は従来通りその場に出現する（ドラゴン戦テスト用）。
+fn spawn_dragon(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    position: Vec3,
+    intro_flight: bool,
+) {
+    let spawn_position = if intro_flight {
+        position + DRAGON_SPAWN_INTRO_OFFSET
+    } else {
+        position
+    };
+
+    // 着地直後に即座に攻撃を始めないよう、短い猶予を置く。
+    let mut behavior = super::dragon::DragonBehavior::default();
+    behavior.cooldown_timer = DRAGON_SPAWN_INTRO_DURATION + 1.0;
+
+    // 新しいドラゴンなのでクリスタルウェーブの出現フラグをリセットする。
+    commands.insert_resource(super::dragon::crystal::CrystalWaveTracker::default());
+    // 飛行高度の上限：着地位置から DRAGON_MAX_FLIGHT_HEIGHT まで。
+    commands.insert_resource(super::dragon::DragonFlightCeiling {
+        y: position.y + super::dragon::DRAGON_MAX_FLIGHT_HEIGHT,
+    });
+
+    let entity = commands
+        .spawn((
+            GameplayEntity,
+            Dragon,
+            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(DRAGON_GLTF))),
+            Transform::from_translation(spawn_position).with_scale(Vec3::splat(0.5)),
+            GlobalTransform::default(),
+            RigidBody::Static,
+            super::character::Character::new(
+                1000,
+                1000,
+                100,
+                100,
+                2,
+                Vec3::new(6.0, 20.0, 6.0),
+                super::character::damage::Team::Enemy,
+            ),
+            behavior,
+            super::dragon::DragonActCues::default(),
+            super::dragon::PlaceholderAnimator::default(),
+            super::dragon::DragonAmbience::default(),
+            super::dragon::DragonSteerPlan::default(),
+        ))
+        .id();
+
+    // 部位別のボックスコライダーを子として生やす
+    // （単一の巨大コライダーだと原点=足元に対して半分が地中に沈むため）。
+    spawn_dragon_hitboxes(commands, entity);
+
+    if intro_flight {
+        commands.entity(entity).insert(super::dragon::DragonSpawnIntro {
+            from: spawn_position,
+            to: position,
+            elapsed: 0.0,
+            duration: DRAGON_SPAWN_INTRO_DURATION,
+        });
+    }
 }
 
 /// `stone_arena31` を含む名前のメッシュ群の bounds から
@@ -260,6 +328,7 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     sound_assets: Option<Res<super::sound::SoundAssets>>,
     sound_settings: Option<Res<super::sound::SoundSettings>>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
 ) {
     if encounter.spawned || elevator.phase != Some(super::elevator::ElevatorPhase::Arrived) {
         return;
@@ -289,9 +358,35 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         return;
     };
 
-    spawn_dragon(&mut commands, &asset_server, position);
+    // ドラゴン戦テストではアリーナへ即出すため出現シーケンスは省略する
+    // （プレイヤー配置がドラゴンの現在位置を使うため）。
+    let intro_flight = arena_test.is_none();
+    spawn_dragon(&mut commands, &asset_server, position, intro_flight);
     encounter.spawned = true;
     info!("[Dragon] Spawned at {position:?}");
+
+    // 出現場所（着地地点）の周囲に黒い霧を発生させる。
+    if DRAGON_SPAWN_FOG_ENABLED && let Some(fx) = fx_assets.as_ref() {
+        let mut rng = rand::thread_rng();
+        for i in 0..DRAGON_SPAWN_FOG_PUFFS {
+            let angle = i as f32 / DRAGON_SPAWN_FOG_PUFFS as f32 * std::f32::consts::TAU
+                + rng.gen_range(-0.3..0.3);
+            let radius = rng.gen_range(3.0..9.0);
+            let fog_position = position
+                + Vec3::new(
+                    angle.cos() * radius,
+                    rng.gen_range(0.5..2.5),
+                    angle.sin() * radius,
+                );
+            crate::gameplay::fx::particles::spawn_effect_lifetime(
+                &mut commands,
+                fx,
+                crate::gameplay::fx::particles::FxKind::Fog,
+                fog_position,
+                DRAGON_SPAWN_FOG_LIFETIME,
+            );
+        }
+    }
 
     // ドラゴン出現の咆哮（サウンド資産が揃っているときだけ鳴らす）。
     if let (Some(assets), Some(settings), Some(audio)) = (
@@ -300,6 +395,56 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         audio.as_ref(),
     ) {
         super::sound::play_dragon_roar(assets, settings, audio);
+    }
+}
+
+/// 出現シーケンス：空の出現点から闘技場へ `DRAGON_SPAWN_INTRO_DURATION` 秒で
+/// 滑空・着地する。終了時に `DragonSpawnIntro` を外し、
+/// 通常のドラゴンAI（行動・ステアリング・攻撃）が引き継ぐ。
+/// `DragonSpawnIntro` 付きの間は各ドラゴンシステムが `Without` で除外する。
+pub fn update_dragon_spawn_intro(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    mut query: Query<
+        (
+            Entity,
+            &mut super::dragon::DragonSpawnIntro,
+            &mut Transform,
+            &mut Position,
+        ),
+        With<Dragon>,
+    >,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    let dt = time.delta_secs();
+    for (entity, mut intro, mut transform, mut position) in query.iter_mut() {
+        intro.elapsed += dt;
+        let t = (intro.elapsed / intro.duration).clamp(0.0, 1.0);
+        // 滑らかに加速して着地する（smoothstep）。
+        let ease = t * t * (3.0 - 2.0 * t);
+        let pos = intro.from.lerp(intro.to, ease);
+        transform.translation = pos;
+        position.0 = pos;
+
+        if t >= 1.0 {
+            commands
+                .entity(entity)
+                .remove::<super::dragon::DragonSpawnIntro>();
+            // 着地の砂埃。
+            if let Some(fx) = &fx_assets {
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    fx,
+                    crate::gameplay::fx::particles::FxKind::Dust,
+                    intro.to + Vec3::Y * 0.5,
+                );
+            }
+        }
     }
 }
 
@@ -581,7 +726,7 @@ pub fn setup_game(
 
     // 自動戦闘ハーネスをエレベーターの移動に依存させない。
     if selftest.is_some() {
-        let _dragon_entity = commands
+        let dragon_entity = commands
             .spawn((
                 GameplayEntity,
                 Dragon,
@@ -589,7 +734,6 @@ pub fn setup_game(
                 Transform::from_translation(SELFTEST_DRAGON_POSITION).with_scale(Vec3::splat(0.5)),
                 GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
                 RigidBody::Static,
-                dragon_collision_shape(),
                 super::character::Character::new(
                     1000,
                     1000,
@@ -610,6 +754,8 @@ pub fn setup_game(
                 super::dragon::DragonAmbience::default(),
             ))
             .id();
+        spawn_dragon_hitboxes(&mut commands, dragon_entity);
+        commands.insert_resource(super::dragon::crystal::CrystalWaveTracker::default());
         dragon_encounter.spawned = true;
     }
 
@@ -746,7 +892,7 @@ pub fn setup_game(
     // プレイヤーのスポーン（ソロ）
     // ---------------------------------------------------------------------------
 
-    let player_spawn_position = Vec3::new(0.0, -7.98, 5.0);
+    let player_spawn_position = Vec3::new(58.0, -8.0, 65.0);
     let player_entity = commands
         .spawn((
             GameplayEntity,
@@ -964,7 +1110,7 @@ mod tests {
         let player_entities = players.iter(world).collect::<Vec<_>>();
         assert_eq!(player_entities.len(), 1);
         let player_transform = world.get::<Transform>(player_entities[0]).unwrap();
-        assert_eq!(player_transform.translation, Vec3::new(0.0, -7.98, 5.0));
+        assert_eq!(player_transform.translation, Vec3::new(58.0, -8.0, 65.0));
         let player = world.get::<Character>(player_entities[0]).unwrap();
         assert_eq!(player.hp, 100);
         assert_eq!(player.team, super::super::character::damage::Team::Player);
@@ -988,7 +1134,17 @@ mod tests {
         let dragon_entities = dragons.iter(world).collect::<Vec<_>>();
         assert_eq!(dragon_entities.len(), 1);
         let dragon_transform = world.get::<Transform>(dragon_entities[0]).unwrap();
-        assert_eq!(dragon_transform.translation, Vec3::new(31.0, 22.0, -101.0));
+        // 出現シーケンスで空中（着地位置+DRAGON_SPAWN_INTRO_OFFSET）に出る。
+        assert_eq!(
+            dragon_transform.translation,
+            Vec3::new(31.0, 22.0, -101.0) + DRAGON_SPAWN_INTRO_OFFSET
+        );
+        assert!(
+            world
+                .get::<super::dragon::DragonSpawnIntro>(dragon_entities[0])
+                .is_some(),
+            "出現シーケンス用の DragonSpawnIntro が付いていない"
+        );
         let dragon = world.get::<Character>(dragon_entities[0]).unwrap();
         assert_eq!(dragon.hp, 1000);
         assert_eq!(dragon.team, super::super::character::damage::Team::Enemy);
@@ -1045,13 +1201,14 @@ mod tests {
         let dragon_entities = dragons.iter(world).collect::<Vec<_>>();
         assert_eq!(dragon_entities.len(), 1);
         let dragon_transform = world.get::<Transform>(dragon_entities[0]).unwrap();
+        // 出現シーケンスで空中（アリーナ上面+DRAGON_SPAWN_INTRO_OFFSET）に出る。
         assert_eq!(
             dragon_transform.translation,
             Vec3::new(
                 50.0,
                 21.0 + super::dragon::attack::dragon_feet_offset(),
                 -80.0
-            )
+            ) + DRAGON_SPAWN_INTRO_OFFSET
         );
     }
 

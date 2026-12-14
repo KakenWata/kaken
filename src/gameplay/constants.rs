@@ -42,12 +42,6 @@ pub const SHOW_RUN_STATS_ON_RESULTS: bool = true;
 /// （ダメージ・当たり判定には影響しない）。
 pub const SWORD_SLASH_ARC_FX: bool = true;
 
-/// スキルB（氷の範囲攻撃）で氷片の一斉射出エフェクトを表示するか。
-/// `false` にすると氷片の飛翔ビジュアルだけを無効化する
-/// （範囲ダメージ・当たり判定には影響しない）。
-/// 従来のクリスタルGLB表示はこのエフェクトとは別に常に出る。
-pub const ICE_VOLLEY_FX: bool = true;
-
 /// ドラゴン戦闘中に専用BGM（sound/gameBGM.mp3）へ切り替えるか。
 /// `false` にすると戦闘中も通常BGM（sound/bgm.wav）のまま。
 pub const BATTLE_BGM: bool = true;

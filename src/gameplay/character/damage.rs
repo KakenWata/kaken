@@ -302,6 +302,16 @@ pub fn damage_detection(
             } else {
                 play_combat_guard(&sound_assets, &sound_settings, &audio);
             }
+            // ガードで受け止めた時の火花（パリィリングとは別に、
+            // 「防いだ」瞬間を粒子でも分かりやすくする）。
+            if settings.fx_hit_particles_enabled {
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    &fx_assets,
+                    crate::gameplay::fx::particles::FxKind::Guard,
+                    transform.translation + Vec3::Y * 1.0,
+                );
+            }
         }
 
         let (applied_damage, parried_damage) =

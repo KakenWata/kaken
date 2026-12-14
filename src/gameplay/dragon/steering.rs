@@ -13,8 +13,8 @@
 //! 2つのシステムに分けている。
 
 use super::attack::dragon_feet_offset;
-use super::{DragonBehavior, DragonBehaviorState};
-use crate::gameplay::{Dragon, PauseMenuState, Player};
+use super::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+use crate::gameplay::{Dragon, MIN_GROUND_NORMAL_Y, PauseMenuState, Player};
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
@@ -35,9 +35,26 @@ const WHISKER_ANGLE: f32 = 0.7;
 const GROUND_CHECK_DEPTH: f32 = 6.0;
 /// 高度合わせ用の下向きレイの長さ。
 const ALTITUDE_RAY_DEPTH: f32 = 80.0;
-/// 高度を足元高さへ合わせる最大速度（m/s）。
-/// 「飛んでいるドラゴンが降りてくる」動きが見える程度の緩やかさ。
-const ALTITUDE_SPEED: f32 = 4.0;
+/// 高度を目標高さへ合わせる最大速度（m/s）。
+/// 地上技のテレグラフ時間（最短でBiteの0.55秒）内に着地しきれる程度の速さ。
+const ALTITUDE_SPEED: f32 = 7.0;
+/// 飛行中（待機・回復・ブレス・急降下の予兆）に保つ高度。
+/// ドラゴン原点（足元）からの高さ[m]。地上技の間だけ接地する。
+const DRAGON_FLY_HEIGHT: f32 = 5.0;
+
+/// ドラゴンの飛行高度の絶対上限（ワールドY座標）。
+/// `spawn_dragon` が着地位置+`DRAGON_MAX_FLIGHT_HEIGHT` を設定する。
+/// デフォルトは実質無制限（セルフテスト等で未設定の場合）。
+#[derive(Resource)]
+pub struct DragonFlightCeiling {
+    pub y: f32,
+}
+
+impl Default for DragonFlightCeiling {
+    fn default() -> Self {
+        Self { y: f32::MAX }
+    }
+}
 
 /// 1フレーム分の移動量を受け渡すコンポーネント。
 #[derive(Component, Default)]
@@ -127,14 +144,42 @@ fn direction_blocked(
     !matches!(ground, Some(hit) if hit.distance <= max_ground_distance)
 }
 
-/// 足元が地面に接する原点高さへ向かう垂直移動量を返す。
-/// ドラゴンの真下へレイを飛ばし、命中点 + `dragon_feet_offset()` を
-/// 目標高さとする。地面が見つからない場合は 0（高度を変えない）。
+/// 現在の行動状態で目指すべき高度オフセットを返す。
+/// `Some(高さ)` = その高さへ高度合わせを行う、`None` = 高度を変えない
+/// （Swoop の攻撃中は DragonSwoop が、Stagger 中は現在高度を保持する）。
+/// `grounded_timer` が残っている間は Idle/Recover でも接地を維持し、
+/// 地上技の着地時間を延ばしてプレイヤーの反撃隙にする。
+fn altitude_target_offset(state: DragonBehaviorState, grounded_timer: f32) -> Option<f32> {
+    match state {
+        // 待機・回復は原則飛行。地上技の着地タイマーが残っている間だけ
+        // 接地を維持する（回復後もしばらく地上に留まる）。
+        // 地上技（噛みつき/尻尾払い/突進）のテレグラフと攻撃中は接地する
+        // （テレグラフ中に降下＝着地の予告）。
+        DragonBehaviorState::Idle | DragonBehaviorState::Recover => Some(if grounded_timer > 0.0 {
+            dragon_feet_offset()
+        } else {
+            DRAGON_FLY_HEIGHT
+        }),
+        DragonBehaviorState::Telegraph(act) | DragonBehaviorState::Attack(act) => match act {
+            DragonAct::Breath => Some(DRAGON_FLY_HEIGHT),
+            // 急降下の攻撃中は DragonSwoop が高さを直接制御する。
+            DragonAct::Swoop if matches!(state, DragonBehaviorState::Attack(_)) => None,
+            DragonAct::Swoop => Some(DRAGON_FLY_HEIGHT),
+            _ => Some(dragon_feet_offset()),
+        },
+        DragonBehaviorState::Stagger => None,
+    }
+}
+
+/// 真下の地面に対して目標高さへ向かう垂直移動量を返す。
+/// `target_offset` は地面からの高さ[m]（`dragon_feet_offset()` または
+/// `DRAGON_FLY_HEIGHT`）。地面が見つからない場合は 0（高度を変えない）。
 fn altitude_step(
     spatial_query: &SpatialQuery,
     excluded: [Entity; 2],
     origin: Vec3,
     dt: f32,
+    target_offset: f32,
 ) -> f32 {
     let filter = SpatialQueryFilter::from_excluded_entities(excluded);
     let Some(hit) = spatial_query.cast_ray(
@@ -146,8 +191,13 @@ fn altitude_step(
     ) else {
         return 0.0;
     };
+    // 壁や岩などの急な面を「地面」と誤認して這い上がらないよう、
+    // 法線が十分上向きの面だけを地面として扱う。
+    if hit.normal.y < MIN_GROUND_NORMAL_Y {
+        return 0.0;
+    }
     let ground_y = origin.y - hit.distance;
-    let target_y = ground_y + dragon_feet_offset();
+    let target_y = ground_y + target_offset;
     (target_y - origin.y).clamp(-ALTITUDE_SPEED * dt, ALTITUDE_SPEED * dt)
 }
 
@@ -160,7 +210,7 @@ pub fn plan_dragon_steering(
     player_query: Query<(Entity, &GlobalTransform), (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
         (Entity, &DragonBehavior, &Transform, &mut DragonSteerPlan),
-        With<Dragon>,
+        (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
     if pause_menu.open {
@@ -174,23 +224,27 @@ pub fn plan_dragon_steering(
     let orbit_time = time.elapsed_secs();
 
     for (entity, behavior, transform, mut plan) in dragon_query.iter_mut() {
-        // 戦闘行動中は動かさない（テレグラフ・攻撃・硬直・怯み）。
-        // Swoop 中は attack 側が高さを直接制御するため、ここでは触らない。
+        let origin = transform.translation;
+        let excluded = [entity, player_entity];
+
+        // 高度：行動状態に応じて飛行高度か接地かを目指す。
+        // 待機・回復・ブレスは飛行し、地上技のテレグラフ/攻撃中は
+        // 接地する（テレグラフ中の降下がそのまま着地の予告になる）。
+        // 接地タイマーが残る間は Idle/Recover でも接地を維持し、
+        // 着地時間を延ばす。Swoop の攻撃中と Stagger 中は高さを変えない。
+        plan.vertical_step = altitude_target_offset(behavior.state, behavior.grounded_timer)
+            .map(|offset| altitude_step(&spatial_query, excluded, origin, dt, offset))
+            .unwrap_or(0.0);
+
+        // 戦闘行動中は水平移動しない（テレグラフ・攻撃・硬直・怯み）。
+        // Swoop 中は attack 側が位置を直接制御するため、ここでは触らない。
         if !matches!(
             behavior.state,
             DragonBehaviorState::Idle | DragonBehaviorState::Recover
         ) {
             plan.step = Vec3::ZERO;
-            plan.vertical_step = 0.0;
             continue;
         }
-
-        let origin = transform.translation;
-        let excluded = [entity, player_entity];
-
-        // 高度：足元が地面に接する高さへ滑らかに降りる/上がる。
-        // スポーン直後の宙吊り状態からの降下もこれで実現する。
-        plan.vertical_step = altitude_step(&spatial_query, excluded, origin, dt);
 
         let (mut dir, speed) = desired_move_direction(origin, player_pos, orbit_time);
         if dir.length_squared() < 0.001 {
@@ -249,9 +303,10 @@ pub fn plan_dragon_steering(
 /// SpatialQuery を使わないため `&mut Position` を安全に書ける。
 pub fn apply_dragon_steering(
     pause_menu: Res<PauseMenuState>,
+    ceiling: Option<Res<DragonFlightCeiling>>,
     mut dragon_query: Query<
         (&DragonSteerPlan, &mut Transform, &mut Position),
-        With<Dragon>,
+        (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
     if pause_menu.open {
@@ -259,13 +314,17 @@ pub fn apply_dragon_steering(
     }
 
     for (plan, mut transform, mut position) in dragon_query.iter_mut() {
-        if plan.step.length_squared() < f32::EPSILON
-            && plan.vertical_step.abs() < f32::EPSILON
-        {
-            continue;
-        }
         let mut new_pos = transform.translation + plan.step;
         new_pos.y += plan.vertical_step;
+        // 飛行高度の上限：これより上には行けない
+        // （Swoop の弧・スタッガー・誤検出した地面への上昇を含む）。
+        // 移動量がゼロでも既に上限超過なら引き戻す。
+        // リソース未設定（テスト等）の場合は実質無制限。
+        let ceiling_y = ceiling.as_ref().map_or(f32::MAX, |c| c.y);
+        new_pos.y = new_pos.y.min(ceiling_y);
+        if new_pos == transform.translation {
+            continue;
+        }
         transform.translation = new_pos;
         position.0 = new_pos;
     }
@@ -280,9 +339,10 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::MinimalPlugins;
 
-    /// 平らな床の上で、ドラゴンがプレイヤーへ実際に近づくことを検証する。
-    /// かつて地面確認レイがドラゴン原点（足元より約9.5m上）から
-    /// 届かず全方向「縁」判定になり、永久に動かなかった不具合の回帰テスト。
+    /// 平らな床の上で、ドラゴンがプレイヤーへ実際に近づき、
+    /// 飛行高度へ移ることを検証する。
+    /// かつて地面確認レイがドラゴン原点から届かず全方向「縁」判定に
+    /// なり永久に動かなかった不具合の回帰テスト。
     #[test]
     fn dragon_steers_toward_player_over_flat_ground() {
         let mut app = App::new();
@@ -354,11 +414,10 @@ mod tests {
             horizontal < 12.0,
             "ドラゴンがプレイヤーへ近づいていない: pos={dragon_pos:?}, dist={horizontal}"
         );
-        // 宙吊りから降りて、足元が地面近くまで下がっていること。
-        // （床の上面は y≈1、目標原点高さは約1.3。2秒で8m降りる。）
+        // 2秒で約14m降下/上昇するので飛行高度（床上面+DRAGON_FLY_HEIGHT）へ届く。
         assert!(
-            dragon_pos.y < 3.0,
-            "ドラゴンが地面へ降りていない: y={}",
+            (dragon_pos.y - DRAGON_FLY_HEIGHT).abs() < 1.5,
+            "ドラゴンが飛行高度へ移っていない: y={}",
             dragon_pos.y
         );
     }

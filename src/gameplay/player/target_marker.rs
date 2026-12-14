@@ -1,6 +1,6 @@
 //! スキルA（ホーミング剣）のターゲティングマーカー。
 //!
-//! 照準の正面コーン内にドラゴンがいる間、ドラゴンの足元に
+//! 照準の正面コーン内にドラゴンがいる間、ドラゴンの胴体中央に
 //! 「赤いリング＋放射状のスポーク」のリテicleを表示する。
 //! ホーミング剣が実際に狙う条件（`skill::homing_sword_target`）と
 //! 同じ判定を使うので、マーカーが出ている＝剣がその敵へ飛ぶ。
@@ -9,6 +9,8 @@ use avian3d::prelude::Position;
 use bevy::prelude::*;
 
 use crate::gameplay::dragon::attack::dragon_feet_offset;
+use crate::gameplay::character::damage::hit_half_size;
+use crate::gameplay::character::Character;
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 
 use super::skill::homing_sword_target;
@@ -24,7 +26,7 @@ const MARKER_OUTER_RADIUS: f32 = 3.4;
 const MARKER_RAY_COUNT: usize = 8;
 const MARKER_RAY_LENGTH: f32 = 1.6;
 const MARKER_RAY_THICKNESS: f32 = 0.1;
-/// マーカーを地面から浮かせる高さ（z-fighting 防止）。
+/// マーカーを中心から浮かせる高さ（z-fighting 防止）。
 const MARKER_HEIGHT: f32 = 0.15;
 /// 脈動の振幅と速度。
 const MARKER_PULSE_AMPLITUDE: f32 = 0.07;
@@ -43,7 +45,7 @@ pub struct TargetMarker;
 // ---------------------------------------------------------------------------
 
 /// 毎フレーム、ホーミング剣と同じ条件で「今狙われている敵」を判定し、
-/// いればドラゴン足元へマーカーを出す。いなければ隠す。
+/// いればドラゴン胴体中央へマーカーを出す。いなければ隠す。
 pub fn update_target_marker(
     mut commands: Commands,
     time: Res<Time>,
@@ -56,7 +58,7 @@ pub fn update_target_marker(
         (With<Player>, Without<Dragon>, Without<TargetMarker>),
     >,
     camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
-    dragon_query: Query<(Entity, &GlobalTransform), (With<Dragon>, Without<Player>)>,
+    dragon_query: Query<(Entity, &GlobalTransform, &Character), (With<Dragon>, Without<Player>)>,
     mut marker_query: Query<
         (Entity, &mut Transform, &mut Visibility),
         With<TargetMarker>,
@@ -71,22 +73,22 @@ pub fn update_target_marker(
     let paused = pause_menu.open;
 
     // ホーミング剣と同じ照準判定でロック対象を求める。
-    let locked_feet = if in_game && !paused {
-        locked_marker_feet(&player_query, &camera_query, &dragon_query)
+    let locked_center = if in_game && !paused {
+        locked_marker_center(&player_query, &camera_query, &dragon_query)
     } else {
         None
     };
 
     // マーカーの表示/非表示と追従。
     let pulse = 1.0 + MARKER_PULSE_AMPLITUDE * (time.elapsed_secs() * MARKER_PULSE_SPEED).sin();
-    match (locked_feet, marker_query.single_mut()) {
-        (Some(feet), Ok((_, mut marker_transform, mut visibility))) => {
-            marker_transform.translation = feet;
+    match (locked_center, marker_query.single_mut()) {
+        (Some(center), Ok((_, mut marker_transform, mut visibility))) => {
+            marker_transform.translation = center;
             marker_transform.scale = Vec3::splat(pulse);
             *visibility = Visibility::Inherited;
         }
-        (Some(feet), Err(_)) => {
-            spawn_target_marker(&mut commands, &mut meshes, &mut materials, feet);
+        (Some(center), Err(_)) => {
+            spawn_target_marker(&mut commands, &mut meshes, &mut materials, center);
         }
         (None, Ok((_, _, mut visibility))) => {
             *visibility = Visibility::Hidden;
@@ -96,17 +98,17 @@ pub fn update_target_marker(
 }
 
 /// ホーミング剣が実際に狙う敵（照準コーン内のドラゴン）の
-/// 足元ワールド座標を返す。狙いが無ければ None。
-fn locked_marker_feet(
+/// 胴体中央のワールド座標を返す。狙いが無ければ None。
+fn locked_marker_center(
     player_query: &Query<
         (Entity, &Position, &Transform),
         (With<Player>, Without<Dragon>, Without<TargetMarker>),
     >,
     camera_query: &Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
-    dragon_query: &Query<(Entity, &GlobalTransform), (With<Dragon>, Without<Player>)>,
+    dragon_query: &Query<(Entity, &GlobalTransform, &Character), (With<Dragon>, Without<Player>)>,
 ) -> Option<Vec3> {
     let (player_entity, position, transform) = player_query.single().ok()?;
-    let (dragon_entity, dragon_global) = dragon_query.single().ok()?;
+    let (dragon_entity, dragon_global, dragon_character) = dragon_query.single().ok()?;
     let dragon_pos = dragon_global.translation();
 
     let aim_forward = camera_query
@@ -121,14 +123,17 @@ fn locked_marker_feet(
 
     let target = homing_sword_target(
         Some((dragon_entity, dragon_pos)),
+        &[],
         aim_forward,
         position.0,
         player_entity,
     );
     (target == dragon_entity).then(|| {
+        // ドラゴン原点は足元すれすれなので、ヒットボックスの
+        // 垂直半分を足して胴体中央へ置く。
         Vec3::new(
             dragon_pos.x,
-            dragon_pos.y - dragon_feet_offset() + MARKER_HEIGHT,
+            dragon_pos.y - dragon_feet_offset() + hit_half_size(dragon_character).y + MARKER_HEIGHT,
             dragon_pos.z,
         )
     })
@@ -226,6 +231,15 @@ mod tests {
                 app.world_mut().spawn((
                     Dragon,
                     GlobalTransform::from_translation(pos),
+                    Character::new(
+                        1000,
+                        1000,
+                        0,
+                        0,
+                        2,
+                        Vec3::new(6.0, 20.0, 6.0),
+                        crate::gameplay::character::damage::Team::Enemy,
+                    ),
                 ));
             }
             app.update();

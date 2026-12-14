@@ -1,6 +1,7 @@
 use super::{
-    AttackPattern, BITE_SELECT_RANGE, DragonAct, DragonActCues, DragonBehavior,
-    DragonBehaviorState, STAGGER_CHANCE, STAGGER_COOLDOWN, STAGGER_DURATION,
+    AttackPattern, BITE_SELECT_RANGE, DRAGON_GROUNDED_DWELL, DragonAct, DragonActCues,
+    DragonBehavior, DragonBehaviorState, DragonSpawnIntro, STAGGER_CHANCE, STAGGER_COOLDOWN,
+    STAGGER_DURATION,
 };
 use crate::gameplay::{Character, Dragon, PauseMenuState, Player};
 use bevy::prelude::*;
@@ -12,7 +13,7 @@ pub fn update_dragon_behavior(
     player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
         (&Transform, &mut DragonBehavior, &Character, &mut super::DragonActCues),
-        With<Dragon>,
+        (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
     if pause_menu.open {
@@ -26,6 +27,9 @@ pub fn update_dragon_behavior(
 
         if behavior.cooldown_timer > 0.0 {
             behavior.cooldown_timer -= dt;
+        }
+        if behavior.grounded_timer > 0.0 {
+            behavior.grounded_timer = (behavior.grounded_timer - dt).max(0.0);
         }
 
         let hp_percent = character.hp as f32 / character.max_hp as f32;
@@ -63,6 +67,19 @@ pub fn update_dragon_behavior(
                         }
                         behavior.state = super::DragonBehaviorState::Telegraph(act);
                         behavior.state_timer = pattern.telegraph_duration;
+                        // 地上に留まる時間を確保する。ブレスは飛行し続ける
+                        // ため 0、その他の技は「テレグラフ〜回復の全工程＋
+                        // 余韻」の時間だけ接地タイマーを積む。
+                        // Swoop は攻撃末尾で着地するため同じ扱いでよい
+                        // （飛行中は altitude_target_offset が高度を握る）。
+                        behavior.grounded_timer = if act == DragonAct::Breath {
+                            0.0
+                        } else {
+                            pattern.telegraph_duration
+                                + pattern.attack_duration
+                                + pattern.recover_duration
+                                + DRAGON_GROUNDED_DWELL
+                        };
                         cues.telegraph_done = false;
                         cues.attack_done = false;
                         cues.locked_target = None;
@@ -117,7 +134,7 @@ pub fn update_dragon_stagger(
     mut commands: Commands,
     mut dragon_query: Query<
         (Entity, &Character, &mut DragonBehavior, &mut DragonActCues),
-        With<Dragon>,
+        (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
     if pause_menu.open {
