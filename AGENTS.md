@@ -51,18 +51,23 @@ docs/                   # 開発計画・テスト仕様・WBS・保守ドキュ
 ## ビルド・テスト
 
 ```powershell
-.\dev.ps1                  # dev-release でビルド＆起動（普段使い・差分1〜2分）
-.\dev.ps1 -DragonTest      # ドラゴン戦テストモード（専用アリーナ）
-.\dev.ps1 -Release         # ビルド確認→リリースまで自動
+.\dev.ps1                  # dev でビルド（最速）→ dev-vX.Y.Z タグでリリース（GitHub Release はCIが自動作成）
+.\dev.ps1 -Bump minor      # リリース時のバージョン上げ方を指定
+.\dev.ps1 -BuildOnly       # ビルドのみ（リリースしない）
+.\dev.ps1 -DragonTest      # ドラゴン戦テストモードで起動（dev-release・リリースなし）
+.\dev.ps1 -Dev             # dev プロファイルで起動（リリースなし）
+.\dev.ps1 -Release         # 本番リリース（release.ps1: maxperfビルド→vX.Y.Zタグ）
+.\dev.ps1 -SkipPush        # dev リリースの push をスキップ（ローカルタグのみ）
 cargo check --all-targets   # コンパイル確認（高速）
 cargo test                  # ユニット+統合テスト（139件）
 cargo build --release       # リリース確認用（thin LTO + incremental、差分約7分）
 cargo run                   # 実行（dev, opt-level=1）
-.\release.ps1               # バージョンbump→maxperfビルド→タグ→push
+.\release.ps1               # 本番リリース: バージョンbump→maxperfビルド→vX.Y.Zタグ→push
+.\dev-release.ps1           # devリリース: バージョンbump→dev-vX.Y.Zタグ→push（ビルドはdev.ps1側）
 ```
 
 - `[profile.dev] opt-level = 1`、依存は `opt-level = 3`（起動を速くする設定）
-- `[profile.dev-release]` は `dev.ps1` 用の高速リリース（release継承 + LTO無し + cgu=256 + opt-level=2）。差分1〜2分
+- `[profile.dev-release]` は実行確認用の中間プロファイル（release継承 + LTO無し + cgu=256 + opt-level=2）。`-DragonTest` 等で使用。差分1〜2分
 - `[profile.release]` は開発用に `lto="thin"` / `codegen-units=16` / `incremental=true`（差分約7分）。リリース物は `[profile.maxperf]`（fat LTO + cgu=1、release.ps1 が使用）
 - `inspector` feature（デフォルト無効）で bevy-inspector-egui が有効。使うときは `--features inspector`。リリースは `release.ps1` が `--no-default-features` でビルド
 

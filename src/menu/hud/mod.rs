@@ -2,6 +2,7 @@ pub mod fps;
 pub mod hp;
 pub mod perf;
 pub mod position;
+pub mod quest;
 pub mod skill;
 pub mod tutorial;
 
@@ -32,6 +33,7 @@ impl Plugin for HudPlugin {
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
         .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
+        .add_systems(OnEnter(AppState::InGame), quest::setup_quest_log)
         .add_systems(
             OnEnter(AppState::InGame),
             tutorial::setup_controls_tutorial,
@@ -44,11 +46,13 @@ impl Plugin for HudPlugin {
                 skill::update_combo_display.run_if(in_state(AppState::InGame)),
                 hp::update_hp_bars.run_if(in_state(AppState::InGame)),
                 hp::sync_dragon_hp_bar_visibility.run_if(in_state(AppState::InGame)),
+                quest::update_quest_log.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),
             ),
         )
         .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
         .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars)
+        .add_systems(OnExit(AppState::InGame), quest::cleanup_quest_log)
         .add_systems(OnExit(AppState::InGame), tutorial::cleanup_controls_tutorial);
     }
 }

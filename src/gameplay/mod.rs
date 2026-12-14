@@ -27,6 +27,7 @@ pub mod elevator;
 pub mod ik;
 mod pause;
 pub mod player;
+pub mod quest;
 pub(crate) mod ray_debug;
 pub mod run_stats;
 mod scene;
@@ -120,6 +121,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<dragon::DragonFlightCeiling>()
             .init_resource::<victory::PendingVictory>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
+            .init_resource::<quest::QuestState>()
             .add_systems(
                 Startup,
                 (
@@ -182,7 +184,12 @@ impl Plugin for GameplayPlugin {
                     .before(player::attack::handle_normal_attack)
                     .before(character::damage::damage_detection),
             )
+            .add_systems(
+                Update,
+                quest::update_quest_progress.run_if(in_state(AppState::InGame)),
+            )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
+            .add_systems(OnEnter(AppState::InGame), quest::reset_quest)
             .add_systems(
                 Update,
                 ground_probe::probe_player_ground

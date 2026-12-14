@@ -471,6 +471,9 @@ pub fn detect_crystal_hits(
     audio: Res<Audio>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
     settings: Res<crate::menu::settings::GameSettings>,
+    // クエスト「紫クリスタルを壊す」の進行フラグ。
+    // クリスタルは破壊と同時にdespawnされるため、ここで直接立てる。
+    mut quest: Option<ResMut<crate::gameplay::quest::QuestState>>,
 ) {
     if pause_menu.open || !CRYSTAL_WAVES_ENABLED {
         return;
@@ -519,6 +522,9 @@ pub fn detect_crystal_hits(
         }
         crystal.broken = true;
         broke_any = true;
+        if let Some(quest) = quest.as_deref_mut() {
+            quest.crystal_destroyed = true;
+        }
 
         // 砕けるエフェクトを出してエンティティごと消す。
         if settings.fx_mesh_particles_enabled {
