@@ -5,7 +5,7 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_combat_wind_cut, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
-use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
+use avian3d::prelude::{LinearVelocity, Position, SpatialQuery, SpatialQueryFilter};
 
 // ============================================================================
 // スキル定数
@@ -58,7 +58,10 @@ pub fn act_player_skill(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
-    mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
+    mut query: Query<
+        (Entity, &Position, &Transform, &mut Character, &mut LinearVelocity),
+        With<Player>,
+    >,
     dragon_query: Query<(Entity, &GlobalTransform), With<crate::gameplay::Dragon>>,
     crystal_query: Query<
         (Entity, &GlobalTransform, &crate::gameplay::dragon::crystal::BreakableCrystal),
@@ -79,7 +82,7 @@ pub fn act_player_skill(
 
     let bindings = &settings.key_bindings;
 
-    for (player_entity, position, transform, mut character_data) in &mut query {
+    for (player_entity, position, transform, mut character_data, mut velocity) in &mut query {
         let skill_transform = skill_origin_transform(position, transform);
         // ============================================================
         // スキルA：追尾する氷の剣
@@ -90,6 +93,10 @@ pub fn act_player_skill(
         {
             character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillA;
+            // 詠唱中は player_move が止まるため、残存速度で
+            // 勝手に滑り続けないよう水平速度を止める（垂直はジャンプ用に残す）。
+            velocity.x = 0.0;
+            velocity.z = 0.0;
 
             // 剣召喚音を再生
             play_sword_summon(&sound_assets, &sound_settings, &audio);
@@ -172,6 +179,9 @@ pub fn act_player_skill(
         {
             character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillB;
+            // スキルAと同様、詠唱中の惰性移動を止める。
+            velocity.x = 0.0;
+            velocity.z = 0.0;
 
             // 氷の音を再生
             play_combat_ice(&sound_assets, &sound_settings, &audio);
