@@ -13,7 +13,9 @@ mod constants;
 pub use constants::*;
 mod components;
 pub use components::*;
+pub use difficulty::Difficulty;
 mod debug_flags;
+mod difficulty;
 mod dragon;
 mod ground_probe;
 mod map;
@@ -118,6 +120,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<dragon::attack::DragonFireTexture>()
             .init_resource::<dragon::crystal::CrystalWaveTracker>()
             .init_resource::<dragon::crystal::ArenaCenter>()
+            .init_resource::<Difficulty>()
             .init_resource::<dragon::DragonFlightCeiling>()
             .init_resource::<victory::PendingVictory>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
@@ -379,6 +382,8 @@ impl Plugin for GameplayPlugin {
                     player::attack::handle_normal_attack,
                     player::attack::handle_guard,
                     player::attack::update_guard_fx
+                        .after(player::attack::handle_guard),
+                    player::guard_shield::update_guard_shield
                         .after(player::attack::handle_guard),
                 )
                     .run_if(in_state(AppState::InGame)),

@@ -1,7 +1,7 @@
 use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
 use crate::gameplay::fx::particles::{FxAssets, FxKind, spawn_effect};
 use crate::gameplay::dragon::crystal::BreakableCrystal;
-use crate::gameplay::{Dragon, GameplayEntity};
+use crate::gameplay::{Difficulty, Dragon, GameplayEntity};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{
     AttackHits, Team, ZoneFacing, apply_zone_damage,
@@ -211,6 +211,7 @@ pub fn update_homing_swords(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
+    difficulty: Res<Difficulty>,
     mut sword_query: Query<(Entity, &mut Transform, &mut HomingSword)>,
     transform_query: Query<&Transform, Without<HomingSword>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
@@ -337,7 +338,8 @@ pub fn update_homing_swords(
         // --------------------------------------------------------
         // 剣の位置の届く範囲にいる敵にダメージ。
         // 剣ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
-        let damage = homing.damage;
+        // 難易度によるダメージ補正（適用時に一括で行う）。
+        let damage = difficulty.player_damage(homing.damage);
         let target = homing.target;
         // 追尾剣は「狙った対象にだけ」ダメージを与える。
         // 狙っていない敵（ドラゴンの巨大なヒットボックスに
@@ -452,6 +454,7 @@ pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
+    difficulty: Res<Difficulty>,
     mut attack_query: Query<
         (
             Entity,
@@ -542,7 +545,8 @@ pub fn update_sword_attacks(
         // 斬りつけ中に剣の周囲へいる敵全員に、それぞれ一度だけダメージを与える。
         // 正面コーン外の敵は対象外（向きを変えれば当てられる）。
         if is_swinging {
-            let damage = attack.damage;
+            // 難易度によるダメージ補正（適用時に一括で行う）。
+            let damage = difficulty.player_damage(attack.damage);
             let facing = player_query.get(held_sword.player).ok().map(|player_transform| {
                 ZoneFacing {
                     origin: player_transform.translation,

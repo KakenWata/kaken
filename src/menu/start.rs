@@ -14,6 +14,7 @@ use super::settings::{
 use crate::gameplay::sound::{
     SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
 };
+use crate::gameplay::Difficulty;
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
 use bevy::prelude::*;
@@ -87,6 +88,12 @@ impl Plugin for StartMenuPlugin {
                 )
                     .run_if(in_state(AppState::StartMenu)),
             )
+            // システムタプルの上限（20）対策で難易度UIは別登録にする。
+            .add_systems(
+                Update,
+                (difficulty_button_input, update_difficulty_buttons)
+                    .run_if(in_state(AppState::StartMenu)),
+            )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
     }
 }
@@ -100,6 +107,30 @@ struct MainMenuPanel;
 #[derive(Component)]
 struct MainMenuButton {
     index: usize,
+}
+
+/// 難易度選択ボタン（EASY / NORMAL / HARD）。
+#[derive(Component, Clone, Copy)]
+struct DifficultyButton {
+    level: Difficulty,
+}
+
+/// 難易度の切り替え順。
+const DIFFICULTY_ORDER: [Difficulty; 3] = [
+    Difficulty::Easy,
+    Difficulty::Normal,
+    Difficulty::Hard,
+];
+
+/// 難易度を `dir` 分だけ巡回させる（dir: -1=前, +1=次）。
+fn cycle_difficulty(difficulty: &mut Difficulty, dir: i32) {
+    let current = DIFFICULTY_ORDER
+        .iter()
+        .position(|level| *level == *difficulty)
+        .unwrap_or(1);
+    let len = DIFFICULTY_ORDER.len() as i32;
+    let next = (current as i32 + dir).rem_euclid(len) as usize;
+    *difficulty = DIFFICULTY_ORDER[next];
 }
 
 #[derive(Resource, Default)]
@@ -302,6 +333,51 @@ fn setup_start_menu(
                         }
                     });
 
+                    // 難易度選択：START の下に EASY / NORMAL / HARD を並べる。
+                    // クリックでも、START 選択中の ←/→（A/D）でも切り替えられる。
+                    menu.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Text::new("DIFFICULTY"),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(SUBTLE),
+                        ));
+                        for level in DIFFICULTY_ORDER {
+                            row.spawn((
+                                DifficultyButton { level },
+                                Button,
+                                Node {
+                                    width: Val::Px(72.0),
+                                    height: Val::Px(30.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(MENU_BUTTON_BACKGROUND),
+                            ))
+                            .with_children(|button| {
+                                button.spawn((
+                                    Text::new(level.label()),
+                                    TextFont {
+                                        font: FontSource::Handle(ui_font.0.clone()),
+                                        font_size: FontSize::Px(13.0),
+                                        ..default()
+                                    },
+                                    TextColor(ACCENT),
+                                ));
+                            });
+                        }
+                    });
+
                     menu.spawn((
                         Text::new("W / S or UP / DOWN\nENTER / CLICK TO SELECT"),
                         TextFont {
@@ -330,6 +406,7 @@ fn setup_start_menu(
 fn menu_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut selection: ResMut<MenuSelection>,
+    mut difficulty: ResMut<Difficulty>,
     mut next_state: ResMut<NextState<AppState>>,
     mut app_exit: MessageWriter<AppExit>,
     mut menu_buttons: Query<(&Interaction, &MainMenuButton), Changed<Interaction>>,
@@ -376,6 +453,17 @@ fn menu_input(
         selection.index = (selection.index + 1) % MENU_ITEM_COUNT;
     }
 
+    // START を選択中は ←/→（A/D）で難易度を切り替えられる。
+    if selection.index == 0 {
+        if keyboard.just_pressed(KeyCode::ArrowLeft) || keyboard.just_pressed(KeyCode::KeyA) {
+            cycle_difficulty(&mut difficulty, -1);
+        } else if keyboard.just_pressed(KeyCode::ArrowRight)
+            || keyboard.just_pressed(KeyCode::KeyD)
+        {
+            cycle_difficulty(&mut difficulty, 1);
+        }
+    }
+
     if clicked_index.is_some()
         || keyboard.just_pressed(KeyCode::Enter)
         || keyboard.just_pressed(KeyCode::Space)
@@ -415,6 +503,37 @@ fn play_menu_decide(
         (sound_assets.as_ref(), sound_settings.as_ref(), audio.as_ref())
     {
         play_ui_menu_decide(assets, settings, audio);
+    }
+}
+
+/// 難易度ボタンのクリックを `Difficulty` リソースへ反映する。
+fn difficulty_button_input(
+    mut buttons: Query<(&Interaction, &DifficultyButton), Changed<Interaction>>,
+    mut difficulty: ResMut<Difficulty>,
+    sound_assets: Option<Res<SoundAssets>>,
+    sound_settings: Option<Res<SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
+) {
+    for (interaction, button) in &mut buttons {
+        if *interaction == Interaction::Pressed {
+            *difficulty = button.level;
+            play_menu_decide(&sound_assets, &sound_settings, &audio);
+        }
+    }
+}
+
+/// 難易度ボタンの選択状態を色で表示する。
+fn update_difficulty_buttons(
+    difficulty: Res<Difficulty>,
+    mut buttons: Query<(&DifficultyButton, &mut BackgroundColor)>,
+) {
+    for (button, mut background) in &mut buttons {
+        let color = if button.level == *difficulty {
+            MENU_BUTTON_SELECTED_BACKGROUND
+        } else {
+            MENU_BUTTON_BACKGROUND
+        };
+        *background = BackgroundColor(color);
     }
 }
 

@@ -1,8 +1,8 @@
 use super::super::*;
 
 use crate::gameplay::character::Character;
-use crate::gameplay::combat::CombatState;
-use crate::gameplay::PauseMenuState;
+use crate::gameplay::combat::{CombatState, GUARD_MOVE_SPEED_MULTIPLIER};
+use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
     DASH_SPEED, JUMP_SPEED, MOVE_SPEED, MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT,
     PLAYER_GROUND_PROBE_DISTANCE, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
@@ -53,6 +53,7 @@ pub(in crate::gameplay) fn player_move(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<GameSettings>,
+    difficulty: Res<Difficulty>,
     pause_menu: Res<PauseMenuState>,
     walking_bob_test: Option<Res<WalkingBobTest>>,
     spatial_query: SpatialQuery,
@@ -79,6 +80,8 @@ pub(in crate::gameplay) fn player_move(
 
     let bindings = &settings.key_bindings;
     let delta_secs = time.delta_secs();
+    // 難易度による移動速度補正（EASY:速い / HARD:遅い）。
+    let speed_scale = difficulty.params().player_speed_mult;
     for (
         player_entity,
         mut transform,
@@ -217,6 +220,7 @@ pub(in crate::gameplay) fn player_move(
             half_height,
             movement_speed,
             character.combat_state,
+            speed_scale,
             Some(&names),
         );
         if let Some(intent) = move_intent.as_deref_mut() {
@@ -328,6 +332,7 @@ fn apply_network_input_with_delta(
     half_height: f32,
     movement_speed: f32,
     combat_state: CombatState,
+    speed_scale: f32,
     names: Option<&Query<&Name>>,
 ) -> Vec2 {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
@@ -371,6 +376,14 @@ fn apply_network_input_with_delta(
     } else {
         movement_speed
     };
+    // 難易度による移動速度補正と、ガード中の速度低下を適用する。
+    let speed = speed
+        * speed_scale
+        * if combat_state == CombatState::Guarding {
+            GUARD_MOVE_SPEED_MULTIPLIER
+        } else {
+            1.0
+        };
 
     let target_x = move_dir.x * speed;
     let target_z = move_dir.z * speed;

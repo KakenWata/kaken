@@ -11,6 +11,9 @@ pub const GUARD_LEVEL1_REDUCTION: f32 = 0.2;
 pub const GUARD_LEVEL2_REDUCTION: f32 = 0.5;
 pub const GUARD_LEVEL3_REDUCTION: f32 = 1.0;
 
+/// ガード中の移動速度倍率。盾を構えている間はゆっくりしか動けない。
+pub const GUARD_MOVE_SPEED_MULTIPLIER: f32 = 0.55;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
     Idle,

@@ -565,6 +565,7 @@ pub fn update_ice_wave_volley(
 pub fn update_ice_cone_attacks(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
+    difficulty: Res<Difficulty>,
     mut commands: Commands,
     mut query: Query<(Entity, &GlobalTransform, &mut IceConeAttack)>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
@@ -579,7 +580,8 @@ pub fn update_ice_cone_attacks(
     for (entity, transform, mut ice_cone) in query.iter_mut() {
         // 攻撃ゾーンチェック：氷の範囲内の敵にダメージ。
         // 攻撃ごとに対象1体につき1回（damage.rs の apply_zone_damage を参照）。
-        let damage = ice_cone.damage;
+        // 難易度によるダメージ補正（適用時に一括で行う）。
+        let damage = difficulty.player_damage(ice_cone.damage);
         let radius = ice_cone.radius;
         apply_zone_damage(
             &mut ice_cone.hit,

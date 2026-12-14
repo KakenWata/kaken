@@ -195,6 +195,7 @@ fn spawn_dragon(
     asset_server: &AssetServer,
     position: Vec3,
     intro_flight: bool,
+    difficulty: &Difficulty,
 ) {
     let spawn_position = if intro_flight {
         position + DRAGON_SPAWN_INTRO_OFFSET
@@ -205,6 +206,9 @@ fn spawn_dragon(
     // 着地直後に即座に攻撃を始めないよう、短い猶予を置く。
     let mut behavior = super::dragon::DragonBehavior::default();
     behavior.cooldown_timer = DRAGON_SPAWN_INTRO_DURATION + 1.0;
+    // 難易度による攻撃間隔・ダメージ補正。
+    difficulty.scale_dragon_patterns(&mut behavior.attack_patterns);
+    let dragon_hp = difficulty.params().dragon_hp;
 
     // 新しいドラゴンなのでクリスタルウェーブの出現フラグをリセットし、
     // クリスタル円配置の円心となる闘技場中心を記録する。
@@ -224,8 +228,8 @@ fn spawn_dragon(
             GlobalTransform::default(),
             RigidBody::Static,
             super::character::Character::new(
-                1000,
-                1000,
+                dragon_hp,
+                dragon_hp,
                 100,
                 100,
                 2,
@@ -322,6 +326,7 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     mut encounter: ResMut<DragonEncounterSpawn>,
     // ドラゴン戦テスト（KAKEN_DRAGON_TEST）では専用アリーナへ出す。
     arena_test: Option<Res<super::combat_selftest::DragonArenaTest>>,
+    difficulty: Res<Difficulty>,
     named_query: Query<(Entity, &Name)>,
     children_query: Query<&Children>,
     mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
@@ -363,7 +368,13 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     // ドラゴン戦テストではアリーナへ即出すため出現シーケンスは省略する
     // （プレイヤー配置がドラゴンの現在位置を使うため）。
     let intro_flight = arena_test.is_none();
-    spawn_dragon(&mut commands, &asset_server, position, intro_flight);
+    spawn_dragon(
+        &mut commands,
+        &asset_server,
+        position,
+        intro_flight,
+        &difficulty,
+    );
     encounter.spawned = true;
     info!("[Dragon] Spawned at {position:?}");
 
@@ -701,9 +712,12 @@ pub fn setup_game(
     mut dragon_encounter: ResMut<DragonEncounterSpawn>,
     selftest: Option<Res<super::combat_selftest::CombatSelfTest>>,
     settings: Res<crate::menu::settings::GameSettings>,
+    difficulty: Res<Difficulty>,
 ) {
     pause_menu.open = false;
     dragon_encounter.spawned = false;
+    let player_hp = difficulty.params().player_hp;
+    let dragon_hp = difficulty.params().dragon_hp;
 
     // 見た目用マップ
     commands.spawn((
@@ -728,6 +742,9 @@ pub fn setup_game(
 
     // 自動戦闘ハーネスをエレベーターの移動に依存させない。
     if selftest.is_some() {
+        // 難易度による攻撃パターン補正（通常出現と同じ扱い）。
+        let mut dragon_behavior = super::dragon::DragonBehavior::default();
+        difficulty.scale_dragon_patterns(&mut dragon_behavior.attack_patterns);
         let dragon_entity = commands
             .spawn((
                 GameplayEntity,
@@ -737,8 +754,8 @@ pub fn setup_game(
                 GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
                 RigidBody::Static,
                 super::character::Character::new(
-                    1000,
-                    1000,
+                    dragon_hp,
+                    dragon_hp,
                     100,
                     100,
                     2,
@@ -750,7 +767,7 @@ pub fn setup_game(
                     Vec3::new(6.0, 20.0, 6.0),
                     super::character::damage::Team::Enemy,
                 ),
-                super::dragon::DragonBehavior::default(),
+                dragon_behavior,
                 super::dragon::DragonActCues::default(),
                 super::dragon::PlaceholderAnimator::default(),
                 super::dragon::DragonAmbience::default(),
@@ -945,8 +962,8 @@ pub fn setup_game(
             LinearVelocity::ZERO,
             AngularVelocity::ZERO,
             super::character::Character::new(
-                100,
-                100,
+                player_hp,
+                player_hp,
                 100,
                 100,
                 2,
