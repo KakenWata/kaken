@@ -51,8 +51,9 @@ docs/                   # 開発計画・テスト仕様・WBS・保守ドキュ
 ## ビルド・テスト
 
 ```powershell
-.\dev.ps1                  # dev でビルド（最速）→ dev-vX.Y.Z タグでリリース（GitHub Release はCIが自動作成）
+.\dev.ps1                  # dev でビルド（最速）→ dev-vX.Y.Z リリース（gh で成果物を添付）
 .\dev.ps1 -Bump minor      # リリース時のバージョン上げ方を指定
+.\dev.ps1 -NoEmbedAssets   # assets/ の exe 埋め込みOFF（ビルド高速化）。リリースは exe+assets の zip
 .\dev.ps1 -BuildOnly       # ビルドのみ（リリースしない）
 .\dev.ps1 -DragonTest      # ドラゴン戦テストモードで起動（dev-release・リリースなし）
 .\dev.ps1 -Dev             # dev プロファイルで起動（リリースなし）
@@ -70,6 +71,7 @@ cargo run                   # 実行（dev, opt-level=1）
 - `[profile.dev-release]` は実行確認用の中間プロファイル（release継承 + LTO無し + cgu=256 + opt-level=2）。`-DragonTest` 等で使用。差分1〜2分
 - `[profile.release]` は開発用に `lto="thin"` / `codegen-units=16` / `incremental=true`（差分約7分）。リリース物は `[profile.maxperf]`（fat LTO + cgu=1、release.ps1 が使用）
 - `inspector` feature（デフォルト無効）で bevy-inspector-egui が有効。使うときは `--features inspector`。リリースは `release.ps1` が `--no-default-features` でビルド
+- `embed-assets` feature（デフォルト有効）で assets/ を exe に埋め込む。`--no-default-features` または `dev.ps1 -NoEmbedAssets` で無効化（ビルド高速化・exe縮小。実行時に assets/ が必要になり、dev リリースは exe+assets の zip になる）
 
 ## コーディング規約
 

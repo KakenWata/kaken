@@ -5,6 +5,7 @@ use crate::menu::start::StartMenuPlugin;
 use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+#[cfg(feature = "embed-assets")]
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 #[cfg(feature = "inspector")]
 use bevy_inspector_egui::{
@@ -43,12 +44,13 @@ pub struct CullingTimer(pub Timer);
 
 fn main() {
     let mut app = App::new();
-    app.add_plugins((
-            EmbeddedAssetPlugin {
-                mode: PluginMode::ReplaceDefault,
-            },
-            DefaultPlugins,
-        ))
+    // embed-assets feature 有効時のみ assets/ を exe に埋め込む。
+    // 無効時は実行時に assets/ フォルダを読む（配布時は assets 同梱が必要）。
+    #[cfg(feature = "embed-assets")]
+    app.add_plugins(EmbeddedAssetPlugin {
+        mode: PluginMode::ReplaceDefault,
+    });
+    app.add_plugins(DefaultPlugins)
         .init_resource::<UiFont>()
         .insert_resource(CullingTimer(Timer::new(
             Duration::from_millis(200),

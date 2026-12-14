@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - "v*"
-      - "dev-v*"
 
 permissions:
   contents: write
@@ -14,10 +13,6 @@ env:
   add_binaries_to_github_release: true
   use_git_lfs: false
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # dev-v* タグは dev プロファイル（最速ビルド）、v* タグは release プロファイルでビルド
-  is_dev_tag: ${{ startsWith(github.ref_name, 'dev-v') }}
-  # dev プロファイルの成果物ディレクトリは debug、release は release
-  target_dir: ${{ startsWith(github.ref_name, 'dev-v') && 'debug' || 'release' }}
 
 jobs:
   release-windows:
@@ -35,13 +30,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Build
-        shell: pwsh
-        run: |
-          if ("${{ env.is_dev_tag }}" -eq "true") {
-            cargo build --target x86_64-pc-windows-msvc
-          } else {
-            cargo build --release --target x86_64-pc-windows-msvc
-          }
+        run: cargo build --release --target x86_64-pc-windows-msvc
         env:
           RUSTFLAGS: -C link-arg=-fuse-ld=lld
 
@@ -49,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           mkdir -p dist
-          cp target/x86_64-pc-windows-msvc/${{ env.target_dir }}/${{ env.binary }}.exe dist/
+          cp target/x86_64-pc-windows-msvc/release/${{ env.binary }}.exe dist/
           if (Test-Path assets) { cp -r assets dist/ }
 
       - name: Package as a zip

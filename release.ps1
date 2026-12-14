@@ -73,6 +73,8 @@ if (-not $SkipBuild) {
     Write-Host "[release] cargo build --profile maxperf ..." -ForegroundColor Cyan
     # maxperf = fat LTO + codegen-units=1（最高性能・低速）。
     # 日常の cargo build --release は thin LTO で高速なまま。
+    # --no-default-features で inspector と embed-assets を切り、
+    # assets 埋め込みのコンパイルコストを省く（成果物は CI が別途ビルドする）。
     cargo build --profile maxperf --no-default-features
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }

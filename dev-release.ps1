@@ -9,11 +9,13 @@
 # release.ps1 との違い:
 #   - ビルドは行わない（dev.ps1 が既に dev プロファイルでビルド済み）
 #   - タグは dev-vX.Y.Z（v* ではないので本番リリースと区別される）
-#   - GitHub Release は release.yml が dev-v* タグの push を検知して自動作成する
-#     （dev タグの場合は CI が dev プロファイルでビルドする）
+#   - GitHub Release は gh CLI で作成し、ローカルビルド成果物を添付する:
+#       アセット埋め込みあり → exe 単体 / -NoEmbedAssets → exe+assets の zip
 param(
     [ValidateSet('patch', 'minor', 'major', 'none')]
     [string]$Bump = 'patch',
+    [switch]$NoEmbedAssets,
+    [string]$ExePath = 'target\debug\kaken.exe',
     [switch]$SkipCommit,
     [switch]$SkipPush
 )
@@ -91,12 +93,42 @@ if (-not $SkipCommit) {
     Write-Host "[dev-release] skip commit/tag/push" -ForegroundColor DarkGray
 }
 
-# --- 3. GitHub Release ----------------------------------------------------
-# release.yml が dev-v* タグ push で自動作成する（dev プロファイルでビルド）。
-# -SkipPush 時はリモートにタグが無いので CI は走らない。
-if ($SkipPush) {
+# --- 3. GitHub Release（gh CLI でローカル成果物を添付）---------------------
+# dev-v* タグは release.yml の対象外（v* のみ）なので、ここで gh を使って
+# ローカルビルド成果物を直接リリースに添付する。
+#   - アセット埋め込みあり: exe 単体で動くのでそのまま添付
+#   - -NoEmbedAssets: 実行時に assets/ が必要なので exe+assets の zip にする
+$zipPath = $null
+if (-not $SkipCommit -and -not $SkipPush) {
+    if (Get-Command gh -ErrorAction SilentlyContinue) {
+        $asset = $null
+        if ($NoEmbedAssets) {
+            if (-not (Test-Path $ExePath)) { throw "$ExePath が見つかりません" }
+            $zipPath = "kaken-windows-$tag.zip"
+            $stage = 'dist-dev-release'
+            Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $stage | Out-Null
+            Copy-Item $ExePath "$stage\kaken.exe"
+            Copy-Item 'assets' "$stage\assets" -Recurse
+            Compress-Archive -Path "$stage\*" -DestinationPath $zipPath
+            Remove-Item $stage -Recurse -Force
+            $asset = $zipPath
+        } else {
+            if (-not (Test-Path $ExePath)) { throw "$ExePath が見つかりません" }
+            $asset = $ExePath
+        }
+        gh release create $tag $asset --title "kaken $tag" --notes "dev build ($tag)"
+        if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+        Write-Host "[dev-release] GitHub Release created: $tag ($asset)" -ForegroundColor Green
+        # zip はアップロード済みなので削除（exe は target/ 内なのでそのまま）
+        if ($zipPath -and (Test-Path $zipPath)) { Remove-Item $zipPath -Force }
+    } else {
+        Write-Host "[dev-release] gh が見つからないため GitHub Release は作成されません" -ForegroundColor Yellow
+        Write-Host "[dev-release] タグは push 済みです。後で手動作成してください" -ForegroundColor DarkGray
+    }
+} elseif ($SkipPush) {
     Write-Host "[dev-release] push をスキップしたため GitHub Release は作られません" -ForegroundColor DarkGray
 } else {
-    Write-Host "[dev-release] GitHub Release は Actions が自動作成します (release.yml)" -ForegroundColor DarkGray
+    Write-Host "[dev-release] skip commit/tag/push" -ForegroundColor DarkGray
 }
 Write-Host "[dev-release] done: $tag" -ForegroundColor Green
