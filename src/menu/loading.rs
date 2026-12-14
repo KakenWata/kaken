@@ -1,6 +1,6 @@
 use crate::gameplay::{
     DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_GLB,
-    SKY_PMREM_EXR, SWORD_GLB, UI_FONT, skybox_uses_glb,
+    SKY_PANORAMA_TEXTURE, SWORD_GLB, UI_FONT, skybox_uses_glb,
 };
 use crate::menu::video::{self, LoadingVideoStream};
 use crate::AppState;
@@ -44,7 +44,7 @@ pub struct LoadingAssetHandles {
     dragon_gltf: Option<Handle<Gltf>>,
     player_gltf: Option<Handle<Gltf>>,
     player_animation_gltfs: Vec<Handle<Gltf>>,
-    sky_exr: Option<Handle<Image>>,
+    sky_texture: Option<Handle<Image>>,
     sky_gltf: Option<Handle<Gltf>>,
     sword_gltf: Option<Handle<Gltf>>,
     ui_font: Option<Handle<Font>>,
@@ -146,8 +146,8 @@ fn request_game_assets(asset_server: &AssetServer) -> (LoadingAssetHandles, usiz
         dragon_gltf: Some(asset_server.load(DRAGON_GLTF)),
         player_gltf: Some(asset_server.load(PLAYER_GLB)),
         player_animation_gltfs,
-        // 空は skybox.glb があればGLB、なければEXRを読み込む。
-        sky_exr: (!skybox_uses_glb()).then(|| asset_server.load(SKY_PMREM_EXR)),
+        // 空は skybox.glb があればGLB、なければパノラマテクスチャを読み込む。
+        sky_texture: (!skybox_uses_glb()).then(|| asset_server.load(SKY_PANORAMA_TEXTURE)),
         sky_gltf: skybox_uses_glb().then(|| asset_server.load(SKY_GLB)),
         sword_gltf: Some(asset_server.load(SWORD_GLB)),
         ui_font: Some(asset_server.load(UI_FONT)),
@@ -188,7 +188,7 @@ fn count_loaded_assets(
         .iter()
         .filter(|handle| gltfs.get(*handle).is_some())
         .count();
-    if let Some(ref handle) = handles.sky_exr
+    if let Some(ref handle) = handles.sky_texture
         && images.get(handle).is_some()
     {
         loaded_count += 1;

@@ -38,15 +38,18 @@ const KEY_LIGHT_COLOR: Color = Color::WHITE;
 
 const ACCENT: Color = Color::srgb(0.12, 0.24, 0.38);
 const SUBTLE: Color = Color::srgba(0.2, 0.24, 0.3, 0.85);
-const MENU_BUTTON_BACKGROUND: Color = Color::srgba(0.08, 0.12, 0.18, 0.82);
-const MENU_BUTTON_SELECTED_BACKGROUND: Color = Color::srgb(0.12, 0.24, 0.38);
-const MENU_BUTTON_HOVER_BACKGROUND: Color = Color::srgb(0.1, 0.45, 0.65);
+const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
+/// 選択中メニューの下に出すアンダーライン（黒のぼかし感）。
+const MENU_UNDERLINE_SOFT: Color = Color::srgba(0.0, 0.0, 0.0, 0.18);
+const MENU_UNDERLINE_CORE: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
+const MENU_UNDERLINE_HEIGHT: f32 = 5.0;
 
 pub struct StartMenuPlugin;
 
 impl Plugin for StartMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MenuSelection>()
+            .init_resource::<Difficulty>()
             .add_systems(OnEnter(AppState::StartMenu), setup_start_menu)
             .add_systems(
                 Update,
@@ -109,6 +112,10 @@ struct MainMenuButton {
     index: usize,
 }
 
+/// メインメニュー／難易度ボタンの選択アンダーライン（選択時のみ表示）。
+#[derive(Component)]
+struct MenuUnderline;
+
 /// 難易度選択ボタン（EASY / NORMAL / HARD）。
 #[derive(Component, Clone, Copy)]
 struct DifficultyButton {
@@ -121,6 +128,37 @@ const DIFFICULTY_ORDER: [Difficulty; 3] = [
     Difficulty::Normal,
     Difficulty::Hard,
 ];
+
+/// ボタン下部に選択アンダーラインを追加する。
+/// 外側の淡い帯＋内側の濃い帯の2層で「黒くぼやけた」見た目にする。
+fn spawn_menu_underline(parent: &mut ChildSpawnerCommands) {
+    parent
+        .spawn((
+            MenuUnderline,
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Px(9.0),
+                left: Val::Percent(15.0),
+                width: Val::Percent(70.0),
+                height: Val::Px(MENU_UNDERLINE_HEIGHT),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(MENU_UNDERLINE_SOFT),
+            Visibility::Hidden,
+        ))
+        .with_children(|underline| {
+            underline.spawn((
+                Node {
+                    width: Val::Percent(65.0),
+                    height: Val::Px(3.0),
+                    ..default()
+                },
+                BackgroundColor(MENU_UNDERLINE_CORE),
+            ));
+        });
+}
 
 /// 難易度を `dir` 分だけ巡回させる（dir: -1=前, +1=次）。
 fn cycle_difficulty(difficulty: &mut Difficulty, dir: i32) {
@@ -329,6 +367,7 @@ fn setup_start_menu(
                                         },
                                         TextColor(ACCENT),
                                     ));
+                                    spawn_menu_underline(button);
                                 });
                         }
                     });
@@ -374,6 +413,7 @@ fn setup_start_menu(
                                     },
                                     TextColor(ACCENT),
                                 ));
+                                spawn_menu_underline(button);
                             });
                         }
                     });
@@ -522,32 +562,42 @@ fn difficulty_button_input(
     }
 }
 
-/// 難易度ボタンの選択状態を色で表示する。
+/// 難易度ボタンの選択状態をアンダーラインで表示する。
 fn update_difficulty_buttons(
     difficulty: Res<Difficulty>,
-    mut buttons: Query<(&DifficultyButton, &mut BackgroundColor)>,
+    buttons: Query<(&DifficultyButton, &Children)>,
+    mut underlines: Query<&mut Visibility, With<MenuUnderline>>,
 ) {
-    for (button, mut background) in &mut buttons {
-        let color = if button.level == *difficulty {
-            MENU_BUTTON_SELECTED_BACKGROUND
-        } else {
-            MENU_BUTTON_BACKGROUND
-        };
-        *background = BackgroundColor(color);
+    for (button, children) in &buttons {
+        let selected = button.level == *difficulty;
+        for child in children {
+            if let Ok(mut visibility) = underlines.get_mut(*child) {
+                *visibility = if selected {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
     }
 }
 
 fn update_main_menu_buttons(
     selection: Res<MenuSelection>,
-    mut buttons: Query<(&MainMenuButton, &Interaction, &mut BackgroundColor)>,
+    buttons: Query<(&MainMenuButton, &Children)>,
+    mut underlines: Query<&mut Visibility, With<MenuUnderline>>,
 ) {
-    for (button, interaction, mut background) in &mut buttons {
-        let color = match *interaction {
-            Interaction::Pressed | Interaction::Hovered => MENU_BUTTON_HOVER_BACKGROUND,
-            Interaction::None if button.index == selection.index => MENU_BUTTON_SELECTED_BACKGROUND,
-            Interaction::None => MENU_BUTTON_BACKGROUND,
-        };
-        *background = BackgroundColor(color);
+    for (button, children) in &buttons {
+        let selected = button.index == selection.index;
+        for child in children {
+            if let Ok(mut visibility) = underlines.get_mut(*child) {
+                *visibility = if selected {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
     }
 }
 
@@ -670,6 +720,7 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<NextState<AppState>>()
             .init_resource::<MenuSelection>()
+            .init_resource::<Difficulty>()
             .add_message::<AppExit>()
             .add_systems(Update, menu_input);
 

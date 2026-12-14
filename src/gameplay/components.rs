@@ -32,7 +32,7 @@ pub struct PlayerStepClimb {
 #[derive(Component)]
 pub struct ThirdPersonCamera;
 
-/// 空のドーム（GLBスカイボックスまたはEXRパノラマ球体）。
+/// 空のドーム（GLBスカイボックスまたはパノラマテクスチャ球体）。
 /// `follow_sky_dome` がカメラ位置に追従させる。
 #[derive(Component)]
 pub struct SkyDome;

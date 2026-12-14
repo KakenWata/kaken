@@ -16,7 +16,7 @@ inspector = ["dep:bevy-inspector-egui"]
 avian3d = { version = "0.7.0", features = ["debug-plugin"] }
 # default-features=false で bevy_audio/vorbis 等を切り、音声は bevy_kira_audio に一本化。
 # 2d/3d/ui は default_app/default_platform(非同期・winit・フォント等)を含むため明示。
-bevy = { version = "0.19", default-features = false, features = ["2d", "3d", "ui", "exr", "bevy_scene", "jpeg"] }
+bevy = { version = "0.19", default-features = false, features = ["2d", "3d", "ui", "exr", "hdr", "bevy_scene", "jpeg"] }
 bevy-inspector-egui = { version = "0.37.0", optional = true }
 bevy_embedded_assets = { version = "0.16.0", optional = true }
 bevy_kira_audio = { version = "0.26", features = ["wav", "mp3"] }

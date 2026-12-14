@@ -625,6 +625,7 @@ mod sword_attack_tests {
         let mut app = App::new();
         app.init_resource::<Time<()>>()
             .insert_resource(PauseMenuState::default())
+            .init_resource::<Difficulty>()
             .add_systems(Update, update_sword_attacks);
 
         // プレイヤー：回転なし＝正面は -Z。

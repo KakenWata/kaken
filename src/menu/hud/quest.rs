@@ -234,12 +234,18 @@ pub(crate) fn update_quest_log(
         (&QuestProgressFill, &mut Node),
         (Without<QuestStepDot>, Without<QuestProgressBar>),
     >,
-    mut dot_query: Query<(&QuestStepDot, &mut BackgroundColor)>,
+    mut dot_query: Query<(
+        &QuestStepDot,
+        &mut BackgroundColor,
+    ), (With<QuestStepDot>, Without<QuestProgressBar>, Without<QuestProgressFill>)>,
     mut complete_query: Query<
         (&mut Text, &mut Visibility),
         (With<QuestCompleteText>, Without<QuestCurrentText>),
     >,
-    mut bar_query: Query<&mut BackgroundColor, (With<QuestProgressBar>, Without<QuestProgressFill>)>,
+    mut bar_query: Query<
+        &mut BackgroundColor,
+        (With<QuestProgressBar>, Without<QuestProgressFill>, Without<QuestStepDot>),
+    >,
 ) {
     let current = current_quest_step(&quest);
 

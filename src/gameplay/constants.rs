@@ -49,20 +49,24 @@ pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 
 // アセットパス
-pub const SKY_PMREM_EXR: &str = "sky/belfast_sunset_puresky_4k.exr";
+/// パノラマ空テクスチャ（HDR）。内側から見える球体に貼る。
+pub const SKY_PANORAMA_TEXTURE: &str = "3d/sky/DayInTheClouds4k.hdr";
 /// GLB スカイボックス。`assets/3d/sky/skybox.glb` を置くと
-/// EXR パノラマの代わりにこのGLBシーンを空として使う。
+/// パノラマテクスチャの代わりにこのGLBシーンを空として使う。
 pub const SKY_GLB: &str = "3d/sky/skybox.glb";
+/// GLB スカイボックスを優先するか。`false` ならパノラマテクスチャを使う。
+pub const SKY_USE_GLB: bool = false;
 
 /// GLB スカイボックスを使うかどうか。
-/// ファイルが存在すれば true（EXR より優先）。読み込み画面と
-/// シーン構築の両方から同じ判定を使う。
+/// `SKY_USE_GLB` が有効でファイルが存在すれば true（パノラマより優先）。
+/// 読み込み画面とシーン構築の両方から同じ判定を使う。
 pub fn skybox_uses_glb() -> bool {
-    std::path::Path::new("assets").join(SKY_GLB).exists()
-        || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets")
-            .join(SKY_GLB)
-            .exists()
+    SKY_USE_GLB
+        && (std::path::Path::new("assets").join(SKY_GLB).exists()
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets")
+                .join(SKY_GLB)
+                .exists())
 }
 pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,

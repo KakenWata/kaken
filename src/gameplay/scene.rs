@@ -779,7 +779,7 @@ pub fn setup_game(
     }
 
     // 空: assets/3d/sky/skybox.glb があればGLBシーンをそのまま使い、
-    // なければEXRパノラマを内側から見える球体に貼る。
+    // なければパノラマテクスチャを内側から見える球体に貼る。
     if skybox_uses_glb() {
         commands.spawn((
             GameplayEntity,
@@ -788,7 +788,7 @@ pub fn setup_game(
             Transform::IDENTITY,
         ));
     } else {
-        let sky_texture: Handle<Image> = asset_server.load(SKY_PMREM_EXR);
+        let sky_texture: Handle<Image> = asset_server.load(SKY_PANORAMA_TEXTURE);
         commands.spawn((
             GameplayEntity,
             SkyDome,
@@ -1118,6 +1118,7 @@ mod tests {
             .insert_resource(PauseMenuState::default())
             .init_resource::<DragonEncounterSpawn>()
             .init_resource::<super::elevator::ElevatorState>()
+            .init_resource::<Difficulty>()
             .insert_resource(crate::menu::settings::GameSettings::default())
             .add_systems(Startup, setup_game)
             .add_systems(Update, spawn_dragon_after_elevator_arrival);
@@ -1189,6 +1190,7 @@ mod tests {
             .insert_resource(PauseMenuState::default())
             .init_resource::<DragonEncounterSpawn>()
             .init_resource::<super::elevator::ElevatorState>()
+            .init_resource::<Difficulty>()
             .insert_resource(crate::menu::settings::GameSettings::default())
             .add_systems(Startup, setup_game)
             .add_systems(Update, spawn_dragon_after_elevator_arrival);

@@ -761,6 +761,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(Time::<()>::default())
             .insert_resource(PauseMenuState::default())
+            .init_resource::<Difficulty>()
             .add_systems(Update, update_ice_cone_attacks);
 
         let enemy = app
