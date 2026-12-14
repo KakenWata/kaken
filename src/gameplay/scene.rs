@@ -206,8 +206,10 @@ fn spawn_dragon(
     let mut behavior = super::dragon::DragonBehavior::default();
     behavior.cooldown_timer = DRAGON_SPAWN_INTRO_DURATION + 1.0;
 
-    // 新しいドラゴンなのでクリスタルウェーブの出現フラグをリセットする。
+    // 新しいドラゴンなのでクリスタルウェーブの出現フラグをリセットし、
+    // クリスタル円配置の円心となる闘技場中心を記録する。
     commands.insert_resource(super::dragon::crystal::CrystalWaveTracker::default());
+    commands.insert_resource(super::dragon::crystal::ArenaCenter(position));
     // 飛行高度の上限：着地位置から DRAGON_MAX_FLIGHT_HEIGHT まで。
     commands.insert_resource(super::dragon::DragonFlightCeiling {
         y: position.y + super::dragon::DRAGON_MAX_FLIGHT_HEIGHT,

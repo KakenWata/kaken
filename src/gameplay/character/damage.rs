@@ -430,21 +430,38 @@ pub fn damage_detection(
                 entity,
             );
 
-            // ドラゴン撃破時は消滅の瞬間に衝撃波と咆哮で締める。
+            // ドラゴン撃破時は消滅の瞬間に演出を出し、
+            // 時間差でリザルトへ遷移する（PendingVictory）。
             // 衝撃波は足元（entity原点より DRAGON_FEET_OFFSET 分下）に出す。
             if is_dragon {
+                let feet = transform.translation
+                    - Vec3::Y * crate::gameplay::dragon::attack::dragon_feet_offset();
                 crate::gameplay::fx::particles::spawn_effect(
                     &mut commands,
                     &fx_assets,
                     crate::gameplay::fx::particles::FxKind::Skill,
-                    transform.translation
-                        - Vec3::Y * crate::gameplay::dragon::attack::dragon_feet_offset(),
+                    feet,
+                );
+                // 撃破の余韻：黒い霧と破片で「倒れた」感を出す。
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    &fx_assets,
+                    crate::gameplay::fx::particles::FxKind::Fog,
+                    feet + Vec3::Y * 1.0,
+                );
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    &fx_assets,
+                    crate::gameplay::fx::particles::FxKind::Debris,
+                    feet + Vec3::Y * 0.5,
                 );
                 play_dragon_roar(&sound_assets, &sound_settings, &audio);
+                commands.insert_resource(crate::gameplay::victory::PendingVictory::start());
+            } else {
+                next_state.set(crate::AppState::GameClear);
             }
 
             commands.entity(entity).despawn();
-            next_state.set(crate::AppState::GameClear);
         }
 
         if character.hp <= 0 && character.team == Team::Player {

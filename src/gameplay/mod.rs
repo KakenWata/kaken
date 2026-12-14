@@ -31,6 +31,7 @@ pub(crate) mod ray_debug;
 pub mod run_stats;
 mod scene;
 pub mod sound;
+mod victory;
 pub mod time_attack;
 use crate::gameplay::scene::initialize_player_collider;
 use camera::GameCameraPlugin;
@@ -115,7 +116,9 @@ impl Plugin for GameplayPlugin {
             .init_resource::<run_stats::RunStats>()
             .init_resource::<dragon::attack::DragonFireTexture>()
             .init_resource::<dragon::crystal::CrystalWaveTracker>()
+            .init_resource::<dragon::crystal::ArenaCenter>()
             .init_resource::<dragon::DragonFlightCeiling>()
+            .init_resource::<victory::PendingVictory>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .add_systems(
                 Startup,
@@ -417,6 +420,10 @@ impl Plugin for GameplayPlugin {
                     .after(player::attack::update_sword_attacks)
                     .after(player::attack::update_homing_swords)
                     .after(player::skill::update_ice_cone_attacks),
+            )
+            .add_systems(
+                Update,
+                victory::update_victory_sequence.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,

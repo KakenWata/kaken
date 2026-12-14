@@ -2,10 +2,11 @@
 //! 時限式の追加破壊対象。
 //!
 //! 仕様:
-//! - ドラゴンHPが 50% / 20% を割るたびに、ドラゴンを中心とした
-//!   円状にクリスタルが出現する（フェーズごとに1回ずつ）。
-//! - 制限時間内に全て壊すと大ダメージ。1つ壊すごとに小ダメージ。
-//! - 時間切れになると、残っているクリスタル1つにつきドラゴンが回復する。
+//! - ドラゴンHPが 50% / 20% を割るたびに、**闘技場の中心**を円心とした
+//!   円状にクリスタルが出現する（閾値ごとに1回ずつ）。
+//! - **未破壊のクリスタルが存在する間、ドラゴンは少しずつ回復する。**
+//!   クリスタルは自分では消えない（プレイヤーが壊すまで残る）。
+//! - 1つ壊すごとにダメージ。全て壊すと追加で大ダメージ＋回復停止。
 //!
 //! 破壊判定は木箱（breakable.rs）と同じ攻撃ゾーンを共用する
 //! （`collect_attack_zones`）。クリスタルは1ヒットで砕ける。
@@ -37,8 +38,8 @@ pub const CRYSTAL_WAVES_ENABLED: bool = true;
 
 /// クリスタルの当たり判定半径（中心からの距離）。
 const CRYSTAL_HIT_RADIUS: f32 = 2.4;
-/// ビジュアルのスケール。GLBは約2.4×2.8mなので3倍でボス級の大きさにする。
-const CRYSTAL_VISUAL_SCALE: f32 = 3.0;
+/// ビジュアルのスケール。GLBは約2.4×2.8m。
+const CRYSTAL_VISUAL_SCALE: f32 = 1.2;
 /// 1回目のウェーブが出るHP割合（50%）。
 const CRYSTAL_WAVE_HP_THRESHOLD_1: f32 = 0.5;
 /// 2回目のウェーブが出るHP割合（20%）。
@@ -49,14 +50,13 @@ const CRYSTAL_WAVE_PHASE2_COUNT: usize = 6;
 const CRYSTAL_WAVE_PHASE3_COUNT: usize = 8;
 /// ドラゴン中心からの配置半径。
 const CRYSTAL_WAVE_RADIUS: f32 = 12.0;
-/// クリスタル出現から時間切れまでの秒数。
-const CRYSTAL_WAVE_LIFETIME: f32 = 20.0;
+/// 未破壊クリスタル1つにつき、ドラゴンが毎秒回復するHP。
+/// 「少しずつ」なので控えめな値。全壊で回復が止まる。
+const CRYSTAL_REGEN_HP_PER_SECOND: f32 = 1.5;
 /// 1つ壊すごとのドラゴンダメージ。
 const CRYSTAL_BREAK_DAMAGE: i32 = 15;
 /// 全て壊した時の追加大ダメージ。
 const CRYSTAL_CLEAR_DAMAGE: i32 = 150;
-/// 時間切れ時、残り1つにつきドラゴンが回復するHP。
-const CRYSTAL_HEAL_PER_CRYSTAL: i32 = 30;
 /// 地面スナップ用レイの開始高さと飛距離。
 const CRYSTAL_SNAP_RAY_UP: f32 = 30.0;
 const CRYSTAL_SNAP_RAY_DISTANCE: f32 = 80.0;
@@ -79,17 +79,29 @@ pub struct BreakableCrystal {
 }
 
 /// 1回の出現ウェーブを管理する親エンティティ。
-/// 残り数・制限時間・全破壊ボーナス適用済みフラグを持つ。
+/// 残り数・全破壊ボーナス適用済みフラグ・回復の端数を持つ。
 #[derive(Component)]
 pub struct CrystalWave {
     /// 対象のドラゴン。
     pub dragon: Entity,
-    /// 制限時間タイマー。終了時に残りクリスタル分の回復が入る。
-    pub timer: Timer,
     /// 未破壊のクリスタル数。
     pub remaining: usize,
     /// 全破壊ボーナスを適用済みか。
     pub cleared: bool,
+    /// 毎秒回復の端数累積（HPは整数なので小数をここに溜める）。
+    heal_accum: f32,
+}
+
+/// 闘技場の中心（ドラゴンの着地位置）。
+/// クリスタルの円状配置はこの点を円心にする。
+/// `spawn_dragon` が設定する。未設定時はドラゴン現在地にフォールバック。
+#[derive(Resource)]
+pub struct ArenaCenter(pub Vec3);
+
+impl Default for ArenaCenter {
+    fn default() -> Self {
+        Self(Vec3::ZERO)
+    }
 }
 
 /// 各フェーズの波を出現済みか管理するリソース。
@@ -152,15 +164,16 @@ fn spawn_crystal(
     ));
 }
 
-/// クリスタルをドラゴン中心の円状に `count` 個出す。
+/// クリスタルを闘技場中心の円状に `count` 個出す。
 /// `angle_offset` で2回目の波の配置をずらす。
+/// `center` は円心（闘技場の中心＝ドラゴンの着地位置）。
 #[allow(clippy::too_many_arguments)]
 fn spawn_crystal_wave(
     commands: &mut Commands,
     asset_server: &Res<AssetServer>,
     spatial_query: &SpatialQuery,
     dragon: Entity,
-    dragon_pos: Vec3,
+    center: Vec3,
     count: usize,
     angle_offset: f32,
 ) {
@@ -169,22 +182,22 @@ fn spawn_crystal_wave(
             GameplayEntity,
             CrystalWave {
                 dragon,
-                timer: Timer::from_seconds(CRYSTAL_WAVE_LIFETIME, TimerMode::Once),
                 remaining: count,
                 cleared: false,
+                heal_accum: 0.0,
             },
         ))
         .id();
 
     for index in 0..count {
         let angle = ring_angle(index, count, angle_offset);
-        let x = dragon_pos.x + angle.cos() * CRYSTAL_WAVE_RADIUS;
-        let z = dragon_pos.z + angle.sin() * CRYSTAL_WAVE_RADIUS;
-        let y = crystal_ground_height(spatial_query, x, z, dragon_pos.y) + CRYSTAL_GROUND_LIFT;
+        let x = center.x + angle.cos() * CRYSTAL_WAVE_RADIUS;
+        let z = center.z + angle.sin() * CRYSTAL_WAVE_RADIUS;
+        let y = crystal_ground_height(spatial_query, x, z, center.y) + CRYSTAL_GROUND_LIFT;
         spawn_crystal(commands, asset_server, Vec3::new(x, y, z), wave);
     }
 
-    info!("[Crystal] wave spawned: count={count} center={dragon_pos:?}");
+    info!("[Crystal] wave spawned: count={count} center={center:?}");
 }
 
 /// 円状配置の `index` 番目の角度（ラジアン）。
@@ -216,21 +229,20 @@ fn crystal_ground_height(
 }
 
 // ============================================================================
-// フェーズ検出 → ウェーブ出現 / 時間切れ処理
+// HP閾値検出 → ウェーブ出現 / 継続回復
 // ============================================================================
 
 /// ドラゴンのHP割合を監視し、50%/20% 割れで
 /// クリスタルのウェーブを出現させる（各閾値1回ずつ）。
+/// 配置はドラゴンの現在地ではなく闘技場の中心（`ArenaCenter`）を円心にする。
 pub fn update_crystal_waves(
     mut commands: Commands,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
     asset_server: Res<AssetServer>,
     mut tracker: ResMut<CrystalWaveTracker>,
-    dragon_query: Query<
-        (Entity, &Character, &GlobalTransform),
-        (With<Dragon>, Without<DragonSpawnIntro>),
-    >,
+    arena_center: Option<Res<ArenaCenter>>,
+    dragon_query: Query<(Entity, &Character, &GlobalTransform), (With<Dragon>, Without<DragonSpawnIntro>)>,
 ) {
     if pause_menu.open || !CRYSTAL_WAVES_ENABLED {
         return;
@@ -238,7 +250,11 @@ pub fn update_crystal_waves(
 
     // --- 出現トリガー（HP割合で判定。フェーズ境界とは独立） ---
     if let Ok((dragon_entity, character, dragon_transform)) = dragon_query.single() {
-        let dragon_pos = dragon_transform.translation();
+        // 円心は闘技場の中心。リソース未設定時はドラゴン現在地にフォールバック。
+        let center = arena_center
+            .as_ref()
+            .map(|c| c.0)
+            .unwrap_or_else(|| dragon_transform.translation());
         let hp_ratio = character.hp as f32 / character.max_hp.max(1) as f32;
         if hp_ratio <= CRYSTAL_WAVE_HP_THRESHOLD_1 && !tracker.spawned[2] {
             tracker.spawned[2] = true;
@@ -247,7 +263,7 @@ pub fn update_crystal_waves(
                 &asset_server,
                 &spatial_query,
                 dragon_entity,
-                dragon_pos,
+                center,
                 CRYSTAL_WAVE_PHASE2_COUNT,
                 0.0,
             );
@@ -259,7 +275,7 @@ pub fn update_crystal_waves(
                 &asset_server,
                 &spatial_query,
                 dragon_entity,
-                dragon_pos,
+                center,
                 CRYSTAL_WAVE_PHASE3_COUNT,
                 0.7,
             );
@@ -267,8 +283,9 @@ pub fn update_crystal_waves(
     }
 }
 
-/// 各ウェーブの制限時間を進め、時間切れ時に
-/// 残りクリスタル1つにつきドラゴンを回復させる。
+/// 未破壊のクリスタルが残っている間、ドラゴンを少しずつ回復させる。
+/// クリスタルは自分では消えない（時間切れの回復・消滅は廃止）。
+/// 全破壊されたウェーブは管理エンティティを畳む。
 ///
 /// `update_crystal_waves` とは別システムにしている：
 /// こちらは `&mut Character` を取るため、HP読み取り用の
@@ -278,53 +295,34 @@ pub fn tick_crystal_waves(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut waves: Query<(Entity, &mut CrystalWave)>,
-    crystals: Query<(Entity, &GlobalTransform, &BreakableCrystal)>,
     mut characters: Query<&mut Character>,
-    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
-    settings: Res<crate::menu::settings::GameSettings>,
 ) {
     if pause_menu.open || !CRYSTAL_WAVES_ENABLED {
         return;
     }
 
-    // --- 時間切れ処理：残りクリスタル1つにつきドラゴンが回復 ---
+    let dt = time.delta_secs();
     for (wave_entity, mut wave) in &mut waves {
-        wave.timer.tick(time.delta());
-        if !wave.timer.is_finished() {
+        // 全破壊済みのウェーブは畳む（回復はもう発生しない）。
+        if wave.remaining == 0 {
+            commands.entity(wave_entity).despawn();
             continue;
         }
 
-        // この波に残っているクリスタルを集める（破壊済みは即despawn済み）。
-        let mut remaining: Vec<(Entity, Vec3)> = Vec::new();
-        for (crystal_entity, crystal_transform, crystal) in &crystals {
-            if crystal.wave == wave_entity && !crystal.broken {
-                remaining.push((crystal_entity, crystal_transform.translation()));
-            }
+        // 未破壊クリスタル1つにつき毎秒回復。端数は heal_accum に溜める。
+        wave.heal_accum += wave.remaining as f32 * CRYSTAL_REGEN_HP_PER_SECOND * dt;
+        let heal = wave.heal_accum.floor() as i32;
+        if heal <= 0 {
+            continue;
         }
-        let heal = CRYSTAL_HEAL_PER_CRYSTAL * remaining.len() as i32;
-        if heal > 0
-            && let Ok(mut dragon_character) = characters.get_mut(wave.dragon)
-        {
+        wave.heal_accum -= heal as f32;
+        if let Ok(mut dragon_character) = characters.get_mut(wave.dragon) {
             let before = dragon_character.hp;
             dragon_character.hp = (dragon_character.hp + heal).min(dragon_character.max_hp);
-            info!("[Crystal] wave expired: heal={heal} (hp {before} -> {})", dragon_character.hp);
-        }
-
-        // 残りクリスタルは回復エフェクトを出して消える。
-        if settings.fx_mesh_particles_enabled {
-            for (_, pos) in &remaining {
-                crate::gameplay::fx::particles::spawn_effect(
-                    &mut commands,
-                    &fx_assets,
-                    crate::gameplay::fx::particles::FxKind::Guard,
-                    *pos + Vec3::Y * 1.0,
-                );
+            if dragon_character.hp != before {
+                debug!("[Crystal] regen: +{heal}hp (hp {before} -> {})", dragon_character.hp);
             }
         }
-        for (crystal_entity, _) in remaining {
-            commands.entity(crystal_entity).despawn();
-        }
-        commands.entity(wave_entity).despawn();
     }
 }
 
@@ -594,13 +592,12 @@ mod tests {
     }
 
     #[test]
-    fn wave_counts_are_positive_and_lifetime_is_reasonable() {
+    fn wave_counts_are_positive_and_damage_values_are_reasonable() {
         assert!(CRYSTAL_WAVE_PHASE2_COUNT > 0);
         assert!(CRYSTAL_WAVE_PHASE3_COUNT > 0);
-        assert!(CRYSTAL_WAVE_LIFETIME > 0.0);
         // 大ダメージは小ダメージより大きいはず。
         assert!(CRYSTAL_CLEAR_DAMAGE > CRYSTAL_BREAK_DAMAGE);
-        // 時間切れの回復ペナルティは小ダメージより大きい（破壊を急かす）。
-        assert!(CRYSTAL_HEAL_PER_CRYSTAL > CRYSTAL_BREAK_DAMAGE);
+        // 継続回復は緩やかな値。
+        assert!(CRYSTAL_REGEN_HP_PER_SECOND > 0.0 && CRYSTAL_REGEN_HP_PER_SECOND < 10.0);
     }
 }
