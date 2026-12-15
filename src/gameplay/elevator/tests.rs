@@ -53,7 +53,7 @@ fn elevator_guide_particles_follow_the_route_and_stay_bounded() {
     let elevator = Vec3::new(10.0, 4.0, 0.0);
     let points = guide_path_points(player, elevator);
 
-    assert_eq!(points.len(), 2);
+    assert_eq!(points.len(), 8);
     assert!(points.windows(2).all(|pair| pair[0].x < pair[1].x));
     assert!((points.last().unwrap().x - elevator.x).abs() < f32::EPSILON);
     assert!((points.last().unwrap().y - (elevator.y + PLATFORM_TOP_OFFSET)).abs() < 0.001);
@@ -90,20 +90,28 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
     let mut particles = app
         .world_mut()
         .query_filtered::<Entity, With<ElevatorGuideParticle>>();
-    assert_eq!(particles.iter(app.world()).count(), 2);
+    let count = particles.iter(app.world()).count();
+    assert!(
+        (4..=GUIDE_MOTE_MAX_COUNT).contains(&count),
+        "guide should spawn a pool of motes: {count}"
+    );
 
     app.update();
-    assert_eq!(particles.iter(app.world()).count(), 2);
+    assert_eq!(particles.iter(app.world()).count(), count);
 
     app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Moving);
     app.update();
     assert_eq!(particles.iter(app.world()).count(), 0);
+    // 残像ゴーストも一緒に消えること。
+    let mut ghosts = app
+        .world_mut()
+        .query_filtered::<Entity, With<ElevatorGuideMoteGhost>>();
+    assert_eq!(ghosts.iter(app.world()).count(), 0);
 }
 
 #[test]
-fn elevator_guide_steps_over_crates_and_avoids_tall_walls() {
-    // パーティクルの地面判定：小さい段差は上に乗せ（超える）、
-    // 登れない障害物は横に避ける（よける）ことを検証する。
+fn elevator_guide_routes_around_tall_walls_on_walkable_ground() {
+    // グリッドA*経路：高さ5mの壁は迂回し、地面の上だけを通ることを検証する。
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -114,7 +122,6 @@ fn elevator_guide_steps_over_crates_and_avoids_tall_walls() {
     .init_asset::<StandardMaterial>()
     .insert_resource(PauseMenuState::default())
     .insert_resource(ElevatorState {
-        // 距離15m → パス点は x=5,10,15 の3点になる。
         start: Some(Vec3::new(15.0, 0.0, 0.0)),
         phase: Some(ElevatorPhase::Idle),
         ..default()
@@ -135,15 +142,7 @@ fn elevator_guide_steps_over_crates_and_avoids_tall_walls() {
         Transform::from_xyz(7.5, -0.5, 0.0),
         Collider::cuboid(60.0, 1.0, 60.0),
     ));
-    // パス点1（x=5）を塞ぐ高さ0.5mの木箱：ステップアップ可能なので
-    // 粒子は箱の上に乗るはず。
-    app.world_mut().spawn((
-        Name::new("crate"),
-        Transform::from_xyz(5.0, 0.25, 0.0),
-        Collider::cuboid(1.5, 0.5, 1.5),
-    ));
-    // パス点2（x=10）を塞ぐ高さ5mの壁：登れないので粒子は
-    // 経路垂直方向（Z軸）へよけるはず。
+    // パスを塞ぐ高さ5mの壁（x 9..11, z -1..1）：登れないので迂回するはず。
     app.world_mut().spawn((
         Name::new("wall"),
         Transform::from_xyz(10.0, 2.5, 0.0),
@@ -152,40 +151,265 @@ fn elevator_guide_steps_over_crates_and_avoids_tall_walls() {
 
     app.update();
 
-    let mut positions: Vec<Vec3> = app
+    // モートはアニメーションで動くため、経路そのもの
+    // （ElevatorGuidePath のポリライン）を検証する。
+    let positions = app
+        .world()
+        .resource::<ElevatorGuideState>()
+        .path
+        .points
+        .clone();
+
+    assert!(
+        positions.len() >= 3,
+        "guide should produce a path: {positions:?}"
+    );
+
+    // 壁の通路（x 8..12 かつ |z| < 1.5）を通る点がないこと。
+    for p in &positions {
+        let in_wall_lane = (8.0..=12.0).contains(&p.x) && p.z.abs() < 1.5;
+        assert!(!in_wall_lane, "path crosses the wall lane: {p:?}");
+    }
+
+    // すべての点は歩行面の高さに留まること（地面0）。
+    for p in &positions {
+        assert!(
+            p.y.abs() < 0.01,
+            "path point should sit on the ground: {p:?}"
+        );
+    }
+
+    // エレベーター近くまで経路が伸びていること。
+    assert!(
+        positions.iter().any(|p| p.x > 13.0),
+        "path should reach the elevator: {positions:?}"
+    );
+}
+
+#[test]
+fn elevator_guide_finds_no_path_over_groundless_gap() {
+    // x 8..12 を全面的に地面なし（Miss）にした環境では、
+    // 崖や穴の上を通る経路は引かれず粒子も出ないことを検証する。
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::asset::AssetPlugin::default(),
+        PhysicsPlugins::default(),
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<StandardMaterial>()
+    .insert_resource(PauseMenuState::default())
+    .insert_resource(ElevatorState {
+        start: Some(Vec3::new(15.0, 0.0, 0.0)),
+        phase: Some(ElevatorPhase::Idle),
+        ..default()
+    })
+    .init_resource::<ElevatorGuideState>()
+    .init_resource::<ElevatorDestinationGuideState>()
+    .add_systems(Update, update_elevator_guide);
+
+    app.world_mut().spawn((
+        Player,
+        Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0),
+    ));
+
+    // 左右2枚の床だけ（間は地面なし）。
+    app.world_mut().spawn((
+        Name::new("ground_left"),
+        Transform::from_xyz(-3.0, -0.5, 0.0),
+        Collider::cuboid(14.0, 1.0, 60.0), // x -10..4
+    ));
+    app.world_mut().spawn((
+        Name::new("ground_right"),
+        Transform::from_xyz(19.5, -0.5, 0.0),
+        Collider::cuboid(11.0, 1.0, 60.0), // x 14..25
+    ));
+
+    app.update();
+
+    let mut particles = app
         .world_mut()
-        .query_filtered::<&Transform, With<ElevatorGuideParticle>>()
-        .iter(app.world())
-        .map(|transform| transform.translation)
+        .query_filtered::<Entity, With<ElevatorGuideParticle>>();
+    // x 4..14 の間は地面が無いので、経路はそこで行き止まりになり
+    // エレベーターへは到達できない → 粒子は出ない。
+    assert_eq!(
+        particles.iter(app.world()).count(),
+        0,
+        "guide must not route across groundless gaps"
+    );
+}
+
+// ============================================================================
+// find_guide_path（合成プローブによる単体テスト）
+// ============================================================================
+
+/// 平坦な地面（高さ0）だけを返す合成プローブ。
+fn flat_ground_probe(_x: f32, _z: f32, _baseline: f32) -> GuideGroundProbe {
+    GuideGroundProbe::Surface(0.0)
+}
+
+/// 何も遮らない壁プローブ。
+fn no_walls(_from: Vec3, _to: Vec3) -> bool {
+    false
+}
+
+#[test]
+fn guide_path_is_straight_on_flat_ground() {
+    let start = Vec3::new(0.0, 0.0, 0.0);
+    let goal = Vec3::new(20.0, 0.0, 0.0);
+    let path = find_guide_path(
+        &flat_ground_probe,
+        &no_walls,
+        start,
+        0.0,
+        goal,
+        0.0,
+    )
+    .expect("flat ground should always have a path");
+
+    assert!(path.len() >= 2);
+    assert!((path.first().unwrap().x - start.x).abs() < 0.01);
+    assert!((path.last().unwrap().x - goal.x).abs() < 0.01);
+    // 平坦なら一直線に近い（横ズレはセル中心スナップ分のみ）。
+    assert!(path.iter().all(|p| p.z.abs() < 3.0));
+    assert!(path.iter().all(|p| p.y.abs() < 0.01));
+}
+
+#[test]
+fn guide_path_detours_around_blocked_region() {
+    // x 8..12 かつ |z| <= 4 の矩形を通行不可にする有限の壁。
+    // グリッドのZ範囲をはみ出さないので迂回路が存在する。
+    let blocked = |x: f32, z: f32, _baseline: f32| -> GuideGroundProbe {
+        if (8.0..=12.0).contains(&x) && z.abs() <= 4.0 {
+            GuideGroundProbe::Blocked
+        } else {
+            GuideGroundProbe::Surface(0.0)
+        }
+    };
+    // 壁領域を横切る水平線分は通行不可。
+    let wall = |from: Vec3, to: Vec3| -> bool {
+        let crosses_band = (from.x - 10.0).signum() != (to.x - 10.0).signum()
+            || from.x == 10.0
+            || to.x == 10.0;
+        crosses_band && from.z.abs() <= 4.0 && to.z.abs() <= 4.0
+    };
+
+    let start = Vec3::new(0.0, 0.0, 0.0);
+    let goal = Vec3::new(20.0, 0.0, 0.0);
+    let path = find_guide_path(&blocked, &wall, start, 0.0, goal, 0.0)
+        .expect("path should detour around the blocked region");
+
+    // 通行不可領域の内側を通る点がないこと。
+    for p in &path {
+        let inside = (8.0..=12.0).contains(&p.x) && p.z.abs() <= 4.0;
+        assert!(!inside, "path crosses blocked region: {p:?}");
+    }
+    // 迂回しているので直線距離より長い。
+    let length: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+    assert!(length > 20.0, "detour path should be longer than straight: {length}");
+}
+
+#[test]
+fn guide_path_returns_none_when_goal_is_unreachable() {
+    // 全面 Miss（地面がどこにも無い）→ 経路なし。
+    let no_ground = |_x: f32, _z: f32, _baseline: f32| -> GuideGroundProbe {
+        GuideGroundProbe::Miss
+    };
+    // スタート地点だけは地面があるふりをするため個別に開始高さを与えるが、
+    // 隣接セルが全て Miss なので展開できず None になる。
+    let path = find_guide_path(
+        &no_ground,
+        &no_walls,
+        Vec3::new(0.0, 0.0, 0.0),
+        0.0,
+        Vec3::new(10.0, 0.0, 0.0),
+        0.0,
+    );
+    assert!(path.is_none());
+}
+
+#[test]
+fn guide_path_climbs_small_steps_but_not_cliffs() {
+    // x >= 8 の領域は高さ0.6の台地（ステップアップ可能）、
+    // x >= 14 の領域は高さ2.5の壁（登れない）。
+    let steps = |x: f32, _z: f32, baseline: f32| -> GuideGroundProbe {
+        let surface = if x >= 14.0 {
+            2.5
+        } else if x >= 8.0 {
+            0.6
+        } else {
+            0.0
+        };
+        // 実プローブと同じく、基準高さからの上昇が段差上限を
+        // 超える面は Blocked として扱う。
+        if surface - baseline > GUIDE_STEP_OVER_MAX_RISE {
+            GuideGroundProbe::Blocked
+        } else {
+            GuideGroundProbe::Surface(surface)
+        }
+    };
+
+    // 台地までは登れる：ゴールを x=12（台地上）に置く。
+    let path = find_guide_path(
+        &steps,
+        &no_walls,
+        Vec3::new(0.0, 0.0, 0.0),
+        0.0,
+        Vec3::new(12.0, 0.6, 0.0),
+        0.6,
+    )
+    .expect("path should climb the 0.6m step");
+    assert!(path.iter().any(|p| p.y > 0.4), "path should climb onto the step");
+
+    // 壁の向こう（x=18）は登れないので経路なし。
+    let blocked = find_guide_path(
+        &steps,
+        &no_walls,
+        Vec3::new(0.0, 0.0, 0.0),
+        0.0,
+        Vec3::new(18.0, 2.5, 0.0),
+        2.5,
+    );
+    assert!(blocked.is_none(), "cliff should be impassable");
+}
+
+#[test]
+fn guide_path_resource_samples_positions_and_tangent() {
+    // 10m の直線経路を細分化し、任意距離の位置と接線を取り出せること。
+    let path = vec![
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(10.0, 0.0, 0.0),
+    ];
+    let mut guide_path = ElevatorGuidePath::default();
+    guide_path.build(&path);
+
+    assert!(guide_path.length > 9.9 && guide_path.length < 10.1);
+    assert!(guide_path.points.len() > 10);
+
+    let (pos, tangent) = guide_path.sample(5.0).unwrap();
+    assert!((pos.x - 5.0).abs() < 0.3);
+    assert!(tangent.x > 0.99, "tangent should point +X: {tangent:?}");
+
+    // 端はクランプされる。
+    let (start, _) = guide_path.sample(-1.0).unwrap();
+    assert!(start.x < 0.3);
+    let (end, _) = guide_path.sample(999.0).unwrap();
+    assert!(end.x > 9.7);
+
+    // 空経路はサンプル不可。
+    guide_path.clear();
+    assert!(guide_path.sample(0.0).is_none());
+}
+
+#[test]
+fn resample_caps_particle_count() {
+    // 200m の直線経路 → 最大48個に収まる。
+    let path: Vec<Vec3> = (0..=40)
+        .map(|i| Vec3::new(i as f32 * 5.0, 0.0, 0.0))
         .collect();
-    positions.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap());
-    assert_eq!(positions.len(), 3, "particles={positions:?}");
-
-    // 木箱の上（地面0 + 箱0.5 + オフセット0.65 = 1.15）に乗る。
-    let on_crate = positions[0];
-    assert!(
-        (on_crate.y - (0.5 + GUIDE_PARTICLE_GROUND_OFFSET)).abs() < 0.01,
-        "crate particle should sit on the crate top: {on_crate:?}"
-    );
-    assert!(on_crate.z.abs() < 0.5, "crate particle should stay centered: {on_crate:?}");
-
-    // 壁をよけてZ方向へ逃げ、地面（y≈0.65）に留まる。
-    let avoided = positions[1];
-    assert!(
-        avoided.z.abs() > 1.0,
-        "wall particle should sidestep the wall: {avoided:?}"
-    );
-    assert!(
-        (avoided.y - GUIDE_PARTICLE_GROUND_OFFSET).abs() < 0.01,
-        "avoided particle should stay on the ground: {avoided:?}"
-    );
-
-    // エレベーター直下の点はそのまま地面に置かれる。
-    let at_elevator = positions[2];
-    assert!(
-        (at_elevator.y - GUIDE_PARTICLE_GROUND_OFFSET).abs() < 0.01,
-        "elevator particle should stay on the ground: {at_elevator:?}"
-    );
+    let points = resample_guide_path(&path);
+    assert!(points.len() <= GUIDE_PARTICLE_MAX_COUNT);
+    assert!((points.last().unwrap().x - 200.0).abs() < 0.01);
 }
 
 #[test]
@@ -223,7 +447,11 @@ fn elevator_guide_is_not_dismissed_before_initialization_completes() {
     let mut particles = app
         .world_mut()
         .query_filtered::<Entity, With<ElevatorGuideParticle>>();
-    assert_eq!(particles.iter(app.world()).count(), 2);
+    let count = particles.iter(app.world()).count();
+    assert!(
+        (4..=GUIDE_MOTE_MAX_COUNT).contains(&count),
+        "guide should spawn a pool of motes: {count}"
+    );
 }
 
 #[test]

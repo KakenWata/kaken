@@ -1,6 +1,9 @@
 use avian3d::prelude::*;
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
+use crate::gameplay::fx::particles::{FxAssets, soft_particle_image};
 use crate::gameplay::player::ground_stick::is_player_walkable_surface;
 use crate::gameplay::ray_debug;
 use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState, Player};
@@ -8,7 +11,7 @@ use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState, Playe
 use super::state::*;
 
 /// ガイド粒子1点分の地面プローブ結果。
-enum GuideGroundProbe {
+pub(crate) enum GuideGroundProbe {
     /// コライダーに一切当たらなかった（地面なし・テスト環境など）。
     Miss,
     /// 歩行可能な面が見つからなかった、または段差上限を超える天面だった。
@@ -58,55 +61,470 @@ fn probe_guide_ground(
     GuideGroundProbe::Surface(surface_y)
 }
 
-/// パス点1つ分の粒子位置を決める。
-/// 歩行面が取れればそこへ、障害物で塞がれていれば経路垂直方向へ
-/// よけた位置を探し、それでも駄目なら `None`（粒子を出さない）。
-/// コライダー自体が無い場合は従来通り補間位置にフォールバックする。
-fn guide_particle_position(
-    spatial_query: &SpatialQuery,
-    names: &Query<&Name>,
-    filter: &SpatialQueryFilter,
-    point: &Vec3,
-    baseline_y: f32,
-    perp: Vec2,
-) -> Option<Vec3> {
-    match probe_guide_ground(
-        spatial_query,
-        names,
-        filter,
-        point.x,
-        point.z,
-        baseline_y,
-    ) {
-        GuideGroundProbe::Surface(surface_y) => Some(Vec3::new(
-            point.x,
-            surface_y + GUIDE_PARTICLE_GROUND_OFFSET,
-            point.z,
-        )),
-        GuideGroundProbe::Miss => {
-            Some(*point + Vec3::Y * GUIDE_PARTICLE_GROUND_OFFSET)
+// ============================================================================
+// グリッドA*経路探査
+// ============================================================================
+//
+// プレイヤー→エレベーターの誘導経路を、歩行可能な面だけを通る
+// ようグリッドA*で求める。各セルは「高さ面ラベル」を持ち、
+// 橋・段差・地下道のような多層構造を近似的に扱う。
+//
+// * 地面プローブ：隣接セルの面を「現在地の高さ」を基準に探すため、
+//   段差を登ったり降りたりする経路が自然に選ばれる。
+// * 壁プローブ：隣接セル間を腰の高さで結ぶ水平レイが何かに
+//   当たればその辺は通行不可（建物・柱・柵などを回り込む）。
+// * 地面が見つからないセル（Miss）は通行不可。崖や穴の上は
+//   絶対に経路を引かない。
+
+/// A* の優先度付きキュー項目（f が小さいものから取り出す最小ヒープ）。
+#[derive(Clone, Copy)]
+struct GuideQueueEntry {
+    /// f = g + ヒューリスティック。
+    f: f32,
+    /// スタートからの実コスト。
+    g: f32,
+    cell: IVec2,
+    /// セル内の高さ面ラベルindex。
+    level: usize,
+}
+
+impl PartialEq for GuideQueueEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.f == other.f && self.g == other.g && self.cell == other.cell && self.level == other.level
+    }
+}
+impl Eq for GuideQueueEntry {}
+impl PartialOrd for GuideQueueEntry {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for GuideQueueEntry {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // BinaryHeap は最大取り出しなので f/g を反転して最小ヒープにする。
+        other
+            .f
+            .total_cmp(&self.f)
+            .then_with(|| other.g.total_cmp(&self.g))
+    }
+}
+
+/// セル内の1つの高さ面に対応する探索状態。
+struct GuideNavLevel {
+    /// この面のワールド高さ。
+    surface_y: f32,
+    /// この面へ至る最小コスト。
+    g: f32,
+    /// 親ノード（セル＋レベルindex）。スタートは None。
+    parent: Option<(IVec2, usize)>,
+    /// 確定済み（これより良い経路は来ない）。
+    closed: bool,
+}
+
+/// グリッド上の1セル。高さの異なる面を別ノードとして保持する。
+#[derive(Default)]
+struct GuideNavCell {
+    levels: Vec<GuideNavLevel>,
+}
+
+/// 探索グリッドの範囲定義。
+struct GuideNavGrid {
+    /// セル(0,0)の最小コーナー（ワールドXZ）。
+    min: Vec2,
+    /// セル数 (x, y)。y成分はワールドZ方向。
+    dims: IVec2,
+}
+
+impl GuideNavGrid {
+    fn new(start: Vec2, goal: Vec2) -> Self {
+        let lo = start.min(goal) - Vec2::splat(GUIDE_GRID_MARGIN);
+        let hi = start.max(goal) + Vec2::splat(GUIDE_GRID_MARGIN);
+        let min = (lo / GUIDE_GRID_CELL).floor() * GUIDE_GRID_CELL;
+        let dims = ((hi - min) / GUIDE_GRID_CELL).ceil().as_ivec2() + IVec2::ONE;
+        Self { min, dims }
+    }
+
+    fn cell_of(&self, p: Vec2) -> IVec2 {
+        ((p - self.min) / GUIDE_GRID_CELL).floor().as_ivec2()
+    }
+
+    fn contains(&self, cell: IVec2) -> bool {
+        cell.x >= 0 && cell.y >= 0 && cell.x < self.dims.x && cell.y < self.dims.y
+    }
+
+    /// セル中心のワールドXZ座標。
+    fn center(&self, cell: IVec2) -> Vec2 {
+        self.min + (cell.as_vec2() + Vec2::splat(0.5)) * GUIDE_GRID_CELL
+    }
+}
+
+/// 4近傍の移動方向（x成分=ワールドX、y成分=ワールドZ）。
+const GUIDE_NAV_DIRS: [IVec2; 4] = [
+    IVec2::new(1, 0),
+    IVec2::new(-1, 0),
+    IVec2::new(0, 1),
+    IVec2::new(0, -1),
+];
+
+/// プレイヤー→エレベーターの歩行経路をグリッドA*で求める。
+///
+/// * `ground_probe(x, z, baseline_y)`：そのXZの、基準高さから見た
+///   歩行面を返す（`probe_guide_ground` と同じ契約）。
+/// * `wall_probe(from, to)`：腰の高さの水平線分が通行不可なら true。
+///
+/// 見つかった経路はセル中心を結んだ折れ線（ワールド座標、
+/// y は各点の歩行面高さ）。経路が無ければ None。
+pub(crate) fn find_guide_path(
+    ground_probe: &dyn Fn(f32, f32, f32) -> GuideGroundProbe,
+    wall_probe: &dyn Fn(Vec3, Vec3) -> bool,
+    start: Vec3,
+    start_ground_y: f32,
+    goal: Vec3,
+    goal_ref_y: f32,
+) -> Option<Vec<Vec3>> {
+    use std::collections::{BinaryHeap, HashMap};
+
+    let start_xz = Vec2::new(start.x, start.z);
+    let goal_xz = Vec2::new(goal.x, goal.z);
+    let grid = GuideNavGrid::new(start_xz, goal_xz);
+    let start_cell = grid.cell_of(start_xz);
+    if !grid.contains(start_cell) {
+        return None;
+    }
+
+    let heuristic = |cell: IVec2| -> f32 {
+        let c = grid.center(cell);
+        (c.x - goal_xz.x).abs() + (c.y - goal_xz.y).abs()
+    };
+
+    let mut cells: HashMap<IVec2, GuideNavCell> = HashMap::new();
+    cells.insert(
+        start_cell,
+        GuideNavCell {
+            levels: vec![GuideNavLevel {
+                surface_y: start_ground_y,
+                g: 0.0,
+                parent: None,
+                closed: false,
+            }],
+        },
+    );
+
+    let mut open = BinaryHeap::new();
+    open.push(GuideQueueEntry {
+        f: heuristic(start_cell),
+        g: 0.0,
+        cell: start_cell,
+        level: 0,
+    });
+
+    let mut expansions = 0usize;
+    let mut goal_node: Option<(IVec2, usize)> = None;
+
+    while let Some(entry) = open.pop() {
+        // 確定処理：より良い経路が既に入っているか、確定済みなら捨てる。
+        let Some(cell) = cells.get_mut(&entry.cell) else {
+            continue;
+        };
+        let Some(level) = cell.levels.get_mut(entry.level) else {
+            continue;
+        };
+        if level.closed || entry.g > level.g + 0.001 {
+            continue;
         }
-        GuideGroundProbe::Blocked => {
-            for &offset in &GUIDE_AVOID_OFFSETS {
-                let candidate = Vec2::new(point.x, point.z) + perp * offset;
-                if let GuideGroundProbe::Surface(surface_y) = probe_guide_ground(
-                    spatial_query,
-                    names,
-                    filter,
-                    candidate.x,
-                    candidate.y,
-                    baseline_y,
-                ) {
-                    return Some(Vec3::new(
-                        candidate.x,
-                        surface_y + GUIDE_PARTICLE_GROUND_OFFSET,
-                        candidate.y,
-                    ));
-                }
+        level.closed = true;
+        let (surface_y, current_g) = (level.surface_y, level.g);
+        expansions += 1;
+        if expansions > GUIDE_MAX_EXPANSIONS {
+            return None;
+        }
+
+        // ゴール判定：エレベーターの近くで、かつエレベーター床に
+        // 近い高さの面に立てること（屋上や地下への誤到着を防ぐ）。
+        let center = grid.center(entry.cell);
+        let goal_distance = Vec2::new(center.x - goal_xz.x, center.y - goal_xz.y).length();
+        if goal_distance <= GUIDE_GOAL_RADIUS
+            && (surface_y - goal_ref_y).abs() <= GUIDE_GOAL_HEIGHT_TOLERANCE
+        {
+            goal_node = Some((entry.cell, entry.level));
+            break;
+        }
+
+        for dir in GUIDE_NAV_DIRS {
+            let neighbor = entry.cell + dir;
+            if !grid.contains(neighbor) {
+                continue;
             }
-            None
+            let ncenter = grid.center(neighbor);
+
+            // 隣接セルの歩行面を「現在の面の高さ」基準で探す。
+            // Miss（地面なし）と Blocked（登れない/非歩行面）は通行不可。
+            // 登りはプローブ側の段差上限で弾かれ、降りはここで制限する。
+            let GuideGroundProbe::Surface(neighbor_y) =
+                ground_probe(ncenter.x, ncenter.y, surface_y)
+            else {
+                continue;
+            };
+            if surface_y - neighbor_y > GUIDE_MAX_STEP_DOWN {
+                continue;
+            }
+
+            // 腰の高さの水平レイで壁・柱・柵などを検出する。
+            // 低い方の面を基準に取ることで、段差の側面を誤判定しない。
+            let ray_y = surface_y.min(neighbor_y) + GUIDE_WALL_RAY_HEIGHT;
+            let from = Vec3::new(center.x, ray_y, center.y);
+            let to = Vec3::new(ncenter.x, ray_y, ncenter.y);
+            if wall_probe(from, to) {
+                continue;
+            }
+
+            let g = current_g + GUIDE_GRID_CELL;
+            let neighbor_cell = cells.entry(neighbor).or_default();
+            // 同じ高さの面が既にあればそこへ、無ければ新しい面ラベルを足す。
+            if let Some(index) = neighbor_cell
+                .levels
+                .iter()
+                .position(|l| (l.surface_y - neighbor_y).abs() < GUIDE_LEVEL_MERGE_EPS)
+            {
+                let level = &mut neighbor_cell.levels[index];
+                if g < level.g - 0.001 {
+                    level.g = g;
+                    level.parent = Some((entry.cell, entry.level));
+                    level.closed = false;
+                    open.push(GuideQueueEntry {
+                        f: g + heuristic(neighbor),
+                        g,
+                        cell: neighbor,
+                        level: index,
+                    });
+                }
+            } else if neighbor_cell.levels.len() < GUIDE_MAX_LEVELS_PER_CELL {
+                neighbor_cell.levels.push(GuideNavLevel {
+                    surface_y: neighbor_y,
+                    g,
+                    parent: Some((entry.cell, entry.level)),
+                    closed: false,
+                });
+                let index = neighbor_cell.levels.len() - 1;
+                open.push(GuideQueueEntry {
+                    f: g + heuristic(neighbor),
+                    g,
+                    cell: neighbor,
+                    level: index,
+                });
+            }
         }
     }
+
+    // ゴールに辿り着けなければ経路なし。
+    let (mut cell, mut level_index) = goal_node?;
+    let mut path = Vec::new();
+    loop {
+        let level = &cells[&cell].levels[level_index];
+        let c = grid.center(cell);
+        path.push(Vec3::new(c.x, level.surface_y, c.y));
+        match level.parent {
+            Some((parent_cell, parent_level)) => {
+                cell = parent_cell;
+                level_index = parent_level;
+            }
+            None => break,
+        }
+    }
+    path.reverse();
+
+    // 両端を実際の位置に置き換える（セル中心ではなく立っている場所）。
+    if let Some(first) = path.first_mut() {
+        *first = Vec3::new(start.x, start_ground_y, start.z);
+    }
+    if let Some(last) = path.last_mut() {
+        let y = last.y;
+        *last = Vec3::new(goal.x, y, goal.z);
+    }
+    Some(path)
+}
+
+/// モート用の単位XY平面クアッド（法線+Z、片面）。
+/// 実際のサイズは Transform.scale、見た目はソフト円形テクスチャと
+/// カメラ向きビルボード回転で決まる。
+fn guide_mote_mesh() -> Mesh {
+    let positions = [
+        Vec3::new(-0.5, -0.5, 0.0),
+        Vec3::new(0.5, -0.5, 0.0),
+        Vec3::new(0.5, 0.5, 0.0),
+        Vec3::new(-0.5, 0.5, 0.0),
+    ];
+    let normals = [Vec3::Z; 4];
+    let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let indices = [0u32, 1, 2, 0, 2, 3];
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.to_vec())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.to_vec())
+    .with_inserted_indices(Indices::U32(indices.to_vec()))
+}
+
+/// 決定論的な疑似乱数（0.0-1.0）。パーティクルの個体差を
+/// フレーム間で安定させるためインデックス＋シードから生成する。
+fn guide_rand(index: usize, seed: u32, salt: f32) -> f32 {
+    let v = (index as f32 * 12.9898 + seed as f32 * 78.233 + salt * 37.719)
+        .sin()
+        .abs();
+    (v * 43758.5453).fract()
+}
+
+/// 経路に沿った距離 `distance` のフェード係数（0.0-1.0）。
+/// 出発側・到着側でスムーズに0へ落ち、粒子の出現/消滅を自然にする。
+fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
+    if length <= 0.0 {
+        return 0.0;
+    }
+    let fi = (distance / GUIDE_MOTE_FADE_IN).clamp(0.0, 1.0);
+    let fo = ((length - distance) / GUIDE_MOTE_FADE_OUT).clamp(0.0, 1.0);
+    let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+    smooth(fi) * smooth(fo)
+}
+
+/// モートの経路上位置＋オフセット（蛇行＋上下の浮遊）を返す。
+/// `seed` で個体ごとの揺れ方を変え、全体としてはエレベーターへ
+/// 向かう流れを保つ「緩やかな蛇行」にする。
+fn guide_mote_position(
+    path: &ElevatorGuidePath,
+    distance: f32,
+    seed: f32,
+    t: f32,
+) -> Option<Vec3> {
+    let (base, tangent) = path.sample(distance)?;
+    // 進行方向に直交する水平方向へ蛇行させる。
+    // 垂直区間（エレベーター昇降）では接線がYを向くため、
+    // 水平成分が取れない場合はX方向を側方とみなす。
+    let side = Vec3::new(-tangent.z, 0.0, tangent.x);
+    let side = if side.length_squared() > 1e-4 {
+        side.normalize()
+    } else {
+        Vec3::X
+    };
+    let lateral = ((t * (0.6 + seed * 0.5) + seed * 41.0).sin()
+        + 0.5 * (t * 1.7 + seed * 23.0).sin())
+        * GUIDE_MOTE_MEANDER;
+    let vertical = (t * 1.2 + seed * 31.0).sin() * GUIDE_MOTE_VERT_AMP;
+    Some(base + side * lateral + Vec3::Y * (GUIDE_MOTE_HEIGHT + vertical))
+}
+
+impl ElevatorGuidePath {
+    pub(crate) fn clear(&mut self) {
+        self.points.clear();
+        self.cumulative.clear();
+        self.length = 0.0;
+    }
+
+    /// ポリラインを GUIDE_PATH_SAMPLE_STEP 間隔で細分化して構築する。
+    /// A* の折れ線をそのまま補間するだけなので、経路計算とは独立。
+    pub(crate) fn build(&mut self, path: &[Vec3]) {
+        self.clear();
+        if path.len() < 2 {
+            return;
+        }
+        let mut acc = 0.0f32;
+        self.points.push(path[0]);
+        self.cumulative.push(0.0);
+        for pair in path.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let len = a.distance(b);
+            if len < 1e-5 {
+                continue;
+            }
+            // このセグメント内で次に打つべき標本の経路距離。
+            let rem = acc % GUIDE_PATH_SAMPLE_STEP;
+            let mut next = acc + if rem < 1e-4 {
+                GUIDE_PATH_SAMPLE_STEP
+            } else {
+                GUIDE_PATH_SAMPLE_STEP - rem
+            };
+            while next < acc + len - 1e-4 {
+                let t = ((next - acc) / len).clamp(0.0, 1.0);
+                self.points.push(a.lerp(b, t));
+                self.cumulative.push(next);
+                next += GUIDE_PATH_SAMPLE_STEP;
+            }
+            acc += len;
+        }
+        // 終点は必ず含める。
+        if self
+            .points
+            .last()
+            .is_none_or(|p| p.distance(*path.last().unwrap()) > 0.01)
+        {
+            self.points.push(*path.last().unwrap());
+            self.cumulative.push(acc);
+        }
+        self.length = acc;
+    }
+
+    /// 経路距離 `distance` の位置と接線（進行方向）を返す。
+    /// 範囲外は両端にクランプする。
+    pub(crate) fn sample(&self, distance: f32) -> Option<(Vec3, Vec3)> {
+        if self.length <= 0.0 || self.points.len() < 2 {
+            return None;
+        }
+        let d = distance.clamp(0.0, self.length);
+        let idx = self
+            .cumulative
+            .partition_point(|&c| c <= d)
+            .saturating_sub(1)
+            .min(self.points.len() - 2);
+        let seg = self.cumulative[idx + 1] - self.cumulative[idx];
+        let t = if seg > 1e-5 {
+            ((d - self.cumulative[idx]) / seg).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let pos = self.points[idx].lerp(self.points[idx + 1], t);
+        let tangent = (self.points[idx + 1] - self.points[idx]).normalize_or(Vec3::X);
+        Some((pos, tangent))
+    }
+}
+
+/// 経路折れ線を GUIDE_PARTICLE_SPACING 間隔の点列へ標本化する。
+/// 点数が GUIDE_PARTICLE_MAX_COUNT を超える場合は間隔を広げる。
+pub(crate) fn resample_guide_path(path: &[Vec3]) -> Vec<Vec3> {
+    if path.len() < 2 {
+        return path.to_vec();
+    }
+    let total: f32 = path
+        .windows(2)
+        .map(|pair| pair[0].distance(pair[1]))
+        .sum();
+    let spacing = (total / GUIDE_PARTICLE_MAX_COUNT as f32).max(GUIDE_PARTICLE_SPACING);
+    if total <= spacing {
+        return vec![*path.last().unwrap()];
+    }
+
+    let mut points = Vec::new();
+    let mut next_at = spacing;
+    let mut acc = 0.0f32;
+    for pair in path.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let len = a.distance(b);
+        if len < 1e-5 {
+            continue;
+        }
+        while acc + len >= next_at {
+            let t = ((next_at - acc) / len).clamp(0.0, 1.0);
+            points.push(a.lerp(b, t));
+            next_at += spacing;
+        }
+        acc += len;
+    }
+    // 最後の点（エレベーター位置）は必ず含める。
+    if points.last().is_none_or(|p| p.distance(*path.last().unwrap()) > 0.5) {
+        points.push(*path.last().unwrap());
+    }
+    points.truncate(GUIDE_PARTICLE_MAX_COUNT);
+    points
 }
 
 pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) -> Vec<Vec3> {
@@ -135,25 +553,33 @@ pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) 
         .collect()
 }
 
-/// プレイヤーからエレベーターまで、一時的な発光粒子の列を表示する。
+/// プレイヤーからエレベーターまでの誘導モート（光の粒）を表示する。
+///
+/// 経路はグリッドA*（`find_guide_path`）で求め、歩行可能な面だけを
+/// 通る・障害物を迂回する・段差を登るルートになる。
+/// 計算した経路は `ElevatorGuidePath` へ細分化して格納し、
+/// 実際の粒子の移動・描画は `animate_guide_motes` /
+/// `animate_guide_mote_trails` が担当する（経路計算と分離）。
+/// プレイヤーが GUIDE_REPATH_DISTANCE 以上動いた時だけ再計算し、
+/// それ以外は粒子を据え置く（毎フレームのレイキャストを避ける）。
 pub(crate) fn update_elevator_guide(
     mut commands: Commands,
-    _time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     elevator: Res<ElevatorState>,
     mut guide: ResMut<ElevatorGuideState>,
     players: Query<(Entity, &Transform), With<Player>>,
-    mut particles: Query<
-        (Entity, &mut Transform, &ElevatorGuideParticle),
-        Without<Player>,
+    particles: Query<
+        Entity,
+        Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
     >,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    // プレイヤーがほぼ静止している間はパスも粒子位置も変わらないため、
-    // 地面プローブ（レイキャスト）と行列更新をまるごと省略する。
-    mut last_player_position: Local<Option<Vec3>>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    fx_assets: Option<Res<FxAssets>>,
+    // 最後に経路を計算したプレイヤー位置。
+    mut last_repath: Local<Option<Vec3>>,
 ) {
     if pause_menu.open {
         return;
@@ -167,10 +593,12 @@ pub(crate) fn update_elevator_guide(
     }
 
     if elevator.phase != Some(ElevatorPhase::Idle) {
-        for (entity, _, _) in &particles {
+        for entity in particles.iter() {
             commands.entity(entity).despawn();
         }
         guide.dismissed = true;
+        guide.path.clear();
+        *last_repath = None;
         return;
     }
 
@@ -184,112 +612,298 @@ pub(crate) fn update_elevator_guide(
     let player_horizontal = Vec2::new(player_position.x, player_position.z);
     let elevator_horizontal = Vec2::new(elevator_start.x, elevator_start.z);
     if player_horizontal.distance(elevator_horizontal) <= GUIDE_DISMISS_DISTANCE {
-        for (entity, _, _) in &particles {
+        for entity in particles.iter() {
             commands.entity(entity).despawn();
         }
         guide.dismissed = true;
+        guide.path.clear();
         return;
     }
 
     if guide.dismissed {
-        for (entity, _, _) in &particles {
+        for entity in particles.iter() {
             commands.entity(entity).despawn();
         }
         return;
     }
 
-    let mesh = guide
-        .mesh
-        .get_or_insert_with(|| meshes.add(Sphere::new(1.0).mesh().uv(8, 6)))
-        .clone();
-    let material = guide
-        .material
-        .get_or_insert_with(|| {
-            materials.add(StandardMaterial {
-                base_color: Color::srgb(0.25, 0.85, 1.0),
-                emissive: LinearRgba::rgb(0.15, 0.75, 1.0),
-                unlit: true,
-                ..default()
-            })
-        })
-        .clone();
-
-    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
-
-    // 静止判定：プレイヤー位置がほぼ変わっていなければ粒子は既に
-    // 正しい位置にいるので、パス再計算・レイキャストをスキップする。
-    if last_player_position
-        .is_some_and(|last| (last - player_position).length_squared() < 0.0004)
-    {
+    // 静止判定：前回の経路計算からほとんど動いていなければ、
+    // パスも粒子位置も変わらないのでA*も粒子更新も行わない。
+    // モート自体の流れは animate_guide_motes が毎フレーム進める。
+    if last_repath.is_some_and(|last| {
+        (last - player_position).length_squared()
+            < GUIDE_REPATH_DISTANCE * GUIDE_REPATH_DISTANCE
+    }) {
         return;
     }
-    *last_player_position = Some(player_position);
+    *last_repath = Some(player_position);
 
-    let path_points = guide_path_points(player_position, elevator_start);
-
-    // パスの進行方向に垂直なベクトル。障害物をよける際の左右判定に使う。
-    let path_direction = Vec2::new(
-        elevator_start.x - player_position.x,
-        elevator_start.z - player_position.z,
-    );
-    let perp = if path_direction.length_squared() > 1e-6 {
-        let dir = path_direction.normalize();
-        Vec2::new(-dir.y, dir.x)
-    } else {
-        Vec2::X
+    let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
+    let ground_probe = |x: f32, z: f32, baseline_y: f32| -> GuideGroundProbe {
+        probe_guide_ground(&spatial_query, &names, &filter, x, z, baseline_y)
+    };
+    // 壁判定：歩行面・エレベーター構造物に当たれば通行不可。
+    // 草カードや goal などの非歩行コライダーは障害物に数えない。
+    let wall_probe = |from: Vec3, to: Vec3| -> bool {
+        let delta = to - from;
+        let distance = delta.length();
+        if distance < 1e-4 {
+            return false;
+        }
+        ray_debug::cast_ray_predicate(
+            &spatial_query,
+            from,
+            Dir3::new(delta / distance).unwrap_or(Dir3::X),
+            distance,
+            true,
+            &filter,
+            &|entity| {
+                names.get(entity).is_ok_and(|name| {
+                    is_player_walkable_surface(name)
+                        || name.as_str().contains("elevator")
+                })
+            },
+        )
+        .is_some()
     };
 
-    // 各パス点の基準地面高さ。パスの高さ補間（プレイヤー中心→
-    // エレベーター天面）から、両端それぞれの「足元／天面」の
-    // 高さへ補正したものを lerp で求める。
     let player_ground_y = player_position.y - PLAYER_HALF_HEIGHT;
-    let elevator_ground_y = elevator_start.y + PLATFORM_TOP_OFFSET;
-    let point_count = path_points.len();
+    // コライダーが一切無い環境（テスト等）では開始点のプローブが Miss に
+    // なるため、従来の直進パスへフォールバックする。実際のマップでは
+    // 必ず地面が見つかるので A* 経路（地面の無い場所を通らない）が使われる。
+    let path = match ground_probe(player_position.x, player_position.z, player_ground_y) {
+        GuideGroundProbe::Miss => guide_path_points(player_position, elevator_start),
+        _ => find_guide_path(
+                &ground_probe,
+                &wall_probe,
+                player_position,
+                player_ground_y,
+                elevator_start,
+                elevator_start.y,
+            )
+            .map(|path| resample_guide_path(&path))
+            .unwrap_or_default(),
+    };
 
-    // 既存粒子をインプレースで更新し、パスの増減分だけ spawn/despawn する。
-    // 従来は毎フレーム全粒子（最大48個）を despawn→respawn しており、
-    // エンティティ生成・破棄のチャーンが非常に大きかった。
-    let mut particle_iter = particles.iter_mut();
-    for (index, point) in path_points.iter().enumerate() {
-        let progress = (index + 1) as f32 / point_count as f32;
-        let baseline_y = player_ground_y.lerp(elevator_ground_y, progress);
-        let Some(base_position) = guide_particle_position(
-            &spatial_query,
-            &names,
-            &filter,
-            point,
-            baseline_y,
-            perp,
-        ) else {
-            // 障害物をよけられなかった点は粒子を出さない
-            // （誤った位置に誘導するより消す方が安全）。
-            continue;
-        };
+    // 経路をモート移動用に細分化してリソースへ格納する。
+    guide.path.build(&path);
 
-        if let Some((_, mut transform, _)) = particle_iter.next() {
-            // 値が変わる時だけ書き込み、Transform 伝播を抑える。
-            if transform.translation != base_position {
-                transform.translation = base_position;
-            }
-        } else {
-            commands.spawn((
-                GameplayEntity,
-                ElevatorGuideParticle,
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material.clone()),
-                Transform::from_translation(base_position)
-                    .with_scale(Vec3::splat(GUIDE_PARTICLE_RADIUS)),
-            ));
-        }
-    }
-    // パスが短くなった分の余剰粒子を消す。
-    for (entity, _, _) in particle_iter {
+    // 既存のモート・ゴーストを消してから新しい経路でプールを作り直す。
+    // 経路が見つからない場合は粒子を出さない（誤った場所へ誘導しない）。
+    for entity in particles.iter() {
         commands.entity(entity).despawn();
+    }
+    if guide.path.length <= 0.0 {
+        guide.created = true;
+        return;
+    }
+
+    // 共有アセットを初回だけ構築する。
+    if guide.mesh.is_none() {
+        guide.mesh = Some(meshes.add(guide_mote_mesh()));
+    }
+    if guide.texture.is_none() {
+        guide.texture = fx_assets
+            .as_ref()
+            .map(|fx| fx.soft_particle.clone())
+            .or_else(|| {
+                images
+                    .as_mut()
+                    .map(|images| images.add(soft_particle_image()))
+            });
+    }
+    if guide.materials.is_empty() {
+        let texture = guide.texture.clone();
+        let make = |r: f32, g: f32, b: f32, a: f32| StandardMaterial {
+            // unlit マテリアルは emissive が無視され base_color が
+            // そのまま出力色になる（Bevy PBR 仕様）。
+            // 光らせるには base_color に HDR 値を入れてブルームに拾わせる。
+            base_color: Color::LinearRgba(LinearRgba::new(r, g, b, a)),
+            base_color_texture: texture.clone(),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        };
+        guide.materials = vec![
+            // コア（#FFF9C4 系の明るい光）。
+            materials.add(make(2.6, 2.45, 1.9, 0.9)),
+            // メイン（#FFD54F 系の黄金色）。
+            materials.add(make(2.1, 1.5, 0.35, 0.85)),
+            // グロー（#FFB300 系の深い琥珀色）。
+            materials.add(make(2.0, 0.95, 0.08, 0.8)),
+            // ゴースト（薄い残像。尾を引くモート用）。
+            materials.add(make(1.1, 0.7, 0.18, 0.45)),
+        ];
+    }
+    let Some(mesh) = guide.mesh.clone() else {
+        return;
+    };
+    let guide_materials = guide.materials.clone();
+
+    // 経路長に応じた数のモートをプールする。
+    // 個体差（速度・サイズ・位相）は guide_rand で決定論的に割り振る。
+    let length = guide.path.length;
+    let count = ((length / GUIDE_MOTE_SPACING).ceil() as usize)
+        .clamp(4, GUIDE_MOTE_MAX_COUNT);
+    let serial = guide.spawn_serial;
+    guide.spawn_serial = serial.wrapping_add(1);
+    for i in 0..count {
+        let r = |salt: f32| guide_rand(i, serial, salt);
+        let mat_roll = r(5.0);
+        let mat = if mat_roll < 0.25 {
+            0
+        } else if mat_roll < 0.7 {
+            1
+        } else {
+            2
+        };
+        let trail = r(6.0) < GUIDE_MOTE_TRAIL_CHANCE;
+        let distance = r(1.0) * length;
+        let seed = r(4.0);
+        // 初回フレームから経路上の正しい位置に置く
+        // （アニメーション系が未登録の環境でも破綻しない）。
+        let position = guide_mote_position(&guide.path, distance, seed, 0.0)
+            .unwrap_or_default();
+        let mote = commands
+            .spawn((
+                GameplayEntity,
+                ElevatorGuideParticle {
+                    distance,
+                    speed: GUIDE_MOTE_SPEED_MIN
+                        + r(2.0) * (GUIDE_MOTE_SPEED_MAX - GUIDE_MOTE_SPEED_MIN),
+                    size: GUIDE_MOTE_SIZE_MIN
+                        + r(3.0) * (GUIDE_MOTE_SIZE_MAX - GUIDE_MOTE_SIZE_MIN),
+                    seed,
+                    flicker_speed: 5.0 + r(7.0) * 9.0,
+                    roll_speed: (r(8.0) - 0.5) * 1.4,
+                },
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(guide_materials[mat].clone()),
+                Transform::from_translation(position),
+            ))
+            .id();
+        // 尾を引くモートには、少し遅れて追従する薄い残像を付ける。
+        if trail {
+            for lag in GUIDE_MOTE_TRAIL_LAGS {
+                commands.spawn((
+                    GameplayEntity,
+                    ElevatorGuideMoteGhost { mote, lag },
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(guide_materials[3].clone()),
+                    Transform::default(),
+                ));
+            }
+        }
     }
     guide.created = true;
 }
 
-/// 移動中、エレベーターの目的地に発光粒子を表示する。
+/// 誘導モートを経路に沿って流す。
+/// プレイヤーが静止していても毎フレーム進行・蛇行・浮遊・
+/// またたきを更新する（流れは止まらない）。
+pub(crate) fn animate_guide_motes(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    guide: Res<ElevatorGuideState>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    mut motes: Query<(&mut ElevatorGuideParticle, &mut Transform)>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    let length = guide.path.length;
+    if length <= 0.0 {
+        return;
+    }
+    let Some(camera) = cameras.iter().next() else {
+        return;
+    };
+    let cam_rot = camera.rotation();
+    let t = time.elapsed_secs();
+    let dt = time.delta_secs();
+    for (mut mote, mut transform) in &mut motes {
+        mote.distance = (mote.distance + mote.speed * dt).rem_euclid(length);
+        let env = guide_mote_envelope(mote.distance, length);
+        // 個別のまたたき。位相はシードでずらし周期も個体差を持たせる。
+        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.3;
+        let Some(pos) = guide_mote_position(&guide.path, mote.distance, mote.seed, t) else {
+            transform.scale = Vec3::ZERO;
+            continue;
+        };
+        transform.translation = pos;
+        // カメラを向くビルボード＋個別のゆっくりしたロール。
+        transform.rotation =
+            cam_rot * Quat::from_rotation_z(mote.seed * 6.283 + t * mote.roll_speed);
+        transform.scale = Vec3::splat(mote.size * env * flicker);
+    }
+}
+
+/// モートの後ろを追う残像ゴーストを更新する。
+/// モートより `lag`[m] だけ遅れた経路位置に小さく薄く表示し、
+/// 粒子が尾を引いて流れて見えるようにする。
+pub(crate) fn animate_guide_mote_trails(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    guide: Res<ElevatorGuideState>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    motes: Query<&ElevatorGuideParticle>,
+    mut ghosts: Query<(Entity, &ElevatorGuideMoteGhost, &mut Transform)>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    let length = guide.path.length;
+    if length <= 0.0 {
+        return;
+    }
+    let Some(camera) = cameras.iter().next() else {
+        return;
+    };
+    let cam_rot = camera.rotation();
+    let t = time.elapsed_secs();
+    for (entity, ghost, mut transform) in &mut ghosts {
+        let Ok(mote) = motes.get(ghost.mote) else {
+            // 親モートが消えた（経路再計算など）ら残像も消す。
+            commands.entity(entity).despawn();
+            continue;
+        };
+        let d = mote.distance - ghost.lag;
+        let env = if d >= 0.0 {
+            guide_mote_envelope(d, length)
+        } else {
+            0.0
+        };
+        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.3;
+        let pos = if d >= 0.0 {
+            guide_mote_position(&guide.path, d, mote.seed, t)
+        } else {
+            None
+        };
+        match pos {
+            Some(pos) if env > 0.001 => {
+                transform.translation = pos;
+                transform.rotation =
+                    cam_rot * Quat::from_rotation_z(mote.seed * 6.283 + t * mote.roll_speed);
+                transform.scale = Vec3::splat(mote.size * env * flicker * 0.5);
+            }
+            _ => transform.scale = Vec3::ZERO,
+        }
+    }
+}
+
+/// 目的地マーカーの光の柱の高さと半径。
+const DESTINATION_BEAM_HEIGHT: f32 = 8.0;
+const DESTINATION_BEAM_RADIUS: f32 = 0.6;
+/// 柱の頂上に置く発光球の半径。
+const DESTINATION_ORB_RADIUS: f32 = 0.5;
+/// 光の柱の下端を地面から浮かせる量（めり込み防止）。
+const DESTINATION_BEAM_LIFT: f32 = 0.15;
+
+/// エレベーター移動中、目的地に「光の柱」マーカーを表示する。
+/// 地面から伸びる半透明の光のビームと、その頂上で脈打つ発光球の
+/// 2点構成。従来の小さな球3つの周回配置を置き換えたもの。
 pub(crate) fn update_elevator_destination_guide(
     mut commands: Commands,
     time: Res<Time>,
@@ -316,50 +930,96 @@ pub(crate) fn update_elevator_destination_guide(
         return;
     };
 
-    let mesh = dest_guide
-        .mesh
-        .get_or_insert_with(|| meshes.add(Sphere::new(1.0).mesh().uv(8, 6)))
-        .clone();
-    let material = dest_guide
-        .material
-        .get_or_insert_with(|| {
-            materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.5, 0.25),
-                emissive: LinearRgba::rgb(1.0, 0.5, 0.25),
-                unlit: true,
-                ..default()
-            })
-        })
-        .clone();
-
     if !dest_guide.created {
-        // 目的地の粒子を生成
-        for i in 0..3 {
-            let angle = (i as f32 / 3.0) * std::f32::consts::PI * 2.0;
-            let radius = 1.5;
-            let offset = Vec3::new(angle.cos() * radius, 0.0, angle.sin() * radius);
-            let base_position = destination + offset + Vec3::Y * 2.0;
+        // 光の柱（細長い半透明シリンダー）。
+        let beam_mesh = dest_guide
+            .beam_mesh
+            .get_or_insert_with(|| {
+                meshes.add(
+                    Cylinder::new(DESTINATION_BEAM_RADIUS, DESTINATION_BEAM_HEIGHT)
+                        .mesh()
+                        .build(),
+                )
+            })
+            .clone();
+        let beam_material = dest_guide
+            .beam_material
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    // unlit は base_color が出力色。HDR値で光らせる。
+                    base_color: Color::LinearRgba(LinearRgba::new(3.0, 1.4, 0.55, 0.30)),
+                    emissive: LinearRgba::rgb(3.0, 1.4, 0.55),
+                    unlit: true,
+                    alpha_mode: AlphaMode::Blend,
+                    double_sided: true,
+                    ..default()
+                })
+            })
+            .clone();
+        // 柱の頂上に置く発光球。
+        let orb_mesh = dest_guide
+            .mesh
+            .get_or_insert_with(|| meshes.add(Sphere::new(1.0).mesh().uv(8, 6)))
+            .clone();
+        let orb_material = dest_guide
+            .material
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    // unlit は base_color が出力色。HDR値で光らせる。
+                    base_color: Color::LinearRgba(LinearRgba::rgb(3.0, 1.6, 0.7)),
+                    emissive: LinearRgba::rgb(3.0, 1.6, 0.7),
+                    unlit: true,
+                    ..default()
+                })
+            })
+            .clone();
 
-            commands.spawn((
-                GameplayEntity,
-                ElevatorDestinationParticle {
-                    base_position,
-                    phase: i as f32 * 0.7,
-                },
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material.clone()),
-                Transform::from_translation(base_position)
-                    .with_scale(Vec3::splat(GUIDE_PARTICLE_RADIUS * 1.5)),
-            ));
-        }
+        // シリンダーの中心が柱の中点になるよう配置する。
+        let beam_base =
+            destination + Vec3::Y * (DESTINATION_BEAM_LIFT + DESTINATION_BEAM_HEIGHT * 0.5);
+        commands.spawn((
+            GameplayEntity,
+            ElevatorDestinationParticle {
+                base_position: beam_base,
+                phase: 0.0,
+                beam: true,
+            },
+            Mesh3d(beam_mesh),
+            MeshMaterial3d(beam_material),
+            Transform::from_translation(beam_base),
+        ));
+
+        let orb_position = destination
+            + Vec3::Y
+                * (DESTINATION_BEAM_LIFT
+                    + DESTINATION_BEAM_HEIGHT
+                    + DESTINATION_ORB_RADIUS * 0.5);
+        commands.spawn((
+            GameplayEntity,
+            ElevatorDestinationParticle {
+                base_position: orb_position,
+                phase: 1.7,
+                beam: false,
+            },
+            Mesh3d(orb_mesh),
+            MeshMaterial3d(orb_material),
+            Transform::from_translation(orb_position)
+                .with_scale(Vec3::splat(DESTINATION_ORB_RADIUS)),
+        ));
         dest_guide.created = true;
     } else {
-        // 既存の粒子をアニメーション
+        // 光の柱は太さを脈打たせ、頂上の球は上下に漂いながら脈打つ。
         for (_, mut transform, particle) in &mut particles {
-            let bob = (time.elapsed_secs() * 3.0 + particle.phase).sin() * 0.3;
-            let pulse = 0.9 + (time.elapsed_secs() * 4.0 + particle.phase).sin().abs() * 0.4;
-            transform.translation = particle.base_position + Vec3::Y * bob;
-            transform.scale = Vec3::splat(GUIDE_PARTICLE_RADIUS * 1.5 * pulse);
+            if particle.beam {
+                let pulse = 1.0 + (time.elapsed_secs() * 2.2 + particle.phase).sin() * 0.06;
+                transform.scale = Vec3::new(pulse, 1.0, pulse);
+            } else {
+                let bob = (time.elapsed_secs() * 3.0 + particle.phase).sin() * 0.3;
+                let pulse =
+                    0.9 + (time.elapsed_secs() * 4.0 + particle.phase).sin().abs() * 0.4;
+                transform.translation = particle.base_position + Vec3::Y * bob;
+                transform.scale = Vec3::splat(DESTINATION_ORB_RADIUS * pulse);
+            }
         }
     }
 }

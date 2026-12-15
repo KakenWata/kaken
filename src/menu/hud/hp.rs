@@ -28,6 +28,24 @@ pub(crate) struct DragonHpBarRoot;
 #[derive(Component)]
 pub(crate) struct DragonBossName;
 
+/// プレイヤーHPバー脇の数値テキスト（現在値/最大値）。
+#[derive(Component)]
+pub(crate) struct PlayerHpValue;
+
+/// ドラゴンHPバー脇の数値テキスト（現在値/最大値）。
+#[derive(Component)]
+pub(crate) struct DragonHpValue;
+
+/// 被弾時に画面全体を赤くフラッシュするオーバーレイ。
+#[derive(Component)]
+pub(crate) struct PlayerHurtFlash {
+    /// 残り点滅時間 [s]。
+    remaining: f32,
+}
+
+const HURT_FLASH_DURATION: f32 = 0.28;
+const HURT_FLASH_MAX_ALPHA: f32 = 0.30;
+
 #[derive(Component)]
 pub(crate) struct HpBarImage;
 
@@ -36,7 +54,7 @@ pub(crate) struct HpBarFillClip;
 
 pub(crate) fn setup_hp_bars(
     mut commands: Commands,
-    _ui_font: Res<UiFont>,
+    ui_font: Res<UiFont>,
     asset_server: Res<AssetServer>,
 ) {
     commands.spawn((
@@ -141,6 +159,28 @@ pub(crate) fn setup_hp_bars(
                             },
                         ));
                     });
+
+                // ボス名とHP数値。update_hp_bars が毎フレーム更新する。
+                bar.spawn((
+                    DragonBossName,
+                    Text::new(""),
+                    TextFont {
+                        font: FontSource::Handle(ui_font.0.clone()),
+                        font_size: FontSize::Px(18.0 * HP_BAR_SCALE),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.9, 0.85, 0.7)),
+                ));
+                bar.spawn((
+                    DragonHpValue,
+                    Text::new(""),
+                    TextFont {
+                        font: FontSource::Handle(ui_font.0.clone()),
+                        font_size: FontSize::Px(16.0 * HP_BAR_SCALE),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.9, 0.6)),
+                ));
             });
 
             // プレイヤーHPバー（下中央）。
@@ -230,6 +270,41 @@ pub(crate) fn setup_hp_bars(
                         ));
                     });
             });
+
+            // プレイヤーHP数値（バーの真上・中央）。
+            root.spawn((
+                PlayerHpValue,
+                Text::new(""),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(18.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.85, 0.95, 1.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px((150.0 + 52.0) * HP_BAR_SCALE),
+                    left: Val::Auto,
+                    right: Val::Auto,
+                    margin: UiRect::horizontal(Val::Auto),
+                    ..default()
+                },
+            ));
+
+            // 被弾フラッシュ：画面全体を薄い赤でワンショット点滅させる。
+            root.spawn((
+                PlayerHurtFlash { remaining: 0.0 },
+                BackgroundColor(Color::srgba(0.9, 0.1, 0.1, 0.0)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ));
         });
 }
 
@@ -242,12 +317,17 @@ pub(crate) fn update_hp_bars(
             Without<crate::gameplay::Player>,
         ),
     >,
+    settings: Res<crate::menu::settings::GameSettings>,
     mut boss_name_query: Query<&mut Text, With<DragonBossName>>,
+    mut dragon_hp_query: Query<(&mut Text, &mut Visibility), With<DragonHpValue>>,
+    mut player_hp_query: Query<(&mut Text, &mut Visibility), With<PlayerHpValue>>,
     mut bar_nodes: ParamSet<(
         Query<&mut Node, (With<HpBarFillClip>, With<PlayerHpBar>)>,
         Query<&mut Node, (With<HpBarImage>, With<DragonHpBar>)>,
     )>,
 ) {
+    let show_numbers = settings.show_hp_numbers;
+
     if let Ok(character) = player_query.single() {
         let hp_ratio = health_ratio(character);
         let width = Val::Percent(hp_ratio * 100.0);
@@ -256,6 +336,10 @@ pub(crate) fn update_hp_bars(
             if clip_node.width != width {
                 clip_node.width = width;
             }
+        }
+
+        if let Ok((mut text, mut visibility)) = player_hp_query.single_mut() {
+            sync_hp_value(&mut text, &mut visibility, character, show_numbers);
         }
     }
 
@@ -280,6 +364,69 @@ pub(crate) fn update_hp_bars(
             if boss_name.0 != label {
                 boss_name.0 = label;
             }
+        }
+
+        if let Ok((mut text, mut visibility)) = dragon_hp_query.single_mut() {
+            sync_hp_value(&mut text, &mut visibility, character, show_numbers);
+        }
+    }
+}
+
+/// HP数値テキストを "現在値/最大値" に同期する。
+/// 表示OFFのときは Hidden にし、値が変わった時だけ Text を更新して
+/// レイアウト再計算を最小化する。
+fn sync_hp_value(
+    text: &mut Text,
+    visibility: &mut Visibility,
+    character: &Character,
+    show_numbers: bool,
+) {
+    let target_visibility = if show_numbers {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    if *visibility != target_visibility {
+        *visibility = target_visibility;
+    }
+    if !show_numbers {
+        return;
+    }
+    let label = format!("{}/{}", character.hp.max(0), character.max_hp);
+    if text.0 != label {
+        *text = Text::new(label);
+    }
+}
+
+/// プレイヤーのHPが減ったフレームを検出して被弾フラッシュを発火し、
+/// 経過時間に応じてオーバーレイのアルファを減衰させる。
+pub(crate) fn update_player_hurt_flash(
+    time: Res<Time>,
+    player_query: Query<&Character, With<crate::gameplay::Player>>,
+    mut flash_query: Query<(&mut BackgroundColor, &mut Visibility, &mut PlayerHurtFlash)>,
+    mut previous_hp: Local<Option<i32>>,
+) {
+    let Ok(character) = player_query.single() else {
+        return;
+    };
+
+    let damaged = previous_hp.is_some_and(|prev| character.hp < prev);
+    *previous_hp = Some(character.hp);
+
+    for (mut bg, mut visibility, mut flash) in &mut flash_query {
+        if damaged && flash.remaining <= 0.0 {
+            flash.remaining = HURT_FLASH_DURATION;
+        }
+        if flash.remaining > 0.0 {
+            flash.remaining -= time.delta_secs();
+            let t = (flash.remaining / HURT_FLASH_DURATION).clamp(0.0, 1.0);
+            let alpha = HURT_FLASH_MAX_ALPHA * t * t;
+            *bg = BackgroundColor(Color::srgba(0.9, 0.12, 0.1, alpha));
+            if *visibility != Visibility::Visible {
+                *visibility = Visibility::Visible;
+            }
+        } else if *visibility != Visibility::Hidden {
+            *visibility = Visibility::Hidden;
         }
     }
 }

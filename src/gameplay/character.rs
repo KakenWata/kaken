@@ -17,6 +17,9 @@ pub struct Character {
     pub team: damage::Team,
     pub invincibility_timer: Timer,
     pub damage_detection_total: i32, // ダメージ検出へのヒットによる累計ダメージ。
+    /// パリィ反射ダメージが次の damage_detection で適用される予約フラグ。
+    /// ダメージ数値を「パリィ」として強調表示するために使う。
+    pub parry_reflect_pending: bool,
 
     // 戦闘システム用フィールド
     pub combat_state: CombatState,
@@ -58,6 +61,7 @@ impl Character {
             team,
             invincibility_timer: Timer::new(std::time::Duration::new(0, 0), TimerMode::Once),
             damage_detection_total: 0,
+            parry_reflect_pending: false,
 
             // 戦闘システムの初期化
             combat_state: CombatState::Idle,

@@ -9,5 +9,8 @@ pub use state::{
     ElevatorDestinationGuideState, ElevatorGuideState, ElevatorPhase, ElevatorState, reset_elevator,
 };
 pub(crate) use control::{elevator_system, sync_elevator_rider};
-pub(crate) use guide::{update_elevator_destination_guide, update_elevator_guide};
+pub(crate) use guide::{
+    animate_guide_mote_trails, animate_guide_motes, update_elevator_destination_guide,
+    update_elevator_guide,
+};
 pub(crate) use spawn::initialize_elevator;

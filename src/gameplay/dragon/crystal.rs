@@ -61,7 +61,9 @@ const CRYSTAL_CLEAR_DAMAGE: i32 = 150;
 const CRYSTAL_SNAP_RAY_UP: f32 = 30.0;
 const CRYSTAL_SNAP_RAY_DISTANCE: f32 = 80.0;
 /// 地面ヒット点からの浮かせ量（めり込み防止）。
-const CRYSTAL_GROUND_LIFT: f32 = 0.2;
+/// ビジュアルの底辺はルート位置に揃う補正済みなので、
+/// ここを大きくするとクリスタル全体が宙に浮いて見える。
+const CRYSTAL_GROUND_LIFT: f32 = 0.02;
 
 // ============================================================================
 // コンポーネント / リソース

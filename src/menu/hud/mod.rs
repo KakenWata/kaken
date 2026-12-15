@@ -1,5 +1,7 @@
+pub mod dragon_debug;
 pub mod fps;
 pub mod hp;
+pub mod objective;
 pub mod perf;
 pub mod position;
 pub mod quest;
@@ -16,7 +18,12 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Startup,
-            (fps::setup_fps_overlay, position::setup_position_overlay, perf::setup_perf_overlay),
+            (
+                fps::setup_fps_overlay,
+                position::setup_position_overlay,
+                perf::setup_perf_overlay,
+                dragon_debug::setup_dragon_debug_overlay,
+            ),
         )
         .init_resource::<perf::PerfMonitor>()
         .add_systems(
@@ -29,11 +36,17 @@ impl Plugin for HudPlugin {
                 position::sync_position_overlay_visibility,
                 perf::update_perf_overlay,
                 perf::sync_perf_overlay_visibility,
+                dragon_debug::update_dragon_debug,
+                dragon_debug::sync_dragon_debug_visibility,
             ),
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
         .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
         .add_systems(OnEnter(AppState::InGame), quest::setup_quest_log)
+        .add_systems(
+            OnEnter(AppState::InGame),
+            objective::setup_objective_indicator,
+        )
         .add_systems(
             OnEnter(AppState::InGame),
             tutorial::setup_controls_tutorial,
@@ -46,6 +59,8 @@ impl Plugin for HudPlugin {
                 skill::update_combo_display.run_if(in_state(AppState::InGame)),
                 hp::update_hp_bars.run_if(in_state(AppState::InGame)),
                 hp::sync_dragon_hp_bar_visibility.run_if(in_state(AppState::InGame)),
+                hp::update_player_hurt_flash.run_if(in_state(AppState::InGame)),
+                objective::update_objective_indicator.run_if(in_state(AppState::InGame)),
                 quest::update_quest_log.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),
             ),
@@ -53,6 +68,10 @@ impl Plugin for HudPlugin {
         .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
         .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars)
         .add_systems(OnExit(AppState::InGame), quest::cleanup_quest_log)
+        .add_systems(
+            OnExit(AppState::InGame),
+            objective::cleanup_objective_indicator,
+        )
         .add_systems(OnExit(AppState::InGame), tutorial::cleanup_controls_tutorial);
     }
 }

@@ -14,6 +14,7 @@ use bevy_inspector_egui::{
 };
 use std::time::Duration;
 
+mod auto_capture;
 mod gameplay;
 mod menu;
 
@@ -88,6 +89,7 @@ fn main() {
     );
 
     app.add_plugins((
+            auto_capture::AutoCapturePlugin,
             GameSettingsPlugin,
             HudPlugin,
             LoadingPlugin,

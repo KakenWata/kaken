@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 15;
+const FORMAT_VERSION: u32 = 17;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -154,6 +154,10 @@ pub struct GameSettings {
     pub show_fps_graph: bool,
     /// CPU/FPS/GPU/メモリのパフォーマンスオーバーレイを表示。
     pub show_perf_overlay: bool,
+    /// ドラゴンの現在の行動（状態・技・タイマー）を右上に表示するデバッグ。
+    pub show_dragon_debug: bool,
+    /// HPバーに現在値/最大値の数値を表示する。
+    pub show_hp_numbers: bool,
     /// カメラの Bloom ポストプロセス。
     pub bloom_enabled: bool,
     /// カメラの SSAO (ScreenSpaceAmbientOcclusion)。
@@ -214,6 +218,8 @@ impl Default for GameSettings {
             show_velocity_debug: false,
             show_fps_graph: false,
             show_perf_overlay: false,
+            show_dragon_debug: false,
+            show_hp_numbers: true,
             bloom_enabled: true,
             ssao_enabled: false,
             color_strength: 1.0,
@@ -376,6 +382,8 @@ struct SettingsFileRepr {
     show_velocity_debug: bool,
     show_fps_graph: bool,
     show_perf_overlay: bool,
+    show_dragon_debug: bool,
+    show_hp_numbers: bool,
     bloom_enabled: bool,
     ssao_enabled: bool,
     color_strength: f32,
@@ -421,6 +429,7 @@ impl Default for SettingsFileRepr {
             show_velocity_debug: settings.show_velocity_debug,
             show_fps_graph: settings.show_fps_graph,
             show_perf_overlay: settings.show_perf_overlay,
+            show_dragon_debug: settings.show_dragon_debug,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: settings.color_strength,
@@ -436,6 +445,7 @@ impl Default for SettingsFileRepr {
             fx_landing_enabled: settings.fx_landing_enabled,
             fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
+            show_hp_numbers: settings.show_hp_numbers,
         }
     }
 }
@@ -529,6 +539,8 @@ impl From<SettingsFileRepr> for GameSettings {
             show_velocity_debug: repr.show_velocity_debug,
             show_fps_graph: repr.show_fps_graph,
             show_perf_overlay: repr.show_perf_overlay,
+            show_dragon_debug: repr.show_dragon_debug,
+            show_hp_numbers: repr.show_hp_numbers,
             bloom_enabled: repr.bloom_enabled,
             ssao_enabled: repr.ssao_enabled,
             color_strength: sanitize_color_strength(repr.color_strength),
@@ -575,6 +587,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             show_velocity_debug: settings.show_velocity_debug,
             show_fps_graph: settings.show_fps_graph,
             show_perf_overlay: settings.show_perf_overlay,
+            show_dragon_debug: settings.show_dragon_debug,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: sanitize_color_strength(settings.color_strength),
@@ -590,6 +603,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             fx_landing_enabled: settings.fx_landing_enabled,
             fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
+            show_hp_numbers: settings.show_hp_numbers,
         }
     }
 }
@@ -660,6 +674,10 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.bgm_pause_enabled));
     bytes.push(u8::from(settings.fx_landing_enabled));
     bytes.push(u8::from(settings.fx_mesh_particles_enabled));
+    // v16: ドラゴン行動デバッグ表示。末尾に追加して旧版との互換を保つ。
+    bytes.push(u8::from(settings.show_dragon_debug));
+    // v17: HP数値表示。末尾に追加して旧版との互換を保つ。
+    bytes.push(u8::from(settings.show_hp_numbers));
     bytes
 }
 
@@ -836,6 +854,20 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     };
     let fx_landing_enabled = read_v15_flag(&mut cursor, defaults.fx_landing_enabled);
     let fx_mesh_particles_enabled = read_v15_flag(&mut cursor, defaults.fx_mesh_particles_enabled);
+    let show_dragon_debug = if version >= 16 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_dragon_debug)
+    } else {
+        defaults.show_dragon_debug
+    };
+    let show_hp_numbers = if version >= 17 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_hp_numbers)
+    } else {
+        defaults.show_hp_numbers
+    };
 
     Some(GameSettings {
         show_fps,
@@ -869,6 +901,8 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         motion_blur_enabled,
         depth_of_field_enabled,
         show_perf_overlay,
+        show_dragon_debug,
+        show_hp_numbers,
         fx_hitstop_enabled,
         fx_screen_shake_enabled,
         fx_hit_flash_enabled,

@@ -77,7 +77,7 @@ pub enum FxKind {
 }
 
 /// 32x32 の放射グラデーション（中心が白く外周が透明）。
-fn soft_particle_image() -> Image {
+pub(crate) fn soft_particle_image() -> Image {
     const SIZE: u32 = 64;
     let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
     let center = (SIZE as f32 - 1.0) * 0.5;

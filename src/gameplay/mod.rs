@@ -17,6 +17,7 @@ pub use difficulty::Difficulty;
 mod debug_flags;
 mod difficulty;
 mod dragon;
+pub use dragon::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
 mod ground_probe;
 mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
@@ -261,6 +262,16 @@ impl Plugin for GameplayPlugin {
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::attack::update_dragon_lunge),
                 ),
+            )
+            .add_systems(
+                Update,
+                // 誘導モートの流れ → 残像ゴーストの順で更新する。
+                (
+                    elevator::animate_guide_motes,
+                    elevator::animate_guide_mote_trails,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,

@@ -38,7 +38,7 @@ use crate::gameplay::sound::{
     play_dragon_roar,
 };
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
-use avian3d::prelude::Position;
+use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -63,11 +63,11 @@ pub const BREATH_MUZZLE_FORWARD: f32 = 3.0;
 const BREATH_HEAD_HEIGHT_FALLBACK: f32 = 7.0;
 
 /// 突進ゾーンのヒット半径。ドラゴンの胴体幅（見た目スケールで概ね4〜6）の半分＋余裕。
-pub const CHARGE_HIT_RADIUS: f32 = 3.0;
+pub const CHARGE_HIT_RADIUS: f32 = 3.5;
 
 /// 突進でドラゴンが前方へ移動する最大距離。移動は `sin` カーブで往復するので
 /// 必ず元の位置に戻る（戻り忘れによる位置ずれを構造的に防ぐ）。
-pub const CHARGE_LUNGE_DISTANCE: f32 = 8.0;
+pub const CHARGE_LUNGE_DISTANCE: f32 = 10.0;
 
 /// 地上攻撃ゾーンの高さに使う「ドラゴンの脚」フォールバック値。
 ///
@@ -93,7 +93,16 @@ pub fn dragon_feet_offset() -> f32 {
 }
 
 /// 予兆マーカーの地面からの浮かせ量（Zファイティング回避）。
-pub const TELEGRAPH_MARKER_LIFT: f32 = 0.05;
+/// 小さくしすぎるとちらつくため 0.03 が下限目安。
+pub const TELEGRAPH_MARKER_LIFT: f32 = 0.03;
+
+/// 地面吸着プローブを開始する高さ（現在Yからの上方向オフセット）。
+const GROUND_PROBE_UP: f32 = 3.0;
+/// 地面吸着プローブの最大距離。
+const GROUND_PROBE_DISTANCE: f32 = 80.0;
+/// 地面に接する表示物（攻撃ゾーン・予兆マーカー）の地面からの浮かせ量。
+/// Zファイティング回避のため 0 にはしない（TELEGRAPH_MARKER_LIFT と同値）。
+const GROUND_SURFACE_LIFT: f32 = TELEGRAPH_MARKER_LIFT;
 
 /// Bite（噛みつき）の判定半径。
 pub const BITE_HIT_RADIUS: f32 = 3.0;
@@ -416,6 +425,34 @@ fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     Vec3::new(origin.x, y, origin.z)
 }
 
+/// 指定XZの地面高さを真下へのレイで求める。
+///
+/// プレイヤー／ドラゴンの `Transform.y` はカプセル中心（足元より約0.5m上）
+/// なので、そのままゾーンや予兆マーカーの高さに使うと表示物が宙に浮く。
+/// ここで実際の地面を取り直して「地面に接する」見た目にする。
+/// `from_y` の `GROUND_PROBE_UP` 上から `GROUND_PROBE_DISTANCE` まで探し、
+/// 上向きの面（`MIN_GROUND_NORMAL_Y` 以上）だけを地面とみなす。
+/// 地面が見つからない場合は None（呼び出し側は元のYを維持する）。
+fn probe_ground_y(
+    spatial_query: &SpatialQuery,
+    excluded: &[Entity],
+    x: f32,
+    z: f32,
+    from_y: f32,
+) -> Option<f32> {
+    let origin = Vec3::new(x, from_y + GROUND_PROBE_UP, z);
+    crate::gameplay::ray_debug::cast_ray(
+        spatial_query,
+        origin,
+        Dir3::NEG_Y,
+        GROUND_PROBE_DISTANCE,
+        true,
+        &SpatialQueryFilter::from_excluded_entities(excluded.iter().copied()),
+    )
+    .filter(|hit| hit.normal.y >= crate::gameplay::MIN_GROUND_NORMAL_Y)
+    .map(|hit| origin.y - hit.distance)
+}
+
 /// ブレスはテレグラフが最初に表示された時点で選ばれた地点を狙う。
 fn breath_target(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
     player_position.unwrap_or_else(|| ground_level_center(origin, None))
@@ -504,6 +541,27 @@ fn telegraph_target(
             TelegraphSpec {
                 center,
                 radius: super::SWOOP_HIT_RADIUS + 1.0,
+                stretch: 1.0,
+                yaw: None,
+            }
+        }
+        DragonAct::TailSweep => {
+            // 薙ぎ払いの実際の判定円（攻撃ゾーンと同じ中心・半径）を
+            // 他の技と同じく「範囲+1mの余裕」で表示する。
+            // ゾーン中心はロック位置方向へ range*TAIL_SWEEP_FORWARD_RATIO
+            // 寄るため、ドラゴン足元ではなくプレイヤー側寄りに円が出る。
+            let radius = super::get_pattern_by_act(behavior, act)
+                .map(|pattern| pattern.range)
+                .unwrap_or(TAIL_SWEEP_FALLBACK_RADIUS);
+            let center = ground_attack_center(
+                origin,
+                player_position,
+                radius * TAIL_SWEEP_FORWARD_RATIO,
+                false,
+            );
+            TelegraphSpec {
+                center,
+                radius: radius + 1.0,
                 stretch: 1.0,
                 yaw: None,
             }
@@ -829,7 +887,7 @@ fn spawn_attack_entity(
             let center = ground_center + direction * CHARGE_FOLLOW_OFFSET;
 
             let material = materials.add(StandardMaterial {
-                base_color: Color::srgba(1.0, 0.45, 0.1, 0.35),
+                base_color: Color::srgba(1.0, 0.45, 0.1, 0.45),
                 unlit: true,
                 alpha_mode: AlphaMode::Blend,
                 cull_mode: None,
@@ -923,8 +981,9 @@ pub fn update_dragon_attacks(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    dragon_query: Query<(&Transform, Option<&DragonLunge>), With<Dragon>>,
-    player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
+    spatial_query: SpatialQuery,
+    dragon_query: Query<(Entity, &Transform, Option<&DragonLunge>), With<Dragon>>,
+    player_query: Query<(Entity, &Transform), (With<Player>, Without<Dragon>)>,
     mut attack_query: Query<
         (Entity, &mut DragonAttack, &mut Transform),
         (Without<Dragon>, Without<Player>),
@@ -938,12 +997,19 @@ pub fn update_dragon_attacks(
     }
 
     let dt = time.delta_secs();
-    let player_position = player_query.single().ok().map(|t| t.translation);
+    let player_state = player_query.single().ok().map(|(entity, t)| (entity, t.translation));
+    let player_position = player_state.map(|(_, translation)| translation);
+    // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
+    let mut excluded = Vec::with_capacity(2);
+    if let Some((entity, _)) = player_state {
+        excluded.push(entity);
+    }
     // 突進ゾーンの追従に使うドラゴン姿勢はループ外で1回だけ取得する。
     let dragon_pose = dragon_query
         .single()
         .ok()
-        .map(|(transform, lunge)| {
+        .map(|(entity, transform, lunge)| {
+            excluded.push(entity);
             (
                 transform.translation,
                 lunge.map(|lunge| lunge.direction).unwrap_or(Vec3::NEG_Z),
@@ -968,6 +1034,26 @@ pub fn update_dragon_attacks(
             }
             // 尻尾払い・噛みつきは発生位置に固定。
             DragonAttackKind::TailSweep | DragonAttackKind::Bite => {}
+        }
+
+        // 地上の攻撃ゾーンは地面へ吸着させる。
+        // Transform.y はプレイヤーのカプセル中心由来で約0.5m浮くため、
+        // 実際の地面をレイで取り直す（炎弾は空中を飛ぶので対象外）。
+        if matches!(
+            attack.kind,
+            DragonAttackKind::Charge
+                | DragonAttackKind::TailSweep
+                | DragonAttackKind::Bite
+        ) {
+            if let Some(y) = probe_ground_y(
+                &spatial_query,
+                &excluded,
+                transform.translation.x,
+                transform.translation.z,
+                transform.translation.y,
+            ) {
+                transform.translation.y = y + GROUND_SURFACE_LIFT;
+            }
         }
 
         let center = transform.translation;
@@ -1115,14 +1201,27 @@ pub fn update_telegraph_markers(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
+    spatial_query: SpatialQuery,
+    anchors: Query<Entity, Or<(With<Dragon>, With<Player>)>>,
     mut query: Query<(Entity, &mut TelegraphMarker, &mut Transform)>,
 ) {
     if pause_menu.open {
         return;
     }
 
+    // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
+    let excluded: Vec<Entity> = anchors.iter().collect();
+
     for (entity, mut marker, mut transform) in query.iter_mut() {
         marker.timer.tick(time.delta());
+
+        // 予兆マーカーは地面に接するよう毎フレーム吸着させる。
+        // スポーン時のYはプレイヤーのカプセル中心由来で約0.5m浮くため、
+        // 実際の地面をレイで取り直す。
+        let pos = transform.translation;
+        if let Some(y) = probe_ground_y(&spatial_query, &excluded, pos.x, pos.z, pos.y) {
+            transform.translation.y = y + GROUND_SURFACE_LIFT;
+        }
 
         // 予兆の進行に合わせてわずかに広げ「これから来る」ことを示す。
         // stretch を掛けて帯状（Charge）にも対応する。

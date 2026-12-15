@@ -50,6 +50,11 @@ pub(super) fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowHpNumbers,
+                "HP Numbers",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
                 SettingsToggleTarget::BloomEnabled,
                 "Bloom",
                 ui_font,
@@ -336,6 +341,11 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowPerfOverlay,
                 "Perf Overlay (CPU/FPS/GPU/RAM)",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::ShowDragonDebug,
+                "Dragon Attack Debug",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(

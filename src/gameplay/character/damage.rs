@@ -173,6 +173,48 @@ pub fn apply_zone_damage(
 #[derive(Component)]
 pub struct DamageNumberLayer;
 
+/// ダメージ数値の種類。色・サイズ・表示時間を差別化して
+/// 通常ヒット/被弾/ガード/パリィの手応えを視覚的に伝える。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DamageNumberKind {
+    /// 敵への通常ヒット（黄金色）。
+    Normal,
+    /// プレイヤー被弾（赤橙・やや大きめ）。
+    PlayerHurt,
+    /// ガードで軽減されたヒット（水色・小さめ）。
+    Guarded,
+    /// パリィ反射ダメージ（白金色・最大）。
+    Parry,
+}
+
+impl DamageNumberKind {
+    /// (文字色, フォントサイズ, 寿命[s]) のスタイル。
+    fn style(self) -> (Color, f32, f32) {
+        match self {
+            Self::Normal => (
+                Color::srgb(1.0, 0.85, 0.2),
+                DAMAGE_NUMBER_FONT_SIZE,
+                DAMAGE_NUMBER_LIFETIME_SECS,
+            ),
+            Self::PlayerHurt => (
+                Color::srgb(1.0, 0.35, 0.25),
+                DAMAGE_NUMBER_FONT_SIZE * 1.1,
+                DAMAGE_NUMBER_LIFETIME_SECS,
+            ),
+            Self::Guarded => (
+                Color::srgb(0.45, 0.85, 1.0),
+                DAMAGE_NUMBER_FONT_SIZE * 0.8,
+                DAMAGE_NUMBER_LIFETIME_SECS * 0.8,
+            ),
+            Self::Parry => (
+                Color::srgb(1.0, 0.95, 0.7),
+                DAMAGE_NUMBER_FONT_SIZE * 1.6,
+                DAMAGE_NUMBER_LIFETIME_SECS * 1.3,
+            ),
+        }
+    }
+}
+
 #[derive(Component)]
 pub struct DamageNumber {
     /// 表示中のダメージ値。桁数からテキストの半幅を推定するのに使う。
@@ -180,6 +222,10 @@ pub struct DamageNumber {
     /// 数値が追従する対象エンティティ。
     pub target: Entity,
     pub timer: Timer,
+    /// スポーン時の文字色。フェードアウト時にアルファだけを下げるため保持する。
+    base_color: Color,
+    /// スポーン時のフォントサイズ。テキスト半幅の推定に使う。
+    font_size: f32,
     /// 対象が消えた場合に備えて、直近のワールド座標を保持する。
     last_world_pos: Vec3,
 }
@@ -314,6 +360,11 @@ pub fn damage_detection(
             }
         }
 
+        // パリィ反射ダメージの予約フラグを消費する。
+        // 反射ダメージは攻撃側（敵）に次フレーム適用されるため、
+        // 敵側のダメージ数値を「パリィ」スタイルにする目印になる。
+        let was_parry_reflect = std::mem::take(&mut character.parry_reflect_pending);
+
         let (applied_damage, parried_damage) =
             calculate_damage(incoming_damage, damage_reduction, is_perfect_parry);
         if parried_damage > 0 {
@@ -368,6 +419,20 @@ pub fn damage_detection(
                     .id()
             });
 
+            // ダメージ数値の種類：パリィ反射 > パリィ（0ダメージで出ない）>
+            // ガード軽減 > プレイヤー被弾 > 通常ヒットの順で判定する。
+            let number_kind = if was_parry_reflect {
+                DamageNumberKind::Parry
+            } else if character.team == Team::Player {
+                if character.guard_level != super::GuardLevel::None {
+                    DamageNumberKind::Guarded
+                } else {
+                    DamageNumberKind::PlayerHurt
+                }
+            } else {
+                DamageNumberKind::Normal
+            };
+
             spawn_damage_number(
                 &mut commands,
                 &ui_font,
@@ -375,6 +440,7 @@ pub fn damage_detection(
                 entity,
                 transform.translation,
                 applied_damage,
+                number_kind,
             );
         }
 
@@ -485,6 +551,8 @@ pub fn damage_detection(
                 );
 
                 character.damage_detection_total += reflected_damage;
+                // 次フレームのダメージ数値をパリィ風にする予約フラグ。
+                character.parry_reflect_pending = true;
                 break;
             }
         }
@@ -523,12 +591,16 @@ fn spawn_damage_number(
     target: Entity,
     initial_pos: Vec3,
     damage: i32,
+    kind: DamageNumberKind,
 ) {
+    let (color, font_size, lifetime) = kind.style();
     commands.spawn((
         DamageNumber {
             damage,
             target,
-            timer: Timer::from_seconds(DAMAGE_NUMBER_LIFETIME_SECS, TimerMode::Once),
+            timer: Timer::from_seconds(lifetime, TimerMode::Once),
+            base_color: color,
+            font_size,
             last_world_pos: initial_pos,
         },
         Node {
@@ -540,10 +612,10 @@ fn spawn_damage_number(
         Text::new(damage.to_string()),
         TextFont {
             font: FontSource::Handle(ui_font.0.clone()),
-            font_size: FontSize::Px(DAMAGE_NUMBER_FONT_SIZE),
+            font_size: FontSize::Px(font_size),
             ..default()
         },
-        TextColor(Color::srgb(1.0, 0.85, 0.2)),
+        TextColor(color),
         ChildOf(layer),
         Visibility::Hidden,
     ));
@@ -601,7 +673,7 @@ pub fn update_damage_numbers(
 
         let rise = number.timer.elapsed_secs() * DAMAGE_NUMBER_RISE_SPEED;
         let half_width =
-            number.damage.to_string().len() as f32 * DAMAGE_NUMBER_FONT_SIZE * 0.28;
+            number.damage.to_string().len() as f32 * number.font_size * 0.28;
         let x = viewport_pos.x / scale_factor - half_width;
         let y = viewport_pos.y / scale_factor - DAMAGE_NUMBER_FONT_SIZE * 0.5 - rise;
 
@@ -615,10 +687,10 @@ pub fn update_damage_numbers(
             *visibility = Visibility::Visible;
         }
 
-        // 残り0.3秒でフェードアウト。
+        // 残り0.3秒でフェードアウト。色相はスポーン時のものを維持する。
         if let Some(mut color) = text_color {
             let fade = (number.timer.remaining_secs() / 0.3).clamp(0.0, 1.0);
-            let faded = Color::srgba(1.0, 0.85, 0.2, fade);
+            let faded = number.base_color.with_alpha(fade);
             if color.0 != faded {
                 color.0 = faded;
             }

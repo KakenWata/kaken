@@ -204,11 +204,22 @@ pub(crate) fn cooldown_scale(phase: u32) -> f32 {
 }
 
 /// 重み: [Breath, Charge, TailSweep, Bite, Swoop]。
-/// Bite は近距離限定のため、距離が `BITE_SELECT_RANGE` を超えるか
-/// プレイヤーが取れない場合は重み 0（選択肢から外れる）。
-/// Swoop は距離を詰める汎用の接近技として全フェーズで一定の重みを持つ。
-fn attack_weights(phase: u32, bite_allowed: bool) -> [f32; 5] {
-    let bite = if bite_allowed {
+///
+/// プレイヤーとの水平距離で重みを増減させ、各技が状況に応じて
+/// 選ばれるようにする（距離が取れない場合は補正なし）：
+/// - 密着時（`BITE_SELECT_RANGE` 以内）: 足元を薙ぐ TailSweep と
+///   噛みつく Bite を厚くし、距離を詰める Charge/Swoop は控えめに。
+/// - 離れている時: 距離を詰める Charge/Swoop を厚くし、
+///   足元を薙ぐ TailSweep はほぼ出さない。
+fn attack_weights(phase: u32, distance_to_player: Option<f32>) -> [f32; 5] {
+    let close = distance_to_player
+        .map(|distance| distance <= BITE_SELECT_RANGE)
+        .unwrap_or(false);
+    let far = distance_to_player
+        .map(|distance| distance > BITE_SELECT_RANGE)
+        .unwrap_or(false);
+
+    let bite = if close {
         match phase {
             1 => 0.15,
             2 => 0.25,
@@ -217,11 +228,30 @@ fn attack_weights(phase: u32, bite_allowed: bool) -> [f32; 5] {
     } else {
         0.0
     };
-    match phase {
-        1 => [0.40, 0.17, 0.16, bite, 0.14],
-        2 => [0.31, 0.16, 0.15, bite, 0.20],
-        _ => [0.26, 0.14, 0.14, bite, 0.25],
+
+    // 尻尾払いはゾーン中心がプレイヤー方向へ range*0.7 寄り半径 range の
+    // 円なので、実効射程は遠距離でも十分ある。密着時に厚くするが、
+    // 遠距離でも封じない（×0.4 ではほぼ選ばれず「技が存在しない」状態に
+    // なっていた）。
+    let (mut breath, mut charge, mut tail, mut swoop) = match phase {
+        1 => (0.40, 0.17, 0.20, 0.14),
+        2 => (0.31, 0.16, 0.18, 0.20),
+        _ => (0.26, 0.14, 0.18, 0.25),
+    };
+
+    if close {
+        tail *= 1.8;
+        charge *= 0.6;
+        breath *= 0.85;
+        swoop *= 0.8;
+    } else if far {
+        charge *= 1.5;
+        tail *= 0.7;
+        breath *= 1.1;
+        swoop *= 1.1;
     }
+
+    [breath, charge, tail, bite, swoop]
 }
 
 fn act_of(pattern: &AttackPattern) -> DragonAct {
@@ -242,10 +272,7 @@ pub(crate) fn select_attack_pattern(
         return None;
     }
 
-    let bite_allowed = distance_to_player
-        .map(|distance| distance <= BITE_SELECT_RANGE)
-        .unwrap_or(false);
-    let weights = attack_weights(behavior.phase, bite_allowed);
+    let weights = attack_weights(behavior.phase, distance_to_player);
     let total: f32 = weights.iter().sum();
     let mut roll = rand::thread_rng().gen_range(0.0..total.max(f32::EPSILON));
 
@@ -324,4 +351,42 @@ mod tests {
             0.0
         ));
     }
+
+    /// 距離に応じて技の重みが変わり、Charge/TailSweep が
+    /// 実際に選択されることを確認する回帰テスト。
+    /// 過去にこれらがほぼ選ばれず「AIに組み込まれていない」
+    /// 状態だったため、分布を直接検証する。
+    #[test]
+    fn distance_aware_weights_make_ground_attacks_selectable() {
+        // 密着時：TailSweep の重みが Charge を上回る。
+        let close = attack_weights(1, Some(BITE_SELECT_RANGE));
+        assert!(close[2] > close[1], "close: tail={:?} charge={:?}", close[2], close[1]);
+        // 遠距離時：Charge の重みが TailSweep を上回る。
+        let far = attack_weights(1, Some(BITE_SELECT_RANGE + 10.0));
+        assert!(far[1] > far[2], "far: charge={:?} tail={:?}", far[1], far[2]);
+        // プレイヤーが取れない場合は Bite を出さない。
+        assert_eq!(attack_weights(1, None)[3], 0.0);
+
+        // 実際の選択で両技が出ること（遠距離で Charge、密着で TailSweep）。
+        let behavior = DragonBehavior::default();
+        let mut charge_count = 0usize;
+        let mut tail_count = 0usize;
+        for _ in 0..5000 {
+            if let Some((pattern, _)) =
+                select_attack_pattern(&behavior, Some(BITE_SELECT_RANGE + 10.0))
+            {
+                if pattern.name == "Charge" {
+                    charge_count += 1;
+                }
+            }
+            if let Some((pattern, _)) = select_attack_pattern(&behavior, Some(3.0)) {
+                if pattern.name == "TailSweep" {
+                    tail_count += 1;
+                }
+            }
+        }
+        assert!(charge_count > 200, "Charge selected only {charge_count}/5000 at range");
+        assert!(tail_count > 200, "TailSweep selected only {tail_count}/5000 up close");
+    }
 }
+

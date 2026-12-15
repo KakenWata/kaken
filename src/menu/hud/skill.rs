@@ -52,9 +52,28 @@ pub struct SkillCooldownText;
 #[derive(Component)]
 pub(crate) struct ComboDisplayRoot;
 
-/// 画面上部中央に出すコンボ数表示。
+/// コンボ段数の大きな数字（"x3"）。
 #[derive(Component)]
 pub(crate) struct ComboDisplayText;
+
+/// コンボの内訳テキスト（"COMBO  DMG 45"）。
+#[derive(Component)]
+pub(crate) struct ComboDisplaySub;
+
+/// コンボ残り時間バーの背景。
+#[derive(Component)]
+pub(crate) struct ComboTimerBg;
+
+/// コンボ残り時間バーの塗り（幅が残り時間に比例）。
+#[derive(Component)]
+pub(crate) struct ComboTimerFill;
+
+/// スキルボタン下部のクールダウン残量バー。
+#[derive(Component)]
+pub(crate) struct SkillCooldownFill;
+
+/// ガードのクールダウン時間 [s]（player/skill.rs の代入値と一致させる）。
+const GUARD_COOLDOWN_SECS: f32 = 0.25;
 
 pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
@@ -104,6 +123,7 @@ pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetSer
         });
 
     // コンボ数表示（上部中央）。ドラゴンHPバーの下に配置。
+    // 大きな段数数字 + 内訳テキスト + 残り時間バーの3段構成。
     commands
         .spawn((
             ComboDisplayRoot,
@@ -111,7 +131,9 @@ pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetSer
                 position_type: PositionType::Absolute,
                 top: Val::Px(180.0),
                 width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(2.0),
                 ..default()
             },
         ))
@@ -120,15 +142,45 @@ pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetSer
                 ComboDisplayText,
                 Text::new(""),
                 TextFont {
-                    font_size: FontSize::Px(32.0),
+                    font_size: FontSize::Px(64.0),
                     ..default()
                 },
                 TextColor(Color::WHITE),
-                Node {
-                    ..default()
-                },
                 Visibility::Hidden,
             ));
+            root.spawn((
+                ComboDisplaySub,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(18.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.75, 0.8, 0.9)),
+                Visibility::Hidden,
+            ));
+            // 残り時間バー：細いトラックの中を金色の塗りが減っていく。
+            root.spawn((
+                ComboTimerBg,
+                Node {
+                    width: Val::Px(140.0),
+                    height: Val::Px(5.0),
+                    margin: UiRect::top(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.15)),
+                Visibility::Hidden,
+            ))
+            .with_children(|bar| {
+                bar.spawn((
+                    ComboTimerFill,
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(1.0, 0.8, 0.25)),
+                ));
+            });
         });
 }
 
@@ -187,6 +239,20 @@ fn spawn_skill_button(
                     left: Val::Px(4.0),
                     ..default()
                 },
+                Visibility::Hidden,
+            ));
+            // クールダウン残量バー：ボタン下端に幅%で残り時間を表示。
+            btn.spawn((
+                SkillCooldownFill,
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(0.0),
+                    left: Val::Px(0.0),
+                    width: Val::Percent(0.0),
+                    height: Val::Px(5.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 0.55, 0.15, 0.9)),
                 Visibility::Hidden,
             ));
         });
@@ -250,47 +316,96 @@ pub(crate) fn cleanup_skill_hud(
     }
 }
 
-/// コンボ数とその段階の攻撃ダメージを HUD に表示する。
-/// `combo_step` が有効な間だけ表示し、最大コンボ(3)では金色にして段階を区別する。
+/// コンボ段数・内訳・残り時間バーを HUD に表示する。
+/// `combo_step` が有効な間だけ表示し、段階ごとに色を変えて
+/// 最大コンボ(3)では金色にして段階を区別する。
 pub(crate) fn update_combo_display(
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     mut display_query: Query<
-        (&mut Text, &mut Visibility, &mut TextColor),
-        With<ComboDisplayText>,
+        (
+            &mut Text,
+            &mut Visibility,
+            Option<&mut TextColor>,
+            Has<ComboDisplayText>,
+        ),
+        (Or<(With<ComboDisplayText>, With<ComboDisplaySub>)>, Without<ComboTimerBg>),
     >,
+    mut bg_query: Query<&mut Visibility, With<ComboTimerBg>>,
+    mut fill_query: Query<(&mut Node, &mut BackgroundColor), With<ComboTimerFill>>,
 ) {
     let Ok(character) = player_query.single() else {
         return;
     };
 
     let combo_active = character.combo_step > 0 && character.combo_timer > 0.0;
-    for (mut text, mut visibility, mut color) in &mut display_query {
-        if combo_active {
-            let label = format!(
-                "COMBO x{}  {}",
-                character.combo_step,
-                crate::gameplay::player::attack::combo_attack_damage(character.combo_step)
-            );
-            if text.0 != label {
-                *text = Text::new(label);
-            }
-            let target_color = if character.combo_step >= 3 {
-                Color::srgb(1.0, 0.8, 0.25)
-            } else {
-                Color::srgb(1.0, 1.0, 1.0)
-            };
-            if color.0 != target_color {
-                color.0 = target_color;
-            }
-            if *visibility != Visibility::Visible {
-                *visibility = Visibility::Visible;
-            }
+
+    // 残り時間バーの塗り幅（0.0-100%）。コンボ非アクティブ時は空。
+    let timer_ratio = if combo_active {
+        (character.combo_timer / crate::gameplay::player::attack::COMBO_WINDOW).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    // タイマーバー背景の表示切替（塗りは子なので親の Visibility に追従する）。
+    let bg_visibility = if combo_active {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    for mut visibility in &mut bg_query {
+        if *visibility != bg_visibility {
+            *visibility = bg_visibility;
+        }
+    }
+
+    for (mut node, mut bg) in &mut fill_query {
+        let width = Val::Percent(timer_ratio * 100.0);
+        if node.width != width {
+            node.width = width;
+        }
+        // 残り時間が少ないほど赤みがかった金色に変化させる。
+        let target_bg = if timer_ratio < 0.3 {
+            BackgroundColor(Color::srgb(1.0, 0.35, 0.25))
         } else {
-            if !text.0.is_empty() {
-                *text = Text::new("");
-            }
-            if *visibility != Visibility::Hidden {
-                *visibility = Visibility::Hidden;
+            BackgroundColor(Color::srgb(1.0, 0.8, 0.25))
+        };
+        if *bg != target_bg {
+            *bg = target_bg;
+        }
+    }
+
+    for (mut text, mut visibility, text_color, is_count) in &mut display_query {
+        let target_visibility = if combo_active {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != target_visibility {
+            *visibility = target_visibility;
+        }
+        if !combo_active {
+            continue;
+        }
+
+        let damage = crate::gameplay::player::attack::combo_attack_damage(character.combo_step);
+        // このクエリにマッチするのは段数数字か内訳テキストのどちらか。
+        let (label, color) = if is_count {
+            // 段数数字：ステップが上がるほど色が熱くなる。
+            let color = match character.combo_step {
+                0..=1 => Color::srgb(0.85, 0.9, 1.0),
+                2 => Color::srgb(0.55, 0.85, 1.0),
+                _ => Color::srgb(1.0, 0.78, 0.2),
+            };
+            (format!("x{}", character.combo_step), Some(color))
+        } else {
+            (format!("COMBO   DMG {}", damage), None)
+        };
+
+        if text.0 != label {
+            *text = Text::new(label);
+        }
+        if let (Some(mut current), Some(target)) = (text_color, color) {
+            if current.0 != target {
+                current.0 = target;
             }
         }
     }
@@ -300,17 +415,18 @@ pub(crate) fn update_skill_cooldown_display(
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     buttons: Query<(&SkillButton, &Children)>,
     mut cooldown_texts: Query<(&mut Text, &mut Visibility), With<SkillCooldownText>>,
+    mut cooldown_fills: Query<(&mut Node, &mut Visibility, &mut BackgroundColor), With<SkillCooldownFill>>,
 ) {
     let Ok(character) = player_query.single() else {
         return;
     };
 
     for (skill_button, children) in &buttons {
-        let cooldown_value = match skill_button.skill_type {
-            SkillType::Attack => character.attack_cooldown,
-            SkillType::Guard => character.guard_cooldown,
-            SkillType::MagicA => character.magic_a_cooldown,
-            SkillType::MagicB => character.magic_b_cooldown,
+        let (cooldown_value, max_cooldown) = match skill_button.skill_type {
+            SkillType::Attack => (character.attack_cooldown, character.attack_max_cooldown),
+            SkillType::Guard => (character.guard_cooldown, GUARD_COOLDOWN_SECS),
+            SkillType::MagicA => (character.magic_a_cooldown, character.magic_a_max_cooldown),
+            SkillType::MagicB => (character.magic_b_cooldown, character.magic_b_max_cooldown),
         };
 
         for child in children.iter() {
@@ -334,6 +450,39 @@ pub(crate) fn update_skill_cooldown_display(
             }
             if *visibility != cooldown_visibility {
                 *visibility = cooldown_visibility;
+            }
+        }
+
+        // クールダウン残量バー：残り時間の割合だけ幅を持つ。
+        // 残りが少ないほど赤く、長いほど金色に近い色で緊急度を伝える。
+        for child in children.iter() {
+            let Ok((mut node, mut vis, mut bg)) = cooldown_fills.get_mut(child) else {
+                continue;
+            };
+            let ratio = if cooldown_value > 0.0 && max_cooldown > 0.0 {
+                (cooldown_value / max_cooldown).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let target_visibility = if ratio > 0.0 {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            };
+            let width = Val::Percent(ratio * 100.0);
+            let target_bg = if ratio > 0.6 {
+                BackgroundColor(Color::srgba(1.0, 0.55, 0.15, 0.9))
+            } else {
+                BackgroundColor(Color::srgba(1.0, 0.3, 0.25, 0.9))
+            };
+            if node.width != width {
+                node.width = width;
+            }
+            if *vis != target_visibility {
+                *vis = target_visibility;
+            }
+            if *bg != target_bg {
+                *bg = target_bg;
             }
         }
     }
