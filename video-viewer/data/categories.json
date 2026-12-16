@@ -1,0 +1,29 @@
+{
+  "categories": [
+    {
+      "id": "gameplay",
+      "name": "Gameplay",
+      "description": "Gameplay recordings, boss encounters and combat demonstrations"
+    },
+    {
+      "id": "player-skills",
+      "name": "Player Skills",
+      "description": "Player skill demonstrations and skill-related visual effects"
+    },
+    {
+      "id": "particles",
+      "name": "Particle Effects",
+      "description": "Visual effects and particles captured in-game"
+    },
+    {
+      "id": "scenes",
+      "name": "Scenes",
+      "description": "Environment, UI and level previews"
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "description": "Miscellaneous development assets and experiments"
+    }
+  ]
+}

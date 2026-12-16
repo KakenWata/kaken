@@ -1,0 +1,308 @@
+{
+  "assets": [
+    {
+      "id": "skill-combo",
+      "name": "Skill Combo (A + B)",
+      "category": "player-skills",
+      "type": "video",
+      "path": "captures/skill.mp4",
+      "thumbnail": "thumbnails/skill.jpg",
+      "description": "Player skill sequence: homing ice swords (Skill A) followed by the ice wave volley (Skill B). Auto-captured frame sequence encoded to H.264/MP4.",
+      "tags": [
+        "skill",
+        "ice",
+        "magic",
+        "combat"
+      ]
+    },
+    {
+      "id": "dragon-breath",
+      "name": "Dragon - Breath",
+      "category": "gameplay",
+      "type": "video",
+      "path": "captures/dragon_breath.mp4",
+      "thumbnail": "thumbnails/dragon_breath.jpg",
+      "description": "Boss encounter: the dragon's fire-breath attack, from telegraph to recovery.",
+      "tags": [
+        "dragon",
+        "boss",
+        "breath",
+        "attack"
+      ]
+    },
+    {
+      "id": "dragon-charge",
+      "name": "Dragon - Charge",
+      "category": "gameplay",
+      "type": "video",
+      "path": "captures/dragon_charge.mp4",
+      "thumbnail": "thumbnails/dragon_charge.jpg",
+      "description": "Boss encounter: the dragon's charging rush toward the player.",
+      "tags": [
+        "dragon",
+        "boss",
+        "charge",
+        "attack"
+      ]
+    },
+    {
+      "id": "dragon-tail-sweep",
+      "name": "Dragon - Tail Sweep",
+      "category": "gameplay",
+      "type": "video",
+      "path": "captures/dragon_tail_sweep.mp4",
+      "thumbnail": "thumbnails/dragon_tail_sweep.jpg",
+      "description": "Boss encounter: the dragon's tail sweep area attack.",
+      "tags": [
+        "dragon",
+        "boss",
+        "tail",
+        "attack",
+        "aoe"
+      ]
+    },
+    {
+      "id": "dragon-bite",
+      "name": "Dragon - Bite",
+      "category": "gameplay",
+      "type": "video",
+      "path": "captures/dragon_bite.mp4",
+      "thumbnail": "thumbnails/dragon_bite.jpg",
+      "description": "Boss encounter: the dragon's close-range bite attack.",
+      "tags": [
+        "dragon",
+        "boss",
+        "bite",
+        "attack",
+        "melee"
+      ]
+    },
+    {
+      "id": "dragon-swoop",
+      "name": "Dragon - Swoop",
+      "category": "gameplay",
+      "type": "video",
+      "path": "captures/dragon_swoop.mp4",
+      "thumbnail": "thumbnails/dragon_swoop.jpg",
+      "description": "Boss encounter: the dragon's aerial dive attack.",
+      "tags": [
+        "dragon",
+        "boss",
+        "swoop",
+        "attack",
+        "fly"
+      ]
+    },
+    {
+      "id": "fx-hit-ice",
+      "name": "Hit Ice",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/01_hit_ice.png",
+      "description": "Impact particle burst spawned when a melee hit lands on ice-element targets.",
+      "tags": [
+        "hit",
+        "ice",
+        "impact"
+      ],
+      "thumbnail": "thumbnails/fx-hit-ice.jpg"
+    },
+    {
+      "id": "fx-hit-player",
+      "name": "Hit Player",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/02_hit_player.png",
+      "description": "Damage feedback particles shown when the player takes a hit.",
+      "tags": [
+        "hit",
+        "player",
+        "damage"
+      ],
+      "thumbnail": "thumbnails/fx-hit-player.jpg"
+    },
+    {
+      "id": "fx-skill",
+      "name": "Skill",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/03_skill.png",
+      "description": "Cast effect particles emitted when a player skill is activated.",
+      "tags": [
+        "skill",
+        "cast",
+        "magic"
+      ],
+      "thumbnail": "thumbnails/fx-skill.jpg"
+    },
+    {
+      "id": "fx-parry-ring",
+      "name": "Parry Ring",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/04_parry_ring.png",
+      "description": "Expanding ring effect shown on a successful parry.",
+      "tags": [
+        "parry",
+        "guard",
+        "ring"
+      ],
+      "thumbnail": "thumbnails/fx-parry-ring.jpg"
+    },
+    {
+      "id": "fx-guard",
+      "name": "Guard",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/05_guard.png",
+      "description": "Shield-block impact particles while guarding.",
+      "tags": [
+        "guard",
+        "block",
+        "shield"
+      ],
+      "thumbnail": "thumbnails/fx-guard.jpg"
+    },
+    {
+      "id": "fx-landing-ring",
+      "name": "Landing Ring",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/06_landing_ring.png",
+      "description": "Ground ring effect played when the player lands from a jump or dash.",
+      "tags": [
+        "landing",
+        "movement",
+        "ring"
+      ],
+      "thumbnail": "thumbnails/fx-landing-ring.jpg"
+    },
+    {
+      "id": "fx-debris",
+      "name": "Debris",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/07_debris.png",
+      "description": "Debris chunks spawned when breakable objects are destroyed.",
+      "tags": [
+        "debris",
+        "destruction",
+        "physics"
+      ],
+      "thumbnail": "thumbnails/fx-debris.jpg"
+    },
+    {
+      "id": "fx-breath",
+      "name": "Breath",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/08_breath.png",
+      "description": "Flame particles used by the dragon's breath attack.",
+      "tags": [
+        "dragon",
+        "breath",
+        "fire",
+        "boss"
+      ],
+      "thumbnail": "thumbnails/fx-breath.jpg"
+    },
+    {
+      "id": "fx-dust",
+      "name": "Dust",
+      "category": "particles",
+      "type": "image",
+      "path": "captures/particles/09_dust.png",
+      "description": "Ambient dust motes kicked up around the player while moving.",
+      "tags": [
+        "dust",
+        "ambient",
+        "movement"
+      ],
+      "thumbnail": "thumbnails/fx-dust.jpg"
+    },
+    {
+      "id": "scene-title",
+      "name": "Title Screen",
+      "category": "scenes",
+      "type": "image",
+      "path": "captures/screens/01_title.png",
+      "description": "Main title screen with the animated clock menu.",
+      "tags": [
+        "ui",
+        "title",
+        "menu"
+      ],
+      "thumbnail": "thumbnails/scene-title.jpg"
+    },
+    {
+      "id": "scene-battle",
+      "name": "Battle HUD",
+      "category": "scenes",
+      "type": "image",
+      "path": "captures/screens/02_battle.png",
+      "description": "In-game battle view with the full HUD: HP bars, skill icons, combo counter and objective indicator.",
+      "tags": [
+        "ui",
+        "hud",
+        "battle",
+        "gameplay"
+      ],
+      "thumbnail": "thumbnails/scene-battle.jpg"
+    },
+    {
+      "id": "scene-pause",
+      "name": "Pause Menu",
+      "category": "scenes",
+      "type": "image",
+      "path": "captures/screens/03_pause.png",
+      "description": "Pause menu overlay with blurred game background.",
+      "tags": [
+        "ui",
+        "pause",
+        "menu"
+      ],
+      "thumbnail": "thumbnails/scene-pause.jpg"
+    },
+    {
+      "id": "scene-settings",
+      "name": "Settings Panel",
+      "category": "scenes",
+      "type": "image",
+      "path": "captures/screens/04_settings.png",
+      "description": "In-game settings panel (video, audio and gameplay options).",
+      "tags": [
+        "ui",
+        "settings",
+        "menu"
+      ],
+      "thumbnail": "thumbnails/scene-settings.jpg"
+    },
+    {
+      "id": "logo",
+      "name": "Game Logo",
+      "category": "other",
+      "type": "image",
+      "path": "assets/logo.png",
+      "description": "COLD COLOSSEUM logo artwork.",
+      "tags": [
+        "logo",
+        "branding"
+      ],
+      "thumbnail": "thumbnails/logo.jpg"
+    },
+    {
+      "id": "sword-effect",
+      "name": "Sword Effect Texture",
+      "category": "other",
+      "type": "image",
+      "path": "assets/swordEffect.png",
+      "description": "Slash/trail effect texture used by the melee attack VFX.",
+      "tags": [
+        "vfx",
+        "texture",
+        "melee"
+      ],
+      "thumbnail": "thumbnails/sword-effect.jpg"
+    }
+  ]
+}
