@@ -95,6 +95,11 @@ impl CombatSelfTest {
 /// 自動戦闘ハーネス（`KAKEN_COMBAT_SELFTEST`）と違い、
 /// プレイヤー操作も攻撃入力の自動化も行わない。
 pub fn dragon_test_enabled() -> bool {
+    // ドラゴン行動キャプチャ（dragon_capture.rs）もドラゴン戦テストの
+    // アリーナを必要とするため、KAKEN_DRAGON_CAPTURE でも有効化する。
+    if std::env::var_os("KAKEN_DRAGON_CAPTURE").is_some() {
+        return true;
+    }
     let Ok(value) = std::env::var("KAKEN_DRAGON_TEST") else {
         return false;
     };

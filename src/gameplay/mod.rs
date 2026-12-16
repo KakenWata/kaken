@@ -23,6 +23,7 @@ mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
 mod mesh;
 pub mod cursor;
+pub mod dragon_capture;
 pub mod fx;
 pub(crate) mod physics_debug;
 

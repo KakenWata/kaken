@@ -13,9 +13,9 @@ pub(crate) const ARRIVAL_DISTANCE: f32 = 0.25;
 pub(crate) const GUIDE_PARTICLE_SPACING: f32 = 1.4;
 pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 96;
 /// モート（光の粒）の最大数。経路長に応じてこの範囲で増減する。
-pub(crate) const GUIDE_MOTE_MAX_COUNT: usize = 110;
+pub(crate) const GUIDE_MOTE_MAX_COUNT: usize = 170;
 /// モート同士の目標間隔[m]。経路長をこの間隔で割った数だけ粒子を出す。
-pub(crate) const GUIDE_MOTE_SPACING: f32 = 0.9;
+pub(crate) const GUIDE_MOTE_SPACING: f32 = 0.5;
 /// 経路をモート移動用に細分化する間隔[m]。
 pub(crate) const GUIDE_PATH_SAMPLE_STEP: f32 = 0.4;
 /// モートが地面から浮かせる基準高さ[m]。
@@ -31,8 +31,8 @@ pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.3;
 pub(crate) const GUIDE_MOTE_SPEED_MIN: f32 = 1.1;
 pub(crate) const GUIDE_MOTE_SPEED_MAX: f32 = 2.1;
 /// モートのクアッド一辺サイズの範囲[m]。
-pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.16;
-pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.38;
+pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.10;
+pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.24;
 /// 尻尾（残像ゴースト）を持つモートの割合（0.0-1.0）。
 pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.35;
 /// ゴーストがモートの後ろを追うラグ[m]。

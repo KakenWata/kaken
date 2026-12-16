@@ -727,13 +727,13 @@ pub(crate) fn update_elevator_guide(
         };
         guide.materials = vec![
             // コア（#FFF9C4 系の明るい光）。
-            materials.add(make(2.6, 2.45, 1.9, 0.9)),
+            materials.add(make(2.6, 2.45, 1.9, 0.7)),
             // メイン（#FFD54F 系の黄金色）。
-            materials.add(make(2.1, 1.5, 0.35, 0.85)),
+            materials.add(make(2.1, 1.5, 0.35, 0.65)),
             // グロー（#FFB300 系の深い琥珀色）。
-            materials.add(make(2.0, 0.95, 0.08, 0.8)),
+            materials.add(make(2.0, 0.95, 0.08, 0.6)),
             // ゴースト（薄い残像。尾を引くモート用）。
-            materials.add(make(1.1, 0.7, 0.18, 0.45)),
+            materials.add(make(1.1, 0.7, 0.18, 0.3)),
         ];
     }
     let Some(mesh) = guide.mesh.clone() else {

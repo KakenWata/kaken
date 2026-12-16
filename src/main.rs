@@ -90,6 +90,7 @@ fn main() {
 
     app.add_plugins((
             auto_capture::AutoCapturePlugin,
+            gameplay::dragon_capture::DragonCapturePlugin,
             GameSettingsPlugin,
             HudPlugin,
             LoadingPlugin,
