@@ -15,7 +15,7 @@ use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 
 use crate::AppState;
 use crate::gameplay::character::CombatState;
-use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player};
+use crate::gameplay::{Character, MapSceneRoot, PauseMenuRoot, PauseMenuState, Player};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::menu::hud::hp::HpBarsRoot;
 use crate::menu::hud::objective::ObjectiveIndicatorRoot;
@@ -40,6 +40,10 @@ const SKILL_FRAME_COUNT: u32 = 120;
 const SKILL_RETRY_INTERVAL: u32 = 20;
 /// スキル押下の最大試行回数。
 const SKILL_MAX_ATTEMPTS: u32 = 4;
+/// 画面スクリーンショットのキュー後、表示切替を行うまでの待機フレーム数。
+/// スクリーンショットはフレーム末に非同期で撮られるため、同フレームで
+/// Visibility を変えると次の画面が写り込んでしまう。
+const SHOT_FLUSH_FRAMES: u32 = 10;
 /// 連写フレームから動画を生成する際のfps（スクリーンショット読み戻しで
 /// 実測約18fpsになるため。それに合わせると実時間と同じ速度になる）。
 const SKILL_VIDEO_FPS: &str = "18";
@@ -95,6 +99,11 @@ struct CaptureDirector {
     skill_press_attempts: u32,
     /// スキル詠唱が実際に始まったか。
     skill_cast_seen: bool,
+    /// 現在のフェーズでスクリーンショットをキュー済みか
+    /// （ポーズ/設定の2画面のみ使用。キュー後に表示を切り替えるため）。
+    shot_taken: bool,
+    /// スクリーンショットの写り込み防止待機（SHOT_FLUSH_FRAMES から減算）。
+    post_shot_wait: u32,
     /// 完了後の再トリガーを防ぐフラグ。
     finished: bool,
 }
@@ -111,6 +120,8 @@ impl Default for CaptureDirector {
             skill_held: None,
             skill_press_attempts: 0,
             skill_cast_seen: false,
+            shot_taken: false,
+            post_shot_wait: 0,
             finished: false,
         }
     }
@@ -130,7 +141,9 @@ impl Plugin for AutoCapturePlugin {
             });
         app.insert_resource(CaptureAutostart(autostart))
             .init_resource::<CaptureDirector>()
+            .init_resource::<CaptureHiddenMap>()
             .add_systems(Update, (auto_capture_trigger, capture_director))
+            .add_systems(Update, capture_map_visibility)
             // スキル入力注入は InputSystem の後に行い、
             // just_pressed が同フレームの Update で読めるようにする。
             .add_systems(
@@ -210,6 +223,8 @@ fn auto_capture_trigger(
             director.skill_held = None;
             director.skill_press_attempts = 0;
             director.skill_cast_seen = false;
+            director.shot_taken = false;
+            director.post_shot_wait = 0;
             director.finished = false;
             info!("[AutoCapture] sequence cancelled/reset");
         }
@@ -318,40 +333,62 @@ fn capture_director(
                 director.pending_escape_press = true;
                 director.phase = CapturePhase::ToPause;
                 director.frames = 0;
+                director.shot_taken = false;
+                director.post_shot_wait = 0;
             }
         }
         CapturePhase::ToPause => {
             if director.frames >= SETTLE_FRAMES {
-                queue_screenshot(&mut commands, "screens/03_pause.png");
-                // ポーズメニューの設定ボタンと同じ表示切替を再現する：
-                // ポーズメニューを隠し、設定パネルを表示する。
-                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                    if is_pause {
-                        *v = Visibility::Hidden;
-                    } else if is_settings {
-                        *v = Visibility::Visible;
+                if !director.shot_taken {
+                    queue_screenshot(&mut commands, "screens/03_pause.png");
+                    director.shot_taken = true;
+                    director.post_shot_wait = SHOT_FLUSH_FRAMES;
+                } else if director.post_shot_wait > 0 {
+                    director.post_shot_wait -= 1;
+                } else {
+                    // ポーズメニューの設定ボタンと同じ表示切替を再現する：
+                    // ポーズメニューを隠し、設定パネルを表示する。
+                    // （スクリーンショット保存を待ってから切り替え、
+                    //   03_pause.png に設定画面が写り込まないようにする）
+                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                        if is_pause {
+                            *v = Visibility::Hidden;
+                        } else if is_settings {
+                            *v = Visibility::Visible;
+                        }
                     }
+                    director.phase = CapturePhase::ToSettings;
+                    director.frames = 0;
+                    director.shot_taken = false;
+                    director.post_shot_wait = 0;
                 }
-                director.phase = CapturePhase::ToSettings;
-                director.frames = 0;
             }
         }
         CapturePhase::ToSettings => {
             if director.frames >= SETTLE_FRAMES {
-                queue_screenshot(&mut commands, "screens/04_settings.png");
-                // 設定を閉じてポーズメニューへ戻す。
-                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                    if is_pause {
-                        *v = Visibility::Visible;
-                    } else if is_settings {
-                        *v = Visibility::Hidden;
+                if !director.shot_taken {
+                    queue_screenshot(&mut commands, "screens/04_settings.png");
+                    director.shot_taken = true;
+                    director.post_shot_wait = SHOT_FLUSH_FRAMES;
+                } else if director.post_shot_wait > 0 {
+                    director.post_shot_wait -= 1;
+                } else {
+                    // 設定を閉じてポーズメニューへ戻す。
+                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                        if is_pause {
+                            *v = Visibility::Visible;
+                        } else if is_settings {
+                            *v = Visibility::Hidden;
+                        }
                     }
+                    director.phase = CapturePhase::ToResume;
+                    director.frames = 0;
+                    director.shot_taken = false;
+                    director.post_shot_wait = 0;
+                    // ポーズメニュー表示・設定非表示に戻した直後に Esc を
+                    // 押して、本物のトグルでポーズを閉じる。
+                    director.pending_escape_press = true;
                 }
-                director.phase = CapturePhase::ToResume;
-                director.frames = 0;
-                // ポーズメニュー表示・設定非表示に戻した直後に Esc を
-                // 押して、本物のトグルでポーズを閉じる。
-                director.pending_escape_press = true;
             }
         }
         CapturePhase::ToResume => {
@@ -591,6 +628,58 @@ fn inject_skill_input(
     if let Some(key) = pending {
         keys.press(key);
         director.skill_held = Some(key);
+    }
+}
+
+/// パーティクル撮影中にマップ（地形・コロッセオ構造物）を一時的に
+/// 隠すための記録。(entity, 隠す前の Visibility)。
+/// None は Visibility コンポーネント未所持だったもの。
+#[derive(Resource, Default)]
+struct CaptureHiddenMap(Vec<(Entity, Option<Visibility>)>);
+
+/// `Particles` フェーズの間だけマップ描画を隠し、抜けたら復元する。
+/// 地形が写り込むとエフェクトが見づらいため、全子孫の Visibility を
+/// Hidden に差し替える（スキン/メッシュを持たないノードも含めて
+/// 記録し、終了時に元の状態へ戻す）。
+fn capture_map_visibility(
+    mut commands: Commands,
+    director: Res<CaptureDirector>,
+    mut hidden: ResMut<CaptureHiddenMap>,
+    map_roots: Query<Entity, With<MapSceneRoot>>,
+    children: Query<&Children>,
+    visibilities: Query<&Visibility>,
+) {
+    let in_particles = matches!(director.phase, CapturePhase::Particles { .. });
+    if in_particles && hidden.0.is_empty() {
+        let mut stack: Vec<Entity> = map_roots.iter().collect();
+        while let Some(entity) = stack.pop() {
+            let prior = visibilities.get(entity).ok().map(|v| *v);
+            hidden.0.push((entity, prior));
+            commands.entity(entity).insert(Visibility::Hidden);
+            if let Ok(child_list) = children.get(entity) {
+                for child in child_list.iter() {
+                    stack.push(child);
+                }
+            }
+        }
+        if !hidden.0.is_empty() {
+            info!(
+                "[AutoCapture] hid {} map entities for particle capture",
+                hidden.0.len()
+            );
+        }
+    } else if !in_particles && !hidden.0.is_empty() {
+        for (entity, prior) in hidden.0.drain(..) {
+            match prior {
+                Some(v) => {
+                    commands.entity(entity).insert(v);
+                }
+                None => {
+                    commands.entity(entity).remove::<Visibility>();
+                }
+            }
+        }
+        info!("[AutoCapture] restored map visibility");
     }
 }
 

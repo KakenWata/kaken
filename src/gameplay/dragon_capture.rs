@@ -443,7 +443,10 @@ fn dragon_capture_director(
 /// ドラゴン全体が収まるシネマティックカメラに毎フレーム合わせる。
 /// TPSカメラはプレイヤーの後ろ数mにあり、ドラゴンの背丈・翼幅が
 /// 画角（縦FOV 45°）から溢れてしまうため、撮影中はカメラを
-/// ドラゴン正面（+Z側・やや俯瞰）へ引いて `look_at` で追従させる。
+/// ドラゴンの真横（+X側・やや俯瞰）へ引いて `look_at` で追従させる。
+/// 真横にする理由：ドラゴンの攻撃はプレイヤー方向（+Z）へ進むため、
+/// 後方カメラだと体当たり系の技で胴体がカメラに近づき画角から溢れる。
+/// 側面なら攻撃中も距離がほぼ一定に保たれ全身が収まる。
 fn frame_dragon_camera(
     camera_query: &mut Query<
         &mut Transform,
@@ -456,11 +459,11 @@ fn frame_dragon_camera(
         return;
     };
     let dragon_pos = dragon_transform.translation;
-    // プレイヤー配置距離 + 余白で引き、最低16m確保して全身が入る画角にする。
-    let cam_distance = (shot_distance + 12.0).max(16.0);
-    camera_transform.translation = dragon_pos + Vec3::new(0.0, 6.0, cam_distance);
-    // ドラゴン原点は足元付近。胴体中央あたりを注視点にする。
-    camera_transform.look_at(dragon_pos + Vec3::Y * 4.5, Vec3::Y);
+    // 十分に引いて全身（翼を広げた姿勢を含む）が入る画角にする。
+    let cam_distance = (shot_distance + 18.0).clamp(24.0, 32.0);
+    camera_transform.translation = dragon_pos + Vec3::new(cam_distance, 7.0, 0.0);
+    // ドラゴン原点は足元〜胴体下部あたり。胴体中央を注視点にする。
+    camera_transform.look_at(dragon_pos + Vec3::Y * 3.5, Vec3::Y);
 }
 
 fn force_telegraph(
