@@ -62,3 +62,5 @@ TermShare/*
 /assets/3d/map/*
 vhacd/*
 target/*
+# Vercel deploy staging (generated from video-viewer + captures)
+/site/
