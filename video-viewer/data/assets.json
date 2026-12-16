@@ -303,6 +303,149 @@
         "melee"
       ],
       "thumbnail": "thumbnails/sword-effect.jpg"
+    },
+    {
+      "id": "hud-character-hp",
+      "name": "Character HP Bar",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/Character_HP.png",
+      "thumbnail": "thumbnails/hud-character-hp.jpg",
+      "description": "HUD texture: player HP bar fill.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "hud-dragon-hp-bar",
+      "name": "Dragon HP Bar",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/DRAGON_HP_BAR.png",
+      "thumbnail": "thumbnails/hud-dragon-hp-bar.jpg",
+      "description": "HUD texture: dragon boss HP bar fill.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "hud-dragon-hp-border",
+      "name": "Dragon HP Bar Border",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/DRAGON_HP_BAR_BOADER.png",
+      "thumbnail": "thumbnails/hud-dragon-hp-border.jpg",
+      "description": "HUD texture: dragon HP bar frame/border.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "hud-hand",
+      "name": "Hand Icon",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/HAND.png",
+      "thumbnail": "thumbnails/hud-hand.jpg",
+      "description": "HUD texture: hand/interaction icon.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "hud-hp-bar",
+      "name": "HP Bar",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/HP_BAR.png",
+      "thumbnail": "thumbnails/hud-hp-bar.jpg",
+      "description": "HUD texture: HP bar fill.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "hud-hp-border",
+      "name": "HP Bar Border",
+      "category": "other",
+      "type": "image",
+      "path": "assets/hud/HP_BAR_BOADER.png",
+      "thumbnail": "thumbnails/hud-hp-border.jpg",
+      "description": "HUD texture: HP bar frame/border.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "pause-menu-art",
+      "name": "Pause Menu Art",
+      "category": "other",
+      "type": "image",
+      "path": "assets/pause/menu.png",
+      "thumbnail": "thumbnails/pause-menu-art.jpg",
+      "description": "Title/menu artwork used by the pause screen.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "pause-esc-back",
+      "name": "Pause Back Button",
+      "category": "other",
+      "type": "image",
+      "path": "assets/pause/esc_back.png",
+      "thumbnail": "thumbnails/pause-esc-back.jpg",
+      "description": "UI texture: back/escape button for menus.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "pause-select-game",
+      "name": "Pause Resume Button",
+      "category": "other",
+      "type": "image",
+      "path": "assets/pause/select_game.png",
+      "thumbnail": "thumbnails/pause-select-game.jpg",
+      "description": "UI texture: resume/game-select menu button.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "pause-select-quit",
+      "name": "Pause Quit Button",
+      "category": "other",
+      "type": "image",
+      "path": "assets/pause/select_quit.png",
+      "thumbnail": "thumbnails/pause-select-quit.jpg",
+      "description": "UI texture: quit menu button.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
+    },
+    {
+      "id": "pause-select-setting",
+      "name": "Pause Settings Button",
+      "category": "other",
+      "type": "image",
+      "path": "assets/pause/select_setting.png",
+      "thumbnail": "thumbnails/pause-select-setting.jpg",
+      "description": "UI texture: settings menu button.",
+      "tags": [
+        "ui",
+        "texture"
+      ]
     }
   ]
 }
