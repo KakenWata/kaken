@@ -10,7 +10,13 @@
  */
 "use strict";
 
-const ASSET_BASE = "../";
+/* Asset `path` values in assets.json are repository-root-relative.
+ * The viewer normally sits in /video-viewer/ next to captures/ and
+ * assets/, so "../" resolves correctly on GitHub Pages AND on standard
+ * hosting (../ from site root just stays at root). As a fallback for
+ * setups where the media folders were copied inside the viewer
+ * directory, "./" is tried if the first URL fails to load. */
+const ASSET_BASES = ["../", "./"];
 const MEDIA_BASE = ""; // same directory as the viewer
 
 let categories = [];
@@ -22,12 +28,11 @@ let query = "";
 const $ = (sel) => document.querySelector(sel);
 
 function resolve(path, base) {
-  // Resolve a repo-root-relative path against the viewer directory.
   return new URL(base + path, window.location.href).href;
 }
 
-function assetUrl(asset) {
-  return resolve(asset.path, ASSET_BASE);
+function assetUrl(asset, baseIndex = 0) {
+  return resolve(asset.path, ASSET_BASES[baseIndex]);
 }
 
 function thumbUrl(asset) {
@@ -189,6 +194,17 @@ function openPreview(asset) {
   }
 
   const url = assetUrl(asset);
+  let baseTried = 0;
+  const onMediaError = (el) => {
+    // Retry once with the alternate base (./ vs ../) before giving up.
+    if (baseTried < ASSET_BASES.length - 1) {
+      baseTried += 1;
+      el.src = assetUrl(asset, baseTried);
+      el.onerror = () => onMediaError(el);
+    } else {
+      showMediaError(media, asset, el.src);
+    }
+  };
   if (asset.type === "video") {
     const video = document.createElement("video");
     // H.264/MP4. playsinline keeps playback inline on iOS Safari.
@@ -198,13 +214,13 @@ function openPreview(asset) {
     video.setAttribute("playsinline", "");
     video.setAttribute("webkit-playsinline", "");
     video.preload = "metadata";
-    video.onerror = () => showMediaError(media, asset, url);
+    video.onerror = () => onMediaError(video);
     media.appendChild(video);
   } else if (asset.type === "image") {
     const img = document.createElement("img");
     img.src = url;
     img.alt = asset.name;
-    img.onerror = () => showMediaError(media, asset, url);
+    img.onerror = () => onMediaError(img);
     media.appendChild(img);
   } else {
     showMediaError(media, asset, url);
