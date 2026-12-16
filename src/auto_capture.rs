@@ -14,8 +14,14 @@ use bevy::prelude::*;
 use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 
 use crate::AppState;
-use crate::gameplay::{PauseMenuRoot, PauseMenuState, Player};
+use crate::gameplay::character::CombatState;
+use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
+use crate::menu::hud::hp::HpBarsRoot;
+use crate::menu::hud::objective::ObjectiveIndicatorRoot;
+use crate::menu::hud::quest::QuestLogRoot;
+use crate::menu::hud::skill::{ComboDisplayRoot, SkillHudRoot};
+use crate::menu::hud::tutorial::{ControlsTutorialRoot, TutorialCamera};
 use crate::menu::settings::GameSettings;
 use crate::menu::settings::components::SettingsPanel;
 
@@ -30,6 +36,13 @@ const PARTICLE_SETTLE_FRAMES: u32 = 30;
 const SKILL_WINDUP_FRAMES: u32 = 8;
 /// スキル連写のフレーム数（60fps想定で約2秒）。
 const SKILL_FRAME_COUNT: u32 = 120;
+/// スキル押下が効かなかった場合の再押下間隔（フレーム）。
+const SKILL_RETRY_INTERVAL: u32 = 20;
+/// スキル押下の最大試行回数。
+const SKILL_MAX_ATTEMPTS: u32 = 4;
+/// 連写フレームから動画を生成する際のfps（スクリーンショット読み戻しで
+/// 実測約18fpsになるため。それに合わせると実時間と同じ速度になる）。
+const SKILL_VIDEO_FPS: &str = "18";
 
 /// 起動時に一度だけ評価する自動開始フラグ。
 #[derive(Resource, Default)]
@@ -68,10 +81,20 @@ struct CaptureDirector {
     phase: CapturePhase,
     /// 各フェーズ内のフレームカウンタ。
     frames: u32,
-    /// PreUpdate でスキルキーを押下する予約。
+    /// PreUpdate でスキルAキーを押下する予約。
     pending_skill_press: bool,
+    /// PreUpdate でスキルBキーを押下する予約（連写中盤で1回だけ使う）。
+    pending_skill_b_press: bool,
+    /// PreUpdate で Esc を押下する予約（ポーズ開閉を本物のトグルに任せる）。
+    pending_escape_press: bool,
+    /// スキルBを連写中に既に発動要求したか。
+    skill_b_fired: bool,
     /// 押下済みで次フレームに離すキー。
     skill_held: Option<KeyCode>,
+    /// スキル押下の試行回数（取りこぼし時のリトライ用）。
+    skill_press_attempts: u32,
+    /// スキル詠唱が実際に始まったか。
+    skill_cast_seen: bool,
     /// 完了後の再トリガーを防ぐフラグ。
     finished: bool,
 }
@@ -82,7 +105,12 @@ impl Default for CaptureDirector {
             phase: CapturePhase::Idle,
             frames: 0,
             pending_skill_press: false,
+            pending_skill_b_press: false,
+            pending_escape_press: false,
+            skill_b_fired: false,
             skill_held: None,
+            skill_press_attempts: 0,
+            skill_cast_seen: false,
             finished: false,
         }
     }
@@ -144,23 +172,44 @@ fn auto_capture_trigger(
     app_state: Res<State<AppState>>,
     mut director: ResMut<CaptureDirector>,
     mut pause_menu: ResMut<PauseMenuState>,
-    mut pause_roots: Query<&mut Visibility, (With<PauseMenuRoot>, Without<SettingsPanel>)>,
-    mut settings_panels: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
+    // ポーズメニュー/設定パネル/HUDルートの Visibility を1クエリで
+    // まとめて扱う（&mut Visibility を取るクエリは disjoint 証明の
+    // ため1本に集約する）。Has<> で種別を判別する。
+    mut overlay_visibilities: Query<
+        (&mut Visibility, Has<PauseMenuRoot>, Has<SettingsPanel>),
+        Or<(
+            With<PauseMenuRoot>,
+            With<SettingsPanel>,
+            With<SkillHudRoot>,
+            With<ComboDisplayRoot>,
+            With<QuestLogRoot>,
+            With<ObjectiveIndicatorRoot>,
+            With<HpBarsRoot>,
+        )>,
+    >,
 ) {
     // `2` キー：進行中なら中断してゲーム状態を復帰、完了後なら最初からやり直せるようにする。
     if keys.just_pressed(KeyCode::Digit2) {
         if director.phase != CapturePhase::Idle || director.finished {
             pause_menu.open = false;
-            for mut v in &mut pause_roots {
-                *v = Visibility::Visible;
-            }
-            for mut v in &mut settings_panels {
-                *v = Visibility::Hidden;
+            // ポーズメニュー・設定パネルは閉じ、隠したHUDは表示に戻す
+            // （pause_menu.open=false と表示状態を一致させる）。
+            for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                *v = if is_pause || is_settings {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                };
             }
             director.phase = CapturePhase::Idle;
             director.frames = 0;
             director.pending_skill_press = false;
+            director.pending_skill_b_press = false;
+            director.pending_escape_press = false;
+            director.skill_b_fired = false;
             director.skill_held = None;
+            director.skill_press_attempts = 0;
+            director.skill_cast_seen = false;
             director.finished = false;
             info!("[AutoCapture] sequence cancelled/reset");
         }
@@ -200,11 +249,27 @@ fn capture_director(
     mut director: ResMut<CaptureDirector>,
     app_state: Res<State<AppState>>,
     mut next_state: ResMut<NextState<AppState>>,
-    mut pause_menu: ResMut<PauseMenuState>,
-    mut pause_roots: Query<&mut Visibility, (With<PauseMenuRoot>, Without<SettingsPanel>)>,
-    mut settings_panels: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
+    mut overlay_visibilities: Query<
+        (&mut Visibility, Has<PauseMenuRoot>, Has<SettingsPanel>),
+        Or<(
+            With<PauseMenuRoot>,
+            With<SettingsPanel>,
+            With<SkillHudRoot>,
+            With<ComboDisplayRoot>,
+            With<QuestLogRoot>,
+            With<ObjectiveIndicatorRoot>,
+            With<HpBarsRoot>,
+        )>,
+    >,
     fx_assets: Option<Res<FxAssets>>,
     player_query: Query<&Transform, With<Player>>,
+    character_query: Query<&Character, With<Player>>,
+    // 操作チュートリアルのオーバーレイ/専用カメラ。キャプチャ中は撤去する
+    // （55%の暗転＋パネルが全画面キャプチャを覆ってしまうため）。
+    tutorial_entities: Query<
+        Entity,
+        Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
+    >,
 ) {
     if matches!(
         director.phase,
@@ -240,9 +305,17 @@ fn capture_director(
             }
         }
         CapturePhase::Battle => {
+            // チュートリアルオーバーレイを撤去（表示されていれば）。
+            if director.frames == 1 {
+                for entity in &tutorial_entities {
+                    commands.entity(entity).despawn();
+                }
+            }
             if director.frames >= SETTLE_FRAMES {
                 queue_screenshot(&mut commands, "screens/02_battle.png");
-                pause_menu.open = true;
+                // Esc 実押しと同じ経路でポーズを開く
+                // （メニュー表示・ブラー・カーソル解放を本物の処理に任せる）。
+                director.pending_escape_press = true;
                 director.phase = CapturePhase::ToPause;
                 director.frames = 0;
             }
@@ -250,12 +323,14 @@ fn capture_director(
         CapturePhase::ToPause => {
             if director.frames >= SETTLE_FRAMES {
                 queue_screenshot(&mut commands, "screens/03_pause.png");
-                // ポーズメニューの設定ボタンと同じ表示切替を再現する。
-                for mut v in &mut pause_roots {
-                    *v = Visibility::Hidden;
-                }
-                for mut v in &mut settings_panels {
-                    *v = Visibility::Visible;
+                // ポーズメニューの設定ボタンと同じ表示切替を再現する：
+                // ポーズメニューを隠し、設定パネルを表示する。
+                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    if is_pause {
+                        *v = Visibility::Hidden;
+                    } else if is_settings {
+                        *v = Visibility::Visible;
+                    }
                 }
                 director.phase = CapturePhase::ToSettings;
                 director.frames = 0;
@@ -265,19 +340,29 @@ fn capture_director(
             if director.frames >= SETTLE_FRAMES {
                 queue_screenshot(&mut commands, "screens/04_settings.png");
                 // 設定を閉じてポーズメニューへ戻す。
-                for mut v in &mut pause_roots {
-                    *v = Visibility::Visible;
-                }
-                for mut v in &mut settings_panels {
-                    *v = Visibility::Hidden;
+                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    if is_pause {
+                        *v = Visibility::Visible;
+                    } else if is_settings {
+                        *v = Visibility::Hidden;
+                    }
                 }
                 director.phase = CapturePhase::ToResume;
                 director.frames = 0;
+                // ポーズメニュー表示・設定非表示に戻した直後に Esc を
+                // 押して、本物のトグルでポーズを閉じる。
+                director.pending_escape_press = true;
             }
         }
         CapturePhase::ToResume => {
             if director.frames >= SETTLE_FRAMES {
-                pause_menu.open = false;
+                // パーティクル/連写ではHUDを全て隠してエフェクトを見やすくする
+                // （ポーズ/設定パネルは Esc トグル側で既に非表示）。
+                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    if !(is_pause || is_settings) {
+                        *v = Visibility::Hidden;
+                    }
+                }
                 director.phase = CapturePhase::Particles { index: 0 };
                 director.frames = 0;
             }
@@ -292,10 +377,19 @@ fn capture_director(
                 // 全エフェクト完了 → スキル連写へ。
                 director.phase = CapturePhase::SkillWindup;
                 director.pending_skill_press = true;
+                director.skill_press_attempts = 1;
+                director.skill_cast_seen = false;
                 director.frames = 0;
                 return;
             };
             if director.frames == 1 {
+                // 念のためHUD非表示を維持する
+                // （ルートの Visibility を書き換えるシステムはないが保険）。
+                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    if !(is_pause || is_settings) {
+                        *v = Visibility::Hidden;
+                    }
+                }
                 if let Some(fx) = fx_assets.as_deref() {
                     let position = player_query
                         .single()
@@ -315,18 +409,87 @@ fn capture_director(
         }
 
         // --- スキル連写 ---
+        // 詠唱が実際に始まるまで待ち、始まらなければ一定間隔で
+        // キー入力を押し直す（入力取りこぼし・状態ゲートで
+        // スキルが発動しない場合の保険）。最大 SKILL_MAX_ATTEMPTS 回。
         CapturePhase::SkillWindup => {
-            if director.frames >= SKILL_WINDUP_FRAMES {
+            let casting = character_query
+                .single()
+                .map(|c| {
+                    matches!(
+                        c.combat_state,
+                        CombatState::CastingSkillA | CombatState::CastingSkillB
+                    ) || c.skill_condition.skill_index.is_some()
+                })
+                .unwrap_or(false);
+            if casting {
+                director.skill_cast_seen = true;
+            }
+            if director.frames >= SKILL_WINDUP_FRAMES && (casting || director.skill_cast_seen) {
                 director.phase = CapturePhase::SkillFrames { index: 0 };
                 director.frames = 0;
+            } else if director.frames >= SKILL_RETRY_INTERVAL {
+                if director.skill_press_attempts < SKILL_MAX_ATTEMPTS {
+                    director.skill_press_attempts += 1;
+                    director.pending_skill_press = true;
+                    director.frames = 0;
+                    debug!(
+                        "[AutoCapture] skill press retry {}",
+                        director.skill_press_attempts
+                    );
+                } else {
+                    // リトライ上限：状態をログに残して連写へ進む。
+                    if let Ok(c) = character_query.single() {
+                        warn!(
+                            "[AutoCapture] skill never started: combat_state={:?} skill_index={:?} cooldown_a={:.2}",
+                            c.combat_state,
+                            c.skill_condition.skill_index,
+                            c.magic_a_cooldown,
+                        );
+                    }
+                    director.phase = CapturePhase::SkillFrames { index: 0 };
+                    director.frames = 0;
+                }
             }
         }
         CapturePhase::SkillFrames { index } => {
             if index >= SKILL_FRAME_COUNT {
+                // HUDを元に戻してから完了。連写フレームを ffmpeg で
+                // skill.mp4 に自動エンコードする（バックグラウンド）。
+                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    if !(is_pause || is_settings) {
+                        *v = Visibility::Inherited;
+                    }
+                }
+                spawn_ffmpeg_encode();
                 director.phase = CapturePhase::Done;
                 director.finished = true;
                 info!("[AutoCapture] sequence finished: {}", CAPTURE_ROOT);
                 return;
+            }
+            // 詠唱（約1.5秒）＋クールダウン明けごとにスキルAを再発動し、
+            // 連写全体でアクションが途切れないようにする。
+            // 連写の中盤でスキルB（氷の波）を1回挟み、画面の見栄えを変える。
+            // pending_skill_press は inject_skill_input が1フレームで消費する。
+            if let Ok(c) = character_query.single() {
+                let idle = c.combat_state == CombatState::Idle
+                    && c.skill_condition.skill_index.is_none();
+                // スキルBは中盤（index>=60）でクールダウンが空いていれば1回だけ。
+                if !director.skill_b_fired
+                    && index >= SKILL_FRAME_COUNT / 2
+                    && idle
+                    && c.magic_b_cooldown <= 0.0
+                {
+                    director.pending_skill_b_press = true;
+                    director.skill_b_fired = true;
+                }
+                // AとBを同フレームに押さないよう、B要求中はAを出さない。
+                if idle
+                    && c.magic_a_cooldown <= 0.0
+                    && !director.pending_skill_b_press
+                {
+                    director.pending_skill_press = true;
+                }
             }
             queue_screenshot(
                 &mut commands,
@@ -335,6 +498,63 @@ fn capture_director(
             director.phase = CapturePhase::SkillFrames { index: index + 1 };
         }
     }
+}
+
+/// 連写フレームが全てディスクに書き出されるのを待ってから、
+/// ffmpeg で `captures/skill.mp4` を自動生成する。
+/// スクリーンショット保存は非同期なので、完了検知はファイル数で行う。
+fn spawn_ffmpeg_encode() {
+    std::thread::spawn(|| {
+        let frames_dir = std::path::Path::new(CAPTURE_ROOT).join("skill_frames");
+        // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
+        for _ in 0..100 {
+            let all_saved = (1..=SKILL_FRAME_COUNT).all(|i| {
+                frames_dir
+                    .join(format!("frame_{i:04}.png"))
+                    .exists()
+            });
+            if all_saved {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+
+        let output = std::path::Path::new(CAPTURE_ROOT).join("skill.mp4");
+        let result = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-framerate",
+                SKILL_VIDEO_FPS,
+                "-i",
+                "captures/skill_frames/frame_%04d.png",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "18",
+                "-movflags",
+                "+faststart",
+            ])
+            .arg(&output)
+            .output();
+
+        match result {
+            Ok(out) if out.status.success() => {
+                info!("[AutoCapture] encoded {}", output.display());
+            }
+            Ok(out) => {
+                warn!(
+                    "[AutoCapture] ffmpeg failed ({}): {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            Err(e) => {
+                warn!("[AutoCapture] ffmpeg not found: {e}");
+            }
+        }
+    });
 }
 
 /// スキル入力の注入。`pending_skill_press` のフレームでスキルキーを
@@ -347,15 +567,30 @@ fn inject_skill_input(
     if director.finished {
         return;
     }
+    // Esc はスキルキーより優先（ポーズ開閉が先に処理される）。
+    if director.pending_escape_press {
+        director.pending_escape_press = false;
+        keys.press(KeyCode::Escape);
+        director.skill_held = Some(KeyCode::Escape);
+        return;
+    }
     if let Some(key) = director.skill_held.take() {
         keys.release(key);
         return;
     }
-    if director.pending_skill_press {
-        let key = settings.key_bindings.skill_primary;
+    // Bの要求を優先（同フレームに両方押すとAが先に処理されてBが流れる）。
+    let pending = if director.pending_skill_b_press {
+        director.pending_skill_b_press = false;
+        Some(settings.key_bindings.skill_secondary)
+    } else if director.pending_skill_press {
+        director.pending_skill_press = false;
+        Some(settings.key_bindings.skill_primary)
+    } else {
+        None
+    };
+    if let Some(key) = pending {
         keys.press(key);
         director.skill_held = Some(key);
-        director.pending_skill_press = false;
     }
 }
 

@@ -414,8 +414,16 @@ pub(crate) fn update_combo_display(
 pub(crate) fn update_skill_cooldown_display(
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     buttons: Query<(&SkillButton, &Children)>,
-    mut cooldown_texts: Query<(&mut Text, &mut Visibility), With<SkillCooldownText>>,
-    mut cooldown_fills: Query<(&mut Node, &mut Visibility, &mut BackgroundColor), With<SkillCooldownFill>>,
+    // 秒数テキストと残量バーは別エンティティだが、Visibility を
+    // 両方が変更するため Without で disjoint を証明する（B0001対策）。
+    mut cooldown_texts: Query<
+        (&mut Text, &mut Visibility),
+        (With<SkillCooldownText>, Without<SkillCooldownFill>),
+    >,
+    mut cooldown_fills: Query<
+        (&mut Node, &mut Visibility, &mut BackgroundColor),
+        (With<SkillCooldownFill>, Without<SkillCooldownText>),
+    >,
 ) {
     let Ok(character) = player_query.single() else {
         return;

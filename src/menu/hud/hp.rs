@@ -318,9 +318,22 @@ pub(crate) fn update_hp_bars(
         ),
     >,
     settings: Res<crate::menu::settings::GameSettings>,
-    mut boss_name_query: Query<&mut Text, With<DragonBossName>>,
-    mut dragon_hp_query: Query<(&mut Text, &mut Visibility), With<DragonHpValue>>,
-    mut player_hp_query: Query<(&mut Text, &mut Visibility), With<PlayerHpValue>>,
+    // HP関連テキストを1クエリにまとめる（複数の &mut Text/Visibility
+    // クエリが disjoint 証明なしで競合する B0001 を防ぐため）。
+    mut hp_texts: Query<
+        (
+            &mut Text,
+            &mut Visibility,
+            Has<DragonBossName>,
+            Has<DragonHpValue>,
+            Has<PlayerHpValue>,
+        ),
+        Or<(
+            With<DragonBossName>,
+            With<DragonHpValue>,
+            With<PlayerHpValue>,
+        )>,
+    >,
     mut bar_nodes: ParamSet<(
         Query<&mut Node, (With<HpBarFillClip>, With<PlayerHpBar>)>,
         Query<&mut Node, (With<HpBarImage>, With<DragonHpBar>)>,
@@ -337,9 +350,10 @@ pub(crate) fn update_hp_bars(
                 clip_node.width = width;
             }
         }
-
-        if let Ok((mut text, mut visibility)) = player_hp_query.single_mut() {
-            sync_hp_value(&mut text, &mut visibility, character, show_numbers);
+        for (mut text, mut visibility, _, _, is_player_hp) in &mut hp_texts {
+            if is_player_hp {
+                sync_hp_value(&mut text, &mut visibility, character, show_numbers);
+            }
         }
     }
 
@@ -352,22 +366,25 @@ pub(crate) fn update_hp_bars(
             }
         }
 
-        if let Ok(mut boss_name) = boss_name_query.single_mut() {
-            let phase = if hp_ratio > 0.5 {
-                1
-            } else if hp_ratio > 0.25 {
-                2
-            } else {
-                3
-            };
-            let label = format!("DRAGON - Phase {phase}");
-            if boss_name.0 != label {
-                boss_name.0 = label;
+        let phase = if hp_ratio > 0.5 {
+            1
+        } else if hp_ratio > 0.25 {
+            2
+        } else {
+            3
+        };
+        for (mut text, mut visibility, is_boss, is_dragon_hp, is_player_hp) in &mut hp_texts {
+            if is_player_hp {
+                continue;
             }
-        }
-
-        if let Ok((mut text, mut visibility)) = dragon_hp_query.single_mut() {
-            sync_hp_value(&mut text, &mut visibility, character, show_numbers);
+            if is_dragon_hp {
+                sync_hp_value(&mut text, &mut visibility, character, show_numbers);
+            } else if is_boss {
+                let label = format!("DRAGON - Phase {phase}");
+                if text.0 != label {
+                    *text = Text::new(label);
+                }
+            }
         }
     }
 }

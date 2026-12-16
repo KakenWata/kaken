@@ -101,8 +101,16 @@ pub(crate) fn update_objective_indicator(
     player_query: Query<&Transform, With<Player>>,
     camera_query: Query<(&Camera, &GlobalTransform), With<TpsCamera>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut marker_query: Query<(&mut Text, &mut Node, &mut Visibility), With<ObjectiveMarker>>,
-    mut distance_query: Query<(&mut Text, &mut Visibility), With<ObjectiveDistance>>,
+    // マーカーと距離ラベルは別エンティティだが Text/Visibility を
+    // 両方が変更するため Without で disjoint を証明する（B0001対策）。
+    mut marker_query: Query<
+        (&mut Text, &mut Node, &mut Visibility),
+        (With<ObjectiveMarker>, Without<ObjectiveDistance>),
+    >,
+    mut distance_query: Query<
+        (&mut Text, &mut Visibility),
+        (With<ObjectiveDistance>, Without<ObjectiveMarker>),
+    >,
 ) {
     // 誘導経路が構築されている＝モートが流れている状態だけ表示する。
     // エレベーター移動中・目的地到着・誘導破棄時は path がクリアされる。
