@@ -54,7 +54,7 @@ assets/                 # ゲームアセット（ロゴ・テクスチャ等）
 ```json
 {
   "id": "my-video",
-  "name": "My Video",
+  "name": "サンプル動画",
   "category": "gameplay",
   "type": "video",
   "path": "captures/my_video.mp4",

@@ -12,12 +12,11 @@
 
 use bevy::prelude::*;
 use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
+use std::collections::{HashMap, HashSet};
 
 use crate::AppState;
 use crate::gameplay::character::CombatState;
-use crate::gameplay::{
-    Character, MapSceneRoot, PauseMenuRoot, PauseMenuState, Player, SkyDome,
-};
+use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player, SkyDome};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::menu::hud::hp::HpBarsRoot;
 use crate::menu::hud::objective::ObjectiveIndicatorRoot;
@@ -53,6 +52,10 @@ const SKILL_VIDEO_FPS: &str = "18";
 /// 起動時に一度だけ評価する自動開始フラグ。
 #[derive(Resource, Default)]
 struct CaptureAutostart(bool);
+
+/// パーティクル撮影中に表示を残す対象エフェクトの印。
+#[derive(Component)]
+struct CaptureFxTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CapturePhase {
@@ -109,6 +112,8 @@ struct CaptureDirector {
     post_shot_wait: u32,
     /// 完了後の再トリガーを防ぐフラグ。
     finished: bool,
+    /// パーティクル撮影で「これだけは隠さない」対象エフェクト。
+    particle_focus: Option<Entity>,
 }
 
 impl Default for CaptureDirector {
@@ -126,6 +131,7 @@ impl Default for CaptureDirector {
             shot_taken: false,
             post_shot_wait: 0,
             finished: false,
+            particle_focus: None,
         }
     }
 }
@@ -145,8 +151,9 @@ impl Plugin for AutoCapturePlugin {
         app.insert_resource(CaptureAutostart(autostart))
             .init_resource::<CaptureDirector>()
             .init_resource::<CaptureHiddenEnv>()
-            .add_systems(Update, (auto_capture_trigger, capture_director))
-            .add_systems(Update, capture_environment)
+            .add_systems(Update, (auto_capture_trigger, capture_director).chain())
+            // 環境差し替えはディレクターのフェーズ/対象決定の後に行う。
+            .add_systems(Update, capture_environment.after(capture_director))
             // スキル入力注入は InputSystem の後に行い、
             // just_pressed が同フレームの Update で読めるようにする。
             .add_systems(
@@ -183,6 +190,7 @@ fn particle_kinds() -> &'static [(&'static str, FxKind)] {
 /// `1` キーで開始、`2` キーでキャンセル/リセット。
 /// 進行中・完了後の再トリガーは無視して二重起動を防ぐ。
 fn auto_capture_trigger(
+    mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     autostart: Res<CaptureAutostart>,
     app_state: Res<State<AppState>>,
@@ -229,6 +237,11 @@ fn auto_capture_trigger(
             director.shot_taken = false;
             director.post_shot_wait = 0;
             director.finished = false;
+            if let Some(previous) = director.particle_focus.take() {
+                if let Ok(mut ec) = commands.get_entity(previous) {
+                    ec.remove::<CaptureFxTarget>();
+                }
+            }
             info!("[AutoCapture] sequence cancelled/reset");
         }
         return;
@@ -420,6 +433,11 @@ fn capture_director(
             let kinds = particle_kinds();
             let Some((name, kind)) = kinds.get(index).copied() else {
                 // 全エフェクト完了 → スキルA連写へ。
+                if let Some(previous) = director.particle_focus.take() {
+                    if let Ok(mut ec) = commands.get_entity(previous) {
+                        ec.remove::<CaptureFxTarget>();
+                    }
+                }
                 director.phase = CapturePhase::SkillWindup;
                 director.skill_round = 0;
                 director.pending_skill_press = true;
@@ -441,7 +459,14 @@ fn capture_director(
                         .single()
                         .map(|t| t.translation + Vec3::Y * 1.2)
                         .unwrap_or(Vec3::Y * 1.2);
-                    particles::spawn_effect(&mut commands, fx, kind, position);
+                    let target = particles::spawn_effect(&mut commands, fx, kind, position);
+                    // 撮影環境の差し替えで「このエフェクトだけ残す」対象にする。
+                    if let Some(previous) = director.particle_focus.replace(target) {
+                        if let Ok(mut ec) = commands.get_entity(previous) {
+                            ec.remove::<CaptureFxTarget>();
+                        }
+                    }
+                    commands.entity(target).insert(CaptureFxTarget);
                 }
             }
             if director.frames >= PARTICLE_SETTLE_FRAMES {
@@ -658,70 +683,80 @@ fn inject_skill_input(
 }
 
 /// キャプチャ用の環境差し替え記録。
-/// - `map`: `Particles` 中だけ隠すマップ全子孫 (entity, 隠す前の Visibility)
+/// - `all`: `Particles` 中に隠した全 Visibility エンティティ（entity → 隠す前の Visibility）
 /// - `sky`: `Particles`/`SkillFrames` 中だけ隠す SkyDome
 /// - `clear_color`: 空を黒にする前の ClearColor
-/// Visibility が None のものは元々コンポーネント未所持。
 #[derive(Resource, Default)]
 struct CaptureHiddenEnv {
-    map: Vec<(Entity, Option<Visibility>)>,
+    all: HashMap<Entity, Visibility>,
     sky: Vec<(Entity, Option<Visibility>)>,
     clear_color: Option<ClearColor>,
 }
 
 /// `Particles`/`SkillFrames` フェーズの間、スカイドームを隠して
 /// ClearColor を黒にし、パーティクルやスキル演出が見やすい背景にする。
-/// `Particles` 中はさらにマップ（地形・コロッセオ構造物）も隠す。
+/// `Particles` 中は対象エフェクト以外の全 Visibility を隠し、
+/// 他のモデル・エフェクト・UI が写り込まないようにする。
 /// フェーズを抜けたら全て元の状態へ復元する。
 fn capture_environment(
     mut commands: Commands,
     director: Res<CaptureDirector>,
     mut hidden: ResMut<CaptureHiddenEnv>,
-    map_roots: Query<Entity, With<MapSceneRoot>>,
     sky_roots: Query<Entity, With<SkyDome>>,
     children: Query<&Children>,
     visibilities: Query<&Visibility>,
+    visibility_entities: Query<(Entity, &Visibility)>,
     mut clear_color: ResMut<ClearColor>,
 ) {
     let in_particles = matches!(director.phase, CapturePhase::Particles { .. });
-    let want_sky_black =
-        in_particles || matches!(director.phase, CapturePhase::SkillFrames { .. });
+    let want_sky_black = in_particles || matches!(director.phase, CapturePhase::SkillFrames { .. });
 
-    // --- マップ: Particles 中のみ非表示 ---
-    if in_particles && hidden.map.is_empty() {
-        let mut stack: Vec<Entity> = map_roots.iter().collect();
+    // all-hide の対象外：撮影対象エフェクトとその子孫、
+    // および SkyDome 系（空は下の sky ロジックが別途管理する）。
+    let mut keep = HashSet::new();
+    if let Some(focus) = director.particle_focus {
+        let mut stack = vec![focus];
         while let Some(entity) = stack.pop() {
-            let prior = visibilities.get(entity).ok().map(|v| *v);
-            hidden.map.push((entity, prior));
-            if let Ok(mut ec) = commands.get_entity(entity) {
-                ec.insert(Visibility::Hidden);
-            }
+            keep.insert(entity);
             if let Ok(child_list) = children.get(entity) {
-                for child in child_list.iter() {
-                    stack.push(child);
-                }
+                stack.extend(child_list.iter());
             }
         }
-        if !hidden.map.is_empty() {
-            info!(
-                "[AutoCapture] hid {} map entities for particle capture",
-                hidden.map.len()
-            );
+    }
+    let mut stack: Vec<Entity> = sky_roots.iter().collect();
+    while let Some(entity) = stack.pop() {
+        keep.insert(entity);
+        if let Ok(child_list) = children.get(entity) {
+            stack.extend(child_list.iter());
         }
-    } else if !in_particles && !hidden.map.is_empty() {
-        for (entity, prior) in hidden.map.drain(..) {
+    }
+
+    // --- 全要素: Particles 中は対象エフェクト以外を非表示 ---
+    // 1回きりの一括非表示では、撮影中に新しく出た攻撃エフェクトや
+    // 非同期ロードの子孫が残ってしまうため、フェーズ中は毎フレーム
+    // 「まだ隠していない/再表示された」エンティティを畳み込む。
+    if in_particles {
+        for (entity, visibility) in &visibility_entities {
+            if keep.contains(&entity) {
+                continue;
+            }
+            if hidden.all.contains_key(&entity) {
+                if *visibility != Visibility::Hidden {
+                    commands.entity(entity).insert(Visibility::Hidden);
+                }
+            } else {
+                hidden.all.insert(entity, *visibility);
+                commands.entity(entity).insert(Visibility::Hidden);
+            }
+        }
+    } else if !hidden.all.is_empty() {
+        let restored = hidden.all.len();
+        for (entity, prior) in hidden.all.drain() {
             if let Ok(mut ec) = commands.get_entity(entity) {
-                match prior {
-                    Some(v) => {
-                        ec.insert(v);
-                    }
-                    None => {
-                        ec.remove::<Visibility>();
-                    }
-                }
+                ec.insert(prior);
             }
         }
-        info!("[AutoCapture] restored map visibility");
+        info!("[AutoCapture] restored {} hidden entities", restored);
     }
 
     // --- 空: Particles/SkillFrames 中は黒背景 ---

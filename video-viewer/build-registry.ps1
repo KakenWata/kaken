@@ -1,21 +1,22 @@
-# build-registry.ps1 — scan the repository for previewable assets and
-# regenerate video-viewer/data/assets.json + video thumbnails.
+# build-registry.ps1 — リポジトリ内のプレビュー可能なアセットを走査し、
+# video-viewer/data/assets.json と動画サムネイルを再生成する。
 #
-# Usage (from repo root):
+# 使い方（リポジトリルートから）:
 #   powershell -File video-viewer/build-registry.ps1
 #
-# Requires ffmpeg on PATH for video thumbnail generation (optional; videos
-# without ffmpeg keep their existing thumbnail or none).
+# 動画サムネイル生成には PATH 上の ffmpeg が必要
+# （なくても既存サムネイルは維持される）。
 #
-# Behavior:
-#   - Scans captures/**/*.png|jpg|mp4 (skips *_frames/ raw-frame dirs).
-#   - Maps directories to categories: captures/particles -> particles,
-#     captures/screens -> scenes, captures/dragon_*.mp4 -> gameplay,
-#     captures/skill*.mp4 -> player-skills, everything else -> other.
-#   - Keeps hand-written entries already present in assets.json
-#     (description/tags/thumbnail/name are preserved for known ids).
-#   - Adds newly found files with generated ids/names.
-#   - Generates thumbnails/<id>.jpg for videos that lack one (ffmpeg).
+# 動作:
+#   - captures/**/*.png|jpg|mp4 を走査（*_frames/ の生フレームは除外）。
+#   - ディレクトリ規約でカテゴリ自動判定:
+#     captures/particles -> particles、captures/screens -> scenes、
+#     captures/dragon_*.mp4 -> gameplay、captures/skill*.mp4 -> player-skills、
+#     その他 -> other。
+#   - assets.json に既にある手書きエントリの
+#     description/tags/thumbnail/name は保持する。
+#   - 新規ファイルには生成した id/name を付ける。
+#   - サムネイルがない動画・画像は ffmpeg で生成する。
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot          # repo root
@@ -53,8 +54,31 @@ function Get-Type([string]$ext) {
 }
 
 function Pretty-Name([string]$stem) {
-    # frame_0001 -> skipped earlier; dragon_tail_sweep -> "Dragon Tail Sweep"
+    # 既知のキャプチャ名は日本語表示にする。未知のファイルは
+    # ステムを区切り文字で割って先頭だけ大文字にしたフォールバック。
     $s = $stem -replace '^(\d+)_', ''
+    switch -Regex ($s) {
+        'dragon[_-]breath'     { return 'ドラゴン：ブレス' }
+        'dragon[_-]charge'     { return 'ドラゴン：チャージ' }
+        'dragon[_-]tail[_-]sweep' { return 'ドラゴン：尻尾払い' }
+        'dragon[_-]bite'       { return 'ドラゴン：噛みつき' }
+        'dragon[_-]swoop'      { return 'ドラゴン：急降下' }
+        'hit[_-]ice'           { return 'ヒット：氷' }
+        'hit[_-]player'        { return 'ヒット：プレイヤー' }
+        '^skill$'              { return 'スキル' }
+        'parry[_-]ring'        { return 'パリィリング' }
+        '^guard$'              { return 'ガード' }
+        'landing[_-]ring'      { return '着地リング' }
+        '^debris$'             { return '破片' }
+        '^breath$'             { return 'ブレス炎' }
+        '^dust$'               { return '砂埃' }
+        'title'                { return 'タイトル画面' }
+        'battle'               { return 'バトルHUD' }
+        'pause'                { return 'ポーズメニュー' }
+        'settings'             { return '設定パネル' }
+        'skill[_-]a'           { return 'スキルA：追尾する氷の剣' }
+        'skill[_-]b'           { return 'スキルB：氷の波動' }
+    }
     return (($s -split '[_\- ]+' | ForEach-Object {
         if ($_.Length -eq 0) { return '' }
         $_.Substring(0,1).ToUpper() + $_.Substring(1)
@@ -86,7 +110,7 @@ foreach ($f in $files) {
         category    = Get-Category $rel
         type        = $type
         path        = $rel
-        description = "Auto-registered capture asset."
+        description = "自動登録されたキャプチャアセット。"
         tags        = @()
     }
     # 動画・画像ともグリッド用に縮小サムネイルを生成する
@@ -94,7 +118,7 @@ foreach ($f in $files) {
     $thumb = "thumbnails/$id.jpg"
     $entry.thumbnail = $thumb
     if ($type -eq 'video') {
-        $entry['description'] = "Gameplay capture video (auto-registered)."
+        $entry['description'] = "ゲームプレイのキャプチャ動画（自動登録）。"
     }
     $assets.Add([pscustomobject]$entry)
 }

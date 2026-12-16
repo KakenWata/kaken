@@ -2,28 +2,28 @@
   "categories": [
     {
       "id": "gameplay",
-      "name": "Gameplay",
-      "description": "Gameplay recordings, boss encounters and combat demonstrations"
+      "name": "ゲームプレイ",
+      "description": "ボス戦・ゲームプレイ映像と戦闘デモ"
     },
     {
       "id": "player-skills",
-      "name": "Player Skills",
-      "description": "Player skill demonstrations and skill-related visual effects"
+      "name": "プレイヤースキル",
+      "description": "プレイヤースキルと関連するビジュアルエフェクト"
     },
     {
       "id": "particles",
-      "name": "Particle Effects",
-      "description": "Visual effects and particles captured in-game"
+      "name": "パーティクルエフェクト",
+      "description": "ゲーム内で撮影したビジュアルエフェクトとパーティクル"
     },
     {
       "id": "scenes",
-      "name": "Scenes",
-      "description": "Environment, UI and level previews"
+      "name": "シーン",
+      "description": "環境・UI・ステージのプレビュー"
     },
     {
       "id": "other",
-      "name": "Other",
-      "description": "Miscellaneous development assets and experiments"
+      "name": "その他",
+      "description": "その他の開発アセットと実験素材"
     }
   ]
 }

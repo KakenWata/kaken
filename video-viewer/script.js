@@ -49,7 +49,7 @@ async function loadData() {
     fetch("data/categories.json"),
     fetch("data/assets.json"),
   ]);
-  if (!catRes.ok || !assetRes.ok) throw new Error("Failed to load asset registry");
+  if (!catRes.ok || !assetRes.ok) throw new Error("アセットレジストリの読み込みに失敗しました");
   categories = (await catRes.json()).categories || [];
   assets = (await assetRes.json()).assets || [];
 }
@@ -102,7 +102,7 @@ function collectTags(list) {
 
 function renderGrid() {
   const list = filteredAssets();
-  $("#result-count").textContent = `${list.length} asset${list.length === 1 ? "" : "s"}`;
+  $("#result-count").textContent = `${list.length} 件のアセット`;
   $("#empty").hidden = list.length > 0;
 
   const grid = $("#grid");
@@ -181,7 +181,7 @@ function openPreview(asset) {
   $("#preview-desc").textContent = asset.description || "";
   $("#preview-category").textContent =
     categories.find((c) => c.id === asset.category)?.name || asset.category;
-  $("#preview-type").textContent = asset.type;
+  $("#preview-type").textContent = typeLabel(asset.type);
   $("#preview-path").textContent = asset.path;
 
   const tagsWrap = $("#preview-tags");
@@ -235,7 +235,7 @@ function showMediaError(container, asset, url) {
   container.innerHTML = "";
   const el = document.createElement("div");
   el.className = "media-error";
-  el.textContent = `Could not load "${asset.name}".\n${url}`;
+  el.textContent = `「${asset.name}」を読み込めませんでした。\n${url}`;
   container.appendChild(el);
 }
 
@@ -247,6 +247,12 @@ function closePreview() {
 }
 
 /* ---------------- Utilities ---------------- */
+
+function typeLabel(type) {
+  if (type === "video") return "動画";
+  if (type === "image") return "画像";
+  return "ファイル";
+}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -262,13 +268,13 @@ async function init() {
   } catch (err) {
     $("#grid").innerHTML = "";
     $("#empty").hidden = false;
-    $("#empty").textContent = `Asset registry failed to load: ${err.message}`;
+    $("#empty").textContent = `アセットレジストリの読み込みに失敗しました: ${err.message}`;
     return;
   }
 
-  // Update "All Assets" count.
+  // Update "すべてのアセット" count.
   const allBtn = document.querySelector('.nav-item[data-category="all"]');
-  if (allBtn) allBtn.innerHTML = `All Assets <span class="count">${assets.length}</span>`;
+  if (allBtn) allBtn.innerHTML = `すべてのアセット <span class="count">${assets.length}</span>`;
 
   renderNav();
   renderGrid();

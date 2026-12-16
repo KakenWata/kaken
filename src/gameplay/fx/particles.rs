@@ -694,8 +694,13 @@ pub fn build_fx_assets(
 }
 
 /// 指定位置にワンショットエフェクトを1つ発生させる。
-pub fn spawn_effect(commands: &mut Commands, fx: &FxAssets, kind: FxKind, position: Vec3) {
-    spawn_effect_lifetime(commands, fx, kind, position, 1.5);
+pub fn spawn_effect(
+    commands: &mut Commands,
+    fx: &FxAssets,
+    kind: FxKind,
+    position: Vec3,
+) -> Entity {
+    spawn_effect_lifetime(commands, fx, kind, position, 1.5)
 }
 
 /// `spawn_effect` の寿命指定版。パーティクル自体の寿命より長い
@@ -706,7 +711,7 @@ pub fn spawn_effect_lifetime(
     kind: FxKind,
     position: Vec3,
     lifetime_secs: f32,
-) {
+) -> Entity {
     let handle = match kind {
         FxKind::HitIce => &fx.hit_ice,
         FxKind::HitPlayer => &fx.hit_player,
@@ -748,6 +753,8 @@ pub fn spawn_effect_lifetime(
             });
         }
     }
+
+    entity
 }
 
 /// 期限切れの使い捨てエフェクトを消去する。

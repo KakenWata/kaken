@@ -326,6 +326,25 @@ impl Plugin for GameplayPlugin {
                         .after(player::player_animation),
                 ),
             )
+            .add_systems(
+                Update,
+                // 頭の地中めり込み補正は移動・飛行・着地の適用後に行う。
+                // 計測（SpatialQuery）と適用（Transform/Position 書き込み）は
+                // B0001 回避のため2システムに分けている。
+                (
+                    dragon::update_dragon_head_clearance_probe
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::apply_dragon_steering)
+                        .after(dragon::attack::update_dragon_swoop)
+                        .after(dragon::attack::update_dragon_lunge),
+                    dragon::apply_dragon_head_lift
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::update_dragon_head_clearance_probe)
+                        .after(dragon::apply_dragon_steering)
+                        .after(dragon::attack::update_dragon_swoop)
+                        .after(dragon::attack::update_dragon_lunge),
+                ),
+            )
             // 設定UI：ゲーム中だけでなくスタートメニューでも有効
             .add_systems(
                 Update,

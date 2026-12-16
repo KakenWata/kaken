@@ -2,463 +2,464 @@
   "assets": [
     {
       "id": "dragon-breath",
-      "name": "Dragon - Breath",
+      "name": "ドラゴン：ブレス",
       "category": "gameplay",
       "type": "video",
       "path": "captures/dragon_breath.mp4",
       "thumbnail": "thumbnails/dragon_breath.jpg",
-      "description": "Boss encounter: the dragon's fire-breath attack, from telegraph to recovery.",
+      "description": "ボス戦：テレグラフから復帰までのドラゴンの火炎ブレス攻撃。",
       "tags": [
-        "dragon",
-        "boss",
-        "breath",
-        "attack"
+        "ドラゴン",
+        "ボス",
+        "ブレス",
+        "攻撃"
       ]
     },
     {
       "id": "dragon-charge",
-      "name": "Dragon - Charge",
+      "name": "ドラゴン：チャージ",
       "category": "gameplay",
       "type": "video",
       "path": "captures/dragon_charge.mp4",
       "thumbnail": "thumbnails/dragon_charge.jpg",
-      "description": "Boss encounter: the dragon's charging rush toward the player.",
+      "description": "ボス戦：プレイヤーへ突進するドラゴンのチャージ攻撃。",
       "tags": [
-        "dragon",
-        "boss",
-        "charge",
-        "attack"
+        "ドラゴン",
+        "ボス",
+        "チャージ",
+        "攻撃"
       ]
     },
     {
       "id": "dragon-tail-sweep",
-      "name": "Dragon - Tail Sweep",
+      "name": "ドラゴン：尻尾払い",
       "category": "gameplay",
       "type": "video",
       "path": "captures/dragon_tail_sweep.mp4",
       "thumbnail": "thumbnails/dragon_tail_sweep.jpg",
-      "description": "Boss encounter: the dragon's tail sweep area attack.",
+      "description": "ボス戦：ドラゴンの尻尾による範囲攻撃。",
       "tags": [
-        "dragon",
-        "boss",
-        "tail",
-        "attack",
-        "aoe"
+        "ドラゴン",
+        "ボス",
+        "尻尾",
+        "攻撃",
+        "範囲"
       ]
     },
     {
       "id": "dragon-bite",
-      "name": "Dragon - Bite",
+      "name": "ドラゴン：噛みつき",
       "category": "gameplay",
       "type": "video",
       "path": "captures/dragon_bite.mp4",
       "thumbnail": "thumbnails/dragon_bite.jpg",
-      "description": "Boss encounter: the dragon's close-range bite attack.",
+      "description": "ボス戦：ドラゴンの近距離噛みつき攻撃。",
       "tags": [
-        "dragon",
-        "boss",
-        "bite",
-        "attack",
-        "melee"
+        "ドラゴン",
+        "ボス",
+        "噛みつき",
+        "攻撃",
+        "近接"
       ]
     },
     {
       "id": "dragon-swoop",
-      "name": "Dragon - Swoop",
+      "name": "ドラゴン：急降下",
       "category": "gameplay",
       "type": "video",
       "path": "captures/dragon_swoop.mp4",
       "thumbnail": "thumbnails/dragon_swoop.jpg",
-      "description": "Boss encounter: the dragon's aerial dive attack.",
+      "description": "ボス戦：ドラゴンの空中からの急降下攻撃。",
       "tags": [
-        "dragon",
-        "boss",
-        "swoop",
-        "attack",
-        "fly"
+        "ドラゴン",
+        "ボス",
+        "急降下",
+        "攻撃",
+        "飛行"
       ]
     },
     {
       "id": "fx-hit-ice",
-      "name": "Hit Ice",
+      "name": "ヒット：氷",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/01_hit_ice.png",
-      "description": "Impact particle burst spawned when a melee hit lands on ice-element targets.",
+      "description": "氷属性の対象へ近接攻撃が当たった時に出る衝撃パーティクル。",
       "tags": [
-        "hit",
-        "ice",
-        "impact"
+        "ヒット",
+        "氷",
+        "衝撃"
       ],
       "thumbnail": "thumbnails/fx-hit-ice.jpg"
     },
     {
       "id": "fx-hit-player",
-      "name": "Hit Player",
+      "name": "ヒット：プレイヤー",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/02_hit_player.png",
-      "description": "Damage feedback particles shown when the player takes a hit.",
+      "description": "プレイヤーがダメージを受けた時に表示される被弾フィードバック。",
       "tags": [
-        "hit",
-        "player",
-        "damage"
+        "ヒット",
+        "プレイヤー",
+        "ダメージ"
       ],
       "thumbnail": "thumbnails/fx-hit-player.jpg"
     },
     {
       "id": "fx-skill",
-      "name": "Skill",
+      "name": "スキル",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/03_skill.png",
-      "description": "Cast effect particles emitted when a player skill is activated.",
+      "description": "プレイヤースキル発動時に出る詠唱エフェクト。",
       "tags": [
-        "skill",
-        "cast",
-        "magic"
+        "スキル",
+        "詠唱",
+        "魔法"
       ],
       "thumbnail": "thumbnails/fx-skill.jpg"
     },
     {
       "id": "fx-parry-ring",
-      "name": "Parry Ring",
+      "name": "パリィリング",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/04_parry_ring.png",
-      "description": "Expanding ring effect shown on a successful parry.",
+      "description": "パリィ成功時に表示される拡大リングエフェクト。",
       "tags": [
-        "parry",
-        "guard",
-        "ring"
+        "パリィ",
+        "ガード",
+        "リング"
       ],
       "thumbnail": "thumbnails/fx-parry-ring.jpg"
     },
     {
       "id": "fx-guard",
-      "name": "Guard",
+      "name": "ガード",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/05_guard.png",
-      "description": "Shield-block impact particles while guarding.",
+      "description": "ガード中の盾ブロック衝撃パーティクル。",
       "tags": [
-        "guard",
-        "block",
-        "shield"
+        "ガード",
+        "ブロック",
+        "盾"
       ],
       "thumbnail": "thumbnails/fx-guard.jpg"
     },
     {
       "id": "fx-landing-ring",
-      "name": "Landing Ring",
+      "name": "着地リング",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/06_landing_ring.png",
-      "description": "Ground ring effect played when the player lands from a jump or dash.",
+      "description": "ジャンプやダッシュから着地した時に出る地面リング。",
       "tags": [
-        "landing",
-        "movement",
-        "ring"
+        "着地",
+        "移動",
+        "リング"
       ],
       "thumbnail": "thumbnails/fx-landing-ring.jpg"
     },
     {
       "id": "fx-debris",
-      "name": "Debris",
+      "name": "破片",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/07_debris.png",
-      "description": "Debris chunks spawned when breakable objects are destroyed.",
+      "description": "破壊可能オブジェクトが壊れた時に出る破片チャンク。",
       "tags": [
-        "debris",
-        "destruction",
-        "physics"
+        "破片",
+        "破壊",
+        "物理"
       ],
       "thumbnail": "thumbnails/fx-debris.jpg"
     },
     {
       "id": "fx-breath",
-      "name": "Breath",
+      "name": "ブレス炎",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/08_breath.png",
-      "description": "Flame particles used by the dragon's breath attack.",
+      "description": "ドラゴンのブレス攻撃で使われる炎パーティクル。",
       "tags": [
-        "dragon",
-        "breath",
-        "fire",
-        "boss"
+        "ドラゴン",
+        "ブレス",
+        "炎",
+        "ボス"
       ],
       "thumbnail": "thumbnails/fx-breath.jpg"
     },
     {
       "id": "fx-dust",
-      "name": "Dust",
+      "name": "砂埃",
       "category": "particles",
       "type": "image",
       "path": "captures/particles/09_dust.png",
-      "description": "Ambient dust motes kicked up around the player while moving.",
+      "description": "移動中のプレイヤー周辺に舞う環境砂埃。",
       "tags": [
-        "dust",
-        "ambient",
-        "movement"
+        "砂埃",
+        "環境",
+        "移動"
       ],
       "thumbnail": "thumbnails/fx-dust.jpg"
     },
     {
       "id": "scene-title",
-      "name": "Title Screen",
+      "name": "タイトル画面",
       "category": "scenes",
       "type": "image",
       "path": "captures/screens/01_title.png",
-      "description": "Main title screen with the animated clock menu.",
+      "description": "アニメーション時計メニュー付きのメインタイトル画面。",
       "tags": [
-        "ui",
-        "title",
-        "menu"
+        "UI",
+        "タイトル",
+        "メニュー"
       ],
       "thumbnail": "thumbnails/scene-title.jpg"
     },
     {
       "id": "scene-battle",
-      "name": "Battle HUD",
+      "name": "バトルHUD",
       "category": "scenes",
       "type": "image",
       "path": "captures/screens/02_battle.png",
-      "description": "In-game battle view with the full HUD: HP bars, skill icons, combo counter and objective indicator.",
+      "description": "HPバー・スキルアイコン・コンボカウンター・目標表示を含むゲーム内HUD。",
       "tags": [
-        "ui",
-        "hud",
-        "battle",
-        "gameplay"
+        "UI",
+        "HUD",
+        "バトル",
+        "ゲームプレイ"
       ],
       "thumbnail": "thumbnails/scene-battle.jpg"
     },
     {
       "id": "scene-pause",
-      "name": "Pause Menu",
+      "name": "ポーズメニュー",
       "category": "scenes",
       "type": "image",
       "path": "captures/screens/03_pause.png",
-      "description": "Pause menu overlay with blurred game background.",
+      "description": "背景ぼかし付きのポーズメニューオーバーレイ。",
       "tags": [
-        "ui",
-        "pause",
-        "menu"
+        "UI",
+        "ポーズ",
+        "メニュー"
       ],
       "thumbnail": "thumbnails/scene-pause.jpg"
     },
     {
       "id": "scene-settings",
-      "name": "Settings Panel",
+      "name": "設定パネル",
       "category": "scenes",
       "type": "image",
       "path": "captures/screens/04_settings.png",
-      "description": "In-game settings panel (video, audio and gameplay options).",
+      "description": "ゲーム内設定パネル（映像・音声・ゲームプレイ項目）。",
       "tags": [
-        "ui",
-        "settings",
-        "menu"
+        "UI",
+        "設定",
+        "メニュー"
       ],
       "thumbnail": "thumbnails/scene-settings.jpg"
     },
     {
       "id": "skill-a",
-      "name": "Skill A — Homing Ice Swords",
+      "name": "スキルA：追尾する氷の剣",
       "category": "player-skills",
       "type": "video",
       "path": "captures/skill_a.mp4",
       "thumbnail": "thumbnails/skill-a.jpg",
-      "description": "Player Skill A: homing ice swords. Auto-captured frame sequence encoded to H.264/MP4 on a black background.",
+      "description": "プレイヤースキルA：追尾する氷の剣。黒背景で自動連写しH.264/MP4化。",
       "tags": [
-        "skill",
-        "skill-a",
-        "homing",
-        "swords"
+        "スキル",
+        "スキルA",
+        "追尾",
+        "剣"
       ]
     },
     {
       "id": "skill-b",
-      "name": "Skill B — Ice Wave Volley",
+      "name": "スキルB：氷の波動",
       "category": "player-skills",
       "type": "video",
       "path": "captures/skill_b.mp4",
       "thumbnail": "thumbnails/skill-b.jpg",
-      "description": "Player Skill B: ice wave volley. Auto-captured frame sequence encoded to H.264/MP4 on a black background.",
+      "description": "プレイヤースキルB：氷の波動。黒背景で自動連写しH.264/MP4化。",
       "tags": [
-        "skill",
-        "skill-b",
-        "ice-wave"
+        "スキル",
+        "スキルB",
+        "氷",
+        "波動"
       ]
     },
     {
       "id": "logo",
-      "name": "Game Logo",
+      "name": "ゲームロゴ",
       "category": "other",
       "type": "image",
       "path": "assets/logo.png",
-      "description": "COLD COLOSSEUM logo artwork.",
+      "description": "COLD COLOSSEUM のロゴアートワーク。",
       "tags": [
-        "logo",
-        "branding"
+        "ロゴ",
+        "ブランド"
       ],
       "thumbnail": "thumbnails/logo.jpg"
     },
     {
       "id": "sword-effect",
-      "name": "Sword Effect Texture",
+      "name": "剣エフェクトテクスチャ",
       "category": "other",
       "type": "image",
       "path": "assets/swordEffect.png",
-      "description": "Slash/trail effect texture used by the melee attack VFX.",
+      "description": "近接攻撃VFXで使う斬撃・軌跡エフェクトテクスチャ。",
       "tags": [
-        "vfx",
-        "texture",
-        "melee"
+        "VFX",
+        "テクスチャ",
+        "近接"
       ],
       "thumbnail": "thumbnails/sword-effect.jpg"
     },
     {
       "id": "hud-character-hp",
-      "name": "Character HP Bar",
+      "name": "キャラクターHPバー",
       "category": "other",
       "type": "image",
       "path": "assets/hud/Character_HP.png",
       "thumbnail": "thumbnails/hud-character-hp.jpg",
-      "description": "HUD texture: player HP bar fill.",
+      "description": "HUDテクスチャ：プレイヤーHPバーの塗り部分。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "hud-dragon-hp-bar",
-      "name": "Dragon HP Bar",
+      "name": "ドラゴンHPバー",
       "category": "other",
       "type": "image",
       "path": "assets/hud/DRAGON_HP_BAR.png",
       "thumbnail": "thumbnails/hud-dragon-hp-bar.jpg",
-      "description": "HUD texture: dragon boss HP bar fill.",
+      "description": "HUDテクスチャ：ドラゴンボスHPバーの塗り部分。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "hud-dragon-hp-border",
-      "name": "Dragon HP Bar Border",
+      "name": "ドラゴンHPバー枠",
       "category": "other",
       "type": "image",
       "path": "assets/hud/DRAGON_HP_BAR_BOADER.png",
       "thumbnail": "thumbnails/hud-dragon-hp-border.jpg",
-      "description": "HUD texture: dragon HP bar frame/border.",
+      "description": "HUDテクスチャ：ドラゴンHPバーの枠・ボーダー。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "hud-hand",
-      "name": "Hand Icon",
+      "name": "手アイコン",
       "category": "other",
       "type": "image",
       "path": "assets/hud/HAND.png",
       "thumbnail": "thumbnails/hud-hand.jpg",
-      "description": "HUD texture: hand/interaction icon.",
+      "description": "HUDテクスチャ：手・インタラクションアイコン。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "hud-hp-bar",
-      "name": "HP Bar",
+      "name": "HPバー",
       "category": "other",
       "type": "image",
       "path": "assets/hud/HP_BAR.png",
       "thumbnail": "thumbnails/hud-hp-bar.jpg",
-      "description": "HUD texture: HP bar fill.",
+      "description": "HUDテクスチャ：HPバーの塗り部分。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "hud-hp-border",
-      "name": "HP Bar Border",
+      "name": "HPバー枠",
       "category": "other",
       "type": "image",
       "path": "assets/hud/HP_BAR_BOADER.png",
       "thumbnail": "thumbnails/hud-hp-border.jpg",
-      "description": "HUD texture: HP bar frame/border.",
+      "description": "HUDテクスチャ：HPバーの枠・ボーダー。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "pause-menu-art",
-      "name": "Pause Menu Art",
+      "name": "ポーズメニューアート",
       "category": "other",
       "type": "image",
       "path": "assets/pause/menu.png",
       "thumbnail": "thumbnails/pause-menu-art.jpg",
-      "description": "Title/menu artwork used by the pause screen.",
+      "description": "ポーズ画面で使うタイトル／メニューアートワーク。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "pause-esc-back",
-      "name": "Pause Back Button",
+      "name": "ポーズ戻るボタン",
       "category": "other",
       "type": "image",
       "path": "assets/pause/esc_back.png",
       "thumbnail": "thumbnails/pause-esc-back.jpg",
-      "description": "UI texture: back/escape button for menus.",
+      "description": "UIテクスチャ：メニュー用の戻る／Escボタン。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "pause-select-game",
-      "name": "Pause Resume Button",
+      "name": "ポーズ再開ボタン",
       "category": "other",
       "type": "image",
       "path": "assets/pause/select_game.png",
       "thumbnail": "thumbnails/pause-select-game.jpg",
-      "description": "UI texture: resume/game-select menu button.",
+      "description": "UIテクスチャ：再開／ゲーム選択メニューボタン。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "pause-select-quit",
-      "name": "Pause Quit Button",
+      "name": "ポーズ終了ボタン",
       "category": "other",
       "type": "image",
       "path": "assets/pause/select_quit.png",
       "thumbnail": "thumbnails/pause-select-quit.jpg",
-      "description": "UI texture: quit menu button.",
+      "description": "UIテクスチャ：終了メニューボタン。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     },
     {
       "id": "pause-select-setting",
-      "name": "Pause Settings Button",
+      "name": "ポーズ設定ボタン",
       "category": "other",
       "type": "image",
       "path": "assets/pause/select_setting.png",
       "thumbnail": "thumbnails/pause-select-setting.jpg",
-      "description": "UI texture: settings menu button.",
+      "description": "UIテクスチャ：設定メニューボタン。",
       "tags": [
-        "ui",
-        "texture"
+        "UI",
+        "テクスチャ"
       ]
     }
   ]

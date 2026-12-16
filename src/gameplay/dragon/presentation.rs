@@ -1,7 +1,8 @@
-use super::attack::DragonLunge;
-use super::{DragonActCues, DragonBehavior, DragonBehaviorState};
+use super::attack::{DragonLunge, dragon_head_position, probe_ground_y};
+use super::{DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
+use avian3d::prelude::{Position, SpatialQuery};
 use bevy::prelude::*;
 use rand::Rng;
 
@@ -125,6 +126,111 @@ pub fn update_dragon_idle_roars(
             .roar_timer
             .set_duration(std::time::Duration::from_secs_f32(rng.gen_range(7.0..14.0)));
         ambience.roar_timer.reset();
+    }
+}
+
+/// 頭が地面から最低でもこの高さ[m]を保つための余白。
+/// 頭ボーンは頭蓋骨のほぼ中心にあるため、顎・牙・トサカ等の
+/// メッシュがボーンより下に張り出す分を見込んで大きめに取る。
+const HEAD_GROUND_MARGIN: f32 = 0.8;
+/// 1フレームで持ち上げる量の上限[m]（異常時の吹き飛び防止）。
+const HEAD_LIFT_MAX: f32 = 4.0;
+
+/// `update_dragon_head_clearance_probe` が算出した持ち上げ量。
+/// SpatialQuery（Position の読み取り）と Transform/Position の
+/// 書き込みを同じシステムに入れると B0001 になるため、
+/// 計測と適用を2システムに分けてこのコンポーネントで受け渡す。
+#[derive(Component, Default)]
+pub struct DragonHeadLift(pub f32);
+
+/// ドラゴンの頭ボーン直下の地面を計測し、頭が地面+余白を
+/// 下回る分の持ち上げ量を `DragonHeadLift` に書き込む。
+///
+/// 地上技（噛みつき/尻尾払い/突進）ではドラゴン原点が地面すれすれ
+/// （`dragon_feet_offset` ≈ 0.05m）まで降りるため、ボーンアニメの
+/// 首・頭の前傾が大きいと頭メッシュが地面の下へ潜り込んでしまう。
+/// 頭のワールド座標の真下へレイを飛ばして地面高を取り、
+/// 不足分を `apply_dragon_head_lift` へ渡す。
+pub fn update_dragon_head_clearance_probe(
+    pause_menu: Res<PauseMenuState>,
+    spatial_query: SpatialQuery,
+    // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
+    anchors: Query<Entity, Or<(With<Dragon>, With<Player>)>>,
+    children_query: Query<&Children>,
+    named_query: Query<(&Name, &GlobalTransform)>,
+    mut dragon_query: Query<
+        (Entity, Option<&mut DragonHeadLift>),
+        (With<Dragon>, Without<DragonSpawnIntro>),
+    >,
+    origin_query: Query<&GlobalTransform>,
+    mut commands: Commands,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    let excluded: Vec<Entity> = anchors.iter().collect();
+
+
+    for (entity, lift) in dragon_query.iter_mut() {
+        // 頭ボーンのワールド座標。ボーン未展開の間はスキップ。
+        let Some(head) = dragon_head_position(entity, &children_query, &named_query) else {
+            continue;
+        };
+        // ドラゴンのヒットボックス等の子コライダーも除外対象に加える
+        // （自分の胴体を「地面」と誤認しないため）。
+        let mut excluded = excluded.clone();
+        if let Ok(children) = children_query.get(entity) {
+            let mut stack: Vec<Entity> = children.iter().collect();
+            while let Some(child) = stack.pop() {
+                excluded.push(child);
+                if let Ok(grandchildren) = children_query.get(child) {
+                    stack.extend(grandchildren.iter());
+                }
+            }
+        }
+        // 頭の真下の地面を探す。
+        let Some(ground_y) =
+            probe_ground_y(&spatial_query, &excluded, head.x, head.z, head.y)
+        else {
+            continue;
+        };
+        let deficit = ((ground_y + HEAD_GROUND_MARGIN) - head.y).max(0.0);
+        let lift_amount = deficit.min(HEAD_LIFT_MAX);
+        if lift_amount > 0.0 {
+            debug!(
+                "[DragonHeadClearance] lift={lift_amount:.2} head={head:?} origin={:?} ground_y={ground_y:.2}",
+                origin_query.get(entity).map(|g| g.translation()).unwrap_or(Vec3::ZERO)
+            );
+        }
+        match lift {
+            Some(mut lift) => lift.0 = lift_amount,
+            None => {
+                commands.entity(entity).insert(DragonHeadLift(lift_amount));
+            }
+        }
+    }
+}
+
+/// `DragonHeadLift` の量だけドラゴンを持ち上げる。
+/// 移動・飛行システムの後に実行すること（毎フレーム再計測される）。
+pub fn apply_dragon_head_lift(
+    pause_menu: Res<PauseMenuState>,
+    mut dragon_query: Query<
+        (&DragonHeadLift, &mut Transform, &mut Position),
+        (With<Dragon>, Without<DragonSpawnIntro>),
+    >,
+) {
+    if pause_menu.open {
+        return;
+    }
+    for (lift, mut transform, mut position) in dragon_query.iter_mut() {
+        if lift.0 <= 0.0 {
+            continue;
+        }
+        let new_y = transform.translation.y + lift.0;
+        transform.translation.y = new_y;
+        position.0.y = new_y;
     }
 }
 

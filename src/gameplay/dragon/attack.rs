@@ -380,9 +380,9 @@ pub fn spawn_dragon_attacks(
 }
 
 /// ドラゴンの頭ボーン（`head` / `head.*`）のワールド座標を返す。
-/// ブレスの発射位置に使う。ボーンが見つからなければ None
-/// （呼び出し側でフォールバック高さを使う）。
-fn dragon_head_position(
+/// ブレスの発射位置・頭の地中めり込み補正に使う。
+/// ボーンが見つからなければ None（呼び出し側でフォールバックする）。
+pub(crate) fn dragon_head_position(
     dragon: Entity,
     children_query: &Query<&Children>,
     named_transform_query: &Query<(&Name, &GlobalTransform)>,
@@ -433,7 +433,7 @@ fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
 /// `from_y` の `GROUND_PROBE_UP` 上から `GROUND_PROBE_DISTANCE` まで探し、
 /// 上向きの面（`MIN_GROUND_NORMAL_Y` 以上）だけを地面とみなす。
 /// 地面が見つからない場合は None（呼び出し側は元のYを維持する）。
-fn probe_ground_y(
+pub(crate) fn probe_ground_y(
     spatial_query: &SpatialQuery,
     excluded: &[Entity],
     x: f32,
