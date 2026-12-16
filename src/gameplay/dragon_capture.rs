@@ -16,6 +16,7 @@ use avian3d::prelude::{LinearVelocity, Position};
 use bevy::prelude::*;
 use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 
+use super::camera::TpsCamera;
 use super::combat_selftest::DragonArenaTest;
 use super::dragon::attack::dragon_feet_offset;
 use super::dragon::{
@@ -140,7 +141,12 @@ impl Plugin for DragonCapturePlugin {
             .add_systems(Update, dragon_capture_trigger)
             .add_systems(
                 Update,
-                dragon_capture_director.run_if(in_state(crate::AppState::InGame)),
+                // TPSカメラ・画面シェイクの後に走らせ、撮影用カメラ
+                // オーバーライドが上書きされないようにする。
+                dragon_capture_director
+                    .run_if(in_state(crate::AppState::InGame))
+                    .after(super::camera::camera_orbit_and_follow)
+                    .after(super::camera::apply_screen_shake),
             );
     }
 }
@@ -260,6 +266,12 @@ fn dragon_capture_director(
         Entity,
         Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
     >,
+    // シネマティック撮影用にカメラを直接制御する
+    // （TPSカメラはプレイヤー基準でドラゴンが画角から溢れるため）。
+    mut camera_query: Query<
+        &mut Transform,
+        (With<TpsCamera>, Without<Player>, Without<Dragon>),
+    >,
     // パーティクル/連写で邪魔になるHUDルート。
     mut hud_roots: Query<
         &mut Visibility,
@@ -311,6 +323,13 @@ fn dragon_capture_director(
 
         // --- プレイヤー配置 ---
         DragonCapturePhase::Setup { act } => {
+            if let Ok((dragon_transform, _, _)) = dragon_query.single() {
+                frame_dragon_camera(
+                    &mut camera_query,
+                    dragon_transform,
+                    ACT_SHOTS[act].distance,
+                );
+            }
             if director.frames == 1 {
                 let distance = ACT_SHOTS[act].distance;
                 place_player_for_act(
@@ -334,7 +353,9 @@ fn dragon_capture_director(
         // --- 技の連写 ---
         DragonCapturePhase::Action { act } => {
             let shot = &ACT_SHOTS[act];
-            let Ok((_, mut behavior, mut cues)) = dragon_query.single_mut() else {
+            let Ok((dragon_transform, mut behavior, mut cues)) =
+                dragon_query.single_mut()
+            else {
                 // ドラゴンが消えた（死亡など）→ 中断して完了扱い。
                 director.phase = DragonCapturePhase::Done;
                 director.finished = true;
@@ -343,6 +364,10 @@ fn dragon_capture_director(
                 warn!("[DragonCapture] dragon lost during capture; aborting");
                 return;
             };
+
+            // ドラゴン全体が収まるシネマティックカメラに毎フレーム合わせる
+            // （Swoop の飛行や Charge の移動に追従する）。
+            frame_dragon_camera(&mut camera_query, dragon_transform, shot.distance);
 
             // 最初のフレームでテレグラフを強制開始する。
             if director.frames == 1 {
@@ -415,6 +440,29 @@ fn dragon_capture_director(
 
 /// ドラゴンを指定した技のテレグラフ状態へ強制遷移させる。
 /// `update_dragon_behavior` の Idle→Telegraph 遷移と同じ初期化を行う。
+/// ドラゴン全体が収まるシネマティックカメラに毎フレーム合わせる。
+/// TPSカメラはプレイヤーの後ろ数mにあり、ドラゴンの背丈・翼幅が
+/// 画角（縦FOV 45°）から溢れてしまうため、撮影中はカメラを
+/// ドラゴン正面（+Z側・やや俯瞰）へ引いて `look_at` で追従させる。
+fn frame_dragon_camera(
+    camera_query: &mut Query<
+        &mut Transform,
+        (With<TpsCamera>, Without<Player>, Without<Dragon>),
+    >,
+    dragon_transform: &Transform,
+    shot_distance: f32,
+) {
+    let Ok(mut camera_transform) = camera_query.single_mut() else {
+        return;
+    };
+    let dragon_pos = dragon_transform.translation;
+    // プレイヤー配置距離 + 余白で引き、最低16m確保して全身が入る画角にする。
+    let cam_distance = (shot_distance + 12.0).max(16.0);
+    camera_transform.translation = dragon_pos + Vec3::new(0.0, 6.0, cam_distance);
+    // ドラゴン原点は足元付近。胴体中央あたりを注視点にする。
+    camera_transform.look_at(dragon_pos + Vec3::Y * 4.5, Vec3::Y);
+}
+
 fn force_telegraph(
     behavior: &mut DragonBehavior,
     cues: &mut DragonActCues,

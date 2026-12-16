@@ -64,7 +64,7 @@ fn despawn_camera(mut commands: Commands, cameras: Query<Entity, With<TpsCamera>
 // 画面シェイク
 // ---------------------------------------------------------------------------
 
-fn apply_screen_shake(
+pub(super) fn apply_screen_shake(
     time: Res<Time>,
     mut shake: ResMut<ScreenShake>,
     mut cameras: Query<&mut Transform, With<TpsCamera>>,
@@ -198,7 +198,7 @@ fn camera_orbit_and_follow(
 }
 */
 
-fn camera_orbit_and_follow(
+pub(super) fn camera_orbit_and_follow(
     time: Res<Time>,
     mut mouse_motion_events: MessageReader<MouseMotion>,
     player_query: Query<(&Transform, Entity), (With<Player>, Without<TpsCamera>)>,
