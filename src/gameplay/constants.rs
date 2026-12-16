@@ -115,3 +115,23 @@ pub const SWORD_EFFECT_TEXTURE: &str = "swordEffect.png";
 pub const SKILL_CRYSTAL_GLTF: &str = "3d/crystal/crystal.glb";
 pub const UI_FONT: &str = "fonts/Orbitron-VariableFont_wght.ttf";
 pub const JP_FONT: &str = "fonts/NotoSansJP-VariableFont_wght.ttf";
+
+// --- UI / FX アセット（差し替え可能） ---
+/// クエストログのパネル背景。
+pub const QUEST_PANEL_TEXTURE: &str = "ui/quest_panel.png";
+/// タイトルメニュー：選択中ボタンのプレート。
+pub const MENU_BTN_SELECTED_TEXTURE: &str = "ui/menu_btn_selected.png";
+/// タイトルメニュー：選択アンダーライン（装飾バー）。
+pub const MENU_SELECT_BAR_TEXTURE: &str = "ui/menu_select_bar.png";
+/// パーティクル：ソフト円。
+pub const FX_SOFT_TEXTURE: &str = "fx/soft.png";
+/// パーティクル：速度方向の火花ストリーク。
+pub const FX_SPARK_TEXTURE: &str = "fx/spark.png";
+/// パーティクル：煙・砂埃。
+pub const FX_SMOKE_TEXTURE: &str = "fx/smoke.png";
+/// パーティクル：炎。
+pub const FX_FLAME_TEXTURE: &str = "fx/flame.png";
+/// パーティクル：衝撃リング。
+pub const FX_RING_TEXTURE: &str = "fx/ring.png";
+/// パーティクル：4点星の瞬き（キラキラ）。
+pub const FX_STAR_TEXTURE: &str = "fx/star.png";

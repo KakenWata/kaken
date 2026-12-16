@@ -483,7 +483,9 @@ pub fn damage_detection(
         }
 
         if settings.fx_screen_shake_enabled {
-            crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, 0.035);
+            // パリィ成功は通常ヒットより強い画面の揺れで「防ぎ切った」感を出す。
+            let shake_strength = if is_perfect_parry { 0.09 } else { 0.035 };
+            crate::gameplay::camera::trigger_screen_shake(&mut screen_shake, shake_strength);
         }
 
         // このヒットを消費し、無敵期間後に再適用されないようにする。

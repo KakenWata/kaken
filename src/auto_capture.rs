@@ -32,7 +32,9 @@ const SETTLE_FRAMES: u32 = 45;
 /// タイトル画面は動画/UIの初期化が遅いので長めに待つ。
 const TITLE_SETTLE_FRAMES: u32 = 120;
 /// パーティクル発生から撮影までの安定化フレーム数。
-const PARTICLE_SETTLE_FRAMES: u32 = 30;
+/// 短命なヒット系エフェクト（最大 ~0.6s）を撮り逃さないよう
+/// 旧来の30フレームより早めに切る。
+const PARTICLE_SETTLE_FRAMES: u32 = 20;
 /// スキル発動直後はエフェクトが未描画なので数フレーム待ってから連写する。
 const SKILL_WINDUP_FRAMES: u32 = 8;
 /// スキル連写のフレーム数（60fps想定で約2秒）。
