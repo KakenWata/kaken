@@ -51,6 +51,22 @@ pub struct PauseMenuState {
     pub open: bool,
 }
 
+/// キャプチャシーケンス中にプレイヤー操作（カメラ・移動・攻撃・ガード）を
+/// 無効化するロック。auto_capture / dragon_capture がアクティブな間だけ
+/// 各プラグインの同期システムがフラグを立てる。スキル発動など
+/// 注入されたキー入力は ButtonInput 経由なので影響を受けない。
+#[derive(Resource, Default)]
+pub struct CaptureInputLock {
+    pub auto_capture: bool,
+    pub dragon_capture: bool,
+}
+
+impl CaptureInputLock {
+    pub fn is_locked(&self) -> bool {
+        self.auto_capture || self.dragon_capture
+    }
+}
+
 /// ポーズ時のブラー背景に使うスクリーンショットテクスチャ。
 #[derive(Resource, Default)]
 pub struct PauseBlurState {

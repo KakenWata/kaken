@@ -55,6 +55,7 @@ pub(in crate::gameplay) fn player_move(
     settings: Res<GameSettings>,
     difficulty: Res<Difficulty>,
     pause_menu: Res<PauseMenuState>,
+    capture_lock: Res<crate::gameplay::CaptureInputLock>,
     walking_bob_test: Option<Res<WalkingBobTest>>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
@@ -97,15 +98,23 @@ pub(in crate::gameplay) fn player_move(
         let test_input = walking_bob_test
             .as_deref()
             .and_then(WalkingBobTest::movement_input);
-        let input = PlayerNetworkInput {
-            forward: keys.pressed(bindings.forward) || test_input.is_some_and(|input| input.0),
-            backward: keys.pressed(bindings.backward) || test_input.is_some_and(|input| input.1),
-            left: keys.pressed(bindings.left) || test_input.is_some_and(|input| input.2),
-            right: keys.pressed(bindings.right) || test_input.is_some_and(|input| input.3),
-            dash: keys.pressed(bindings.dash),
-            jump: keys.just_pressed(bindings.jump),
-            look_yaw_delta: 0.0,
-            look_pitch_delta: 0.0,
+        // キャプチャ中はユーザー入力を無視し、物理だけを回す
+        // （自動化されたテレポート配置などの制御を優先する）。
+        let input = if capture_lock.is_locked() {
+            PlayerNetworkInput::default()
+        } else {
+            PlayerNetworkInput {
+                forward: keys.pressed(bindings.forward)
+                    || test_input.is_some_and(|input| input.0),
+                backward: keys.pressed(bindings.backward)
+                    || test_input.is_some_and(|input| input.1),
+                left: keys.pressed(bindings.left) || test_input.is_some_and(|input| input.2),
+                right: keys.pressed(bindings.right) || test_input.is_some_and(|input| input.3),
+                dash: keys.pressed(bindings.dash),
+                jump: keys.just_pressed(bindings.jump),
+                look_yaw_delta: 0.0,
+                look_pitch_delta: 0.0,
+            }
         };
 
         let half_height = collider_info

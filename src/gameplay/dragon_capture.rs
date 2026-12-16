@@ -154,6 +154,8 @@ impl Plugin for DragonCapturePlugin {
                 dragon_capture_environment
                     .run_if(in_state(crate::AppState::InGame)),
             )
+            // キャプチャ中はプレイヤー操作をロックする（毎フレーム同期）。
+            .add_systems(Update, sync_dragon_capture_input_lock)
             .init_resource::<DragonCaptureEnv>();
     }
 }
@@ -167,6 +169,19 @@ fn queue_dragon_screenshot(commands: &mut Commands, act_name: &str, index: u32) 
     commands
         .spawn(Screenshot::primary_window())
         .observe(save_to_disk(path));
+}
+
+/// キャプチャの進行状態に合わせて `CaptureInputLock.dragon_capture` を同期する。
+/// Idle/Done 以外のフェーズ中はプレイヤーのカメラ・移動・攻撃入力を止め、
+/// 自動化された制御（テレポート配置＋シネマティックカメラ）だけが効く。
+fn sync_dragon_capture_input_lock(
+    director: Res<DragonCaptureDirector>,
+    mut lock: ResMut<super::CaptureInputLock>,
+) {
+    lock.dragon_capture = !matches!(
+        director.phase,
+        DragonCapturePhase::Idle | DragonCapturePhase::Done
+    );
 }
 
 /// `3` キーで開始、`4` キーでキャンセル/リセット。

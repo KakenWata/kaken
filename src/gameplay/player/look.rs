@@ -8,10 +8,11 @@ use crate::menu::settings::GameSettings;
 pub(in crate::gameplay) fn player_look(
     mut mouse_motion_events: MessageReader<MouseMotion>,
     pause_menu: Res<PauseMenuState>,
+    capture_lock: Res<crate::gameplay::CaptureInputLock>,
     settings: Res<GameSettings>,
     mut player_query: Query<&mut LookAngles, With<LocalPlayer>>,
 ) {
-    if pause_menu.open {
+    if pause_menu.open || capture_lock.is_locked() {
         return;
     }
 

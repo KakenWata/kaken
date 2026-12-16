@@ -161,7 +161,9 @@ impl Plugin for AutoCapturePlugin {
             .add_systems(
                 PreUpdate,
                 inject_skill_input.after(bevy::input::InputSystems),
-            );
+            )
+            // キャプチャ中はプレイヤー操作をロックする（毎フレーム同期）。
+            .add_systems(Update, sync_capture_input_lock);
     }
 }
 
@@ -187,6 +189,19 @@ fn particle_kinds() -> &'static [(&'static str, FxKind)] {
         ("breath", FxKind::Breath),
         ("dust", FxKind::Dust),
     ]
+}
+
+/// キャプチャの進行状態に合わせて `CaptureInputLock.auto_capture` を同期する。
+/// Idle/Done 以外のフェーズ中はプレイヤーのカメラ・移動・攻撃入力を止め、
+/// 自動化された制御だけが効くようにする。
+fn sync_capture_input_lock(
+    director: Res<CaptureDirector>,
+    mut lock: ResMut<crate::gameplay::CaptureInputLock>,
+) {
+    lock.auto_capture = !matches!(
+        director.phase,
+        CapturePhase::Idle | CapturePhase::Done
+    );
 }
 
 /// `1` キーで開始、`2` キーでキャンセル/リセット。

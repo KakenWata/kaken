@@ -398,6 +398,7 @@ pub fn update_homing_swords(
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
+    capture_lock: Res<crate::gameplay::CaptureInputLock>,
     mut query: Query<(Entity, &mut Character), With<crate::gameplay::Player>>,
     mut commands: Commands,
     held_swords: Query<(Entity, &super::weapon::HeldSword)>,
@@ -405,8 +406,8 @@ pub fn handle_normal_attack(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
-    // ポーズメニュー中は攻撃しない（[B3]）。
-    if pause_menu.open {
+    // ポーズメニュー中・キャプチャ中は攻撃しない（[B3]）。
+    if pause_menu.open || capture_lock.is_locked() {
         return;
     }
 
@@ -709,13 +710,15 @@ pub fn handle_guard(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
+    capture_lock: Res<crate::gameplay::CaptureInputLock>,
     mut query: Query<&mut Character, With<crate::gameplay::Player>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
 ) {
     // ガードチャージはゲームワールド時間なので、ポーズメニューで止まる（[B3]）。
-    if pause_menu.open {
+    // キャプチャ中もユーザー入力を無視する。
+    if pause_menu.open || capture_lock.is_locked() {
         return;
     }
 

@@ -203,9 +203,13 @@ pub(super) fn camera_orbit_and_follow(
     mut mouse_motion_events: MessageReader<MouseMotion>,
     player_query: Query<(&Transform, Entity), (With<Player>, Without<TpsCamera>)>,
     settings: Res<GameSettings>,
+    capture_lock: Res<crate::gameplay::CaptureInputLock>,
     mut camera_query: Query<(&mut Transform, &mut TpsCamera), With<Camera3d>>,
     spatial_query: SpatialQuery,
 ) {
+    if capture_lock.is_locked() {
+        return;
+    }
     let Ok((player_transform, player_entity)) = player_query.single() else {
         return;
     };
