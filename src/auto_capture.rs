@@ -15,7 +15,9 @@ use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 
 use crate::AppState;
 use crate::gameplay::character::CombatState;
-use crate::gameplay::{Character, MapSceneRoot, PauseMenuRoot, PauseMenuState, Player};
+use crate::gameplay::{
+    Character, MapSceneRoot, PauseMenuRoot, PauseMenuState, Player, SkyDome,
+};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::menu::hud::hp::HpBarsRoot;
 use crate::menu::hud::objective::ObjectiveIndicatorRoot;
@@ -91,8 +93,9 @@ struct CaptureDirector {
     pending_skill_b_press: bool,
     /// PreUpdate で Esc を押下する予約（ポーズ開閉を本物のトグルに任せる）。
     pending_escape_press: bool,
-    /// スキルBを連写中に既に発動要求したか。
-    skill_b_fired: bool,
+    /// 連写中のスキル周回（0=スキルA / 1=スキルB）。
+    /// 各スキルを別ファイル（skill_a.mp4 / skill_b.mp4）にするため2周する。
+    skill_round: u8,
     /// 押下済みで次フレームに離すキー。
     skill_held: Option<KeyCode>,
     /// スキル押下の試行回数（取りこぼし時のリトライ用）。
@@ -116,7 +119,7 @@ impl Default for CaptureDirector {
             pending_skill_press: false,
             pending_skill_b_press: false,
             pending_escape_press: false,
-            skill_b_fired: false,
+            skill_round: 0,
             skill_held: None,
             skill_press_attempts: 0,
             skill_cast_seen: false,
@@ -141,9 +144,9 @@ impl Plugin for AutoCapturePlugin {
             });
         app.insert_resource(CaptureAutostart(autostart))
             .init_resource::<CaptureDirector>()
-            .init_resource::<CaptureHiddenMap>()
+            .init_resource::<CaptureHiddenEnv>()
             .add_systems(Update, (auto_capture_trigger, capture_director))
-            .add_systems(Update, capture_map_visibility)
+            .add_systems(Update, capture_environment)
             // スキル入力注入は InputSystem の後に行い、
             // just_pressed が同フレームの Update で読めるようにする。
             .add_systems(
@@ -219,7 +222,7 @@ fn auto_capture_trigger(
             director.pending_skill_press = false;
             director.pending_skill_b_press = false;
             director.pending_escape_press = false;
-            director.skill_b_fired = false;
+            director.skill_round = 0;
             director.skill_held = None;
             director.skill_press_attempts = 0;
             director.skill_cast_seen = false;
@@ -240,7 +243,12 @@ fn auto_capture_trigger(
     }
 
     // 出力ディレクトリを先に作る（失敗してもキャプチャ自体は続行）。
-    for dir in ["screens", "particles", "skill_frames"] {
+    for dir in [
+        "screens",
+        "particles",
+        "skill_frames/a",
+        "skill_frames/b",
+    ] {
         let _ = std::fs::create_dir_all(std::path::Path::new(CAPTURE_ROOT).join(dir));
     }
 
@@ -411,8 +419,9 @@ fn capture_director(
         CapturePhase::Particles { index } => {
             let kinds = particle_kinds();
             let Some((name, kind)) = kinds.get(index).copied() else {
-                // 全エフェクト完了 → スキル連写へ。
+                // 全エフェクト完了 → スキルA連写へ。
                 director.phase = CapturePhase::SkillWindup;
+                director.skill_round = 0;
                 director.pending_skill_press = true;
                 director.skill_press_attempts = 1;
                 director.skill_cast_seen = false;
@@ -450,6 +459,8 @@ fn capture_director(
         // キー入力を押し直す（入力取りこぼし・状態ゲートで
         // スキルが発動しない場合の保険）。最大 SKILL_MAX_ATTEMPTS 回。
         CapturePhase::SkillWindup => {
+            // 周回ごとに押すキーを切り替える（0=スキルA / 1=スキルB）。
+            let want_b = director.skill_round == 1;
             let casting = character_query
                 .single()
                 .map(|c| {
@@ -468,20 +479,26 @@ fn capture_director(
             } else if director.frames >= SKILL_RETRY_INTERVAL {
                 if director.skill_press_attempts < SKILL_MAX_ATTEMPTS {
                     director.skill_press_attempts += 1;
-                    director.pending_skill_press = true;
+                    if want_b {
+                        director.pending_skill_b_press = true;
+                    } else {
+                        director.pending_skill_press = true;
+                    }
                     director.frames = 0;
                     debug!(
-                        "[AutoCapture] skill press retry {}",
-                        director.skill_press_attempts
+                        "[AutoCapture] skill press retry {} (round {})",
+                        director.skill_press_attempts, director.skill_round
                     );
                 } else {
                     // リトライ上限：状態をログに残して連写へ進む。
                     if let Ok(c) = character_query.single() {
                         warn!(
-                            "[AutoCapture] skill never started: combat_state={:?} skill_index={:?} cooldown_a={:.2}",
+                            "[AutoCapture] skill never started (round {}): combat_state={:?} skill_index={:?} cooldown_a={:.2} cooldown_b={:.2}",
+                            director.skill_round,
                             c.combat_state,
                             c.skill_condition.skill_index,
                             c.magic_a_cooldown,
+                            c.magic_b_cooldown,
                         );
                     }
                     director.phase = CapturePhase::SkillFrames { index: 0 };
@@ -491,46 +508,51 @@ fn capture_director(
         }
         CapturePhase::SkillFrames { index } => {
             if index >= SKILL_FRAME_COUNT {
-                // HUDを元に戻してから完了。連写フレームを ffmpeg で
-                // skill.mp4 に自動エンコードする（バックグラウンド）。
-                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                    if !(is_pause || is_settings) {
-                        *v = Visibility::Inherited;
+                // この周回のフレームを別名mp4へエンコード（バックグラウンド）。
+                // 連写フレームは skill_frames/{a|b}/ に分けてあるので
+                // 並行エンコードしても衝突しない。
+                if director.skill_round == 0 {
+                    spawn_ffmpeg_encode("a", "skill_a");
+                    // スキルBの連写へ進む（HUDは隠したまま）。
+                    director.skill_round = 1;
+                    director.phase = CapturePhase::SkillWindup;
+                    director.pending_skill_b_press = true;
+                    director.skill_press_attempts = 1;
+                    director.skill_cast_seen = false;
+                } else {
+                    // HUDを元に戻してから完了。
+                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                        if !(is_pause || is_settings) {
+                            *v = Visibility::Inherited;
+                        }
                     }
+                    spawn_ffmpeg_encode("b", "skill_b");
+                    director.phase = CapturePhase::Done;
+                    director.finished = true;
+                    info!("[AutoCapture] sequence finished: {}", CAPTURE_ROOT);
                 }
-                spawn_ffmpeg_encode();
-                director.phase = CapturePhase::Done;
-                director.finished = true;
-                info!("[AutoCapture] sequence finished: {}", CAPTURE_ROOT);
+                director.frames = 0;
                 return;
             }
-            // 詠唱（約1.5秒）＋クールダウン明けごとにスキルAを再発動し、
+            // 詠唱（約1.5〜2秒）＋クールダウン明けごとに同じスキルを再発動し、
             // 連写全体でアクションが途切れないようにする。
-            // 連写の中盤でスキルB（氷の波）を1回挟み、画面の見栄えを変える。
-            // pending_skill_press は inject_skill_input が1フレームで消費する。
+            // pending_skill_press / pending_skill_b_press は
+            // inject_skill_input が1フレームで消費する。
             if let Ok(c) = character_query.single() {
                 let idle = c.combat_state == CombatState::Idle
                     && c.skill_condition.skill_index.is_none();
-                // スキルBは中盤（index>=60）でクールダウンが空いていれば1回だけ。
-                if !director.skill_b_fired
-                    && index >= SKILL_FRAME_COUNT / 2
-                    && idle
-                    && c.magic_b_cooldown <= 0.0
-                {
+                if director.skill_round == 0 {
+                    if idle && c.magic_a_cooldown <= 0.0 {
+                        director.pending_skill_press = true;
+                    }
+                } else if idle && c.magic_b_cooldown <= 0.0 {
                     director.pending_skill_b_press = true;
-                    director.skill_b_fired = true;
-                }
-                // AとBを同フレームに押さないよう、B要求中はAを出さない。
-                if idle
-                    && c.magic_a_cooldown <= 0.0
-                    && !director.pending_skill_b_press
-                {
-                    director.pending_skill_press = true;
                 }
             }
+            let round_dir = if director.skill_round == 0 { "a" } else { "b" };
             queue_screenshot(
                 &mut commands,
-                &format!("skill_frames/frame_{:04}.png", index + 1),
+                &format!("skill_frames/{}/frame_{:04}.png", round_dir, index + 1),
             );
             director.phase = CapturePhase::SkillFrames { index: index + 1 };
         }
@@ -538,11 +560,15 @@ fn capture_director(
 }
 
 /// 連写フレームが全てディスクに書き出されるのを待ってから、
-/// ffmpeg で `captures/skill.mp4` を自動生成する。
+/// ffmpeg で `captures/{output_name}.mp4` を自動生成する。
+/// フレームは `captures/skill_frames/{round}/` に分けてある。
 /// スクリーンショット保存は非同期なので、完了検知はファイル数で行う。
-fn spawn_ffmpeg_encode() {
-    std::thread::spawn(|| {
-        let frames_dir = std::path::Path::new(CAPTURE_ROOT).join("skill_frames");
+fn spawn_ffmpeg_encode(round_dir: &str, output_name: &str) {
+    let frames_dir = format!("captures/skill_frames/{round_dir}");
+    let input_pattern = format!("{frames_dir}/frame_%04d.png");
+    let output_path = format!("captures/{output_name}.mp4");
+    std::thread::spawn(move || {
+        let frames_dir = std::path::Path::new(&frames_dir);
         // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
         for _ in 0..100 {
             let all_saved = (1..=SKILL_FRAME_COUNT).all(|i| {
@@ -556,14 +582,14 @@ fn spawn_ffmpeg_encode() {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
 
-        let output = std::path::Path::new(CAPTURE_ROOT).join("skill.mp4");
+        let output = std::path::Path::new(&output_path);
         let result = std::process::Command::new("ffmpeg")
             .args([
                 "-y",
                 "-framerate",
                 SKILL_VIDEO_FPS,
                 "-i",
-                "captures/skill_frames/frame_%04d.png",
+                &input_pattern,
                 "-c:v",
                 "libx264",
                 "-pix_fmt",
@@ -631,55 +657,108 @@ fn inject_skill_input(
     }
 }
 
-/// パーティクル撮影中にマップ（地形・コロッセオ構造物）を一時的に
-/// 隠すための記録。(entity, 隠す前の Visibility)。
-/// None は Visibility コンポーネント未所持だったもの。
+/// キャプチャ用の環境差し替え記録。
+/// - `map`: `Particles` 中だけ隠すマップ全子孫 (entity, 隠す前の Visibility)
+/// - `sky`: `Particles`/`SkillFrames` 中だけ隠す SkyDome
+/// - `clear_color`: 空を黒にする前の ClearColor
+/// Visibility が None のものは元々コンポーネント未所持。
 #[derive(Resource, Default)]
-struct CaptureHiddenMap(Vec<(Entity, Option<Visibility>)>);
+struct CaptureHiddenEnv {
+    map: Vec<(Entity, Option<Visibility>)>,
+    sky: Vec<(Entity, Option<Visibility>)>,
+    clear_color: Option<ClearColor>,
+}
 
-/// `Particles` フェーズの間だけマップ描画を隠し、抜けたら復元する。
-/// 地形が写り込むとエフェクトが見づらいため、全子孫の Visibility を
-/// Hidden に差し替える（スキン/メッシュを持たないノードも含めて
-/// 記録し、終了時に元の状態へ戻す）。
-fn capture_map_visibility(
+/// `Particles`/`SkillFrames` フェーズの間、スカイドームを隠して
+/// ClearColor を黒にし、パーティクルやスキル演出が見やすい背景にする。
+/// `Particles` 中はさらにマップ（地形・コロッセオ構造物）も隠す。
+/// フェーズを抜けたら全て元の状態へ復元する。
+fn capture_environment(
     mut commands: Commands,
     director: Res<CaptureDirector>,
-    mut hidden: ResMut<CaptureHiddenMap>,
+    mut hidden: ResMut<CaptureHiddenEnv>,
     map_roots: Query<Entity, With<MapSceneRoot>>,
+    sky_roots: Query<Entity, With<SkyDome>>,
     children: Query<&Children>,
     visibilities: Query<&Visibility>,
+    mut clear_color: ResMut<ClearColor>,
 ) {
     let in_particles = matches!(director.phase, CapturePhase::Particles { .. });
-    if in_particles && hidden.0.is_empty() {
+    let want_sky_black =
+        in_particles || matches!(director.phase, CapturePhase::SkillFrames { .. });
+
+    // --- マップ: Particles 中のみ非表示 ---
+    if in_particles && hidden.map.is_empty() {
         let mut stack: Vec<Entity> = map_roots.iter().collect();
         while let Some(entity) = stack.pop() {
             let prior = visibilities.get(entity).ok().map(|v| *v);
-            hidden.0.push((entity, prior));
-            commands.entity(entity).insert(Visibility::Hidden);
+            hidden.map.push((entity, prior));
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                ec.insert(Visibility::Hidden);
+            }
             if let Ok(child_list) = children.get(entity) {
                 for child in child_list.iter() {
                     stack.push(child);
                 }
             }
         }
-        if !hidden.0.is_empty() {
+        if !hidden.map.is_empty() {
             info!(
                 "[AutoCapture] hid {} map entities for particle capture",
-                hidden.0.len()
+                hidden.map.len()
             );
         }
-    } else if !in_particles && !hidden.0.is_empty() {
-        for (entity, prior) in hidden.0.drain(..) {
-            match prior {
-                Some(v) => {
-                    commands.entity(entity).insert(v);
-                }
-                None => {
-                    commands.entity(entity).remove::<Visibility>();
+    } else if !in_particles && !hidden.map.is_empty() {
+        for (entity, prior) in hidden.map.drain(..) {
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                match prior {
+                    Some(v) => {
+                        ec.insert(v);
+                    }
+                    None => {
+                        ec.remove::<Visibility>();
+                    }
                 }
             }
         }
         info!("[AutoCapture] restored map visibility");
+    }
+
+    // --- 空: Particles/SkillFrames 中は黒背景 ---
+    if want_sky_black && hidden.sky.is_empty() {
+        hidden.clear_color = Some(clear_color.clone());
+        *clear_color = ClearColor(Color::BLACK);
+        let mut stack: Vec<Entity> = sky_roots.iter().collect();
+        while let Some(entity) = stack.pop() {
+            let prior = visibilities.get(entity).ok().map(|v| *v);
+            hidden.sky.push((entity, prior));
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                ec.insert(Visibility::Hidden);
+            }
+            if let Ok(child_list) = children.get(entity) {
+                for child in child_list.iter() {
+                    stack.push(child);
+                }
+            }
+        }
+        info!("[AutoCapture] black sky for effect capture");
+    } else if !want_sky_black && (!hidden.sky.is_empty() || hidden.clear_color.is_some()) {
+        for (entity, prior) in hidden.sky.drain(..) {
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                match prior {
+                    Some(v) => {
+                        ec.insert(v);
+                    }
+                    None => {
+                        ec.remove::<Visibility>();
+                    }
+                }
+            }
+        }
+        if let Some(prior) = hidden.clear_color.take() {
+            *clear_color = prior;
+        }
+        info!("[AutoCapture] restored sky and clear color");
     }
 }
 

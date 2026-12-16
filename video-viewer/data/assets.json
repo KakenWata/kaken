@@ -1,21 +1,6 @@
 {
   "assets": [
     {
-      "id": "skill-combo",
-      "name": "Skill Combo (A + B)",
-      "category": "player-skills",
-      "type": "video",
-      "path": "captures/skill.mp4",
-      "thumbnail": "thumbnails/skill.jpg",
-      "description": "Player skill sequence: homing ice swords (Skill A) followed by the ice wave volley (Skill B). Auto-captured frame sequence encoded to H.264/MP4.",
-      "tags": [
-        "skill",
-        "ice",
-        "magic",
-        "combat"
-      ]
-    },
-    {
       "id": "dragon-breath",
       "name": "Dragon - Breath",
       "category": "gameplay",
@@ -276,6 +261,35 @@
         "menu"
       ],
       "thumbnail": "thumbnails/scene-settings.jpg"
+    },
+    {
+      "id": "skill-a",
+      "name": "Skill A — Homing Ice Swords",
+      "category": "player-skills",
+      "type": "video",
+      "path": "captures/skill_a.mp4",
+      "thumbnail": "thumbnails/skill-a.jpg",
+      "description": "Player Skill A: homing ice swords. Auto-captured frame sequence encoded to H.264/MP4 on a black background.",
+      "tags": [
+        "skill",
+        "skill-a",
+        "homing",
+        "swords"
+      ]
+    },
+    {
+      "id": "skill-b",
+      "name": "Skill B — Ice Wave Volley",
+      "category": "player-skills",
+      "type": "video",
+      "path": "captures/skill_b.mp4",
+      "thumbnail": "thumbnails/skill-b.jpg",
+      "description": "Player Skill B: ice wave volley. Auto-captured frame sequence encoded to H.264/MP4 on a black background.",
+      "tags": [
+        "skill",
+        "skill-b",
+        "ice-wave"
+      ]
     },
     {
       "id": "logo",

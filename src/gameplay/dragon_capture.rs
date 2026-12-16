@@ -26,6 +26,7 @@ use super::dragon::{
 use super::scene::PlayerColliderInitialized;
 use super::{
     Character, Dragon, LookAngles, PauseMenuState, Player, PLAYER_COLLIDER_HALF_HEIGHT,
+    SkyDome,
 };
 use crate::AppState;
 use crate::menu::hud::hp::HpBarsRoot;
@@ -147,7 +148,13 @@ impl Plugin for DragonCapturePlugin {
                     .run_if(in_state(crate::AppState::InGame))
                     .after(super::camera::camera_orbit_and_follow)
                     .after(super::camera::apply_screen_shake),
-            );
+            )
+            .add_systems(
+                Update,
+                dragon_capture_environment
+                    .run_if(in_state(crate::AppState::InGame)),
+            )
+            .init_resource::<DragonCaptureEnv>();
     }
 }
 
@@ -231,6 +238,66 @@ fn dragon_capture_trigger(
     );
     director.frames = 0;
     director.phase = DragonCapturePhase::WaitReady;
+}
+
+/// ドラゴンキャプチャ中の空（スカイドーム＋クリアカラー）を黒にする記録。
+#[derive(Resource, Default)]
+struct DragonCaptureEnv {
+    sky: Vec<(Entity, Option<Visibility>)>,
+    clear_color: Option<ClearColor>,
+}
+
+/// キャプチャ進行中（Idle/Done以外）はスカイドームを隠して
+/// ClearColor を黒にし、ドラゴンのシルエットとエフェクトを見やすくする。
+/// 終了・キャンセル時に元へ戻す。
+fn dragon_capture_environment(
+    mut commands: Commands,
+    director: Res<DragonCaptureDirector>,
+    mut hidden: ResMut<DragonCaptureEnv>,
+    sky_roots: Query<Entity, With<SkyDome>>,
+    children: Query<&Children>,
+    visibilities: Query<&Visibility>,
+    mut clear_color: ResMut<ClearColor>,
+) {
+    let capturing = !matches!(
+        director.phase,
+        DragonCapturePhase::Idle | DragonCapturePhase::Done
+    );
+    if capturing && hidden.sky.is_empty() {
+        hidden.clear_color = Some(clear_color.clone());
+        *clear_color = ClearColor(Color::BLACK);
+        let mut stack: Vec<Entity> = sky_roots.iter().collect();
+        while let Some(entity) = stack.pop() {
+            let prior = visibilities.get(entity).ok().map(|v| *v);
+            hidden.sky.push((entity, prior));
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                ec.insert(Visibility::Hidden);
+            }
+            if let Ok(child_list) = children.get(entity) {
+                for child in child_list.iter() {
+                    stack.push(child);
+                }
+            }
+        }
+        info!("[DragonCapture] black sky for capture");
+    } else if !capturing && (!hidden.sky.is_empty() || hidden.clear_color.is_some()) {
+        for (entity, prior) in hidden.sky.drain(..) {
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                match prior {
+                    Some(v) => {
+                        ec.insert(v);
+                    }
+                    None => {
+                        ec.remove::<Visibility>();
+                    }
+                }
+            }
+        }
+        if let Some(prior) = hidden.clear_color.take() {
+            *clear_color = prior;
+        }
+        info!("[DragonCapture] restored sky and clear color");
+    }
 }
 
 /// ドラゴン行動キャプチャの状態機械。
@@ -324,11 +391,7 @@ fn dragon_capture_director(
         // --- プレイヤー配置 ---
         DragonCapturePhase::Setup { act } => {
             if let Ok((dragon_transform, _, _)) = dragon_query.single() {
-                frame_dragon_camera(
-                    &mut camera_query,
-                    dragon_transform,
-                    ACT_SHOTS[act].distance,
-                );
+                frame_dragon_camera(&mut camera_query, dragon_transform);
             }
             if director.frames == 1 {
                 let distance = ACT_SHOTS[act].distance;
@@ -367,7 +430,7 @@ fn dragon_capture_director(
 
             // ドラゴン全体が収まるシネマティックカメラに毎フレーム合わせる
             // （Swoop の飛行や Charge の移動に追従する）。
-            frame_dragon_camera(&mut camera_query, dragon_transform, shot.distance);
+            frame_dragon_camera(&mut camera_query, dragon_transform);
 
             // 最初のフレームでテレグラフを強制開始する。
             if director.frames == 1 {
@@ -446,24 +509,27 @@ fn dragon_capture_director(
 /// ドラゴンの真横（+X側・やや俯瞰）へ引いて `look_at` で追従させる。
 /// 真横にする理由：ドラゴンの攻撃はプレイヤー方向（+Z）へ進むため、
 /// 後方カメラだと体当たり系の技で胴体がカメラに近づき画角から溢れる。
-/// 側面なら攻撃中も距離がほぼ一定に保たれ全身が収まる。
+/// 側面なら攻撃中も距離がほぼ一定に保たれる。
+/// ドラゴンGLB（scale 0.5適用後）は翼幅約28m・全長約34m・高さ約10m
+/// あるため、側面では全長が画面横幅を決める。16:9の水平画角で
+/// 余裕を持って収めるには約36m以上の距離が必要。
 fn frame_dragon_camera(
     camera_query: &mut Query<
         &mut Transform,
         (With<TpsCamera>, Without<Player>, Without<Dragon>),
     >,
     dragon_transform: &Transform,
-    shot_distance: f32,
 ) {
     let Ok(mut camera_transform) = camera_query.single_mut() else {
         return;
     };
     let dragon_pos = dragon_transform.translation;
-    // 十分に引いて全身（翼を広げた姿勢を含む）が入る画角にする。
-    let cam_distance = (shot_distance + 18.0).clamp(24.0, 32.0);
-    camera_transform.translation = dragon_pos + Vec3::new(cam_distance, 7.0, 0.0);
-    // ドラゴン原点は足元〜胴体下部あたり。胴体中央を注視点にする。
-    camera_transform.look_at(dragon_pos + Vec3::Y * 3.5, Vec3::Y);
+    // 全長（約34m）が水平画角に収まる距離。カメラはドラゴンに追従する
+    // ので攻撃で体が動いても距離は常にこの値に保たれる。
+    let cam_distance = 38.0;
+    camera_transform.translation = dragon_pos + Vec3::new(cam_distance, 8.0, 0.0);
+    // ドラゴン原点は足元。胴体中央〜頭部が入るよう少し上を注視点にする。
+    camera_transform.look_at(dragon_pos + Vec3::Y * 5.0, Vec3::Y);
 }
 
 fn force_telegraph(
