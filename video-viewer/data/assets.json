@@ -82,8 +82,8 @@
       "id": "fx-hit-ice",
       "name": "ヒット：氷",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/01_hit_ice.png",
+      "type": "video",
+      "path": "captures/particles/hit_ice.mp4",
       "description": "氷属性の対象へ近接攻撃が当たった時に出る衝撃パーティクル。",
       "tags": [
         "ヒット",
@@ -96,8 +96,8 @@
       "id": "fx-hit-player",
       "name": "ヒット：プレイヤー",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/02_hit_player.png",
+      "type": "video",
+      "path": "captures/particles/hit_player.mp4",
       "description": "プレイヤーがダメージを受けた時に表示される被弾フィードバック。",
       "tags": [
         "ヒット",
@@ -110,8 +110,8 @@
       "id": "fx-skill",
       "name": "スキル",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/03_skill.png",
+      "type": "video",
+      "path": "captures/particles/skill.mp4",
       "description": "プレイヤースキル発動時に出る詠唱エフェクト。",
       "tags": [
         "スキル",
@@ -124,8 +124,8 @@
       "id": "fx-parry-ring",
       "name": "パリィリング",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/04_parry_ring.png",
+      "type": "video",
+      "path": "captures/particles/parry_ring.mp4",
       "description": "パリィ成功時に表示される拡大リングエフェクト。",
       "tags": [
         "パリィ",
@@ -138,8 +138,8 @@
       "id": "fx-guard",
       "name": "ガード",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/05_guard.png",
+      "type": "video",
+      "path": "captures/particles/guard.mp4",
       "description": "ガード中の盾ブロック衝撃パーティクル。",
       "tags": [
         "ガード",
@@ -152,8 +152,8 @@
       "id": "fx-landing-ring",
       "name": "着地リング",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/06_landing_ring.png",
+      "type": "video",
+      "path": "captures/particles/landing_ring.mp4",
       "description": "ジャンプやダッシュから着地した時に出る地面リング。",
       "tags": [
         "着地",
@@ -166,8 +166,8 @@
       "id": "fx-debris",
       "name": "破片",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/07_debris.png",
+      "type": "video",
+      "path": "captures/particles/debris.mp4",
       "description": "破壊可能オブジェクトが壊れた時に出る破片チャンク。",
       "tags": [
         "破片",
@@ -180,8 +180,8 @@
       "id": "fx-breath",
       "name": "ブレス炎",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/08_breath.png",
+      "type": "video",
+      "path": "captures/particles/breath.mp4",
       "description": "ドラゴンのブレス攻撃で使われる炎パーティクル。",
       "tags": [
         "ドラゴン",
@@ -195,8 +195,8 @@
       "id": "fx-dust",
       "name": "砂埃",
       "category": "particles",
-      "type": "image",
-      "path": "captures/particles/09_dust.png",
+      "type": "video",
+      "path": "captures/particles/dust.mp4",
       "description": "移動中のプレイヤー周辺に舞う環境砂埃。",
       "tags": [
         "砂埃",
@@ -204,6 +204,21 @@
         "移動"
       ],
       "thumbnail": "thumbnails/fx-dust.jpg"
+    },
+    {
+      "id": "fx-guide-motes",
+      "name": "誘導モート",
+      "category": "particles",
+      "type": "video",
+      "path": "captures/particles/guide_motes.mp4",
+      "description": "エレベーターへの誘導経路に沿って流れる光の粒と残像。",
+      "tags": [
+        "誘導",
+        "エレベーター",
+        "光",
+        "案内"
+      ],
+      "thumbnail": "thumbnails/fx-guide-motes.jpg"
     },
     {
       "id": "scene-title",

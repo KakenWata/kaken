@@ -54,7 +54,7 @@ pub(super) fn spawn_readme_panel(parent: &mut ChildSpawnerCommands, ui_font: &Ui
                         },
                         BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
                         children![(
-                            Text::new("Close"),
+                            Text::new("閉じる"),
                             f(18.0),
                             TextColor(Color::WHITE),
                         )],

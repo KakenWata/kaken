@@ -8,6 +8,8 @@ use crate::UiFont;
 use crate::gameplay::Player;
 use crate::gameplay::camera::TpsCamera;
 use crate::gameplay::elevator::{ElevatorGuideState, ElevatorPhase, ElevatorState};
+use crate::gameplay::quest::QuestState;
+use crate::menu::hud::quest::current_quest_step;
 
 /// 目的地マーカー（画面内/端にクランプされた矢印）のルート。
 #[derive(Component)]
@@ -26,10 +28,7 @@ const OBJECTIVE_DISTANCE_FONT_SIZE: f32 = 18.0;
 /// 画面端クランプのマージン（ビューポート割合 0.0-1.0）。
 const SCREEN_MARGIN: f32 = 0.08;
 
-pub(crate) fn setup_objective_indicator(
-    mut commands: Commands,
-    ui_font: Res<UiFont>,
-) {
+pub(crate) fn setup_objective_indicator(mut commands: Commands, ui_font: Res<UiFont>) {
     commands
         .spawn((
             ObjectiveIndicatorRoot,
@@ -93,11 +92,35 @@ pub(crate) fn cleanup_objective_indicator(
     }
 }
 
+/// クエスト「ドラゴンのもとへ向かう」ステップのインデックス。
+/// このステップ中はエレベーター→闘技場の順に目的地マーカーを出す。
+const QUEST_TRAVEL_STEP: usize = 2;
+
+/// 現在のクエスト目標のワールド座標を返す。
+/// 「ドラゴンのもとへ向かう」ステップ中は：
+/// * エレベーター未到着 → エレベーター乗り場（start）
+/// * エレベーター到着済み → 闘技場（destination。ドラゴン出現地点の直下）
+/// それ以外のステップでは None（既存の誘導経路ベース表示に任せる）。
+fn quest_objective_target(quest: &QuestState, elevator: &ElevatorState) -> Option<Vec3> {
+    if current_quest_step(quest) != Some(QUEST_TRAVEL_STEP) {
+        return None;
+    }
+    if elevator.phase == Some(ElevatorPhase::Arrived) {
+        // エレベーター到着後は闘技場が目的地。
+        elevator.destination.map(|p| p + Vec3::Y)
+    } else {
+        // まだ乗っていない間はエレベーター乗り場へ誘導する。
+        elevator.start.map(|p| p + Vec3::Y)
+    }
+}
+
 /// 誘導粒子が有効な間（エレベーターが Idle で経路が構築済み）、
+/// またはクエストの「ドラゴンのもとへ向かう」ステップ中は、
 /// 目的地への距離と画面上の方向矢印を更新する。
 pub(crate) fn update_objective_indicator(
     elevator: Res<ElevatorState>,
     guide: Res<ElevatorGuideState>,
+    quest: Res<QuestState>,
     player_query: Query<&Transform, With<Player>>,
     camera_query: Query<(&Camera, &GlobalTransform), With<TpsCamera>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -112,20 +135,20 @@ pub(crate) fn update_objective_indicator(
         (With<ObjectiveDistance>, Without<ObjectiveMarker>),
     >,
 ) {
-    // 誘導経路が構築されている＝モートが流れている状態だけ表示する。
-    // エレベーター移動中・目的地到着・誘導破棄時は path がクリアされる。
-    let active = elevator.phase == Some(ElevatorPhase::Idle)
+    // 誘導経路が構築されている＝モートが流れている状態か、
+    // クエストの目的地ステップ中だけ表示する。
+    // クエスト側のターゲットを優先し、無ければ誘導経路のエレベーターを指す。
+    let guide_active = elevator.phase == Some(ElevatorPhase::Idle)
         && elevator.start.is_some()
         && guide.path.length > 0.0;
+    let quest_target = quest_objective_target(&quest, &elevator);
+    let active = guide_active || quest_target.is_some();
+    let target = quest_target.or_else(|| elevator.start.map(|p| p + Vec3::Y));
     let Ok(player_transform) = player_query.single() else {
         return;
     };
-    let Some(target) = elevator.start.map(|p| p + Vec3::Y) else {
-        return;
-    };
 
-    let Ok((mut marker_text, mut marker_node, mut marker_vis)) = marker_query.single_mut()
-    else {
+    let Ok((mut marker_text, mut marker_node, mut marker_vis)) = marker_query.single_mut() else {
         return;
     };
     let Ok((mut distance_text, mut distance_vis)) = distance_query.single_mut() else {
@@ -141,6 +164,10 @@ pub(crate) fn update_objective_indicator(
         }
         return;
     }
+    // active が true なら target は必ず Some（上の分岐条件より）。
+    let Some(target) = target else {
+        return;
+    };
 
     let player_pos = player_transform.translation;
     let distance = Vec2::new(target.x - player_pos.x, target.z - player_pos.z).length();

@@ -76,6 +76,7 @@ powershell -File video-viewer/build-registry.ps1
 ```
 
 - `captures/` を再帰スキャン（`*_frames/` の生フレーム連番は除外）
+- `captures/particles/` では同名 `.mp4` がある静止画より動画を優先
 - ディレクトリ規約でカテゴリ自動判定：
   `particles/`→particles、`screens/`→scenes、`dragon_*`→gameplay、
   `skill*`→player-skills、それ以外→other

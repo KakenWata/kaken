@@ -1,4 +1,4 @@
-# build-registry.ps1 — リポジトリ内のプレビュー可能なアセットを走査し、
+﻿# build-registry.ps1 — リポジトリ内のプレビュー可能なアセットを走査し、
 # video-viewer/data/assets.json と動画サムネイルを再生成する。
 #
 # 使い方（リポジトリルートから）:
@@ -9,6 +9,7 @@
 #
 # 動作:
 #   - captures/**/*.png|jpg|mp4 を走査（*_frames/ の生フレームは除外）。
+#     captures/particles/ では同名 .mp4 がある静止画は動画側を優先する。
 #   - ディレクトリ規約でカテゴリ自動判定:
 #     captures/particles -> particles、captures/screens -> scenes、
 #     captures/dragon_*.mp4 -> gameplay、captures/skill*.mp4 -> player-skills、
@@ -27,9 +28,14 @@ New-Item -ItemType Directory -Force -Path $thumbDir | Out-Null
 
 # ---- load existing registry ----------------------------------------------
 $existing = @{}
+$existingByPath = @{}
 if (Test-Path $registryPath) {
-    $existing = ((Get-Content $registryPath -Raw | ConvertFrom-Json).assets |
-        ForEach-Object { @{ $_.id = $_ } })
+    foreach ($entry in (Get-Content $registryPath -Raw -Encoding UTF8 | ConvertFrom-Json).assets) {
+        $existing[$entry.id] = $entry
+        if ($entry.path) {
+            $existingByPath[($entry.path -replace '\\', '/')] = $entry
+        }
+    }
 }
 
 # ---- scan captures/ --------------------------------------------------------
@@ -86,10 +92,28 @@ function Pretty-Name([string]$stem) {
 }
 
 $files = Get-ChildItem -Path (Join-Path $root 'captures') -Recurse -File |
-    Where-Object { $_.FullName -notmatch '(_frames|dragon_frames)[\\/]' }
+    Where-Object {
+        $relPath = $_.FullName.Substring($root.Length + 1) -replace '\\', '/'
+        $keep = $true
+        if ($relPath -match '(_frames|dragon_frames)/') {
+            $keep = $false
+        } elseif ($relPath -match '^captures/particles/' -and
+                  $_.Extension -in '.png', '.jpg', '.jpeg', '.gif', '.webp') {
+            # 静止画は 01_hit_ice.png、動画は hit_ice.mp4 のように
+            # 連番プレフィックスだけが違う命名なので、stem から番号を落として対応付ける。
+            $videoStem = $_.BaseName -replace '^\d+_', ''
+            $mp4 = Join-Path $_.DirectoryName ($videoStem + '.mp4')
+            if (Test-Path $mp4) { $keep = $false }
+        }
+        $keep
+    }
 
 foreach ($f in $files) {
     $rel = $f.FullName.Substring($root.Length + 1) -replace '\\', '/'
+    if ($existingByPath.ContainsKey($rel)) {
+        $assets.Add($existingByPath[$rel])
+        continue
+    }
     $ext = $f.Extension.ToLower()
     $type = Get-Type $ext
     if ($type -eq 'file') { continue }
@@ -126,6 +150,8 @@ foreach ($f in $files) {
 # ---- preserve registry entries whose files are outside captures/ -----------
 foreach ($k in $existing.Keys) {
     $e = $existing[$k]
+    $existingRel = if ($e.path) { $e.path -replace '\\', '/' } else { '' }
+    if ($existingRel -match '^captures/') { continue }
     if (-not ($assets | Where-Object { $_.id -eq $k })) {
         $assets.Add($e)
     }

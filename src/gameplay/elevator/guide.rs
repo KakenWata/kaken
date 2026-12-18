@@ -3,7 +3,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
-use crate::gameplay::fx::particles::{FxAssets, soft_particle_image};
+use crate::gameplay::fx::particles::{FxAssets, guide_streak_image};
 use crate::gameplay::player::ground_stick::is_player_walkable_surface;
 use crate::gameplay::ray_debug;
 use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState, Player};
@@ -388,7 +388,8 @@ fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
     smooth(fi) * smooth(fo)
 }
 
-/// モートの経路上位置＋オフセット（蛇行＋上下の浮遊）を返す。
+/// モートの経路上位置＋オフセット（蛇行＋上下の浮遊）と、
+/// 光の筋を向けるための経路接線を返す。
 /// `seed` で個体ごとの揺れ方を変え、全体としてはエレベーターへ
 /// 向かう流れを保つ「緩やかな蛇行」にする。
 fn guide_mote_position(
@@ -396,7 +397,7 @@ fn guide_mote_position(
     distance: f32,
     seed: f32,
     t: f32,
-) -> Option<Vec3> {
+) -> Option<(Vec3, Vec3)> {
     let (base, tangent) = path.sample(distance)?;
     // 進行方向に直交する水平方向へ蛇行させる。
     // 垂直区間（エレベーター昇降）では接線がYを向くため、
@@ -411,7 +412,10 @@ fn guide_mote_position(
         + 0.5 * (t * 1.7 + seed * 23.0).sin())
         * GUIDE_MOTE_MEANDER;
     let vertical = (t * 1.2 + seed * 31.0).sin() * GUIDE_MOTE_VERT_AMP;
-    Some(base + side * lateral + Vec3::Y * (GUIDE_MOTE_HEIGHT + vertical))
+    Some((
+        base + side * lateral + Vec3::Y * (GUIDE_MOTE_HEIGHT + vertical),
+        tangent,
+    ))
 }
 
 impl ElevatorGuidePath {
@@ -705,11 +709,11 @@ pub(crate) fn update_elevator_guide(
     if guide.texture.is_none() {
         guide.texture = fx_assets
             .as_ref()
-            .map(|fx| fx.soft_particle.clone())
+            .map(|fx| fx.guide_streak.clone())
             .or_else(|| {
                 images
                     .as_mut()
-                    .map(|images| images.add(soft_particle_image()))
+                    .map(|images| images.add(guide_streak_image()))
             });
     }
     if guide.materials.is_empty() {
@@ -727,13 +731,13 @@ pub(crate) fn update_elevator_guide(
         };
         guide.materials = vec![
             // コア（#FFF9C4 系の明るい光）。
-            materials.add(make(2.6, 2.45, 1.9, 0.7)),
+            materials.add(make(3.4, 3.1, 2.4, 0.9)),
             // メイン（#FFD54F 系の黄金色）。
-            materials.add(make(2.1, 1.5, 0.35, 0.65)),
+            materials.add(make(2.9, 2.0, 0.45, 0.85)),
             // グロー（#FFB300 系の深い琥珀色）。
-            materials.add(make(2.0, 0.95, 0.08, 0.6)),
+            materials.add(make(2.6, 1.2, 0.1, 0.8)),
             // ゴースト（薄い残像。尾を引くモート用）。
-            materials.add(make(1.1, 0.7, 0.18, 0.3)),
+            materials.add(make(1.5, 0.95, 0.25, 0.45)),
         ];
     }
     let Some(mesh) = guide.mesh.clone() else {
@@ -751,9 +755,9 @@ pub(crate) fn update_elevator_guide(
     for i in 0..count {
         let r = |salt: f32| guide_rand(i, serial, salt);
         let mat_roll = r(5.0);
-        let mat = if mat_roll < 0.25 {
+        let mat = if mat_roll < 0.15 {
             0
-        } else if mat_roll < 0.7 {
+        } else if mat_roll < 0.6 {
             1
         } else {
             2
@@ -764,6 +768,7 @@ pub(crate) fn update_elevator_guide(
         // 初回フレームから経路上の正しい位置に置く
         // （アニメーション系が未登録の環境でも破綻しない）。
         let position = guide_mote_position(&guide.path, distance, seed, 0.0)
+            .map(|(pos, _)| pos)
             .unwrap_or_default();
         let mote = commands
             .spawn((
@@ -775,7 +780,7 @@ pub(crate) fn update_elevator_guide(
                     size: GUIDE_MOTE_SIZE_MIN
                         + r(3.0) * (GUIDE_MOTE_SIZE_MAX - GUIDE_MOTE_SIZE_MIN),
                     seed,
-                    flicker_speed: 5.0 + r(7.0) * 9.0,
+                    flicker_speed: 3.0 + r(7.0) * 5.0,
                     roll_speed: (r(8.0) - 0.5) * 1.4,
                 },
                 Mesh3d(mesh.clone()),
@@ -826,16 +831,35 @@ pub(crate) fn animate_guide_motes(
         mote.distance = (mote.distance + mote.speed * dt).rem_euclid(length);
         let env = guide_mote_envelope(mote.distance, length);
         // 個別のまたたき。位相はシードでずらし周期も個体差を持たせる。
-        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.3;
-        let Some(pos) = guide_mote_position(&guide.path, mote.distance, mote.seed, t) else {
+        // 振幅は小さく抑え、粒子が明滅して消えて見えるのを防ぐ。
+        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.12;
+        let Some((pos, tangent)) =
+            guide_mote_position(&guide.path, mote.distance, mote.seed, t)
+        else {
             transform.scale = Vec3::ZERO;
             continue;
         };
         transform.translation = pos;
-        // カメラを向くビルボード＋個別のゆっくりしたロール。
-        transform.rotation =
-            cam_rot * Quat::from_rotation_z(mote.seed * 6.283 + t * mote.roll_speed);
-        transform.scale = Vec3::splat(mote.size * env * flicker);
+        // カメラ面内で経路接線へ光の筋を揃える。
+        // 接線をカメラローカルへ変換し、スクリーン上の進行方向角を取る。
+        let local = cam_rot.inverse() * tangent;
+        let angle = if local.x * local.x + local.y * local.y > 1e-6 {
+            local.y.atan2(local.x)
+        } else {
+            0.0
+        };
+        // 個体ごとの角度ジッター＋ゆっくりしたロールで機械的な均一さを避ける。
+        transform.rotation = cam_rot
+            * Quat::from_rotation_z(
+                angle + (mote.seed - 0.5) * 0.4 + t * mote.roll_speed * 0.2,
+            );
+        // 筋状に伸ばす：進行方向を長く、直交方向を細く。
+        let s = mote.size * env * flicker;
+        transform.scale = Vec3::new(
+            s * GUIDE_MOTE_STREAK_LEN,
+            s * GUIDE_MOTE_STREAK_WIDTH,
+            1.0,
+        );
     }
 }
 
@@ -875,18 +899,31 @@ pub(crate) fn animate_guide_mote_trails(
         } else {
             0.0
         };
-        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.3;
+        let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.12;
         let pos = if d >= 0.0 {
             guide_mote_position(&guide.path, d, mote.seed, t)
         } else {
             None
         };
         match pos {
-            Some(pos) if env > 0.001 => {
+            Some((pos, tangent)) if env > 0.001 => {
                 transform.translation = pos;
-                transform.rotation =
-                    cam_rot * Quat::from_rotation_z(mote.seed * 6.283 + t * mote.roll_speed);
-                transform.scale = Vec3::splat(mote.size * env * flicker * 0.5);
+                let local = cam_rot.inverse() * tangent;
+                let angle = if local.x * local.x + local.y * local.y > 1e-6 {
+                    local.y.atan2(local.x)
+                } else {
+                    0.0
+                };
+                transform.rotation = cam_rot
+                    * Quat::from_rotation_z(
+                        angle + (mote.seed - 0.5) * 0.4 + t * mote.roll_speed * 0.2,
+                    );
+                let s = mote.size * env * flicker * 0.65;
+                transform.scale = Vec3::new(
+                    s * GUIDE_MOTE_STREAK_LEN,
+                    s * GUIDE_MOTE_STREAK_WIDTH,
+                    1.0,
+                );
             }
             _ => transform.scale = Vec3::ZERO,
         }

@@ -31,12 +31,16 @@ pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.3;
 pub(crate) const GUIDE_MOTE_SPEED_MIN: f32 = 1.1;
 pub(crate) const GUIDE_MOTE_SPEED_MAX: f32 = 2.1;
 /// モートのクアッド一辺サイズの範囲[m]。
-pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.10;
-pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.24;
+pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.20;
+pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.45;
 /// 尻尾（残像ゴースト）を持つモートの割合（0.0-1.0）。
-pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.35;
+pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.55;
 /// ゴーストがモートの後ろを追うラグ[m]。
 pub(crate) const GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.45, 0.9];
+/// 光の筋の長さ倍率（モート基本サイズに対する進行方向スケール）。
+pub(crate) const GUIDE_MOTE_STREAK_LEN: f32 = 2.6;
+/// 光の筋の太さ倍率（進行方向に直交するスケール）。
+pub(crate) const GUIDE_MOTE_STREAK_WIDTH: f32 = 0.5;
 pub(crate) const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
 /// ガイド粒子の地面プローブ上端。基準地面高さからこの高さにレイ原点を置き、
 /// それより上の屋根・オーバーハングには当たらないようにする。

@@ -4,7 +4,8 @@
 //! または実行中に `1` キーを押すと、以下を順に `captures/` へ保存する：
 //!
 //! - `screens/`     : タイトル・バトル・ポーズ・設定の各画面 PNG
-//! - `particles/`   : 各種パーティクルエフェクト発生中の PNG
+//! - `particles/`   : 各種パーティクルエフェクト発生中の PNG と mp4
+//!                   （誘導モート `guide_motes.mp4` を含む）
 //! - `skill_frames/`: スキル使用の連続フレーム PNG（動画化用）
 //!
 //! 通常プレイには一切影響しない。トリガーされるまで全システムは
@@ -15,7 +16,11 @@ use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 use std::collections::{HashMap, HashSet};
 
 use crate::AppState;
+use crate::gameplay::camera::TpsCamera;
 use crate::gameplay::character::CombatState;
+use crate::gameplay::elevator::{
+    ElevatorGuideMoteGhost, ElevatorGuideParticle, ElevatorGuideState, ElevatorState,
+};
 use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player, SkyDome};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::menu::hud::hp::HpBarsRoot;
@@ -32,9 +37,25 @@ const SETTLE_FRAMES: u32 = 45;
 /// タイトル画面は動画/UIの初期化が遅いので長めに待つ。
 const TITLE_SETTLE_FRAMES: u32 = 120;
 /// パーティクル発生から撮影までの安定化フレーム数。
-/// 短命なヒット系エフェクト（最大 ~0.6s）を撮り逃さないよう
-/// 旧来の30フレームより早めに切る。
+/// 従来の静止画（PNG）をこのタイミングで1枚撮る。
 const PARTICLE_SETTLE_FRAMES: u32 = 20;
+/// パーティクル1種あたりの連写フレーム数（動画化用）。
+/// エフェクトの寿命（最大 ~1.5s）をカバーする長さ。
+const PARTICLE_VIDEO_FRAMES: u32 = 40;
+/// パーティクル動画のフレーム保存先（`captures/particle_frames/<name>/`）。
+const PARTICLE_FRAMES_SUBDIR: &str = "particle_frames";
+/// パーティクル動画の出力先は `captures/particles/<name>.mp4`。
+/// 連写フレームの実測レートに合わせたfps（skill動画と同じ）。
+const PARTICLE_VIDEO_FPS: &str = "18";
+/// 誘導モート撮影：モート出現を待つ最大フレーム数。
+/// エレベーター未初期化・経路なし・プレイヤー至近などで
+/// モートが出ない環境ではこの時間でスキップする。
+const GUIDE_WAIT_FRAMES: u32 = 150;
+/// 誘導モート連写のフレーム数（モートはループ再生なので
+/// 発生待ちとは別に十分な尺を確保する）。
+const GUIDE_VIDEO_FRAMES: u32 = 60;
+/// 誘導モート動画の出力名（`captures/particles/guide_motes.mp4`）。
+const GUIDE_VIDEO_NAME: &str = "guide_motes";
 /// スキル発動直後はエフェクトが未描画なので数フレーム待ってから連写する。
 const SKILL_WINDUP_FRAMES: u32 = 8;
 /// スキル連写のフレーム数（60fps想定で約2秒）。
@@ -79,6 +100,9 @@ enum CapturePhase {
     ToResume,
     /// パーティクル撮影（index=エフェクト番号）。
     Particles { index: usize },
+    /// 誘導モート（エレベーターへの光の粒）連写。
+    /// frames=経過フレーム、index=取得済みフレーム数。
+    GuideMotes { index: u32 },
     /// スキルキー押下待ち（windup フレーム数を frames でカウント）。
     SkillWindup,
     /// スキル連写中（index=取得済みフレーム数）。
@@ -116,6 +140,9 @@ struct CaptureDirector {
     finished: bool,
     /// パーティクル撮影で「これだけは隠さない」対象エフェクト。
     particle_focus: Option<Entity>,
+    /// GuideMotes で CaptureFxTarget を付けた誘導モート/ゴースト。
+    /// フェーズ終了時に印を外すため記録しておく。
+    guide_targets: Vec<Entity>,
 }
 
 impl Default for CaptureDirector {
@@ -134,6 +161,7 @@ impl Default for CaptureDirector {
             post_shot_wait: 0,
             finished: false,
             particle_focus: None,
+            guide_targets: Vec::new(),
         }
     }
 }
@@ -259,6 +287,12 @@ fn auto_capture_trigger(
                     ec.remove::<CaptureFxTarget>();
                 }
             }
+            for &target in &director.guide_targets {
+                if let Ok(mut ec) = commands.get_entity(target) {
+                    ec.remove::<CaptureFxTarget>();
+                }
+            }
+            director.guide_targets.clear();
             info!("[AutoCapture] sequence cancelled/reset");
         }
         return;
@@ -281,6 +315,15 @@ fn auto_capture_trigger(
     ] {
         let _ = std::fs::create_dir_all(std::path::Path::new(CAPTURE_ROOT).join(dir));
     }
+    // パーティクル動画用の連番フレーム保存先（エフェクトごと）。
+    // 前回実行の残骸フレームが混ざらないよう一度消して作り直す。
+    let particle_frames_root = std::path::Path::new(CAPTURE_ROOT).join(PARTICLE_FRAMES_SUBDIR);
+    let _ = std::fs::remove_dir_all(&particle_frames_root);
+    for (name, _) in particle_kinds() {
+        let _ = std::fs::create_dir_all(particle_frames_root.join(name));
+    }
+    // 誘導モート連写の保存先（パーティクル一覧とは別系統）。
+    let _ = std::fs::create_dir_all(particle_frames_root.join(GUIDE_VIDEO_NAME));
 
     info!(
         "[AutoCapture] sequence started (trigger: {})",
@@ -323,6 +366,17 @@ fn capture_director(
         Entity,
         Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
     >,
+    // 誘導モート撮影：経路に沿って流れる光の粒とその残像ゴースト。
+    guide_entities: Query<
+        Entity,
+        Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
+    >,
+    // 誘導モート撮影：経路の進行方向へカメラを向けるための情報。
+    elevator: Res<ElevatorState>,
+    guide: Res<ElevatorGuideState>,
+    mut camera_query: Query<&mut TpsCamera, With<Camera3d>>,
+    // 診断用：モートの可視性と実際のワールド座標。
+    mote_state: Query<(&GlobalTransform, &InheritedVisibility), With<ElevatorGuideParticle>>,
 ) {
     if matches!(
         director.phase,
@@ -449,17 +503,13 @@ fn capture_director(
         CapturePhase::Particles { index } => {
             let kinds = particle_kinds();
             let Some((name, kind)) = kinds.get(index).copied() else {
-                // 全エフェクト完了 → スキルA連写へ。
+                // 全エフェクト完了 → 誘導モート連写へ。
                 if let Some(previous) = director.particle_focus.take() {
                     if let Ok(mut ec) = commands.get_entity(previous) {
                         ec.remove::<CaptureFxTarget>();
                     }
                 }
-                director.phase = CapturePhase::SkillWindup;
-                director.skill_round = 0;
-                director.pending_skill_press = true;
-                director.skill_press_attempts = 1;
-                director.skill_cast_seen = false;
+                director.phase = CapturePhase::GuideMotes { index: 0 };
                 director.frames = 0;
                 return;
             };
@@ -486,13 +536,122 @@ fn capture_director(
                     commands.entity(target).insert(CaptureFxTarget);
                 }
             }
-            if director.frames >= PARTICLE_SETTLE_FRAMES {
+            // 従来の静止画（PNG）は中央付近の1枚だけ残す。
+            if director.frames == PARTICLE_SETTLE_FRAMES {
                 queue_screenshot(
                     &mut commands,
                     &format!("particles/{:02}_{}.png", index + 1, name),
                 );
+            }
+            // 動画用にフレーム連写する（発生フレームの次から最終フレームまで）。
+            // 静止画PNGと同じフレームでは動画側を1枚飛ばす
+            // （同一フレームに2枚の Screenshot をキューすると片方が落ちる）。
+            // 連番は抜けなくなるよう index を詰めて採番する。
+            if (2..=PARTICLE_VIDEO_FRAMES).contains(&director.frames)
+                && director.frames != PARTICLE_SETTLE_FRAMES
+            {
+                let video_index = director.frames - 1
+                    - u32::from(director.frames > PARTICLE_SETTLE_FRAMES);
+                queue_screenshot(
+                    &mut commands,
+                    &format!(
+                        "{PARTICLE_FRAMES_SUBDIR}/{name}/frame_{video_index:04}.png"
+                    ),
+                );
+            }
+            if director.frames >= PARTICLE_VIDEO_FRAMES {
+                // 連写を動画へエンコード（バックグラウンド）して次のエフェクトへ。
+                // 連写は frames=2..=PARTICLE_VIDEO_FRAMES のうち静止画フレームを
+                // 除いた PARTICLE_VIDEO_FRAMES-2 枚が frame_0001 からの連番になる。
+                spawn_particle_encode(name, PARTICLE_VIDEO_FRAMES - 2);
+                if let Some(previous) = director.particle_focus.take() {
+                    if let Ok(mut ec) = commands.get_entity(previous) {
+                        ec.remove::<CaptureFxTarget>();
+                    }
+                }
                 director.phase = CapturePhase::Particles { index: index + 1 };
                 director.frames = 0;
+            }
+        }
+
+        // --- 誘導モート連写 ---
+        // エレベーターへの誘導で流れる光の粒（ElevatorGuideParticle）と
+        // 残像ゴーストを撮る。モートはプレイヤー⇔エレベーターの経路全体に
+        // プールされるので、カメラに写る手前側の区間が主な被写体になる。
+        // モートが出ない環境（エレベーター未初期化・至近距離など）では
+        // GUIDE_WAIT_FRAMES 待ってスキップする。
+        CapturePhase::GuideMotes { index } => {
+            if director.guide_targets.is_empty() {
+                // モートが出るまで待つ。出現したら撮影対象として印を付ける
+                // （capture_environment が CaptureFxTarget 持ちを keep に残す）。
+                for entity in &guide_entities {
+                    commands.entity(entity).insert(CaptureFxTarget);
+                    director.guide_targets.push(entity);
+                }
+                if director.guide_targets.is_empty() {
+                    if director.frames >= GUIDE_WAIT_FRAMES {
+                        info!("[AutoCapture] guide motes not present; skipping");
+                        begin_skill_capture(&mut director);
+                    }
+                    return;
+                }
+                // モートはプレイヤー→エレベーターの経路上に分布するため、
+                // 現在のカメラ向きでは画面外になり得る。経路の進行方向へ
+                // TPSカメラの yaw/pitch を一度だけ向け直す。
+                info!(
+                    "[AutoCapture] guide motes detected: {} entities, path_length={:.1}",
+                    director.guide_targets.len(),
+                    guide.path.length
+                );
+                if let Ok(mut cam) = camera_query.single_mut() {
+                    let aim = guide
+                        .path
+                        .sample((guide.path.length * 0.25).clamp(4.0, 14.0))
+                        .map(|(pos, _)| pos)
+                        .or_else(|| elevator.start);
+                    if let (Some(target), Ok(player_t)) =
+                        (aim, player_query.single())
+                    {
+                        let dir = Vec2::new(
+                            target.x - player_t.translation.x,
+                            target.z - player_t.translation.z,
+                        );
+                        if dir.length_squared() > 1e-4 {
+                            // カメラ前方 (-sin yaw, -cos yaw) が dir を向く yaw。
+                            cam.yaw = (-dir.x).atan2(-dir.y);
+                            cam.pitch = 0.15;
+                            info!(
+                                "[AutoCapture] guide camera aim: target={target:?} dir={dir:?} yaw={:.2} pitch={:.2}",
+                                cam.yaw, cam.pitch
+                            );
+                        }
+                    }
+                }
+            }
+            if index == 30 {
+                if let Some((gt, iv)) = mote_state.iter().next() {
+                    info!(
+                        "[AutoCapture][diag] mote pos={:?} visible={} cam_yaw_check",
+                        gt.translation(),
+                        iv.get()
+                    );
+                } else {
+                    info!("[AutoCapture][diag] no ElevatorGuideParticle found at frame 30");
+                }
+            }
+            if index < GUIDE_VIDEO_FRAMES {
+                queue_screenshot(&mut commands, &format!("{PARTICLE_FRAMES_SUBDIR}/{GUIDE_VIDEO_NAME}/frame_{:04}.png", index + 1));
+                director.phase = CapturePhase::GuideMotes { index: index + 1 };
+            } else {
+                // 連写を動画へエンコードし、印を外してスキル連写へ進む。
+                spawn_particle_encode(GUIDE_VIDEO_NAME, GUIDE_VIDEO_FRAMES);
+                for &target in &director.guide_targets {
+                    if let Ok(mut ec) = commands.get_entity(target) {
+                        ec.remove::<CaptureFxTarget>();
+                    }
+                }
+                director.guide_targets.clear();
+                begin_skill_capture(&mut director);
             }
         }
 
@@ -601,22 +760,32 @@ fn capture_director(
     }
 }
 
-/// 連写フレームが全てディスクに書き出されるのを待ってから、
-/// ffmpeg で `captures/{output_name}.mp4` を自動生成する。
-/// フレームは `captures/skill_frames/{round}/` に分けてある。
-/// スクリーンショット保存は非同期なので、完了検知はファイル数で行う。
-fn spawn_ffmpeg_encode(round_dir: &str, output_name: &str) {
-    let frames_dir = format!("captures/skill_frames/{round_dir}");
-    let input_pattern = format!("{frames_dir}/frame_%04d.png");
-    let output_path = format!("captures/{output_name}.mp4");
+/// パーティクル/誘導モート撮影の完了後、スキルA連写フェーズへ進める。
+fn begin_skill_capture(director: &mut CaptureDirector) {
+    director.phase = CapturePhase::SkillWindup;
+    director.skill_round = 0;
+    director.pending_skill_press = true;
+    director.skill_press_attempts = 1;
+    director.skill_cast_seen = false;
+    director.frames = 0;
+}
+
+/// 連番フレームが全てディスクに書き出されるのを待ってから、
+/// ffmpeg で mp4 を自動生成する共通スレッド処理。
+/// フレームは `frame_%04d.png` 連番。スクリーンショット保存は
+/// 非同期なので、完了検知はファイル数で行う。
+fn spawn_encode_job(
+    frames_dir: String,
+    output_path: String,
+    fps: &'static str,
+    expected_frames: u32,
+) {
     std::thread::spawn(move || {
-        let frames_dir = std::path::Path::new(&frames_dir);
+        let dir = std::path::Path::new(&frames_dir);
         // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
         for _ in 0..100 {
-            let all_saved = (1..=SKILL_FRAME_COUNT).all(|i| {
-                frames_dir
-                    .join(format!("frame_{i:04}.png"))
-                    .exists()
+            let all_saved = (1..=expected_frames).all(|i| {
+                dir.join(format!("frame_{i:04}.png")).exists()
             });
             if all_saved {
                 break;
@@ -624,12 +793,13 @@ fn spawn_ffmpeg_encode(round_dir: &str, output_name: &str) {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
 
+        let input_pattern = format!("{frames_dir}/frame_%04d.png");
         let output = std::path::Path::new(&output_path);
         let result = std::process::Command::new("ffmpeg")
             .args([
                 "-y",
                 "-framerate",
-                SKILL_VIDEO_FPS,
+                fps,
                 "-i",
                 &input_pattern,
                 "-c:v",
@@ -660,6 +830,28 @@ fn spawn_ffmpeg_encode(round_dir: &str, output_name: &str) {
             }
         }
     });
+}
+
+/// スキル連写フレームから `captures/{output_name}.mp4` を生成する。
+/// フレームは `captures/skill_frames/{round}/` に分けてある。
+fn spawn_ffmpeg_encode(round_dir: &str, output_name: &str) {
+    spawn_encode_job(
+        format!("captures/skill_frames/{round_dir}"),
+        format!("captures/{output_name}.mp4"),
+        SKILL_VIDEO_FPS,
+        SKILL_FRAME_COUNT,
+    );
+}
+
+/// パーティクル連写フレームから `captures/particles/{name}.mp4` を生成する。
+/// `frame_count` は撮影した連番フレームの総数。
+fn spawn_particle_encode(name: &str, frame_count: u32) {
+    spawn_encode_job(
+        format!("captures/{PARTICLE_FRAMES_SUBDIR}/{name}"),
+        format!("captures/particles/{name}.mp4"),
+        PARTICLE_VIDEO_FPS,
+        frame_count,
+    );
 }
 
 /// スキル入力の注入。`pending_skill_press` のフレームでスキルキーを
@@ -722,15 +914,33 @@ fn capture_environment(
     sky_roots: Query<Entity, With<SkyDome>>,
     children: Query<&Children>,
     visibilities: Query<&Visibility>,
+    world_visibility: Query<&InheritedVisibility>,
+    view_visibilities: Query<&ViewVisibility>,
     visibility_entities: Query<(Entity, &Visibility)>,
+    // 撮影対象として明示的に印を付けたエンティティ（パーティクルの
+    // root＋子孫、および誘導モート/ゴースト）。これらは hide-all の
+    // 対象外として keep に残す。
+    marked_entities: Query<Entity, With<CaptureFxTarget>>,
     mut clear_color: ResMut<ClearColor>,
 ) {
-    let in_particles = matches!(director.phase, CapturePhase::Particles { .. });
+    let in_particles = matches!(
+        director.phase,
+        CapturePhase::Particles { .. } | CapturePhase::GuideMotes { .. }
+    );
     let want_sky_black = in_particles || matches!(director.phase, CapturePhase::SkillFrames { .. });
 
     // all-hide の対象外：撮影対象エフェクトとその子孫、
-    // および SkyDome 系（空は下の sky ロジックが別途管理する）。
+    // CaptureFxTarget を持つ誘導モート等、および SkyDome 系
+    // （空は下の sky ロジックが別途管理する）。
     let mut keep = HashSet::new();
+    for entity in &marked_entities {
+        keep.insert(entity);
+    }
+    // GuideMotes の撮影対象（モート/ゴースト）は CaptureFxTarget の
+    // 反映を待たず director 側の一覧から直接 keep に入れる。
+    for &entity in &director.guide_targets {
+        keep.insert(entity);
+    }
     if let Some(focus) = director.particle_focus {
         let mut stack = vec![focus];
         while let Some(entity) = stack.pop() {
@@ -748,11 +958,62 @@ fn capture_environment(
         }
     }
 
+    // 一時診断：keep 集合とフォーカスの子孫数を確認する。
+    if in_particles && director.frames <= 3 {
+        let focus_children = director
+            .particle_focus
+            .and_then(|f| children.get(f).ok().map(|c| c.len()));
+        // フォーカス＋子孫の可視性コンポーネント状態をダンプする。
+        let mut vis_dump = String::new();
+        if let Some(focus) = director.particle_focus {
+            let mut stack = vec![focus];
+            while let Some(e) = stack.pop() {
+                let v = visibilities.get(e).ok().map(|x| format!("{:?}", x)).unwrap_or_else(|| "none".into());
+                let iv = world_visibility
+                    .get(e)
+                    .ok()
+                    .map(|x| x.get())
+                    .unwrap_or(false);
+                let vv = view_visibilities
+                    .get(e)
+                    .ok()
+                    .map(|x| x.get())
+                    .unwrap_or(false);
+                vis_dump.push_str(&format!(" [{}]V={} IV={} VV={}", e, v, iv, vv));
+                if let Ok(cl) = children.get(e) {
+                    stack.extend(cl.iter());
+                }
+            }
+        }
+        info!(
+            "[AutoCapture][diag] focus={:?} keep={} focus_children={:?} vis_entities={}{}",
+            director.particle_focus,
+            keep.len(),
+            focus_children,
+            visibility_entities.iter().count(),
+            vis_dump
+        );
+    }
+
+    // keep 対象が以前のフレームで hide-all に畳み込まれていた場合に備え、
+    // keep 入りした時点で記録済みの Visibility を復元する
+    // （誘導モートは Particles フェーズ中に既に存在し得るため、
+    //   後から keep に入っても Hidden のまま残るのを防ぐ）。
+    for &entity in &keep {
+        if let Some(prior) = hidden.all.remove(&entity) {
+            if let Ok(mut ec) = commands.get_entity(entity) {
+                ec.insert(prior);
+            }
+        }
+    }
+
     // --- 全要素: Particles 中は対象エフェクト以外を非表示 ---
     // 1回きりの一括非表示では、撮影中に新しく出た攻撃エフェクトや
     // 非同期ロードの子孫が残ってしまうため、フェーズ中は毎フレーム
     // 「まだ隠していない/再表示された」エンティティを畳み込む。
-    if in_particles {
+    // KAKEN_CAPTURE_NO_HIDE=1 で全要素非表示を無効化する診断モード。
+    let no_hide = std::env::var_os("KAKEN_CAPTURE_NO_HIDE").is_some();
+    if in_particles && !no_hide {
         for (entity, visibility) in &visibility_entities {
             if keep.contains(&entity) {
                 continue;

@@ -1,4 +1,6 @@
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Component)]
 pub enum SkillType {
@@ -72,10 +74,109 @@ pub(crate) struct ComboTimerFill;
 #[derive(Component)]
 pub(crate) struct SkillCooldownFill;
 
+/// スキルアイコンを覆う円形クールダウンスイープ。
+/// テクスチャは残量割合ごとのセルを横に並べたもので、
+/// `ImageNode::rect` でセルを切り替えて表示する。
+#[derive(Component)]
+pub(crate) struct SkillCooldownSweep;
+
 /// ガードのクールダウン時間 [s]（player/skill.rs の代入値と一致させる）。
 const GUARD_COOLDOWN_SECS: f32 = 0.25;
 
-pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetServer>) {
+/// 円形クールダウンの分割数（セル数）。
+/// 残量1.0→0.0をこの数だけの段階で表現する。
+const COOLDOWN_SWEEP_STEPS: u32 = 32;
+/// 各セルの一辺[px]。
+const COOLDOWN_SWEEP_CELL: u32 = 32;
+
+/// スキルごとのクールダウンスイープ色（基本攻撃は対象外）。
+fn skill_cooldown_color(skill_type: SkillType) -> Color {
+    match skill_type {
+        SkillType::Guard => Color::srgba(0.35, 0.62, 1.0, 0.62),
+        SkillType::MagicA => Color::srgba(0.66, 0.42, 1.0, 0.62),
+        SkillType::MagicB => Color::srgba(1.0, 0.62, 0.25, 0.62),
+        SkillType::Attack => Color::NONE,
+    }
+}
+
+/// 残量 `remaining`（0.0=使用可能、1.0=フルクールダウン）に対応する
+/// スイープテクスチャのセルindexを返す。
+fn cooldown_sweep_cell(remaining: f32) -> Option<u32> {
+    if !(remaining > 0.0) {
+        return None;
+    }
+    let cell = (remaining.clamp(0.0, 1.0) * (COOLDOWN_SWEEP_STEPS - 1) as f32).round() as u32;
+    Some(cell.min(COOLDOWN_SWEEP_STEPS - 1))
+}
+
+/// 円形クールダウンのスプライトシートを生成する。
+/// 横に COOLDOWN_SWEEP_STEPS 個のセルを並べ、セル k は
+/// 「残量 k/(STEPS-1)」を表す：中心から時計回りに残量分だけ
+/// 塗りつぶした暗転マスク（外側は透明）。
+fn cooldown_sweep_image() -> Image {
+    let width = COOLDOWN_SWEEP_STEPS * COOLDOWN_SWEEP_CELL;
+    let height = COOLDOWN_SWEEP_CELL;
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    let c = COOLDOWN_SWEEP_CELL as f32;
+    let steps = COOLDOWN_SWEEP_STEPS as f32;
+
+    for step in 0..COOLDOWN_SWEEP_STEPS {
+        // このセルが表す残量割合（0=空、1=全面暗転）。
+        let coverage = step as f32 / (steps - 1.0);
+        for y in 0..COOLDOWN_SWEEP_CELL {
+            for x in 0..COOLDOWN_SWEEP_CELL {
+                let nx = (x as f32 + 0.5) / c * 2.0 - 1.0;
+                let ny = 1.0 - (y as f32 + 0.5) / c * 2.0;
+                let r = (nx * nx + ny * ny).sqrt();
+                if r > 1.0 {
+                    continue;
+                }
+                // 上を0として時計回りの角度割合（0.0-1.0）。
+                let angle = ny.atan2(nx); // -π(左)..π(右)、上=0付近ではなく右=0
+                // atan2 の基準を「上・時計回り」へ変換する。
+                let mut frac =
+                    (-angle + std::f32::consts::FRAC_PI_2) / (2.0 * std::f32::consts::PI);
+                frac = frac.rem_euclid(1.0);
+                // 残量 coverage 分だけ暗転させる。境界は1セル分の
+                // ソフトなグラデーションで滑らかにする。
+                let covered = (coverage - frac) * steps;
+                // 円周方向の縁も少しぼかす。
+                let edge = (1.0 - r) * steps * 0.5;
+                let alpha = covered.min(edge).clamp(0.0, 1.0);
+                if alpha <= 0.0 {
+                    continue;
+                }
+                let px = (step * COOLDOWN_SWEEP_CELL + x) as usize * 4;
+                let py = y as usize * width as usize * 4;
+                let idx = py + px;
+                pixels[idx] = 255;
+                pixels[idx + 1] = 255;
+                pixels[idx + 2] = 255;
+                pixels[idx + 3] = (alpha * 255.0) as u8;
+            }
+        }
+    }
+
+    Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+pub(crate) fn setup_skill_hud(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    // 円形クールダウンのスプライトシート（全スキルで共有）。
+    let sweep_sheet = images.add(cooldown_sweep_image());
     commands.spawn((
         SkillHudCamera,
         Camera2d,
@@ -117,7 +218,7 @@ pub(crate) fn setup_skill_hud(mut commands: Commands, asset_server: Res<AssetSer
                         SkillType::MagicA,
                         SkillType::MagicB,
                     ] {
-                        spawn_skill_button(container, &asset_server, *skill_type);
+                        spawn_skill_button(container, &asset_server, *skill_type, &sweep_sheet);
                     }
                 });
         });
@@ -188,6 +289,7 @@ fn spawn_skill_button(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
     skill_type: SkillType,
+    cooldown_sheet: &Handle<Image>,
 ) {
     let button_handle: Handle<Image> = asset_server.load(skill_type.button_image_path());
     let label_handle: Handle<Image> = asset_server.load(skill_type.label_image_path());
@@ -216,6 +318,26 @@ fn spawn_skill_button(
                     ..default()
                 },
             ));
+            // 円形クールダウン：アイコン全面を覆うスイープ。
+            // 基本攻撃（左クリック）はクールダウン表示の対象外。
+            if skill_type != SkillType::Attack {
+                btn.spawn((
+                    SkillCooldownSweep,
+                    ImageNode::new(cooldown_sheet.clone())
+                        .with_color(skill_cooldown_color(skill_type)),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        // アイコン(64x64)はボタン幅72の中央＝左右4px、
+                        // カラム先頭＝上端0pxに配置される。
+                        left: Val::Px(4.0),
+                        top: Val::Px(0.0),
+                        width: Val::Px(64.0),
+                        height: Val::Px(64.0),
+                        ..default()
+                    },
+                    Visibility::Hidden,
+                ));
+            }
             btn.spawn((
                 SkillButtonLabel,
                 ImageNode::new(label_handle),
@@ -424,6 +546,14 @@ pub(crate) fn update_skill_cooldown_display(
         (&mut Node, &mut Visibility, &mut BackgroundColor),
         (With<SkillCooldownFill>, Without<SkillCooldownText>),
     >,
+    mut cooldown_sweeps: Query<
+        (&mut ImageNode, &mut Visibility),
+        (
+            With<SkillCooldownSweep>,
+            Without<SkillCooldownFill>,
+            Without<SkillCooldownText>,
+        ),
+    >,
 ) {
     let Ok(character) = player_query.single() else {
         return;
@@ -491,6 +621,42 @@ pub(crate) fn update_skill_cooldown_display(
             }
             if *bg != target_bg {
                 *bg = target_bg;
+            }
+        }
+
+        // 円形クールダウンスイープ：残量割合に対応するセルを表示する。
+        // 残量は「残り時間/最大時間」で、経過ではなく残量をそのまま使う
+        // （使用直後=全面暗転、使用可能直前=ほぼ空）。
+        let remaining = if max_cooldown > 0.0 {
+            cooldown_value / max_cooldown
+        } else {
+            0.0
+        };
+        for child in children.iter() {
+            let Ok((mut image, mut vis)) = cooldown_sweeps.get_mut(child) else {
+                continue;
+            };
+            match cooldown_sweep_cell(remaining) {
+                Some(cell) => {
+                    let rect = bevy::math::Rect::from_corners(
+                        Vec2::new(cell as f32 * COOLDOWN_SWEEP_CELL as f32, 0.0),
+                        Vec2::new(
+                            (cell + 1) as f32 * COOLDOWN_SWEEP_CELL as f32,
+                            COOLDOWN_SWEEP_CELL as f32,
+                        ),
+                    );
+                    if image.rect != Some(rect) {
+                        image.rect = Some(rect);
+                    }
+                    if *vis != Visibility::Visible {
+                        *vis = Visibility::Visible;
+                    }
+                }
+                None => {
+                    if *vis != Visibility::Hidden {
+                        *vis = Visibility::Hidden;
+                    }
+                }
             }
         }
     }

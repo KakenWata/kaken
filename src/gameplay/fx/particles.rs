@@ -15,8 +15,8 @@ use bevy_hanabi::prelude::*;
 use bevy_hanabi::AlphaMode;
 
 use crate::gameplay::{
-    FX_FLAME_TEXTURE, FX_RING_TEXTURE, FX_SMOKE_TEXTURE, FX_SOFT_TEXTURE, FX_SPARK_TEXTURE,
-    FX_STAR_TEXTURE,
+    FX_CRESCENT_TEXTURE, FX_DIAMOND_TEXTURE, FX_FLAME_TEXTURE, FX_GUIDE_TEXTURE, FX_RING_TEXTURE,
+    FX_SMOKE_TEXTURE, FX_SOFT_TEXTURE, FX_SPARK_TEXTURE, FX_STAR_TEXTURE,
 };
 
 /// bevy_ui の Gradient と衝突するため明示的に修飾する。
@@ -62,8 +62,18 @@ pub struct FxAssets {
     pub flame_particle: Handle<Image>,
     /// リング状パーティクルテクスチャ（ParryRing/LandingRing 共通）。
     pub ring_particle: Handle<Image>,
+    /// ヒット/スキルに散る鋭い菱形シャード。
+    pub shard: Handle<EffectAsset>,
+    /// スキルに走る弧状の斬撃ストリーク。
+    pub slash_streak: Handle<EffectAsset>,
     /// 4点星の瞬きテクスチャ（Glint 用）。
     pub star_particle: Handle<Image>,
+    /// 菱形シャードテクスチャ（Shard 用）。
+    pub diamond_particle: Handle<Image>,
+    /// 弧状斬撃テクスチャ（SlashStreak 用）。
+    pub crescent_particle: Handle<Image>,
+    /// 誘導モート用の細長い光の筋テクスチャ。
+    pub guide_streak: Handle<Image>,
     /// メッシュパーティクル用の暫定破片メッシュ。
     pub debris_shard: Handle<Mesh>,
 }
@@ -466,6 +476,126 @@ fn star_particle_image() -> Image {
     )
 }
 
+/// 鋭い菱形シャード：細い十字光条＋小さな菱形コア。星より硬質な印象。
+fn diamond_particle_image() -> Image {
+    const SIZE: u32 = 128;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    let center = (SIZE as f32 - 1.0) * 0.5;
+    let radius = SIZE as f32 * 0.5;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let nx = (x as f32 - center) / radius;
+            let ny = (y as f32 - center) / radius;
+            // 45度回転座標で細い十字の光条を作る。
+            let u = (nx + ny) * std::f32::consts::FRAC_1_SQRT_2;
+            let v = (nx - ny) * std::f32::consts::FRAC_1_SQRT_2;
+            let ray_u = (-((u / 0.95).powi(2) + (v / 0.045).powi(2))).exp();
+            let ray_v = (-((v / 0.95).powi(2) + (u / 0.045).powi(2))).exp();
+            // |x|+|y| が小さい領域＝菱形コア。
+            let diamond = (1.0 - (nx.abs() + ny.abs()) / 0.30)
+                .clamp(0.0, 1.0);
+            let diamond = diamond * diamond * (3.0 - 2.0 * diamond);
+            let core = (-(nx * nx + ny * ny) / (2.0 * 0.06f32.powi(2))).exp();
+            let a = (ray_u.max(ray_v) * 0.9 + diamond * 0.85 + core * 0.9).clamp(0.0, 1.0);
+            if a <= 0.02 {
+                data.extend_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            let val = ((0.6 + core * 0.4).clamp(0.0, 1.0) * 255.0) as u8;
+            data.extend_from_slice(&[val, val, val, (a * 255.0) as u8]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// 弧状の斬撃ストリーク：非対称な三日月形の帯。
+fn crescent_particle_image() -> Image {
+    const SIZE: u32 = 128;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    let center = (SIZE as f32 - 1.0) * 0.5;
+    let radius = SIZE as f32 * 0.5;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let nx = (x as f32 - center) / radius;
+            let ny = (y as f32 - center) / radius;
+            let r = (nx * nx + ny * ny).sqrt();
+            let theta = ny.atan2(nx);
+            // 弧の帯：角度窓（非対称）× 半径帯。内側ほど明るい。
+            let ang_t = ((theta + 0.9) / 1.7).clamp(0.0, 1.0);
+            let ang = ang_t * ang_t * (3.0 - 2.0 * ang_t);
+            let ang_win = (ang * (1.0 - ang)).max(0.0) * 4.0;
+            let band_t = ((r - 0.42) / 0.5).clamp(0.0, 1.0);
+            let band = band_t * (1.0 - band_t) * 4.0;
+            let a = (ang_win * band * (1.15 - r * 0.5)).clamp(0.0, 1.0);
+            if a <= 0.02 {
+                data.extend_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            let val = ((0.55 + band_t * 0.45).clamp(0.0, 1.0) * 255.0) as u8;
+            data.extend_from_slice(&[val, val, val, (a * 255.0) as u8]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+/// 誘導モート用の細長い光の筋：中央が明るい横方向のグラデーション。
+/// 両端は細く消え、粒子ではなく「線」に見えるようにする。
+pub(crate) fn guide_streak_image() -> Image {
+    const SIZE: u32 = 128;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    let center = (SIZE as f32 - 1.0) * 0.5;
+    let radius = SIZE as f32 * 0.5;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let nx = (x as f32 - center) / radius;
+            let ny = (y as f32 - center) / radius;
+            // 横長の帯：縦方向は急激に減衰、横方向は両端で細く消える。
+            let across = (-((ny / 0.09).powi(2))).exp();
+            let tip = (1.0 - nx.abs()).max(0.0);
+            let along = tip.powf(0.6);
+            let core = (-((ny / 0.035).powi(2))).exp() * tip.powf(1.2) * 0.8;
+            let a = (across * along * 0.85 + core).clamp(0.0, 1.0);
+            if a <= 0.02 {
+                data.extend_from_slice(&[0, 0, 0, 0]);
+                continue;
+            }
+            let val = ((0.65 + core * 0.35).clamp(0.0, 1.0) * 255.0) as u8;
+            data.extend_from_slice(&[val, val, val, (a * 255.0) as u8]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
 /// 不規則な四面体の破片メッシュ（メッシュパーティクル用の暫定品）。
 pub(crate) fn debris_shard_mesh() -> Mesh {
     let positions: [[f32; 3]; 4] = [
@@ -719,6 +849,9 @@ pub fn build_fx_assets(
     let flame_particle = images.add(fx_texture(FX_FLAME_TEXTURE, flame_particle_image));
     let ring_particle = images.add(fx_texture(FX_RING_TEXTURE, ring_particle_image));
     let star_particle = images.add(fx_texture(FX_STAR_TEXTURE, star_particle_image));
+    let diamond_particle = images.add(fx_texture(FX_DIAMOND_TEXTURE, diamond_particle_image));
+    let crescent_particle = images.add(fx_texture(FX_CRESCENT_TEXTURE, crescent_particle_image));
+    let guide_streak = images.add(fx_texture(FX_GUIDE_TEXTURE, guide_streak_image));
     let debris_shard = meshes.add(debris_shard_mesh());
 
     // 敵ヒット: 速度方向に伸びる氷の火花ストリーク。
@@ -732,13 +865,13 @@ pub fn build_fx_assets(
         Vec3::new(0.0, -2.5, 0.0),
         &[
             (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.25, Vec4::new(0.55, 0.92, 1.0, 1.0)),
-            (0.7, Vec4::new(0.25, 0.65, 1.0, 0.55)),
+            (0.18, Vec4::new(0.55, 0.92, 1.0, 1.0)),
+            (0.55, Vec4::new(0.25, 0.65, 1.0, 0.75)),
             (1.0, Vec4::new(0.1, 0.35, 0.8, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.42, 0.05, 1.0)),
-            (0.45, Vec3::new(0.28, 0.04, 1.0)),
+            (0.4, Vec3::new(0.26, 0.04, 1.0)),
             (1.0, Vec3::new(0.06, 0.02, 1.0)),
         ],
         AlphaMode::Add,
@@ -759,8 +892,8 @@ pub fn build_fx_assets(
         Vec3::new(0.0, -5.0, 0.0),
         &[
             (0.0, Vec4::new(1.0, 1.0, 0.85, 1.0)),
-            (0.2, Vec4::new(1.0, 0.7, 0.2, 1.0)),
-            (0.55, Vec4::new(1.0, 0.28, 0.05, 0.85)),
+            (0.15, Vec4::new(1.0, 0.7, 0.2, 1.0)),
+            (0.5, Vec4::new(1.0, 0.28, 0.05, 0.9)),
             (1.0, Vec4::new(0.45, 0.05, 0.02, 0.0)),
         ],
         &[
@@ -1102,6 +1235,58 @@ pub fn build_fx_assets(
         0.15,
     ));
 
+    // ヒットの鋭い菱形シャード。丸い粒とは別質感の破片が弾ける。
+    // 色は白〜淡シアンの無彩色寄りにして氷/火どちらのヒットにも使い回す。
+    let shard = effect_assets.add(burst_effect(
+        "shard",
+        256,
+        24,
+        (5.0, 13.0),
+        (0.25, 0.5),
+        4.2,
+        Vec3::new(0.0, -3.0, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
+            (0.25, Vec4::new(0.8, 0.95, 1.0, 0.95)),
+            (1.0, Vec4::new(0.4, 0.7, 1.0, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.5)),
+            (0.4, Vec3::splat(0.36)),
+            (1.0, Vec3::splat(0.07)),
+        ],
+        AlphaMode::Add,
+        0.1,
+        ParticleLook::Spark,
+        OrientMode::FaceCameraPosition,
+        0.18,
+    ));
+
+    // スキルに走る弧状の斬撃ストリーク。速度方向へ伸びる三日月の帯。
+    let slash_streak = effect_assets.add(burst_effect(
+        "slash_streak",
+        256,
+        14,
+        (7.0, 15.0),
+        (0.14, 0.3),
+        5.5,
+        Vec3::new(0.0, 0.5, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.0)),
+            (0.15, Vec4::new(0.9, 0.98, 1.0, 0.95)),
+            (1.0, Vec4::new(0.5, 0.8, 1.0, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(1.0, 0.14, 1.0)),
+            (1.0, Vec3::new(0.35, 0.05, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.1,
+        ParticleLook::Spark,
+        OrientMode::AlongVelocity,
+        0.1,
+    ));
+
     commands.insert_resource(FxAssets {
         hit_ice,
         hit_player,
@@ -1119,12 +1304,17 @@ pub fn build_fx_assets(
         glint,
         breath_smoke,
         breath_ember,
+        shard,
+        slash_streak,
         soft_particle,
         spark_particle,
         smoke_particle,
         flame_particle,
         ring_particle,
         star_particle,
+        diamond_particle,
+        crescent_particle,
+        guide_streak,
         debris_shard,
     });
 }
@@ -1138,6 +1328,8 @@ enum FxLayerMaterial {
     Flame,
     Ring,
     Star,
+    Diamond,
+    Crescent,
     Mesh,
 }
 
@@ -1178,6 +1370,8 @@ fn layer_image(fx: &FxAssets, material: FxLayerMaterial) -> &Handle<Image> {
         FxLayerMaterial::Flame => &fx.flame_particle,
         FxLayerMaterial::Ring => &fx.ring_particle,
         FxLayerMaterial::Star => &fx.star_particle,
+        FxLayerMaterial::Diamond => &fx.diamond_particle,
+        FxLayerMaterial::Crescent => &fx.crescent_particle,
         FxLayerMaterial::Mesh => &fx.soft_particle, // 呼ばれない（Meshは別処理）
     }
 }
@@ -1192,18 +1386,22 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.flash, Soft),
             layer(&fx.hit_ice, Spark),
             layer(&fx.impact_ring, Ring),
+            layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
         ],
         FxKind::HitPlayer => vec![
             layer(&fx.flash, Soft),
             layer(&fx.hit_player, Spark),
             layer(&fx.impact_ring, Ring),
+            layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
         ],
         FxKind::Skill => vec![
             layer(&fx.flash, Soft),
             layer(&fx.skill, Soft),
             layer(&fx.skill_ring, Ring),
+            layer(&fx.slash_streak, Crescent),
+            layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
         ],
         FxKind::Breath => vec![
@@ -1216,6 +1414,7 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.flash, Soft),
             layer(&fx.parry_ring, Spark),
             layer(&fx.impact_ring, Ring),
+            layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
         ],
         FxKind::Guard => vec![layer(&fx.guard, Soft), layer(&fx.glint, Star)],
@@ -1354,6 +1553,8 @@ mod tests {
             &fx.glint,
             &fx.breath_smoke,
             &fx.breath_ember,
+            &fx.shard,
+            &fx.slash_streak,
         ] {
             assert!(
                 app.world()
@@ -1380,6 +1581,16 @@ mod tests {
             app.world()
                 .resource::<Assets<Image>>()
                 .contains(fx.star_particle.id())
+        );
+        assert!(
+            app.world()
+                .resource::<Assets<Image>>()
+                .contains(fx.diamond_particle.id())
+        );
+        assert!(
+            app.world()
+                .resource::<Assets<Image>>()
+                .contains(fx.crescent_particle.id())
         );
         assert!(
             app.world()

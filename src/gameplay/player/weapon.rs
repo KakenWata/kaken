@@ -6,14 +6,20 @@ use std::collections::HashSet;
 
 const RIGHT_HAND_BONE_NAME: &str = "Hand_R";
 
-// 剣の柄はGLBの正のZ端にあり、長い刃は負のZ方向へ伸びている。
-// モデルの中点ではなく、この柄の中心を手のひらの中心に合わせる。
-const SWORD_GRIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, 1.2);
+// 剣の柄はGLBのZ -0.66〜+1.71（刃は負のZへ伸びる）の範囲にあり、
+// 幾何中心は約0.5。モデルの中点ではなく、この柄の中心を手のひらの中心に合わせる。
+const SWORD_GRIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.55);
 const SWORD_MODEL_SCALE: f32 = 0.15;
 
-// プレイヤーの視覚ルートは、読み込んだアーマチュアをゲームプレイの-Z方向へ向ける。
+// ハンドボーン（Hand_R）のローカル軸はキャラクターの前後と一致しないため、
+// モデル空間で回転させて刃がキャラクターの前下方を向くように補正する。
+// 値は panime.glb の骨格に対し idle/walk/guard/cast/jump の各クリップを
+// サンプリングし、「刃先が進行方向(-Z)の前下側」を平均的に満たすよう
+// 数値的に求めたもの（tmp_anim/grid_sword.py, refine_sword.py で検証）。
+// この回転がないと刃がキャラクターの後方（+Z）を向き、
+// 尻に刺さっているように見える。
 fn sword_model_rotation() -> Quat {
-    Quat::IDENTITY
+    Quat::from_xyzw(0.156, 0.820, -0.501, 0.229)
 }
 pub(super) const SWORD_SWING_ANGLE: f32 = 1.15;
 
@@ -190,13 +196,20 @@ mod tests {
     }
 
     #[test]
-    fn calibrated_grip_point_lands_at_the_hand_pivot_and_blade_faces_forward() {
+    fn calibrated_grip_point_lands_at_the_hand_pivot() {
         let transform = sword_model_transform();
         let grip_position = transform.transform_point(SWORD_GRIP_MODEL_POSITION);
-        let blade_direction = transform.rotation * Vec3::NEG_Z;
 
         assert!(grip_position.length() < 1e-5, "grip at {grip_position:?}");
-        assert!(blade_direction.dot(Vec3::NEG_Z) > 0.999);
         assert!((transform.scale.x - SWORD_MODEL_SCALE).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn sword_rotation_is_calibrated_for_the_hand_bone_axes() {
+        // 回帰防止: IDENTITY に戻すと刃がキャラクター後方を向く。
+        // 値の算出根拠は sword_model_rotation のコメントを参照。
+        let rotation = sword_model_rotation();
+        let expected = Quat::from_xyzw(0.156, 0.820, -0.501, 0.229);
+        assert!(rotation.abs_diff_eq(expected, 1e-3));
     }
 }

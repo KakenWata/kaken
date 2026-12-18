@@ -162,10 +162,10 @@ pub(super) fn setup_pause_menu(
                         ..default()
                     })
                     .with_children(|buttons| {
-                        // game_select は「ゲームに戻る」= ESCと同じ動作。
+                        // select_game は「ゲームに戻る」= Resume（ESCと同じ動作）。
                         pause_item(
                             buttons,
-                            PauseHomeButton,
+                            PauseResumeButton,
                             "pause/select_game.png",
                             209.0,
                             36.0,
@@ -177,6 +177,15 @@ pub(super) fn setup_pause_menu(
                             "pause/select_setting.png",
                             287.0,
                             36.0,
+                            &asset_server,
+                        );
+                        // Home はタイトル画面へ戻る（アプリは終了しない）。
+                        pause_item(
+                            buttons,
+                            PauseHomeButton,
+                            "pause/select_home.png",
+                            209.0,
+                            47.0,
                             &asset_server,
                         );
                         pause_item(
@@ -340,6 +349,7 @@ pub(super) fn pause_menu_buttons(
     mut settings_query: Query<&mut Visibility, (With<SettingsPanel>, Without<PauseMenuRoot>)>,
     mut camera_query: Query<&mut TpsCamera>,
     mut app_exit: MessageWriter<AppExit>,
+    mut next_state: ResMut<NextState<crate::AppState>>,
 ) {
     if !pause_menu.open {
         return;
@@ -358,8 +368,8 @@ pub(super) fn pause_menu_buttons(
             quit.is_some()
         );
 
-        // game_select / Resume はどちらも「ゲームに戻る」(ESCと同じ)。
-        if resume.is_some() || home.is_some() {
+        // Resume は「ゲームに戻る」(ESCと同じ)。
+        if resume.is_some() {
             // ポーズメニューを閉じる。
             pause_menu.open = false;
 
@@ -371,6 +381,19 @@ pub(super) fn pause_menu_buttons(
             if let Ok(mut camera) = camera_query.single_mut() {
                 camera.cursor_lock_active = false;
             }
+        } else if home.is_some() {
+            // Home はアプリを終了せずタイトル画面へ戻る。
+            // ゲームプレイ用Entity・クエスト・物理時間・カーソルは
+            // OnExit(InGame) の cleanup_gameplay / reset_elevator /
+            // cursor_show が一括で復元する。
+            pause_menu.open = false;
+            if let Ok(mut visibility) = menu_query.single_mut() {
+                *visibility = Visibility::Hidden;
+            }
+            if let Ok(mut camera) = camera_query.single_mut() {
+                camera.cursor_lock_active = false;
+            }
+            next_state.set(crate::AppState::StartMenu);
         } else if settings.is_some() {
             info!("[PauseMenu] opening settings panel");
             for mut visibility in &mut menu_query {
@@ -631,5 +654,33 @@ mod tests {
         );
 
         assert!(world.resource::<PauseMenuState>().open);
+    }
+
+    #[test]
+    fn pause_home_button_returns_to_title_without_exiting() {
+        let mut app = App::new();
+
+        app.init_resource::<PauseMenuState>()
+            .init_resource::<NextState<crate::AppState>>()
+            .add_message::<AppExit>()
+            .add_systems(Update, pause_menu_buttons);
+
+        app.world_mut().spawn((PauseMenuRoot, Visibility::Visible));
+        app.world_mut().spawn((
+            PauseHomeButton,
+            Button,
+            Interaction::Pressed,
+            BackgroundColor::default(),
+        ));
+        app.world_mut().resource_mut::<PauseMenuState>().open = true;
+
+        app.update();
+
+        assert!(matches!(
+            app.world().resource::<NextState<crate::AppState>>(),
+            NextState::Pending(crate::AppState::StartMenu)
+        ));
+        assert!(!app.world().resource::<PauseMenuState>().open);
+        assert!(app.world().resource::<Messages<AppExit>>().is_empty());
     }
 }

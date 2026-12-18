@@ -32,31 +32,29 @@ pub(super) fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
             content.spawn(toggle_row::<
                 FullscreenToggleButton,
                 FullscreenToggleValueText,
-            >("Fullscreen", "Off", ui_font));
+            >("フルスクリーン", "オフ", ui_font));
             content.spawn(stepper_row::<
                 FovDecreaseButton,
                 FovIncreaseButton,
                 FovValueText,
-            >("FOV", "75", ui_font));
+            >("視野角", "75", ui_font));
             content.spawn(stepper_row::<
                 MouseSensDecreaseButton,
                 MouseSensIncreaseButton,
                 MouseSensValueText,
-            >("Mouse Sensitivity", "20", ui_font));
-            content.spawn(setting_row("V-Sync", "On", ui_font));
+            >("マウス感度", "20", ui_font));
+            content.spawn(setting_row("垂直同期", "オン", ui_font));
             content.spawn(toggle_row::<QualityCycleButton, QualityValueText>(
-                "Quality",
-                "High",
-                ui_font,
+                "画質", "高", ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowHpNumbers,
-                "HP Numbers",
+                "ダメージ数値",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::BloomEnabled,
-                "Bloom",
+                "ブルーム",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
@@ -66,57 +64,57 @@ pub(super) fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::VignetteEnabled,
-                "Vignette",
+                "ビネット",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ChromaticAberrationEnabled,
-                "Chromatic Aberration",
+                "色収差",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::MotionBlurEnabled,
-                "Motion Blur",
+                "モーションブラー",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::DepthOfFieldEnabled,
-                "Depth of Field",
+                "被写界深度",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxHitstopEnabled,
-                "Hit Stop",
+                "ヒットストップ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxScreenShakeEnabled,
-                "Screen Shake",
+                "画面シェイク",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxHitFlashEnabled,
-                "Hit Flash",
+                "ヒットフラッシュ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxHitParticlesEnabled,
-                "Hit Particles",
+                "ヒットパーティクル",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxParryEffectEnabled,
-                "Parry Effect",
+                "パリィエフェクト",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxLandingEnabled,
-                "Landing FX",
+                "着地エフェクト",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::FxMeshParticlesEnabled,
-                "Mesh Particles",
+                "メッシュパーティクル",
                 ui_font,
             ));
         });
@@ -142,27 +140,27 @@ pub(super) fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
         .with_children(|content| {
             content.spawn(volume_slider_row(
                 VolumeSliderTarget::Master,
-                "Master Volume",
+                "マスター音量",
                 ui_font,
             ));
             content.spawn(volume_slider_row(
                 VolumeSliderTarget::Bgm,
-                "BGM Volume",
+                "BGM音量",
                 ui_font,
             ));
             content.spawn(volume_slider_row(
                 VolumeSliderTarget::Sfx,
-                "SFX Volume",
+                "効果音量",
                 ui_font,
             ));
             content.spawn(volume_slider_row(
                 VolumeSliderTarget::Ambience,
-                "Ambience Volume",
+                "環境音量",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::BgmPauseEnabled,
-                "Pause BGM",
+                "ポーズ時BGM停止",
                 ui_font,
             ));
         });
@@ -170,14 +168,14 @@ pub(super) fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
 
 pub(super) fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
     let rows = [
-        (KeyBindingAction::Forward, "Forward"),
-        (KeyBindingAction::Backward, "Backward"),
-        (KeyBindingAction::Left, "Move Left"),
-        (KeyBindingAction::Right, "Move Right"),
-        (KeyBindingAction::Jump, "Jump"),
-        (KeyBindingAction::Dash, "Dash"),
-        (KeyBindingAction::SkillPrimary, "Skill Q"),
-        (KeyBindingAction::SkillSecondary, "Skill E"),
+        (KeyBindingAction::Forward, "前進"),
+        (KeyBindingAction::Backward, "後退"),
+        (KeyBindingAction::Left, "左移動"),
+        (KeyBindingAction::Right, "右移動"),
+        (KeyBindingAction::Jump, "ジャンプ"),
+        (KeyBindingAction::Dash, "ダッシュ"),
+        (KeyBindingAction::SkillPrimary, "スキルQ"),
+        (KeyBindingAction::SkillSecondary, "スキルE"),
     ];
 
     parent
@@ -244,13 +242,13 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
                 BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
                 children![
                     (
-                        Text::new("FPS Indicates"),
+                        Text::new("FPS表示"),
                         f(20.0),
                         TextColor(Color::srgb(0.85, 0.85, 0.9)),
                     ),
                     (
                         FpsToggleValueText,
-                        Text::new("Off"),
+                        Text::new("オフ"),
                         f(20.0),
                         TextColor(Color::srgb(0.65, 0.75, 0.95)),
                     ),
@@ -272,13 +270,13 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
                 BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
                 children![
                     (
-                        Text::new("Cooldown Debug"),
+                        Text::new("クールダウンデバッグ"),
                         f(20.0),
                         TextColor(Color::srgb(0.85, 0.85, 0.9)),
                     ),
                     (
                         CooldownDebugToggleValueText,
-                        Text::new("Off"),
+                        Text::new("オフ"),
                         f(20.0),
                         TextColor(Color::srgb(0.65, 0.75, 0.95)),
                     ),
@@ -287,75 +285,75 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
             content.spawn(toggle_row::<
                 PlayerPositionToggleButton,
                 PlayerPositionToggleValueText,
-            >("Player Position", "Off", ui_font));
+            >("プレイヤー座標", "オフ", ui_font));
             content.spawn(toggle_row::<IkDebugToggleButton, IkDebugToggleValueText>(
-                "IK Ground Debug",
-                "Off",
+                "IK接地デバッグ",
+                "オフ",
                 ui_font,
             ));
             content.spawn(toggle_row::<RayDebugToggleButton, RayDebugToggleValueText>(
-                "Raycast Debug",
-                "Off",
+                "レイキャストデバッグ",
+                "オフ",
                 ui_font,
             ));
             content.spawn(toggle_row::<
                 ColliderDebugToggleButton,
                 ColliderDebugToggleValueText,
-            >("Collider Debug", "Off", ui_font));
+            >("コライダーデバッグ", "オフ", ui_font));
             content.spawn(toggle_row::<
                 TerrainColorsToggleButton,
                 TerrainColorsToggleValueText,
-            >("Terrain Colors", "Off", ui_font));
-            content.spawn(setting_row("DebugLog", "Off", ui_font));
-            content.spawn(setting_row("LogLevel", "Info", ui_font));
+            >("地形カラー", "オフ", ui_font));
+            content.spawn(setting_row("デバッグログ", "オフ", ui_font));
+            content.spawn(setting_row("ログレベル", "情報", ui_font));
             content.spawn(stepper_row::<
                 AmbientBrightnessDecreaseButton,
                 AmbientBrightnessIncreaseButton,
                 AmbientBrightnessValueText,
-            >("Ambient Brightness", "Auto", ui_font));
+            >("環境光の明るさ", "自動", ui_font));
             content.spawn(stepper_row::<
                 ColorStrengthDecreaseButton,
                 ColorStrengthIncreaseButton,
                 ColorStrengthValueText,
-            >("Color Strength", "1.0", ui_font));
+            >("色の強さ", "1.0", ui_font));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowInspector,
-                "World Inspector",
+                "ワールドインスペクター",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowContactDebug,
-                "Contact Debug",
+                "接触デバッグ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowVelocityDebug,
-                "Velocity Debug",
+                "速度デバッグ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowFpsGraph,
-                "FPS Graph",
+                "FPSグラフ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowPerfOverlay,
-                "Perf Overlay (CPU/FPS/GPU/RAM)",
+                "パフォーマンス表示",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowDragonDebug,
-                "Dragon Attack Debug",
+                "ドラゴン攻撃デバッグ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::DebugMoveLog,
-                "Move Log",
+                "移動ログ",
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::DebugStepUpLog,
-                "Step-Up Log",
+                "段差昇段ログ",
                 ui_font,
             ));
         });
@@ -381,9 +379,9 @@ pub(super) fn spawn_credit_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFo
         ))
         .with_children(|content| {
             for (label, value) in [
-                ("Game", "Cold Colosseum"),
-                ("Engine", "Bevy"),
-                ("Author", "kaken_I3"),
+                ("ゲーム", "Cold Colosseum"),
+                ("エンジン", "Bevy"),
+                ("作者", "kaken_I3"),
             ] {
                 content.spawn(setting_row(label, value, ui_font));
             }

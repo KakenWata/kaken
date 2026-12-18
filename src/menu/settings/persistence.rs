@@ -64,9 +64,9 @@ impl GraphicsQuality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Low => "Low",
-            Self::Medium => "Medium",
-            Self::High => "High",
+            Self::Low => "低",
+            Self::Medium => "中",
+            Self::High => "高",
         }
     }
 

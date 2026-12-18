@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use crate::UiFont;
 use crate::gameplay::JP_FONT;
+use crate::gameplay::QUEST_PANEL_TEXTURE;
 use crate::gameplay::quest::{
     QUEST_BARREL_GOAL, QUEST_STEP_COUNT, QUEST_WALK_GOAL_METERS, QuestState,
 };
@@ -24,9 +25,17 @@ pub(crate) struct QuestLogRoot;
 #[derive(Component)]
 pub(crate) struct QuestTitle;
 
+/// 現在ステップ番号（例: 01 / 05）。
+#[derive(Component)]
+pub(crate) struct QuestStepLabel;
+
 /// 現在の目標テキスト。
 #[derive(Component)]
 pub(crate) struct QuestCurrentText;
+
+/// 次の目標テキスト（現在の目標と区別するため小さく薄く表示）。
+#[derive(Component)]
+pub(crate) struct QuestNextText;
 
 /// 目標の進捗バーの塗り部分（幅%で更新）。
 #[derive(Component)]
@@ -44,16 +53,26 @@ pub(crate) struct QuestStepDot(usize);
 #[derive(Component)]
 pub(crate) struct QuestCompleteText;
 
-// カラーパレット：ダークネイビー基調にシアンのアクセント。
-const PANEL_BG: Color = Color::srgba(0.03, 0.05, 0.09, 0.88);
-const ACCENT: Color = Color::srgb(0.35, 0.85, 1.0);
-const ACCENT_DIM: Color = Color::srgba(0.35, 0.85, 1.0, 0.35);
-const GOLD: Color = Color::srgb(1.0, 0.85, 0.4);
-const TEXT_MAIN: Color = Color::srgb(0.92, 0.96, 1.0);
+// カラー：時計UIに寄せたガンメタル＋氷シアン。
+const ACCENT: Color = Color::srgb(0.55, 0.88, 1.0);
+const ACCENT_DIM: Color = Color::srgba(0.45, 0.78, 0.95, 0.4);
+const GOLD: Color = Color::srgb(0.95, 0.82, 0.42);
+const TEXT_MAIN: Color = Color::srgb(0.94, 0.96, 0.98);
+const TEXT_MUTED: Color = Color::srgba(0.72, 0.78, 0.86, 0.85);
+const BAR_TRACK: Color = Color::srgba(1.0, 1.0, 1.0, 0.1);
+const DOT_IDLE: Color = Color::srgba(1.0, 1.0, 1.0, 0.14);
 
 fn quest_font(asset_server: &AssetServer, size: f32) -> TextFont {
     TextFont {
         font: FontSource::Handle(asset_server.load(JP_FONT)),
+        font_size: FontSize::Px(size),
+        ..default()
+    }
+}
+
+fn ui_font(ui_font: &UiFont, size: f32) -> TextFont {
+    TextFont {
+        font: FontSource::Handle(ui_font.0.clone()),
         font_size: FontSize::Px(size),
         ..default()
     }
@@ -79,15 +98,29 @@ fn quest_step_text(state: &QuestState, index: usize) -> String {
             "歩き回る　{:.0}/{:.0}m",
             state.walk_distance_m, QUEST_WALK_GOAL_METERS
         ),
-        1 => format!("木箱を壊す　{}/{}個", state.barrels_broken, QUEST_BARREL_GOAL),
+        1 => format!(
+            "木箱を壊す　{}/{}個",
+            state.barrels_broken, QUEST_BARREL_GOAL
+        ),
         2 => "ドラゴンのもとへ向かう".to_string(),
         3 => "ドラゴンと戦う".to_string(),
         _ => "紫のクリスタルを壊す".to_string(),
     }
 }
 
-/// ステップ `index` の進捗率（0.0〜1.0）。数値を持たないステップは
-/// 完了=1.0 / 未完了=0.0 の2値。
+/// ステップ `index` の見出し（進捗数値なしの静的ラベル）。
+/// 「次の目標」表示など、進行前の目標を示す用途に使う。
+fn quest_step_label(index: usize) -> &'static str {
+    match index {
+        0 => "歩き回る",
+        1 => "木箱を壊す",
+        2 => "ドラゴンのもとへ向かう",
+        3 => "ドラゴンと戦う",
+        _ => "紫のクリスタルを壊す",
+    }
+}
+
+/// ステップ `index` の進捗率（0.0〜1.0）。
 fn quest_step_progress(state: &QuestState, index: usize) -> f32 {
     match index {
         0 => (state.walk_distance_m / QUEST_WALK_GOAL_METERS).clamp(0.0, 1.0),
@@ -103,14 +136,15 @@ fn quest_step_progress(state: &QuestState, index: usize) -> f32 {
 }
 
 /// 最初の未完了ステップのインデックス。全完了なら None。
-fn current_quest_step(state: &QuestState) -> Option<usize> {
+/// `gameplay` 側の目的地マーカー（objective.rs）からも参照する。
+pub(crate) fn current_quest_step(state: &QuestState) -> Option<usize> {
     (0..QUEST_STEP_COUNT).find(|&index| !quest_step_done(state, index))
 }
 
 pub(crate) fn setup_quest_log(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    _ui_font: Res<UiFont>,
+    ui_font_res: Res<UiFont>,
 ) {
     commands.spawn((
         QuestLogCamera,
@@ -125,90 +159,144 @@ pub(crate) fn setup_quest_log(
     commands
         .spawn((
             QuestLogRoot,
+            ImageNode::new(asset_server.load(QUEST_PANEL_TEXTURE)),
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(20.0),
-                top: Val::Px(20.0),
+                left: Val::Px(18.0),
+                top: Val::Px(18.0),
+                width: Val::Px(320.0),
+                min_height: Val::Px(168.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
+                row_gap: Val::Px(10.0),
                 padding: UiRect {
-                    left: Val::Px(16.0),
-                    right: Val::Px(20.0),
-                    top: Val::Px(12.0),
-                    bottom: Val::Px(12.0),
+                    left: Val::Px(28.0),
+                    right: Val::Px(22.0),
+                    top: Val::Px(18.0),
+                    bottom: Val::Px(16.0),
                 },
-                border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            BackgroundColor(PANEL_BG),
-            // 左端のシアンラインで「クエストUI」らしさを出す。
-            BorderColor {
-                left: ACCENT_DIM,
-                ..default()
-            },
+            // パネル画像が本体。読み込み前の一瞬だけ暗幕フォールバック。
+            BackgroundColor(Color::NONE),
         ))
         .with_children(|root| {
-            // ヘッダー行：タイトル＋ステップ数表示
+            // ヘッダー：OBJECTIVE + ステップ番号
             root.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
-                column_gap: Val::Px(16.0),
+                width: Val::Percent(100.0),
                 ..default()
             })
             .with_children(|header| {
                 header.spawn((
-                    Text::new("◆ QUEST"),
-                    quest_font(&asset_server, 15.0),
+                    Text::new("OBJECTIVE"),
+                    ui_font(&ui_font_res, 13.0),
                     TextColor(ACCENT),
                     QuestTitle,
                 ));
+                header.spawn((
+                    Text::new("01 / 05"),
+                    ui_font(&ui_font_res, 12.0),
+                    TextColor(TEXT_MUTED),
+                    QuestStepLabel,
+                ));
             });
 
-            // 現在の目標（大きめ・目立つ表示）
+            // 細いディバイダ
+            root.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(1.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.7, 0.82, 0.95, 0.28)),
+            ));
+
+            // 現在の目標（長い説明文はパネル幅で折り返す）
             root.spawn((
                 Text::new(""),
-                quest_font(&asset_server, 21.0),
+                quest_font(&asset_server, 20.0),
                 TextColor(TEXT_MAIN),
+                TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
                 QuestCurrentText,
+                Node {
+                    width: Val::Percent(100.0),
+                    max_width: Val::Percent(100.0),
+                    ..default()
+                },
             ));
 
-            // 進捗バー（背景＋塗り）
+            // 次の目標（現在の目標より一段小さく薄く、区別を明確にする）
             root.spawn((
+                Text::new(""),
+                quest_font(&asset_server, 14.0),
+                TextColor(TEXT_MUTED),
+                TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+                QuestNextText,
                 Node {
-                    width: Val::Px(240.0),
-                    height: Val::Px(5.0),
+                    width: Val::Percent(100.0),
+                    max_width: Val::Percent(100.0),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
-                QuestProgressBar,
-            ))
-            .with_child((
-                Node {
-                    width: Val::Percent(0.0),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-                BackgroundColor(ACCENT),
-                QuestProgressFill,
             ));
 
-            // ステップインジケータ（ドット列）
+            // 進捗バー（トラック＋フィル＋端のダイヤモンド感）
             root.spawn(Node {
                 flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(7.0),
                 align_items: AlignItems::Center,
+                column_gap: Val::Px(6.0),
+                width: Val::Percent(100.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        width: Val::Px(6.0),
+                        height: Val::Px(6.0),
+                        ..default()
+                    },
+                    BackgroundColor(ACCENT_DIM),
+                ));
+                row.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        height: Val::Px(4.0),
+                        ..default()
+                    },
+                    BackgroundColor(BAR_TRACK),
+                    QuestProgressBar,
+                ))
+                .with_child((
+                    Node {
+                        width: Val::Percent(0.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(ACCENT),
+                    QuestProgressFill,
+                ));
+            });
+
+            // ステップインジケータ（菱形っぽい小さめスクエアを回転相当で見せる）
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                margin: UiRect::top(Val::Px(2.0)),
                 ..default()
             })
             .with_children(|dots| {
                 for index in 0..QUEST_STEP_COUNT {
                     dots.spawn((
                         Node {
-                            width: Val::Px(9.0),
-                            height: Val::Px(9.0),
+                            width: Val::Px(10.0),
+                            height: Val::Px(10.0),
+                            border: UiRect::all(Val::Px(1.0)),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.15)),
+                        BackgroundColor(DOT_IDLE),
+                        BorderColor::all(Color::srgba(0.7, 0.8, 0.9, 0.25)),
                         QuestStepDot(index),
                     ));
                 }
@@ -217,7 +305,7 @@ pub(crate) fn setup_quest_log(
             // コンプリート表示（普段は非表示）
             root.spawn((
                 Text::new("全てのクエストを達成！"),
-                quest_font(&asset_server, 18.0),
+                quest_font(&asset_server, 17.0),
                 TextColor(GOLD),
                 QuestCompleteText,
                 Visibility::Hidden,
@@ -226,33 +314,64 @@ pub(crate) fn setup_quest_log(
 }
 
 /// クエスト状態の変化を表示へ反映する。
-/// 値が変わった時だけ書き込み、Text/スタイルの dirty 化を抑える。
 pub(crate) fn update_quest_log(
     quest: Res<QuestState>,
-    mut current_query: Query<&mut Text, (With<QuestCurrentText>, Without<QuestCompleteText>)>,
+    mut current_query: Query<
+        &mut Text,
+        (
+            With<QuestCurrentText>,
+            Without<QuestCompleteText>,
+            Without<QuestStepLabel>,
+            Without<QuestNextText>,
+        ),
+    >,
+    mut next_query: Query<
+        &mut Text,
+        (
+            With<QuestNextText>,
+            Without<QuestCurrentText>,
+            Without<QuestCompleteText>,
+            Without<QuestStepLabel>,
+        ),
+    >,
+    mut step_label_query: Query<
+        &mut Text,
+        (
+            With<QuestStepLabel>,
+            Without<QuestCurrentText>,
+            Without<QuestCompleteText>,
+        ),
+    >,
     mut progress_query: Query<
         (&QuestProgressFill, &mut Node),
         (Without<QuestStepDot>, Without<QuestProgressBar>),
     >,
-    mut dot_query: Query<(
-        &QuestStepDot,
-        &mut BackgroundColor,
-    ), (With<QuestStepDot>, Without<QuestProgressBar>, Without<QuestProgressFill>)>,
+    mut dot_query: Query<
+        (&QuestStepDot, &mut BackgroundColor, &mut BorderColor),
+        (
+            With<QuestStepDot>,
+            Without<QuestProgressBar>,
+            Without<QuestProgressFill>,
+        ),
+    >,
     mut complete_query: Query<
         (&mut Text, &mut Visibility),
         (With<QuestCompleteText>, Without<QuestCurrentText>),
     >,
     mut bar_query: Query<
         &mut BackgroundColor,
-        (With<QuestProgressBar>, Without<QuestProgressFill>, Without<QuestStepDot>),
+        (
+            With<QuestProgressBar>,
+            Without<QuestProgressFill>,
+            Without<QuestStepDot>,
+        ),
     >,
 ) {
     let current = current_quest_step(&quest);
 
-    // 現在の目標テキスト
     for mut text in &mut current_query {
         let body = match current {
-            Some(index) => format!("▶ {}", quest_step_text(&quest, index)),
+            Some(index) => quest_step_text(&quest, index),
             None => String::new(),
         };
         if text.0 != body {
@@ -260,8 +379,31 @@ pub(crate) fn update_quest_log(
         }
     }
 
-    // 進捗バー：現在ステップの進捗率を幅%で反映。
-    let progress = current.map(|i| quest_step_progress(&quest, i)).unwrap_or(1.0);
+    for mut text in &mut next_query {
+        // 次の目標：現在ステップの1つ先。最終ステップ中・全完了時は空。
+        let body =
+            match current.and_then(|index| (index + 1 < QUEST_STEP_COUNT).then_some(index + 1)) {
+                Some(index) => format!("次：{}", quest_step_label(index)),
+                None => String::new(),
+            };
+        if text.0 != body {
+            text.0 = body;
+        }
+    }
+
+    for mut text in &mut step_label_query {
+        let label = match current {
+            Some(index) => format!("{:02} / {:02}", index + 1, QUEST_STEP_COUNT),
+            None => format!("{:02} / {:02}", QUEST_STEP_COUNT, QUEST_STEP_COUNT),
+        };
+        if text.0 != label {
+            text.0 = label;
+        }
+    }
+
+    let progress = current
+        .map(|i| quest_step_progress(&quest, i))
+        .unwrap_or(1.0);
     for (_, mut node) in &mut progress_query {
         let width = Val::Percent(progress * 100.0);
         if node.width != width {
@@ -269,30 +411,29 @@ pub(crate) fn update_quest_log(
         }
     }
     for mut bg in &mut bar_query {
-        // 全完了時は金色に。
-        let color = if current.is_none() {
-            GOLD
-        } else {
-            Color::srgba(1.0, 1.0, 1.0, 0.12)
-        };
+        let color = if current.is_none() { GOLD } else { BAR_TRACK };
         if *bg != BackgroundColor(color) {
             *bg = BackgroundColor(color);
         }
     }
 
-    // ステップドット：完了=シアン、現在=明るいシアン、未到達=暗い。
-    for (dot, mut bg) in &mut dot_query {
-        let color = match current {
-            Some(cur) if dot.0 == cur => ACCENT,
-            _ if quest_step_done(&quest, dot.0) => ACCENT_DIM,
-            _ => Color::srgba(1.0, 1.0, 1.0, 0.15),
+    for (dot, mut bg, mut border) in &mut dot_query {
+        let (fill, edge) = match current {
+            Some(cur) if dot.0 == cur => (ACCENT, Color::srgba(0.85, 0.95, 1.0, 0.85)),
+            _ if quest_step_done(&quest, dot.0) => {
+                (ACCENT_DIM, Color::srgba(0.55, 0.8, 0.95, 0.45))
+            }
+            _ => (DOT_IDLE, Color::srgba(0.7, 0.8, 0.9, 0.25)),
         };
-        if *bg != BackgroundColor(color) {
-            *bg = BackgroundColor(color);
+        if *bg != BackgroundColor(fill) {
+            *bg = BackgroundColor(fill);
+        }
+        let want_border = BorderColor::all(edge);
+        if *border != want_border {
+            *border = want_border;
         }
     }
 
-    // コンプリート表示
     for (mut text, mut visibility) in &mut complete_query {
         let done = current.is_none();
         let want = if done {

@@ -11,6 +11,7 @@ use super::settings::{
     sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
     update_settings_content, volume_slider_interaction,
 };
+use crate::gameplay::{MENU_BTN_SELECTED_TEXTURE, MENU_SELECT_BAR_TEXTURE};
 use crate::gameplay::sound::{
     SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
 };
@@ -36,13 +37,27 @@ const MENU_CAMERA_POSITION: Vec3 = Vec3::new(0.0, 0.0, 12.0);
 
 const KEY_LIGHT_COLOR: Color = Color::WHITE;
 
-const ACCENT: Color = Color::srgb(0.12, 0.24, 0.38);
-const SUBTLE: Color = Color::srgba(0.2, 0.24, 0.3, 0.85);
+/// タイトルの3Dカメラ用トーンマッピング。
+/// ゲーム内カメラ（gameplay/camera.rs）と同じ設定を共有する。
+fn menu_tonemapping() -> bevy::core_pipeline::tonemapping::Tonemapping {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    if crate::gameplay::BLENDER_AGX_TONEMAPPING {
+        Tonemapping::AgX
+    } else {
+        Tonemapping::TonyMcMapface
+    }
+}
+
+/// 時計／ロゴに合わせたモノクロ金属調。選択時は象牙色、非選択は鈍いグレー。
+const MENU_TEXT_SELECTED: Color = Color::srgb(0.96, 0.97, 0.98);
+const MENU_TEXT_IDLE: Color = Color::srgba(0.42, 0.46, 0.52, 0.92);
+const MENU_TEXT_HOVER: Color = Color::srgb(0.78, 0.82, 0.88);
+const SUBTLE: Color = Color::srgba(0.38, 0.42, 0.48, 0.9);
+const DIFF_SELECTED: Color = Color::srgb(0.92, 0.94, 0.96);
+const DIFF_IDLE: Color = Color::srgba(0.4, 0.44, 0.5, 0.88);
+const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
+const DIFF_FRAME_SELECTED: Color = Color::srgba(0.85, 0.9, 0.95, 0.55);
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
-/// 選択中メニューの下に出すアンダーライン（黒のぼかし感）。
-const MENU_UNDERLINE_SOFT: Color = Color::srgba(0.0, 0.0, 0.0, 0.18);
-const MENU_UNDERLINE_CORE: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
-const MENU_UNDERLINE_HEIGHT: f32 = 5.0;
 
 pub struct StartMenuPlugin;
 
@@ -102,7 +117,7 @@ impl Plugin for StartMenuPlugin {
 }
 
 #[derive(Component)]
-struct StartMenuRoot;
+pub(crate) struct StartMenuRoot;
 
 #[derive(Component)]
 struct MainMenuPanel;
@@ -115,6 +130,14 @@ struct MainMenuButton {
 /// メインメニュー／難易度ボタンの選択アンダーライン（選択時のみ表示）。
 #[derive(Component)]
 struct MenuUnderline;
+
+/// 選択中ボタンの背後プレート（金属枠アセット）。
+#[derive(Component)]
+struct MenuSelectPlate;
+
+/// メインメニューボタン上のラベル文字。
+#[derive(Component)]
+struct MenuButtonLabel;
 
 /// 難易度選択ボタン（EASY / NORMAL / HARD）。
 #[derive(Component, Clone, Copy)]
@@ -129,35 +152,21 @@ const DIFFICULTY_ORDER: [Difficulty; 3] = [
     Difficulty::Hard,
 ];
 
-/// ボタン下部に選択アンダーラインを追加する。
-/// 外側の淡い帯＋内側の濃い帯の2層で「黒くぼやけた」見た目にする。
-fn spawn_menu_underline(parent: &mut ChildSpawnerCommands) {
-    parent
-        .spawn((
-            MenuUnderline,
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(9.0),
-                left: Val::Percent(15.0),
-                width: Val::Percent(70.0),
-                height: Val::Px(MENU_UNDERLINE_HEIGHT),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            BackgroundColor(MENU_UNDERLINE_SOFT),
-            Visibility::Hidden,
-        ))
-        .with_children(|underline| {
-            underline.spawn((
-                Node {
-                    width: Val::Percent(65.0),
-                    height: Val::Px(3.0),
-                    ..default()
-                },
-                BackgroundColor(MENU_UNDERLINE_CORE),
-            ));
-        });
+/// 選択時だけ見える装飾バー（ダイヤモンド端つき）。
+fn spawn_menu_underline(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
+    parent.spawn((
+        MenuUnderline,
+        ImageNode::new(asset_server.load(MENU_SELECT_BAR_TEXTURE)),
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(4.0),
+            left: Val::Percent(8.0),
+            width: Val::Percent(84.0),
+            height: Val::Px(18.0),
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
 }
 
 /// 難易度を `dir` 分だけ巡回させる（dir: -1=前, +1=次）。
@@ -230,6 +239,9 @@ fn setup_start_menu(
         StartMenuRoot,
         Camera3d::default(),
         Camera::default(),
+        // ゲーム内カメラと同じトーンマッピングに揃える
+        // （constants::BLENDER_AGX_TONEMAPPING で切替可能）。
+        menu_tonemapping(),
         AmbientLight {
             color: Color::WHITE,
             brightness: 2_500.0,
@@ -253,7 +265,8 @@ fn setup_start_menu(
         DirectionalLight {
             color: KEY_LIGHT_COLOR,
             illuminance: 4_200.0,
-            shadow_maps_enabled: true,
+            // メニューでは影を一切落とさない（時計まわりの影を消す要件）。
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.72, -0.58, 0.0)),
@@ -266,7 +279,7 @@ fn setup_start_menu(
             intensity: 1_100.0,
             range: 11.0,
             radius: 0.8,
-            shadow_maps_enabled: true,
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_xyz(3.0, 2.0, -2.0),
@@ -279,6 +292,8 @@ fn setup_start_menu(
             intensity: 350.0,
             range: 9.0,
             radius: 0.7,
+            // メニューでは影を一切落とさない（時計まわりの影を消す要件）。
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_xyz(-4.0, -2.0, 3.0),
@@ -339,7 +354,7 @@ fn setup_start_menu(
                     menu.spawn(Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(14.0),
+                        row_gap: Val::Px(6.0),
                         ..default()
                     })
                     .with_children(|buttons| {
@@ -349,8 +364,8 @@ fn setup_start_menu(
                                     MainMenuButton { index },
                                     Button,
                                     Node {
-                                        width: Val::Px(210.0),
-                                        height: Val::Px(58.0),
+                                        width: Val::Px(260.0),
+                                        height: Val::Px(64.0),
                                         justify_content: JustifyContent::Center,
                                         align_items: AlignItems::Center,
                                         ..default()
@@ -358,75 +373,118 @@ fn setup_start_menu(
                                     BackgroundColor(MENU_BUTTON_BACKGROUND),
                                 ))
                                 .with_children(|button| {
+                                    // 選択プレート（背面）。選択時のみ可視化。
                                     button.spawn((
+                                        MenuSelectPlate,
+                                        ImageNode::new(
+                                            asset_server.load(MENU_BTN_SELECTED_TEXTURE),
+                                        ),
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: Val::Px(0.0),
+                                            top: Val::Px(0.0),
+                                            width: Val::Percent(100.0),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        Visibility::Hidden,
+                                    ));
+                                    button.spawn((
+                                        MenuButtonLabel,
                                         Text::new(label),
                                         TextFont {
                                             font: FontSource::Handle(ui_font.0.clone()),
-                                            font_size: FontSize::Px(22.0),
+                                            font_size: FontSize::Px(26.0),
                                             ..default()
                                         },
-                                        TextColor(ACCENT),
+                                        TextColor(MENU_TEXT_IDLE),
+                                        // プレート下線と被らないよう少し上へ。
+                                        Node {
+                                            margin: UiRect::bottom(Val::Px(8.0)),
+                                            ..default()
+                                        },
                                     ));
-                                    spawn_menu_underline(button);
+                                    // プレート側に下線があるので追加バーは出さない。
                                 });
                         }
                     });
 
-                    // 難易度選択：START の下に EASY / NORMAL / HARD を並べる。
-                    // クリックでも、START 選択中の ←/→（A/D）でも切り替えられる。
+                    // 難易度選択：セグメント風の枠で EASY / NORMAL / HARD。
                     menu.spawn(Node {
-                        flex_direction: FlexDirection::Row,
+                        flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        column_gap: Val::Px(8.0),
+                        row_gap: Val::Px(8.0),
+                        margin: UiRect::top(Val::Px(10.0)),
                         ..default()
                     })
-                    .with_children(|row| {
-                        row.spawn((
+                    .with_children(|block| {
+                        block.spawn((
                             Text::new("DIFFICULTY"),
                             TextFont {
                                 font: FontSource::Handle(ui_font.0.clone()),
-                                font_size: FontSize::Px(12.0),
+                                font_size: FontSize::Px(11.0),
                                 ..default()
                             },
                             TextColor(SUBTLE),
                         ));
-                        for level in DIFFICULTY_ORDER {
-                            row.spawn((
-                                DifficultyButton { level },
-                                Button,
+                        block
+                            .spawn((
                                 Node {
-                                    width: Val::Px(72.0),
-                                    height: Val::Px(30.0),
-                                    justify_content: JustifyContent::Center,
+                                    flex_direction: FlexDirection::Row,
                                     align_items: AlignItems::Center,
+                                    column_gap: Val::Px(2.0),
+                                    padding: UiRect::all(Val::Px(3.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
                                     ..default()
                                 },
-                                BackgroundColor(MENU_BUTTON_BACKGROUND),
+                                BorderColor::all(DIFF_FRAME),
+                                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.18)),
                             ))
-                            .with_children(|button| {
-                                button.spawn((
-                                    Text::new(level.label()),
-                                    TextFont {
-                                        font: FontSource::Handle(ui_font.0.clone()),
-                                        font_size: FontSize::Px(13.0),
-                                        ..default()
-                                    },
-                                    TextColor(ACCENT),
-                                ));
-                                spawn_menu_underline(button);
+                            .with_children(|row| {
+                                for level in DIFFICULTY_ORDER {
+                                    row.spawn((
+                                        DifficultyButton { level },
+                                        Button,
+                                        Node {
+                                            width: Val::Px(78.0),
+                                            height: Val::Px(28.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            ..default()
+                                        },
+                                        BorderColor::all(Color::NONE),
+                                        BackgroundColor(MENU_BUTTON_BACKGROUND),
+                                    ))
+                                    .with_children(|button| {
+                                        button.spawn((
+                                            MenuButtonLabel,
+                                            Text::new(level.label()),
+                                            TextFont {
+                                                font: FontSource::Handle(ui_font.0.clone()),
+                                                font_size: FontSize::Px(12.0),
+                                                ..default()
+                                            },
+                                            TextColor(DIFF_IDLE),
+                                        ));
+                                    });
+                                }
                             });
-                        }
                     });
 
                     menu.spawn((
-                        Text::new("W / S or UP / DOWN\nENTER / CLICK TO SELECT"),
+                        Text::new("W / S  ·  ENTER"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(14.0),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(SUBTLE),
                         TextLayout::justify(Justify::Center),
+                        Node {
+                            margin: UiRect::top(Val::Px(6.0)),
+                            ..default()
+                        },
                     ));
                 });
         });
@@ -441,6 +499,52 @@ fn setup_start_menu(
             },
         ))
         .with_children(|parent| create_settings_panel(parent, &ui_font));
+
+    // 画面上端へ右へ伸びる白いギザギザ装飾。
+    // 上端に沿って高さの異なる白い歯を並べ、ギザギザの稜線を作る。
+    commands
+        .spawn((
+            StartMenuRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(0.0),
+                left: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Px(JAGGED_MAX_HEIGHT),
+                flex_direction: FlexDirection::Row,
+                ..default()
+            },
+        ))
+        .with_children(|bar| {
+            for i in 0..JAGGED_TEETH {
+                bar.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        height: Val::Px(jagged_tooth_height(i)),
+                        ..default()
+                    },
+                    BackgroundColor(JAGGED_COLOR),
+                ));
+            }
+        });
+}
+
+/// ギザギザ装飾の最大高さ[px]。
+const JAGGED_MAX_HEIGHT: f32 = 14.0;
+/// 歯の本数。画面幅いっぱいに等分して並べる。
+const JAGGED_TEETH: usize = 48;
+const JAGGED_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.92);
+
+/// 歯ごとの高さ[px]を決定的な疑似乱数でばらつかせる。
+/// 全て同じ高さだとただの帯に見えるため、ギザギザ感を出す。
+fn jagged_tooth_height(index: usize) -> f32 {
+    // 整数ハッシュで 0.0..1.0 の散らばりを作る。
+    let mut h = (index as u32).wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7FEB_352D);
+    h ^= h >> 15;
+    let unit = (h % 1000) as f32 / 1000.0;
+    3.0 + unit * (JAGGED_MAX_HEIGHT - 3.0)
 }
 
 fn menu_input(
@@ -562,20 +666,30 @@ fn difficulty_button_input(
     }
 }
 
-/// 難易度ボタンの選択状態をアンダーラインで表示する。
+/// 難易度ボタンの選択状態を枠＋文字色で表示する。
 fn update_difficulty_buttons(
     difficulty: Res<Difficulty>,
-    buttons: Query<(&DifficultyButton, &Children)>,
-    mut underlines: Query<&mut Visibility, With<MenuUnderline>>,
+    mut buttons: Query<(&DifficultyButton, &Children, &mut BorderColor, &mut BackgroundColor)>,
+    mut labels: Query<&mut TextColor, With<MenuButtonLabel>>,
 ) {
-    for (button, children) in &buttons {
+    for (button, children, mut border, mut bg) in &mut buttons {
         let selected = button.level == *difficulty;
+        *border = BorderColor::all(if selected {
+            DIFF_FRAME_SELECTED
+        } else {
+            Color::NONE
+        });
+        *bg = BackgroundColor(if selected {
+            Color::srgba(1.0, 1.0, 1.0, 0.1)
+        } else {
+            Color::NONE
+        });
         for child in children {
-            if let Ok(mut visibility) = underlines.get_mut(*child) {
-                *visibility = if selected {
-                    Visibility::Inherited
+            if let Ok(mut color) = labels.get_mut(*child) {
+                color.0 = if selected {
+                    DIFF_SELECTED
                 } else {
-                    Visibility::Hidden
+                    DIFF_IDLE
                 };
             }
         }
@@ -584,17 +698,28 @@ fn update_difficulty_buttons(
 
 fn update_main_menu_buttons(
     selection: Res<MenuSelection>,
-    buttons: Query<(&MainMenuButton, &Children)>,
-    mut underlines: Query<&mut Visibility, With<MenuUnderline>>,
+    buttons: Query<(&MainMenuButton, &Children, &Interaction)>,
+    mut plates: Query<&mut Visibility, With<MenuSelectPlate>>,
+    mut labels: Query<&mut TextColor, With<MenuButtonLabel>>,
 ) {
-    for (button, children) in &buttons {
+    for (button, children, interaction) in &buttons {
         let selected = button.index == selection.index;
+        let hovered = matches!(*interaction, Interaction::Hovered) && !selected;
         for child in children {
-            if let Ok(mut visibility) = underlines.get_mut(*child) {
+            if let Ok(mut visibility) = plates.get_mut(*child) {
                 *visibility = if selected {
                     Visibility::Inherited
                 } else {
                     Visibility::Hidden
+                };
+            }
+            if let Ok(mut color) = labels.get_mut(*child) {
+                color.0 = if selected {
+                    MENU_TEXT_SELECTED
+                } else if hovered {
+                    MENU_TEXT_HOVER
+                } else {
+                    MENU_TEXT_IDLE
                 };
             }
         }

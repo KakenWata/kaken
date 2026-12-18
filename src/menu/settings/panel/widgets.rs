@@ -107,7 +107,7 @@ pub(super) fn generic_toggle_row(
             ),
             (
                 SettingsToggleValueText(target),
-                Text::new("Off"),
+                Text::new("オフ"),
                 f(20.0),
                 TextColor(Color::srgb(0.65, 0.75, 0.95)),
             ),

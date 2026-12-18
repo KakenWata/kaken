@@ -31,6 +31,10 @@ pub const BREATH_COOLDOWN: f32 = 5.0;
 pub const BREATH_DAMAGE: i32 = 30;
 /// ブレス炎弾の最大飛距離[m]。広い闘技場の端まで届くよう長めに取る。
 pub const BREATH_RANGE: f32 = 30.0;
+/// ブレスの発射遅延[秒]。頭が着弾地点へ向ききるプロシージャル
+/// クリップの時間に合わせ、Attack 開始からこの時間後に火球を放つ。
+/// 「頭が完全に照準へ向いた瞬間に放つ」ための同期値。
+pub const BREATH_FIRE_DELAY: f32 = 0.5;
 
 pub const CHARGE_TELEGRAPH_DURATION: f32 = 1.0;
 pub const CHARGE_ATTACK_DURATION: f32 = 1.5;
@@ -69,8 +73,14 @@ pub const SWOOP_DAMAGE: i32 = 45;
 pub const SWOOP_HIT_RADIUS: f32 = 4.0;
 /// ロック地点へ水平に進める最大距離。
 pub const SWOOP_TRAVEL: f32 = 10.0;
-/// 弧の高さ（原点の上昇量[m]）。この分だけ一時的に足が地面から離れる。
-pub const SWOOP_ARC_HEIGHT: f32 = 6.0;
+/// 急降下の上昇量（開始原点からの高さ[m]）。この分だけ一時的に
+/// 足が地面から離れてから、目標地点へ向けて急降下する。
+pub const SWOOP_CLIMB_HEIGHT: f32 = 6.0;
+/// 急降下の時間軸（attack_duration に対する進行度）。
+/// 上昇→ピッチ→直線急降下→着地後の体勢戻しの順で進む。
+pub const SWOOP_CLIMB_END: f32 = 0.22;
+pub const SWOOP_PITCH_END: f32 = 0.38;
+pub const SWOOP_LAND_END: f32 = 0.85;
 
 /// ドラゴンが飛行中に到達できる最高高度（着地位置の地面からの高さ[m]）。
 /// `DragonFlightCeiling` リソースとして spawn 時に設定され、
@@ -78,8 +88,8 @@ pub const SWOOP_ARC_HEIGHT: f32 = 6.0;
 /// これより上（例：プロップの上面を地面と誤認した上昇、
 /// 出現シーケンス中の高所など）には行けない。
 pub const DRAGON_MAX_FLIGHT_HEIGHT: f32 = 12.0;
-/// 着地ダメージを与え始める進行度（0.0〜1.0）。
-pub const SWOOP_SLAM_PROGRESS: f32 = 0.7;
+/// 着地ダメージを与え始める進行度（0.0〜1.0）。着地完了に合わせる。
+pub const SWOOP_SLAM_PROGRESS: f32 = SWOOP_LAND_END;
 
 /// 怯み（Stagger）の持続時間[秒]。この間ドラゴンは行動せず隙になる。
 pub const STAGGER_DURATION: f32 = 0.9;

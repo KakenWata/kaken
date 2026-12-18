@@ -3,6 +3,7 @@ use crate::gameplay::Player;
 use crate::menu::settings::GameSettings;
 
 use avian3d::spatial_query::*;
+use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::MouseMotion;
 use bevy::prelude::*;
 
@@ -42,6 +43,16 @@ impl Plugin for GameCameraPlugin {
 // スポーン / デスポーン
 // ---------------------------------------------------------------------------
 
+/// ゲーム内3Dカメラに適用するトーンマッピング。
+/// `constants::BLENDER_AGX_TONEMAPPING` で Blender AgX / Bevy既定を切替。
+fn game_tonemapping() -> Tonemapping {
+    if super::constants::BLENDER_AGX_TONEMAPPING {
+        Tonemapping::AgX
+    } else {
+        Tonemapping::TonyMcMapface
+    }
+}
+
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
@@ -51,6 +62,7 @@ fn spawn_camera(mut commands: Commands) {
             focus: Vec3::new(0.0, 5.5, 5.0),
             ..default()
         },
+        game_tonemapping(),
     ));
 }
 
@@ -207,9 +219,6 @@ pub(super) fn camera_orbit_and_follow(
     mut camera_query: Query<(&mut Transform, &mut TpsCamera), With<Camera3d>>,
     spatial_query: SpatialQuery,
 ) {
-    if capture_lock.is_locked() {
-        return;
-    }
     let Ok((player_transform, player_entity)) = player_query.single() else {
         return;
     };
@@ -229,11 +238,17 @@ pub(super) fn camera_orbit_and_follow(
         mouse_delta += event.delta;
     }
 
-    tps_camera.yaw -= mouse_delta.x * sensitivity;
-    tps_camera.pitch -= mouse_delta.y * sensitivity;
+    // キャプチャ中はユーザーのマウス視点入力だけを無効化する。
+    // プレイヤー追従・衝突回避などの自動カメラ制御は止めない
+    // （止めるとカメラがスポーン時のまま固定され、撮影が成立しない）。
+    if !capture_lock.is_locked() {
+        tps_camera.yaw -= mouse_delta.x * sensitivity;
+        tps_camera.pitch -= mouse_delta.y * sensitivity;
 
-    let max_pitch = 89.0_f32.to_radians();
-    tps_camera.pitch = tps_camera.pitch.clamp(-max_pitch, max_pitch);
+        let max_pitch = 89.0_f32.to_radians();
+
+        tps_camera.pitch = tps_camera.pitch.clamp(-max_pitch, max_pitch);
+    }
 
     let target_position = player_transform.translation + Vec3::Y * 1.5;
     let dt = time.delta_secs();

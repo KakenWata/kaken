@@ -140,7 +140,7 @@ impl SettingsToggleTarget {
             Self::FxMeshParticlesEnabled => settings.fx_mesh_particles_enabled,
             Self::BgmPauseEnabled => settings.bgm_pause_enabled,
         };
-        if on { "On" } else { "Off" }
+        if on { "オン" } else { "オフ" }
     }
 
     pub fn toggle(self, settings: &mut super::persistence::GameSettings) {

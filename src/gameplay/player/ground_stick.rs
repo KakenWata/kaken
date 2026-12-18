@@ -16,7 +16,10 @@ const PLAYER_GROUND_STICK_MAX_PENETRATION: f32 = 0.02;
 pub(crate) const PLAYER_GROUND_STICK_MAX_VERTICAL_SPEED: f32 = 1.5;
 const PLAYER_GROUND_STICK_MIN_NORMAL_Y: f32 = 0.995;
 const PLAYER_GROUND_STICK_TARGET_CLEARANCE: f32 = 0.0;
-const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.3;
+const PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE: f32 = 0.01;
+/// スナップ補正の上限。これを超える差分はダッシュ中の足元ノイズ等の
+/// 大きな段差とみなし、接地スナップではなく落下・段差処理に任せる。
+const PLAYER_GROUND_HEIGHT_CORRECTION_MAX: f32 = 0.3;
 const PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
@@ -47,7 +50,9 @@ pub(crate) fn player_ground_ray_origin_with_height(position: Vec3, half_height: 
 }
 
 fn should_snap_player_height(current_y: f32, target_y: f32) -> bool {
-    (target_y - current_y).abs() >= PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE
+    let diff = (target_y - current_y).abs();
+    (PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE..=PLAYER_GROUND_HEIGHT_CORRECTION_MAX)
+        .contains(&diff)
 }
 
 fn should_stabilize_grounded_vertical_velocity(

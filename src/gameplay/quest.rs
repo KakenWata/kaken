@@ -19,6 +19,10 @@ pub const QUEST_WALK_GOAL_METERS: f32 = 30.0;
 pub const QUEST_BARREL_GOAL: u32 = 6;
 /// ドラゴンへ「着いた」とみなす水平距離[ m ]。
 pub const QUEST_DRAGON_ARRIVE_DISTANCE: f32 = 20.0;
+/// ドラゴンへ「着いた」とみなす鉛直距離[ m ]。
+/// 闘技場はエレベーターで約20m上がった別フロアにあるため、
+/// 真下を通過しただけで到着扱いにならないよう高さも条件にする。
+pub const QUEST_DRAGON_ARRIVE_HEIGHT: f32 = 15.0;
 /// クエストのステップ総数（UIの行数と一致させる）。
 pub const QUEST_STEP_COUNT: usize = 5;
 
@@ -84,7 +88,10 @@ pub fn update_quest_progress(
             player_pos.z - dragon_transform.translation.z,
         )
         .length();
-        if horizontal <= QUEST_DRAGON_ARRIVE_DISTANCE {
+        // 高さも条件に含める：エレベーター下の地上を真下に通過しただけでは
+        // 「ドラゴンのもとへ着いた」ことにならない（別フロア対策）。
+        let vertical = (player_pos.y - dragon_transform.translation.y).abs();
+        if horizontal <= QUEST_DRAGON_ARRIVE_DISTANCE && vertical <= QUEST_DRAGON_ARRIVE_HEIGHT {
             quest.reached_dragon = true;
         }
         if dragon_character.hp < dragon_character.max_hp {

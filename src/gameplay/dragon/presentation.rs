@@ -1,4 +1,4 @@
-use super::attack::{DragonLunge, dragon_head_position, probe_ground_y};
+use super::attack::{DragonLunge, DragonSwoop, dragon_head_position, probe_ground_y};
 use super::{DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
@@ -255,7 +255,7 @@ pub fn update_dragon_facing(
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
-        (&DragonActCues, Option<&DragonLunge>, &mut Transform),
+        (&DragonActCues, Option<&DragonLunge>, Option<&DragonSwoop>, &mut Transform),
         With<Dragon>,
     >,
 ) {
@@ -266,7 +266,12 @@ pub fn update_dragon_facing(
     let dt = time.delta_secs();
     let player_position = player_query.single().ok().map(|t| t.translation());
 
-    for (cues, lunge, mut transform) in dragon_query.iter_mut() {
+    for (cues, lunge, swoop, mut transform) in dragon_query.iter_mut() {
+        // 急降下中は update_dragon_swoop がヨー＋ピッチを直接制御する。
+        // ここで yaw のみへ slerp するとピッチが消えるためスキップする。
+        if swoop.is_some() {
+            continue;
+        }
         let origin = transform.translation;
 
         // テレグラフで固定した地点があればそちらを向く

@@ -1,8 +1,17 @@
 {
   "name": "kaken",
   "engine": "generic",
-  "launch": { "cmd": "./target/dev-release/kaken.exe" },
-  "log": { "stdout": false },
+  "build": {
+    "cmd": "cargo",
+    "args": ["build", "--profile", "dev-release"]
+  },
+  "launch": {
+    "cmd": "./target/dev-release/kaken.exe"
+  },
+  "log": {
+    "stdout": true
+  },
+  "ready": "Initializing",
   "window": "kaken",
   "sourceRoots": ["src"]
 }

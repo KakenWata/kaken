@@ -45,6 +45,14 @@ pub const SWORD_SLASH_ARC_FX: bool = true;
 /// ドラゴン戦闘中に専用BGM（sound/gameBGM.mp3）へ切り替えるか。
 /// `false` にすると戦闘中も通常BGM（sound/bgm.wav）のまま。
 pub const BATTLE_BGM: bool = true;
+
+/// 3Dカメラのトーンマッピングを Blender 4.x 既定の AgX にするか。
+/// `true` で `Tonemapping::AgX`（Blender の View Transform=AgX と同系の
+/// 表示変換）をTPSカメラとタイトルの3Dカメラへ適用する。
+/// `false` で Bevy 既定の TonyMcMapFace に戻る。
+/// Blender 側が Filmic 等の旧 View Transform の場合は `false` にするか、
+/// `Tonemapping::BlenderFilmic` への変更を検討する。
+pub const BLENDER_AGX_TONEMAPPING: bool = true;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 
@@ -135,3 +143,9 @@ pub const FX_FLAME_TEXTURE: &str = "fx/flame.png";
 pub const FX_RING_TEXTURE: &str = "fx/ring.png";
 /// パーティクル：4点星の瞬き（キラキラ）。
 pub const FX_STAR_TEXTURE: &str = "fx/star.png";
+/// パーティクル：鋭い菱形シャード（ヒットの破片）。
+pub const FX_DIAMOND_TEXTURE: &str = "fx/diamond.png";
+/// パーティクル：弧状の斬撃ストリーク。
+pub const FX_CRESCENT_TEXTURE: &str = "fx/crescent.png";
+/// パーティクル：誘導モート用の細長い光の筋。
+pub const FX_GUIDE_TEXTURE: &str = "fx/guide_streak.png";

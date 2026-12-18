@@ -31,9 +31,19 @@ pub struct DragonAnimations {
     pub graph: AnimationGraphHandle,
     pub idle: Option<AnimationNodeIndex>,
     pub telegraph: Option<AnimationNodeIndex>,
+    /// アクション別のテレグラフ（プロシージャル経路のみ。
+    /// 実GLB規約には無いので `None` のまま `telegraph` へフォールバック）。
+    pub telegraph_breath: Option<AnimationNodeIndex>,
+    pub telegraph_charge: Option<AnimationNodeIndex>,
+    pub telegraph_bite: Option<AnimationNodeIndex>,
+    pub telegraph_swoop: Option<AnimationNodeIndex>,
+    pub telegraph_tail: Option<AnimationNodeIndex>,
     pub breath: Option<AnimationNodeIndex>,
     pub charge: Option<AnimationNodeIndex>,
     pub tail_sweep: Option<AnimationNodeIndex>,
+    /// アクション別の攻撃バリエーション（プロシージャル経路のみ）。
+    pub bite: Option<AnimationNodeIndex>,
+    pub swoop: Option<AnimationNodeIndex>,
     pub recover: Option<AnimationNodeIndex>,
     pub stagger: Option<AnimationNodeIndex>,
     /// このグラフが procedural_animation によるコード生成クリップか。
@@ -47,9 +57,16 @@ impl DragonAnimations {
     pub fn has_any(&self) -> bool {
         self.idle.is_some()
             || self.telegraph.is_some()
+            || self.telegraph_breath.is_some()
+            || self.telegraph_charge.is_some()
+            || self.telegraph_bite.is_some()
+            || self.telegraph_swoop.is_some()
+            || self.telegraph_tail.is_some()
             || self.breath.is_some()
             || self.charge.is_some()
             || self.tail_sweep.is_some()
+            || self.bite.is_some()
+            || self.swoop.is_some()
             || self.recover.is_some()
             || self.stagger.is_some()
     }
@@ -74,10 +91,20 @@ fn dragon_animation_node(
 ) -> Option<AnimationNodeIndex> {
     match state {
         DragonBehaviorState::Idle => animations.idle,
-        DragonBehaviorState::Telegraph(_) => animations.telegraph,
+        DragonBehaviorState::Telegraph(act) => match act {
+            // アクション別の溜めがあればそちらを使い、無ければ汎用へ。
+            DragonAct::Breath => animations.telegraph_breath.or(animations.telegraph),
+            DragonAct::Charge => animations.telegraph_charge.or(animations.telegraph),
+            DragonAct::Bite => animations.telegraph_bite.or(animations.telegraph),
+            DragonAct::Swoop => animations.telegraph_swoop.or(animations.telegraph),
+            DragonAct::TailSweep => animations.telegraph_tail.or(animations.telegraph),
+            _ => animations.telegraph,
+        },
         DragonBehaviorState::Attack(act) => match act {
             DragonAct::Breath => animations.breath,
-            DragonAct::Charge | DragonAct::Bite | DragonAct::Swoop => animations.charge,
+            DragonAct::Charge => animations.charge,
+            DragonAct::Bite => animations.bite.or(animations.charge),
+            DragonAct::Swoop => animations.swoop.or(animations.charge),
             DragonAct::TailSweep => animations.tail_sweep,
             // Idle/Telegraph/Stagger/Recover が Attack に来ることは
             // 現状の behavior では無いが、来ても破綻しないようにする。
@@ -88,14 +115,12 @@ fn dragon_animation_node(
     }
 }
 
-/// ループ再生するか。待機・予兆・持続系のブレスはループ、
-/// 単発の突進・尻尾払い・硬直・怯みは1回再生して末尾ポーズを保持する。
+/// ループ再生するか。待機・予兆はループ、
+/// 単発のブレス・突進・尻尾払い・硬直・怯みは1回再生して末尾ポーズを保持する。
 fn dragon_animation_repeats(state: DragonBehaviorState) -> bool {
     matches!(
         state,
-        DragonBehaviorState::Idle
-            | DragonBehaviorState::Telegraph(_)
-            | DragonBehaviorState::Attack(DragonAct::Breath)
+        DragonBehaviorState::Idle | DragonBehaviorState::Telegraph(_)
     )
 }
 
@@ -137,9 +162,16 @@ pub fn build_dragon_animations(
         graph: AnimationGraphHandle(graphs.add(graph)),
         idle,
         telegraph,
+        telegraph_breath: None,
+        telegraph_charge: None,
+        telegraph_bite: None,
+        telegraph_swoop: None,
+        telegraph_tail: None,
         breath,
         charge,
         tail_sweep,
+        bite: None,
+        swoop: None,
         recover,
         stagger,
         procedural: false,

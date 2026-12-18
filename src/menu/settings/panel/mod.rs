@@ -57,7 +57,7 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
                 ))
                 .with_children(|panel| {
                     panel.spawn((
-                        Text::new("Settings"),
+                        Text::new("設定"),
                         f(32.0),
                         TextColor(Color::WHITE),
                         Node {
@@ -76,11 +76,11 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(tab_button::<VideoTab>("Video", ui_font));
-                            row.spawn(tab_button::<AudioTab>("Audio", ui_font));
-                            row.spawn(tab_button::<KeybindTab>("Keybind", ui_font));
-                            row.spawn(tab_button::<DeveloperTab>("Dev", ui_font));
-                            row.spawn(tab_button::<CreditTab>("Credit", ui_font));
+                            row.spawn(tab_button::<VideoTab>("映像", ui_font));
+                            row.spawn(tab_button::<AudioTab>("音声", ui_font));
+                            row.spawn(tab_button::<KeybindTab>("キー設定", ui_font));
+                            row.spawn(tab_button::<DeveloperTab>("開発", ui_font));
+                            row.spawn(tab_button::<CreditTab>("クレジット", ui_font));
                         });
 
                     panel
@@ -106,9 +106,9 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(menu_button::<SettingsResetButton>("Reset", ui_font));
-                            row.spawn(menu_button::<SettingsSaveButton>("Save", ui_font));
-                            row.spawn(menu_button::<SettingsBackButton>("Back", ui_font));
+                            row.spawn(menu_button::<SettingsResetButton>("リセット", ui_font));
+                            row.spawn(menu_button::<SettingsSaveButton>("保存", ui_font));
+                            row.spawn(menu_button::<SettingsBackButton>("戻る", ui_font));
                         });
 
                     spawn_readme_panel(panel, ui_font);

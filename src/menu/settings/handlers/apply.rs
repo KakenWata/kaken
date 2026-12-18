@@ -56,7 +56,9 @@ pub fn apply_graphics_quality(
     settings: Res<GameSettings>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     mut cascades: Query<&mut CascadeShadowConfig>,
-    mut lights: Query<&mut DirectionalLight>,
+    // スタートメニューのライトは影なし固定のため品質設定の対象外にする
+    // （ここで shadow_maps_enabled を上書きすると時計まわりに影が出る）。
+    mut lights: Query<&mut DirectionalLight, Without<crate::menu::start::StartMenuRoot>>,
     mut cameras: Query<&mut Msaa>,
     mut ambient_light: ResMut<GlobalAmbientLight>,
     debug_ambient: Res<DebugAmbientBrightness>,

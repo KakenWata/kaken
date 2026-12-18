@@ -195,6 +195,10 @@ pub struct DragonSwoop {
     pub hit: AttackHits,
     /// 着地ダメージとエフェクトを出したか。
     pub slammed: bool,
+    /// 現在の正面ヨー角[rad]。`update_dragon_facing` は急降下中の
+    /// ドラゴンをスキップするため、ヨーの追従はこのシステムが担う。
+    /// 終了時にピッチ0・目標ヨーへ収束させ、姿勢の不連続を防ぐ。
+    pub yaw: f32,
 }
 
 // ============================================================================
@@ -289,6 +293,21 @@ pub fn spawn_dragon_attacks(
                 }
             }
             DragonBehaviorState::Attack(act) => {
+                // ブレスは頭が着弾地点へ向ききるまで発射を遅らせる。
+                // state_timer は attack_duration から減算されるため、
+                // 経過時間 = attack_duration - state_timer で求める。
+                // カスタムパターンで attack_duration が短い場合に備え、
+                // 遅延は attack_duration の半分を上限とする。
+                if act == DragonAct::Breath {
+                    let duration =
+                        behavior_attack_duration(behavior, act, super::BREATH_ATTACK_DURATION);
+                    let delay = super::BREATH_FIRE_DELAY.min(duration * 0.5);
+                    let elapsed = duration - behavior.state_timer;
+                    if elapsed < delay {
+                        continue;
+                    }
+                }
+
                 if cues.attack_done {
                     continue;
                 }
@@ -299,12 +318,18 @@ pub fn spawn_dragon_attacks(
                 let attack_player_position = cues.locked_target.or(player_position);
 
                 if act == DragonAct::Swoop {
-                    // 急降下：ドラゴン自体が弧を描いて飛ぶ（DragonLunge と同じく
-                    // Transform/Position を直接書き換える方式）。
+                    // 急降下：ドラゴン自体が「上昇→ピッチ→直線急降下→着地」
+                    // の順で飛ぶ（DragonLunge と同じく Transform/Position を
+                    // 直接書き換える方式）。
                     // 着地点はロック位置方向へ最大 SWOOP_TRAVEL まで。
                     let (land_root, damage_center) =
                         swoop_landing(origin, attack_player_position);
                     let duration = behavior_attack_duration(behavior, act, 1.1);
+                    // 現在の正面ヨーを引き継ぐ（update_dragon_facing が
+                    // テレグラフ中にロック地点へ向けているため、ほぼ
+                    // 目標ヨーに一致しており、ここからの追従は連続する）。
+                    let forward = transform.rotation * Vec3::Z;
+                    let yaw = forward.x.atan2(forward.z);
                     commands.entity(entity).insert(DragonSwoop {
                         start: origin,
                         land: land_root,
@@ -317,6 +342,7 @@ pub fn spawn_dragon_attacks(
                             targets: Vec::new(),
                         },
                         slammed: false,
+                        yaw,
                     });
                     sfx!(play_dragon_roar);
                     sfx!(play_combat_wind_cut);
@@ -1124,8 +1150,21 @@ pub fn update_dragon_lunge(
 /// 急降下中のドラゴンの飛行と着地ダメージ。
 ///
 /// `DragonLunge` と同じく `RigidBody::Static` の位置を直接書き換える。
-/// 水平はスムースステップで加速→減速し、垂直は sin 弧で一度跳んでから
-/// 着地点へ降りる。着地時に範囲ダメージと砂埃エフェクトを一度だけ出す。
+/// 動作は「上昇→ピッチ→直線急降下→着地」の4段階で、全て進行度に
+/// 対する連続関数なので位置・角度に不連続は無い：
+///
+/// * `0.0〜SWOOP_CLIMB_END` : 開始原点から真上へ `SWOOP_CLIMB_HEIGHT`
+///   だけ上昇する（cos 補間で両端の速度を0にする）。
+/// * `〜SWOOP_PITCH_END`    : 頂点に留まり、身体全体が着地点へ向く
+///   ようピッチだけを回す（位置は動かさない）。
+/// * `〜SWOOP_LAND_END`     : 頂点と着地点を結ぶ直線を等速で降りる。
+/// * `〜1.0`                : 着地位置に留まり、ピッチを0へ戻す
+///   （終了後は `update_dragon_facing` が yaw のみを担当するため、
+///   ここで姿勢をニュートラルへ収束させておく）。
+///
+/// ヨーは `DragonSwoop::yaw` が保持し、着地点方向へ緩やかに追従する
+/// （`update_dragon_facing` は急降下中のドラゴンをスキップする）。
+/// 着地時に範囲ダメージと砂埃エフェクトを一度だけ出す。
 pub fn update_dragon_swoop(
     mut commands: Commands,
     time: Res<Time>,
@@ -1152,14 +1191,79 @@ pub fn update_dragon_swoop(
         } else {
             1.0
         };
-        // 水平はスムースステップ、垂直は sin 弧（上がってから急降下）。
-        let ease = progress * progress * (3.0 - 2.0 * progress);
-        let mut pos = swoop.start.lerp(swoop.land, ease);
-        pos.y = swoop.start.y + (swoop.land.y - swoop.start.y) * ease
-            + (std::f32::consts::PI * progress).sin() * super::SWOOP_ARC_HEIGHT;
+
+        // 頂点：上昇しきった位置。ここから着地点へ向けて急降下する。
+        let apex = Vec3::new(
+            swoop.start.x,
+            swoop.start.y + super::SWOOP_CLIMB_HEIGHT,
+            swoop.start.z,
+        );
+
+        // --- 位置：4フェーズの連続補間 ---
+        let climb_t = (progress / super::SWOOP_CLIMB_END).clamp(0.0, 1.0);
+        let climb_ease = 0.5 - 0.5 * (std::f32::consts::PI * climb_t).cos();
+        let dive_t = ((progress - super::SWOOP_PITCH_END)
+            / (super::SWOOP_LAND_END - super::SWOOP_PITCH_END))
+        .clamp(0.0, 1.0);
+        let land_t = ((progress - super::SWOOP_LAND_END) / (1.0 - super::SWOOP_LAND_END))
+            .clamp(0.0, 1.0);
+
+        let pos = if progress < super::SWOOP_CLIMB_END {
+            // 真上への上昇（cos 補間で両端の速度を0にする）。
+            swoop.start + Vec3::Y * (super::SWOOP_CLIMB_HEIGHT * climb_ease)
+        } else if progress < super::SWOOP_PITCH_END {
+            // ピッチ中は頂点に静止（回転だけが進む）。
+            apex
+        } else if progress < super::SWOOP_LAND_END {
+            // 頂点→着地を結ぶ直線を等速で降下。
+            apex.lerp(swoop.land, dive_t)
+        } else {
+            // 着地後はその場に留まる。
+            swoop.land
+        };
+
+        // --- 角度：ヨー追従＋ピッチの位相制御 ---
+        // 急降下の角度：頂点→着地の仰角（水平からの降下角）。
+        // 真下に近い急角度でも破綻しないよう 80° で頭打ちにする。
+        let run = Vec2::new(swoop.land.x - apex.x, swoop.land.z - apex.z).length();
+        let drop = (apex.y - swoop.land.y).max(0.0);
+        let dive_pitch = (drop / run.max(0.001)).atan().clamp(0.0, 1.4);
+
+        // ピッチ角[rad]。+X回転は +Z 正面を下へ向ける＝機首下げ。
+        // 上昇中はわずかに上向き(-0.25rad)→ピッチフェーズで急降下角へ
+        // 一気に向け→降下中は一定→着地後に0へ戻す。
+        let pitch_up = -0.25f32;
+        let pitch_t = if progress < super::SWOOP_CLIMB_END {
+            let u = (progress / super::SWOOP_CLIMB_END).clamp(0.0, 1.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            pitch_up * u
+        } else if progress < super::SWOOP_PITCH_END {
+            let u =
+                ((progress - super::SWOOP_CLIMB_END) / (super::SWOOP_PITCH_END - super::SWOOP_CLIMB_END))
+                    .clamp(0.0, 1.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            pitch_up + (dive_pitch - pitch_up) * u
+        } else if progress < super::SWOOP_LAND_END {
+            dive_pitch
+        } else {
+            let u = land_t * land_t * (3.0 - 2.0 * land_t);
+            dive_pitch * (1.0 - u)
+        };
+
+        // ヨー：着地点方向へ緩やかに追従（水平距離がほぼ0なら現状維持）。
+        let to_land = Vec3::new(swoop.land.x - pos.x, 0.0, swoop.land.z - pos.z);
+        if to_land.length_squared() > f32::EPSILON {
+            let target_yaw = to_land.x.atan2(to_land.z);
+            // [-π, π) の最小角差へ正規化してから追従する。
+            let diff = (target_yaw - swoop.yaw).rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            swoop.yaw += diff * (dt * 8.0).min(1.0);
+        }
 
         transform.translation = pos;
         position.0 = pos;
+        transform.rotation =
+            Quat::from_rotation_y(swoop.yaw) * Quat::from_rotation_x(pitch_t);
 
         // 着地：範囲ダメージと砂埃を一度だけ出す。
         if !swoop.slammed && progress >= super::SWOOP_SLAM_PROGRESS {
@@ -1366,6 +1470,7 @@ mod tests {
                 hit_radius: SWOOP_HIT_RADIUS,
                 hit: AttackHits { targets: Vec::new() },
                 slammed: false,
+                yaw: 0.0,
             },
             Transform::from_xyz(0.0, 20.0, 0.0),
             Position(Vec3::new(0.0, 20.0, 0.0)),
@@ -1386,7 +1491,8 @@ mod tests {
             max_y = max_y.max(y);
         }
 
-        // 弧を描いて上昇していること（SWOOP_ARC_HEIGHT=6 → 頂点は約26）。
+        // 上昇フェーズで SWOOP_CLIMB_HEIGHT(6m) だけ高くなる
+        // （頂点は start.y+6 = 26）。
         assert!(
             max_y > 23.0,
             "急降下が上昇していない: max_y={max_y}"

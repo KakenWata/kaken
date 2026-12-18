@@ -49,30 +49,30 @@ pub fn sync_settings_ui_labels(
         return;
     }
 
-    let fps_label = if settings.show_fps { "On" } else { "Off" };
+    let fps_label = if settings.show_fps { "オン" } else { "オフ" };
     let cooldown_debug_label = if settings.show_cooldown_debug {
-        "On"
+        "オン"
     } else {
-        "Off"
+        "オフ"
     };
     let player_position_label = if settings.show_player_position {
-        "On"
+        "オン"
     } else {
-        "Off"
+        "オフ"
     };
-    let ik_debug_label = if settings.show_ik_debug { "On" } else { "Off" };
+    let ik_debug_label = if settings.show_ik_debug { "オン" } else { "オフ" };
     let ray_debug_label = if settings.show_ray_debug {
-        "On"
+        "オン"
     } else {
-        "Off"
+        "オフ"
     };
     let terrain_colors_label = if settings.show_terrain_colors {
-        "On"
+        "オン"
     } else {
-        "Off"
+        "オフ"
     };
     let quality_label = settings.graphics_quality.label();
-    let fullscreen_label = if settings.fullscreen { "On" } else { "Off" };
+    let fullscreen_label = if settings.fullscreen { "オン" } else { "オフ" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = settings.mouse_sensitivity_display_value().to_string();
 
@@ -113,7 +113,7 @@ pub fn sync_settings_ui_labels(
             **text = mouse_label.clone();
         } else if let Some(action) = keybind {
             **text = if rebind_state.waiting == Some(action.0) {
-                "Press key...".to_string()
+                "キー入力待ち…".to_string()
             } else {
                 key_code_display_name(key_for_action(&settings, action.0))
             };
@@ -137,7 +137,7 @@ pub fn sync_ambient_brightness_label(
     let label = match debug_ambient.0 {
         Some(value) => format!("{value:.0}"),
         None => format!(
-            "Auto ({:.0})",
+            "自動 ({:.0})",
             settings.graphics_quality.ambient_brightness()
         ),
     };
@@ -158,9 +158,9 @@ pub fn sync_collider_debug_label(
     }
 
     let label = if settings.show_collider_debug {
-        "On"
+        "オン"
     } else {
-        "Off"
+        "オフ"
     };
 
     for mut text in &mut query {
