@@ -147,5 +147,3 @@ pub const FX_STAR_TEXTURE: &str = "fx/star.png";
 pub const FX_DIAMOND_TEXTURE: &str = "fx/diamond.png";
 /// パーティクル：弧状の斬撃ストリーク。
 pub const FX_CRESCENT_TEXTURE: &str = "fx/crescent.png";
-/// パーティクル：誘導モート用の細長い光の筋。
-pub const FX_GUIDE_TEXTURE: &str = "fx/guide_streak.png";

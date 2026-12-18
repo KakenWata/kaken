@@ -15,8 +15,8 @@ use bevy_hanabi::prelude::*;
 use bevy_hanabi::AlphaMode;
 
 use crate::gameplay::{
-    FX_CRESCENT_TEXTURE, FX_DIAMOND_TEXTURE, FX_FLAME_TEXTURE, FX_GUIDE_TEXTURE, FX_RING_TEXTURE,
-    FX_SMOKE_TEXTURE, FX_SOFT_TEXTURE, FX_SPARK_TEXTURE, FX_STAR_TEXTURE,
+    FX_CRESCENT_TEXTURE, FX_DIAMOND_TEXTURE, FX_FLAME_TEXTURE, FX_RING_TEXTURE, FX_SMOKE_TEXTURE,
+    FX_SOFT_TEXTURE, FX_SPARK_TEXTURE, FX_STAR_TEXTURE,
 };
 
 /// bevy_ui の Gradient と衝突するため明示的に修飾する。
@@ -72,8 +72,6 @@ pub struct FxAssets {
     pub diamond_particle: Handle<Image>,
     /// 弧状斬撃テクスチャ（SlashStreak 用）。
     pub crescent_particle: Handle<Image>,
-    /// 誘導モート用の細長い光の筋テクスチャ。
-    pub guide_streak: Handle<Image>,
     /// メッシュパーティクル用の暫定破片メッシュ。
     pub debris_shard: Handle<Mesh>,
 }
@@ -558,8 +556,9 @@ fn crescent_particle_image() -> Image {
     )
 }
 
-/// 誘導モート用の細長い光の筋：中央が明るい横方向のグラデーション。
-/// 両端は細く消え、粒子ではなく「線」に見えるようにする。
+/// 誘導モート用の光の帯：中央が明るい横方向のグラデーション。
+/// 細い針ではなく、原神の誘導光のような「幅のある柔らかい帯」に
+/// 見えるよう、縦方向の減衰を緩く・両端を丸くしてある。
 pub(crate) fn guide_streak_image() -> Image {
     const SIZE: u32 = 128;
     let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
@@ -569,17 +568,19 @@ pub(crate) fn guide_streak_image() -> Image {
         for x in 0..SIZE {
             let nx = (x as f32 - center) / radius;
             let ny = (y as f32 - center) / radius;
-            // 横長の帯：縦方向は急激に減衰、横方向は両端で細く消える。
-            let across = (-((ny / 0.09).powi(2))).exp();
+            // 横長の帯：縦方向は緩やかに減衰（幅広の光の帯）、
+            // 横方向は両端を丸く落として「ダーツ」状にする。
+            let across = (-((ny / 0.24).powi(2))).exp();
             let tip = (1.0 - nx.abs()).max(0.0);
-            let along = tip.powf(0.6);
-            let core = (-((ny / 0.035).powi(2))).exp() * tip.powf(1.2) * 0.8;
-            let a = (across * along * 0.85 + core).clamp(0.0, 1.0);
+            let along = tip.powf(0.45);
+            // 中央の細いハイライト筋で光の芯を強調する。
+            let core = (-((ny / 0.05).powi(2))).exp() * tip.powf(1.1) * 0.9;
+            let a = (across * along * 0.95 + core * 0.35).clamp(0.0, 1.0);
             if a <= 0.02 {
                 data.extend_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
-            let val = ((0.65 + core * 0.35).clamp(0.0, 1.0) * 255.0) as u8;
+            let val = ((0.7 + core * 0.3).clamp(0.0, 1.0) * 255.0) as u8;
             data.extend_from_slice(&[val, val, val, (a * 255.0) as u8]);
         }
     }
@@ -851,7 +852,6 @@ pub fn build_fx_assets(
     let star_particle = images.add(fx_texture(FX_STAR_TEXTURE, star_particle_image));
     let diamond_particle = images.add(fx_texture(FX_DIAMOND_TEXTURE, diamond_particle_image));
     let crescent_particle = images.add(fx_texture(FX_CRESCENT_TEXTURE, crescent_particle_image));
-    let guide_streak = images.add(fx_texture(FX_GUIDE_TEXTURE, guide_streak_image));
     let debris_shard = meshes.add(debris_shard_mesh());
 
     // 敵ヒット: 速度方向に伸びる氷の火花ストリーク。
@@ -1314,7 +1314,6 @@ pub fn build_fx_assets(
         star_particle,
         diamond_particle,
         crescent_particle,
-        guide_streak,
         debris_shard,
     });
 }

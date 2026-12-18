@@ -62,7 +62,19 @@ impl GraphicsQuality {
         }
     }
 
+    /// 永続化・シリアライズ用の英語ラベル。
+    /// `quality_from_label` がこの文字列をパースするため、
+    /// 表示用の日本語ラベルとは分離する（`display_label` 参照）。
     pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
+
+    /// 設定画面表示用の日本語ラベル。
+    pub fn display_label(self) -> &'static str {
         match self {
             Self::Low => "低",
             Self::Medium => "中",
@@ -103,15 +115,12 @@ impl GraphicsQuality {
     }
 
     /// 画質に応じたアンビエント光の明るさ。
-    /// シャドウが有効な画質では影になった部分の指向性ライトの
-    /// 寄与がほぼ0になるため、Lowより明るくして影の中でも
-    /// マップが見えるようにする。
+    /// 低/中/高で発色が大きく変わらないよう全プリセットで同値にする
+    /// （シャドウ有無やMSAAの差は残るが、色味・明るさは揃う）。
+    /// 値の微調整は Dev タブの ambient_brightness ステッパーで可能。
     pub fn ambient_brightness(self) -> f32 {
-        match self {
-            Self::Low => 100.0,
-            Self::Medium => 2_400.0,
-            Self::High => 4_000.0,
-        }
+        let _ = self;
+        3_200.0
     }
 
     /// 2カスケード以上のときの先頭カスケード遠端。
@@ -486,9 +495,9 @@ impl From<&KeyBindings> for KeyBindingsRepr {
 
 fn quality_from_label(label: &str, fallback: GraphicsQuality) -> GraphicsQuality {
     match label {
-        "Low" => GraphicsQuality::Low,
-        "Medium" => GraphicsQuality::Medium,
-        "High" => GraphicsQuality::High,
+        "Low" | "低" => GraphicsQuality::Low,
+        "Medium" | "中" => GraphicsQuality::Medium,
+        "High" | "高" => GraphicsQuality::High,
         _ => fallback,
     }
 }

@@ -49,7 +49,9 @@ fn menu_tonemapping() -> bevy::core_pipeline::tonemapping::Tonemapping {
 }
 
 /// 時計／ロゴに合わせたモノクロ金属調。選択時は象牙色、非選択は鈍いグレー。
-const MENU_TEXT_SELECTED: Color = Color::srgb(0.96, 0.97, 0.98);
+// 選択中テキスト：純白(0.96)は白飛びして気になるため、
+// 砂・金を連想させる暖色系アイボリーに落とす。
+const MENU_TEXT_SELECTED: Color = Color::srgb(0.93, 0.85, 0.64);
 const MENU_TEXT_IDLE: Color = Color::srgba(0.42, 0.46, 0.52, 0.92);
 const MENU_TEXT_HOVER: Color = Color::srgb(0.78, 0.82, 0.88);
 const SUBTLE: Color = Color::srgba(0.38, 0.42, 0.48, 0.9);
@@ -376,9 +378,13 @@ fn setup_start_menu(
                                     // 選択プレート（背面）。選択時のみ可視化。
                                     button.spawn((
                                         MenuSelectPlate,
-                                        ImageNode::new(
-                                            asset_server.load(MENU_BTN_SELECTED_TEXTURE),
-                                        ),
+                                        ImageNode {
+                                            image: asset_server
+                                                .load(MENU_BTN_SELECTED_TEXTURE),
+                                            // 選択中の場所は黒で示す。
+                                            color: Color::srgb(0.04, 0.04, 0.06),
+                                            ..default()
+                                        },
                                         Node {
                                             position_type: PositionType::Absolute,
                                             left: Val::Px(0.0),

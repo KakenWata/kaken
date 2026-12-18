@@ -217,6 +217,12 @@ pub(super) fn cleanup_gameplay(
     physics_time.unpause();
     rebind_state.waiting = None;
 
+    // setup_game が ClearColor を空色(0.5,0.7,1.0)に変えるが
+    // このリソースはグローバルで状態をまたいで残る。
+    // タイトル/リザルト画面で明るい背景に白系UIが乗るのを防ぐため、
+    // Bevy既定のダークグレーへ戻す。
+    commands.insert_resource(ClearColor(Color::srgb_u8(43, 44, 47)));
+
     for (entity, parent) in &entities {
         if let Some(parent) = parent {
             if gameplay_parents.contains(parent.parent()) {

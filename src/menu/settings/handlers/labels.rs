@@ -71,7 +71,7 @@ pub fn sync_settings_ui_labels(
     } else {
         "オフ"
     };
-    let quality_label = settings.graphics_quality.label();
+    let quality_label = settings.graphics_quality.display_label();
     let fullscreen_label = if settings.fullscreen { "オン" } else { "オフ" };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = settings.mouse_sensitivity_display_value().to_string();

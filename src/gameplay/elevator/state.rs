@@ -15,6 +15,8 @@ pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 96;
 /// モート（光の粒）の最大数。経路長に応じてこの範囲で増減する。
 pub(crate) const GUIDE_MOTE_MAX_COUNT: usize = 170;
 /// モート同士の目標間隔[m]。経路長をこの間隔で割った数だけ粒子を出す。
+/// 参照画（miti.jpe）のように、粒同士が少しずつ重なり合う
+/// 「光の粒が連なる道」に見せるため、粒サイズより狭めに取る。
 pub(crate) const GUIDE_MOTE_SPACING: f32 = 0.5;
 /// 経路をモート移動用に細分化する間隔[m]。
 pub(crate) const GUIDE_PATH_SAMPLE_STEP: f32 = 0.4;
@@ -24,23 +26,30 @@ pub(crate) const GUIDE_MOTE_HEIGHT: f32 = 0.9;
 pub(crate) const GUIDE_MOTE_FADE_IN: f32 = 3.0;
 pub(crate) const GUIDE_MOTE_FADE_OUT: f32 = 4.5;
 /// 進行方向に直交する蛇行の振幅[m]。
-pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.55;
+/// 大きすぎると粒子が経路から外れて「バラバラの針」に見えるため、
+/// 経路に沿った帯状の流れを保てる範囲に抑える。
+pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.3;
 /// 上下の浮遊振幅[m]。
-pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.3;
-/// モート進行速度の範囲[m/s]。
-pub(crate) const GUIDE_MOTE_SPEED_MIN: f32 = 1.1;
-pub(crate) const GUIDE_MOTE_SPEED_MAX: f32 = 2.1;
+pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.16;
+/// モート進行速度[m/s]。
+/// 全モートを同一速度にして相対位置を固定する。
+/// 速度に個体差を持たせると時間とともに間隔が開き、
+/// 光の帯が途切れて「散らばった針」に見えてしまう。
+pub(crate) const GUIDE_MOTE_SPEED: f32 = 1.6;
 /// モートのクアッド一辺サイズの範囲[m]。
-pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.20;
-pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.45;
+/// 細い針に見えないよう、ある程度大きめの光の塊にする。
+pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.28;
+pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.55;
 /// 尻尾（残像ゴースト）を持つモートの割合（0.0-1.0）。
 pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.55;
 /// ゴーストがモートの後ろを追うラグ[m]。
 pub(crate) const GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.45, 0.9];
-/// 光の筋の長さ倍率（モート基本サイズに対する進行方向スケール）。
-pub(crate) const GUIDE_MOTE_STREAK_LEN: f32 = 2.6;
-/// 光の筋の太さ倍率（進行方向に直交するスケール）。
-pub(crate) const GUIDE_MOTE_STREAK_WIDTH: f32 = 0.5;
+/// 光の粒の長さ倍率（モート基本サイズに対する進行方向スケール）。
+/// 参照画のような「丸い光の粒が連なる」見た目にするため、
+/// 進行方向への伸長はごく僅かに留める。
+pub(crate) const GUIDE_MOTE_STREAK_LEN: f32 = 1.3;
+/// 光の粒の太さ倍率（進行方向に直交するスケール）。
+pub(crate) const GUIDE_MOTE_STREAK_WIDTH: f32 = 1.0;
 pub(crate) const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
 /// ガイド粒子の地面プローブ上端。基準地面高さからこの高さにレイ原点を置き、
 /// それより上の屋根・オーバーハングには当たらないようにする。

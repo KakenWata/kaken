@@ -709,7 +709,7 @@ pub(crate) fn update_elevator_guide(
     if guide.texture.is_none() {
         guide.texture = fx_assets
             .as_ref()
-            .map(|fx| fx.guide_streak.clone())
+            .map(|fx| fx.soft_particle.clone())
             .or_else(|| {
                 images
                     .as_mut()
@@ -775,8 +775,7 @@ pub(crate) fn update_elevator_guide(
                 GameplayEntity,
                 ElevatorGuideParticle {
                     distance,
-                    speed: GUIDE_MOTE_SPEED_MIN
-                        + r(2.0) * (GUIDE_MOTE_SPEED_MAX - GUIDE_MOTE_SPEED_MIN),
+                    speed: GUIDE_MOTE_SPEED,
                     size: GUIDE_MOTE_SIZE_MIN
                         + r(3.0) * (GUIDE_MOTE_SIZE_MAX - GUIDE_MOTE_SIZE_MIN),
                     seed,

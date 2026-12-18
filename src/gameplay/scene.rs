@@ -810,7 +810,10 @@ pub fn setup_game(
 
     // ライト
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.6, 0.7, 1.0),
+        // Blenderのワールド光は無彩色なので、青みのある色をやめて
+        // ニュートラルにする（AgXトーンマッピングと合わせて
+        // Blenderレンダリングに近い発色を目指す）。
+        color: Color::WHITE,
         brightness: settings.graphics_quality.ambient_brightness(),
         ..default()
     });
