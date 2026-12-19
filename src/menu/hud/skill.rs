@@ -70,83 +70,102 @@ pub(crate) struct ComboTimerBg;
 #[derive(Component)]
 pub(crate) struct ComboTimerFill;
 
-/// スキルボタン下部のクールダウン残量バー。
-#[derive(Component)]
-pub(crate) struct SkillCooldownFill;
-
-/// スキルアイコンを覆う円形クールダウンスイープ。
-/// テクスチャは残量割合ごとのセルを横に並べたもので、
+/// スキルアイコンに重ねる円形チャージ表示。
+/// テクスチャは充填率ごとのセルを横に並べたもので、
 /// `ImageNode::rect` でセルを切り替えて表示する。
 #[derive(Component)]
-pub(crate) struct SkillCooldownSweep;
+pub(crate) struct SkillChargeSweep;
 
 /// ガードのクールダウン時間 [s]（player/skill.rs の代入値と一致させる）。
 const GUARD_COOLDOWN_SECS: f32 = 0.25;
 
-/// 円形クールダウンの分割数（セル数）。
-/// 残量1.0→0.0をこの数だけの段階で表現する。
-const COOLDOWN_SWEEP_STEPS: u32 = 32;
-/// 各セルの一辺[px]。
-const COOLDOWN_SWEEP_CELL: u32 = 32;
+/// ガードチャージが最大（Level3）に達する時間 [s]。
+/// combat::guard_level_for_charge の 2.0s 閾値と一致させる。
+const GUARD_CHARGE_FULL_SECS: f32 = 2.0;
 
-/// スキルごとのクールダウンスイープ色（基本攻撃は対象外）。
-fn skill_cooldown_color(skill_type: SkillType) -> Color {
+/// 円形チャージの分割数（セル数）。
+/// 充填率0.0→1.0をこの数だけの段階で表現する。
+const CHARGE_SWEEP_STEPS: u32 = 32;
+/// 各セルの一辺[px]。
+const CHARGE_SWEEP_CELL: u32 = 32;
+
+/// スキルごとのチャージ色。
+/// 参照画像（Gear of Ages）の配色に合わせ、
+/// Guard=青緑 / MagicA=緑 / MagicB=黄緑。基本攻撃は対象外。
+fn skill_charge_color(skill_type: SkillType) -> Color {
     match skill_type {
-        SkillType::Guard => Color::srgba(0.35, 0.62, 1.0, 0.62),
-        SkillType::MagicA => Color::srgba(0.66, 0.42, 1.0, 0.62),
-        SkillType::MagicB => Color::srgba(1.0, 0.62, 0.25, 0.62),
+        SkillType::Guard => Color::srgba(0.19, 0.56, 0.56, 0.72),
+        SkillType::MagicA => Color::srgba(0.38, 0.94, 0.56, 0.72),
+        SkillType::MagicB => Color::srgba(0.85, 0.94, 0.38, 0.72),
         SkillType::Attack => Color::NONE,
     }
 }
 
-/// 残量 `remaining`（0.0=使用可能、1.0=フルクールダウン）に対応する
-/// スイープテクスチャのセルindexを返す。
-fn cooldown_sweep_cell(remaining: f32) -> Option<u32> {
-    if !(remaining > 0.0) {
-        return None;
+/// スキルアイコンの一辺[px]。
+/// 基本攻撃は固定64px。ガード・魔法は「最大チャージ/クールタイム」が
+/// 長いほど大きく表示する（Guard=チャージ2.0s、MagicA=3.0s、MagicB=5.0s）。
+fn skill_icon_size(skill_type: SkillType) -> f32 {
+    match skill_type {
+        SkillType::Attack => 64.0,
+        SkillType::Guard => 72.0,
+        SkillType::MagicA => 84.0,
+        SkillType::MagicB => 96.0,
     }
-    let cell = (remaining.clamp(0.0, 1.0) * (COOLDOWN_SWEEP_STEPS - 1) as f32).round() as u32;
-    Some(cell.min(COOLDOWN_SWEEP_STEPS - 1))
 }
 
-/// 円形クールダウンのスプライトシートを生成する。
-/// 横に COOLDOWN_SWEEP_STEPS 個のセルを並べ、セル k は
-/// 「残量 k/(STEPS-1)」を表す：中心から時計回りに残量分だけ
-/// 塗りつぶした暗転マスク（外側は透明）。
-fn cooldown_sweep_image() -> Image {
-    let width = COOLDOWN_SWEEP_STEPS * COOLDOWN_SWEEP_CELL;
-    let height = COOLDOWN_SWEEP_CELL;
-    let mut pixels = vec![0u8; (width * height * 4) as usize];
-    let c = COOLDOWN_SWEEP_CELL as f32;
-    let steps = COOLDOWN_SWEEP_STEPS as f32;
+/// スキルが満タン（使用可能）なときのアイコン色。
+/// チャージ色を明るくしたもの。基本攻撃は対象外。
+fn skill_ready_color(skill_type: SkillType) -> Option<Color> {
+    match skill_type {
+        SkillType::Guard => Some(Color::srgb(0.45, 0.9, 0.9)),
+        SkillType::MagicA => Some(Color::srgb(0.6, 1.0, 0.75)),
+        SkillType::MagicB => Some(Color::srgb(1.0, 1.0, 0.6)),
+        SkillType::Attack => None,
+    }
+}
 
-    for step in 0..COOLDOWN_SWEEP_STEPS {
-        // このセルが表す残量割合（0=空、1=全面暗転）。
+/// 充填率 `fraction`（0.0=空、1.0=満タン）に対応する
+/// スイープテクスチャのセルindexを返す。
+fn charge_sweep_cell(fraction: f32) -> Option<u32> {
+    if !(fraction > 0.0) {
+        return None;
+    }
+    let cell = (fraction.clamp(0.0, 1.0) * (CHARGE_SWEEP_STEPS - 1) as f32).round() as u32;
+    Some(cell.min(CHARGE_SWEEP_STEPS - 1))
+}
+
+/// 円形チャージのスプライトシートを生成する。
+/// 横に CHARGE_SWEEP_STEPS 個のセルを並べ、セル k は
+/// 「下から k/(STEPS-1) の高さまで満たした」状態を表す
+/// （外側は円形にクリップ、上端はソフトなエッジ）。
+fn charge_sweep_image() -> Image {
+    let width = CHARGE_SWEEP_STEPS * CHARGE_SWEEP_CELL;
+    let height = CHARGE_SWEEP_CELL;
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    let c = CHARGE_SWEEP_CELL as f32;
+    let steps = CHARGE_SWEEP_STEPS as f32;
+
+    for step in 0..CHARGE_SWEEP_STEPS {
+        // このセルが表す充填率（0=空、1=全面）。
         let coverage = step as f32 / (steps - 1.0);
-        for y in 0..COOLDOWN_SWEEP_CELL {
-            for x in 0..COOLDOWN_SWEEP_CELL {
+        for y in 0..CHARGE_SWEEP_CELL {
+            for x in 0..CHARGE_SWEEP_CELL {
                 let nx = (x as f32 + 0.5) / c * 2.0 - 1.0;
-                let ny = 1.0 - (y as f32 + 0.5) / c * 2.0;
-                let r = (nx * nx + ny * ny).sqrt();
+                // 下端=0、上端=1 の高さ割合。
+                let height_frac = (y as f32 + 0.5) / c;
+                let r = (nx * nx + (height_frac * 2.0 - 1.0).powi(2)).sqrt();
                 if r > 1.0 {
                     continue;
                 }
-                // 上を0として時計回りの角度割合（0.0-1.0）。
-                let angle = ny.atan2(nx); // -π(左)..π(右)、上=0付近ではなく右=0
-                // atan2 の基準を「上・時計回り」へ変換する。
-                let mut frac =
-                    (-angle + std::f32::consts::FRAC_PI_2) / (2.0 * std::f32::consts::PI);
-                frac = frac.rem_euclid(1.0);
-                // 残量 coverage 分だけ暗転させる。境界は1セル分の
-                // ソフトなグラデーションで滑らかにする。
-                let covered = (coverage - frac) * steps;
-                // 円周方向の縁も少しぼかす。
-                let edge = (1.0 - r) * steps * 0.5;
-                let alpha = covered.min(edge).clamp(0.0, 1.0);
+                // 下から coverage の高さまで塗る。境界は約1.5pxの
+                // ソフトなグラデーションで滑らかにし、円周も同様にぼかす。
+                let fill = ((coverage - (1.0 - height_frac) + 0.025) / 0.05).clamp(0.0, 1.0);
+                let edge = (((1.0 - r) * c) / 1.5).clamp(0.0, 1.0);
+                let alpha = fill.min(edge);
                 if alpha <= 0.0 {
                     continue;
                 }
-                let px = (step * COOLDOWN_SWEEP_CELL + x) as usize * 4;
+                let px = (step * CHARGE_SWEEP_CELL + x) as usize * 4;
                 let py = y as usize * width as usize * 4;
                 let idx = py + px;
                 pixels[idx] = 255;
@@ -175,8 +194,8 @@ pub(crate) fn setup_skill_hud(
     asset_server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    // 円形クールダウンのスプライトシート（全スキルで共有）。
-    let sweep_sheet = images.add(cooldown_sweep_image());
+    // 円形チャージのスプライトシート（全スキルで共有）。
+    let charge_sheet = images.add(charge_sweep_image());
     commands.spawn((
         SkillHudCamera,
         Camera2d,
@@ -218,7 +237,7 @@ pub(crate) fn setup_skill_hud(
                         SkillType::MagicA,
                         SkillType::MagicB,
                     ] {
-                        spawn_skill_button(container, &asset_server, *skill_type, &sweep_sheet);
+                        spawn_skill_button(container, &asset_server, *skill_type, &charge_sheet);
                     }
                 });
         });
@@ -293,13 +312,14 @@ fn spawn_skill_button(
 ) {
     let button_handle: Handle<Image> = asset_server.load(skill_type.button_image_path());
     let label_handle: Handle<Image> = asset_server.load(skill_type.label_image_path());
+    let icon_size = skill_icon_size(skill_type);
 
     parent
         .spawn((
             SkillButton { skill_type },
             Node {
                 position_type: PositionType::Relative,
-                width: Val::Px(72.0),
+                width: Val::Px(icon_size),
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
@@ -313,26 +333,25 @@ fn spawn_skill_button(
                 SkillButtonIcon,
                 ImageNode::new(button_handle),
                 Node {
-                    width: Val::Px(64.0),
-                    height: Val::Px(64.0),
+                    width: Val::Px(icon_size),
+                    height: Val::Px(icon_size),
                     ..default()
                 },
             ));
-            // 円形クールダウン：アイコン全面を覆うスイープ。
-            // 基本攻撃（左クリック）はクールダウン表示の対象外。
+            // 円形チャージ：アイコン全面を覆う下から溜まる充填。
+            // 基本攻撃（左クリック）はチャージ表示の対象外。
             if skill_type != SkillType::Attack {
                 btn.spawn((
-                    SkillCooldownSweep,
+                    SkillChargeSweep,
                     ImageNode::new(cooldown_sheet.clone())
-                        .with_color(skill_cooldown_color(skill_type)),
+                        .with_color(skill_charge_color(skill_type)),
                     Node {
                         position_type: PositionType::Absolute,
-                        // アイコン(64x64)はボタン幅72の中央＝左右4px、
-                        // カラム先頭＝上端0pxに配置される。
-                        left: Val::Px(4.0),
+                        // アイコンはボタン幅＝カラム先頭＝上端0pxに配置される。
+                        left: Val::Px(0.0),
                         top: Val::Px(0.0),
-                        width: Val::Px(64.0),
-                        height: Val::Px(64.0),
+                        width: Val::Px(icon_size),
+                        height: Val::Px(icon_size),
                         ..default()
                     },
                     Visibility::Hidden,
@@ -361,20 +380,6 @@ fn spawn_skill_button(
                     left: Val::Px(4.0),
                     ..default()
                 },
-                Visibility::Hidden,
-            ));
-            // クールダウン残量バー：ボタン下端に幅%で残り時間を表示。
-            btn.spawn((
-                SkillCooldownFill,
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: Val::Px(0.0),
-                    left: Val::Px(0.0),
-                    width: Val::Percent(0.0),
-                    height: Val::Px(5.0),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(1.0, 0.55, 0.15, 0.9)),
                 Visibility::Hidden,
             ));
         });
@@ -408,12 +413,21 @@ pub(crate) fn skill_button_interaction(
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
         };
 
+        // 満タン（使用可能）か：ガードはチャージ中を「使用中」として除外する。
+        let is_ready = !is_on_cooldown
+            && !(skill_button.skill_type == SkillType::Guard
+                && character.combat_state
+                    == crate::gameplay::character::CombatState::Guarding);
+
         for child in children.iter() {
             if let Ok(mut image_node) = icons.get_mut(child) {
                 image_node.color = if is_on_cooldown {
                     Color::srgba(0.3, 0.3, 0.3, 0.5)
                 } else if is_pressed {
                     Color::srgba(0.7, 0.85, 1.0, 1.0)
+                } else if is_ready {
+                    // 満タンのスキルはそのスキル色のまま使える。
+                    skill_ready_color(skill_button.skill_type).unwrap_or(Color::WHITE)
                 } else {
                     Color::WHITE
                 };
@@ -536,21 +550,16 @@ pub(crate) fn update_combo_display(
 pub(crate) fn update_skill_cooldown_display(
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     buttons: Query<(&SkillButton, &Children)>,
-    // 秒数テキストと残量バーは別エンティティだが、Visibility を
+    // 秒数テキストとチャージスイープは別エンティティだが、Visibility を
     // 両方が変更するため Without で disjoint を証明する（B0001対策）。
     mut cooldown_texts: Query<
         (&mut Text, &mut Visibility),
-        (With<SkillCooldownText>, Without<SkillCooldownFill>),
+        (With<SkillCooldownText>, Without<SkillChargeSweep>),
     >,
-    mut cooldown_fills: Query<
-        (&mut Node, &mut Visibility, &mut BackgroundColor),
-        (With<SkillCooldownFill>, Without<SkillCooldownText>),
-    >,
-    mut cooldown_sweeps: Query<
+    mut charge_sweeps: Query<
         (&mut ImageNode, &mut Visibility),
         (
-            With<SkillCooldownSweep>,
-            Without<SkillCooldownFill>,
+            With<SkillChargeSweep>,
             Without<SkillCooldownText>,
         ),
     >,
@@ -565,6 +574,33 @@ pub(crate) fn update_skill_cooldown_display(
             SkillType::Guard => (character.guard_cooldown, GUARD_COOLDOWN_SECS),
             SkillType::MagicA => (character.magic_a_cooldown, character.magic_a_max_cooldown),
             SkillType::MagicB => (character.magic_b_cooldown, character.magic_b_max_cooldown),
+        };
+
+        // 円形チャージの充填率（0.0=空、1.0=満タン）。
+        // クールダウン系は「回復が進むほど下から溜まる」表現にし、
+        // ガードは押しっぱなしのチャージ時間をそのまま充填率に使う。
+        let charge_fraction = match skill_button.skill_type {
+            SkillType::Attack => None,
+            SkillType::Guard => {
+                if character.combat_state
+                    == crate::gameplay::character::CombatState::Guarding
+                {
+                    Some(
+                        (character.guard_charge_time / GUARD_CHARGE_FULL_SECS).clamp(0.0, 1.0),
+                    )
+                } else if cooldown_value > 0.0 {
+                    Some(1.0 - (cooldown_value / max_cooldown).clamp(0.0, 1.0))
+                } else {
+                    None
+                }
+            }
+            _ => {
+                if cooldown_value > 0.0 && max_cooldown > 0.0 {
+                    Some(1.0 - (cooldown_value / max_cooldown).clamp(0.0, 1.0))
+                } else {
+                    None
+                }
+            }
         };
 
         for child in children.iter() {
@@ -591,58 +627,20 @@ pub(crate) fn update_skill_cooldown_display(
             }
         }
 
-        // クールダウン残量バー：残り時間の割合だけ幅を持つ。
-        // 残りが少ないほど赤く、長いほど金色に近い色で緊急度を伝える。
+        // 円形チャージ：充填率に対応するセルを表示する。
+        // ガードのチャージ中は guard_charge_time がそのまま伸び、
+        // クールダウン中は回復進行度が下から上へ溜まっていく。
         for child in children.iter() {
-            let Ok((mut node, mut vis, mut bg)) = cooldown_fills.get_mut(child) else {
+            let Ok((mut image, mut vis)) = charge_sweeps.get_mut(child) else {
                 continue;
             };
-            let ratio = if cooldown_value > 0.0 && max_cooldown > 0.0 {
-                (cooldown_value / max_cooldown).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let target_visibility = if ratio > 0.0 {
-                Visibility::Visible
-            } else {
-                Visibility::Hidden
-            };
-            let width = Val::Percent(ratio * 100.0);
-            let target_bg = if ratio > 0.6 {
-                BackgroundColor(Color::srgba(1.0, 0.55, 0.15, 0.9))
-            } else {
-                BackgroundColor(Color::srgba(1.0, 0.3, 0.25, 0.9))
-            };
-            if node.width != width {
-                node.width = width;
-            }
-            if *vis != target_visibility {
-                *vis = target_visibility;
-            }
-            if *bg != target_bg {
-                *bg = target_bg;
-            }
-        }
-
-        // 円形クールダウンスイープ：残量割合に対応するセルを表示する。
-        // 残量は「残り時間/最大時間」で、経過ではなく残量をそのまま使う
-        // （使用直後=全面暗転、使用可能直前=ほぼ空）。
-        let remaining = if max_cooldown > 0.0 {
-            cooldown_value / max_cooldown
-        } else {
-            0.0
-        };
-        for child in children.iter() {
-            let Ok((mut image, mut vis)) = cooldown_sweeps.get_mut(child) else {
-                continue;
-            };
-            match cooldown_sweep_cell(remaining) {
+            match charge_fraction.and_then(charge_sweep_cell) {
                 Some(cell) => {
                     let rect = bevy::math::Rect::from_corners(
-                        Vec2::new(cell as f32 * COOLDOWN_SWEEP_CELL as f32, 0.0),
+                        Vec2::new(cell as f32 * CHARGE_SWEEP_CELL as f32, 0.0),
                         Vec2::new(
-                            (cell + 1) as f32 * COOLDOWN_SWEEP_CELL as f32,
-                            COOLDOWN_SWEEP_CELL as f32,
+                            (cell + 1) as f32 * CHARGE_SWEEP_CELL as f32,
+                            CHARGE_SWEEP_CELL as f32,
                         ),
                     );
                     if image.rect != Some(rect) {

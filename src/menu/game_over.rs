@@ -1,6 +1,7 @@
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::time_attack::{self, RunTimer};
 use crate::menu::result;
+use crate::menu::video;
 use crate::{AppState, UiFont};
 use bevy::prelude::*;
 
@@ -11,7 +12,11 @@ impl Plugin for GameOverPlugin {
         app.add_systems(OnEnter(AppState::GameOver), setup_game_over_screen)
             .add_systems(
                 Update,
-                (handle_game_over_input, handle_game_over_buttons)
+                (
+                    handle_game_over_input,
+                    handle_game_over_buttons,
+                    video::update_result_video,
+                )
                     .run_if(in_state(AppState::GameOver)),
             )
             .add_systems(OnExit(AppState::GameOver), cleanup_game_over_screen);
@@ -32,6 +37,11 @@ struct GameOverRetryButton;
 #[derive(Component)]
 struct GameOverTitleButton;
 
+/// 死亡時に全画面で1回再生するムービー（30fps, 約2秒）。
+const END_VIDEO_BYTES: &[u8] =
+    include_bytes!("../../assets/movie/END_died_motion.mp4");
+const END_VIDEO_TEMP_NAME: &str = "kaken_end_died.mp4";
+
 const ACCENT: Color = Color::srgb(0.95, 0.35, 0.35);
 const PANEL_BG: Color = Color::srgba(0.09, 0.04, 0.04, 0.82);
 const RETRY_BG: Color = Color::srgb(0.2, 0.75, 0.4);
@@ -46,8 +56,14 @@ fn setup_game_over_screen(
     ui_font: Res<UiFont>,
     run_timer: Res<RunTimer>,
     stats: Res<RunStats>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     commands.spawn((GameOverScreenRoot, Camera2d::default()));
+
+    // 死亡ムービーを全画面で再生する。
+    // ffmpeg が無い環境では None になり、従来の暗転UIのみになる。
+    let end_video =
+        video::spawn_result_video(&mut commands, &mut images, END_VIDEO_BYTES, END_VIDEO_TEMP_NAME);
 
     commands
         .spawn((
@@ -71,6 +87,19 @@ fn setup_game_over_screen(
                 },
                 BackgroundColor(Color::srgba(0.08, 0.02, 0.02, 0.55)),
             ));
+
+            // 死亡ムービー：暗転オーバーレイの上・パネルの下に全画面表示。
+            if let Some(image) = end_video {
+                parent.spawn((
+                    ImageNode::new(image).with_mode(NodeImageMode::Stretch),
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        position_type: PositionType::Absolute,
+                        ..default()
+                    },
+                ));
+            }
 
             parent
                 .spawn((
@@ -281,6 +310,8 @@ fn cleanup_game_over_screen(
     mut commands: Commands,
     roots: Query<Entity, With<GameOverScreenRoot>>,
 ) {
+    // 動画ストリーム（ffmpeg子プロセス）を確実に止める。
+    commands.remove_resource::<video::ResultVideo>();
     for entity in &roots {
         commands.entity(entity).despawn();
     }

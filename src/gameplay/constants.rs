@@ -84,6 +84,9 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
 pub const MAP_COL_GLB: &str = "3d/map/mainMap.glb"; // 軽量化のためmainMap_col.glbを使用
 pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
+/// ブレス発射時に口から出す火炎モデル（発光球＋炎クアッド構成、
+/// EmptyAction アニメーション付き）。
+pub const DRAGON_FIRE_GLB: &str = "3d/dragon/dragonFire.glb";
 /// ドラゴンのアニメーションクリップ。プレイヤーと同じくリグを共有する
 /// 別GLBを `GltfAssetLabel::Animation(0)` として読み込む。
 /// `assets/3d/dragon/animations/<name>.glb` に置くと自動で読み込まれる

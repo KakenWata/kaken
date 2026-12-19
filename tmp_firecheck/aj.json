@@ -1,0 +1,554 @@
+﻿{
+    "assets":  [
+                   {
+                       "id":  "dragon-bite",
+                       "name":  "ドラゴン：噛みつき",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_bite.mp4",
+                       "thumbnail":  "thumbnails/dragon_bite.jpg",
+                       "description":  "ボス戦：ドラゴンの近距離噛みつき攻撃。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ボス",
+                                    "噛みつき",
+                                    "攻撃",
+                                    "近接"
+                                ],
+                       "captured_at":  "2026-12-19 09:51"
+                   },
+                   {
+                       "id":  "dragon-breath",
+                       "name":  "ドラゴン：ブレス",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath.mp4",
+                       "thumbnail":  "thumbnails/dragon_breath.jpg",
+                       "description":  "ボス戦：テレグラフから復帰までのドラゴンの火炎ブレス攻撃。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ボス",
+                                    "ブレス",
+                                    "攻撃"
+                                ],
+                       "captured_at":  "2026-12-19 09:50"
+                   },
+                   {
+                       "id":  "dragon-charge",
+                       "name":  "ドラゴン：チャージ",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_charge.mp4",
+                       "thumbnail":  "thumbnails/dragon_charge.jpg",
+                       "description":  "ボス戦：プレイヤーへ突進するドラゴンのチャージ攻撃。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ボス",
+                                    "チャージ",
+                                    "攻撃"
+                                ],
+                       "captured_at":  "2026-12-19 09:50"
+                   },
+                   {
+                       "id":  "dragon-swoop",
+                       "name":  "ドラゴン：急降下",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_swoop.mp4",
+                       "thumbnail":  "thumbnails/dragon_swoop.jpg",
+                       "description":  "ボス戦：ドラゴンの空中からの急降下攻撃。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ボス",
+                                    "急降下",
+                                    "攻撃",
+                                    "飛行"
+                                ],
+                       "captured_at":  "2026-12-19 09:52"
+                   },
+                   {
+                       "id":  "dragon-tail-sweep",
+                       "name":  "ドラゴン：尻尾払い",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_tail_sweep.mp4",
+                       "thumbnail":  "thumbnails/dragon_tail_sweep.jpg",
+                       "description":  "ボス戦：ドラゴンの尻尾による範囲攻撃。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ボス",
+                                    "尻尾",
+                                    "攻撃",
+                                    "範囲"
+                                ],
+                       "captured_at":  "2026-12-19 09:51"
+                   },
+                   {
+                       "id":  "captures-guide-check",
+                       "name":  "Guide Check",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/guide_check.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-guide-check.jpg",
+                       "captured_at":  "2026-12-18 07:52"
+                   },
+                   {
+                       "id":  "captures-quality-high",
+                       "name":  "Quality High",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/quality_high.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-quality-high.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "captures-quality-low",
+                       "name":  "Quality Low",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/quality_low.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-quality-low.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "captures-quality-medium",
+                       "name":  "Quality Medium",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/quality_medium.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-quality-medium.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "skill-a",
+                       "name":  "スキルA：追尾する氷の剣",
+                       "category":  "player-skills",
+                       "type":  "video",
+                       "path":  "captures/skill_a.mp4",
+                       "thumbnail":  "thumbnails/skill-a.jpg",
+                       "description":  "プレイヤースキルA：追尾する氷の剣。黒背景で自動連写しH.264/MP4化。",
+                       "tags":  [
+                                    "スキル",
+                                    "スキルA",
+                                    "追尾",
+                                    "剣"
+                                ],
+                       "captured_at":  "2026-12-19 07:37"
+                   },
+                   {
+                       "id":  "skill-b",
+                       "name":  "スキルB：氷の波動",
+                       "category":  "player-skills",
+                       "type":  "video",
+                       "path":  "captures/skill_b.mp4",
+                       "thumbnail":  "thumbnails/skill-b.jpg",
+                       "description":  "プレイヤースキルB：氷の波動。黒背景で自動連写しH.264/MP4化。",
+                       "tags":  [
+                                    "スキル",
+                                    "スキルB",
+                                    "氷",
+                                    "波動"
+                                ],
+                       "captured_at":  "2026-12-19 07:37"
+                   },
+                   {
+                       "id":  "fx-breath",
+                       "name":  "ブレス炎",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/breath.mp4",
+                       "description":  "ドラゴンのブレス攻撃で使われる炎パーティクル。",
+                       "tags":  [
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "ボス"
+                                ],
+                       "thumbnail":  "thumbnails/fx-breath.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-debris",
+                       "name":  "破片",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/debris.mp4",
+                       "description":  "破壊可能オブジェクトが壊れた時に出る破片チャンク。",
+                       "tags":  [
+                                    "破片",
+                                    "破壊",
+                                    "物理"
+                                ],
+                       "thumbnail":  "thumbnails/fx-debris.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-dust",
+                       "name":  "砂埃",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/dust.mp4",
+                       "description":  "移動中のプレイヤー周辺に舞う環境砂埃。",
+                       "tags":  [
+                                    "砂埃",
+                                    "環境",
+                                    "移動"
+                                ],
+                       "thumbnail":  "thumbnails/fx-dust.jpg",
+                       "captured_at":  "2026-12-19 07:37"
+                   },
+                   {
+                       "id":  "fx-guard",
+                       "name":  "ガード",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/guard.mp4",
+                       "description":  "ガード中の盾ブロック衝撃パーティクル。",
+                       "tags":  [
+                                    "ガード",
+                                    "ブロック",
+                                    "盾"
+                                ],
+                       "thumbnail":  "thumbnails/fx-guard.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-guide-motes",
+                       "name":  "誘導モート",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/guide_motes.mp4",
+                       "description":  "エレベーターへの誘導経路に沿って流れる光の粒と残像。",
+                       "tags":  [
+                                    "誘導",
+                                    "エレベーター",
+                                    "光",
+                                    "案内"
+                                ],
+                       "thumbnail":  "thumbnails/fx-guide-motes.jpg",
+                       "captured_at":  "2026-12-19 07:37"
+                   },
+                   {
+                       "id":  "fx-hit-ice",
+                       "name":  "ヒット：氷",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/hit_ice.mp4",
+                       "description":  "氷属性の対象へ近接攻撃が当たった時に出る衝撃パーティクル。",
+                       "tags":  [
+                                    "ヒット",
+                                    "氷",
+                                    "衝撃"
+                                ],
+                       "thumbnail":  "thumbnails/fx-hit-ice.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-hit-player",
+                       "name":  "ヒット：プレイヤー",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/hit_player.mp4",
+                       "description":  "プレイヤーがダメージを受けた時に表示される被弾フィードバック。",
+                       "tags":  [
+                                    "ヒット",
+                                    "プレイヤー",
+                                    "ダメージ"
+                                ],
+                       "thumbnail":  "thumbnails/fx-hit-player.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-landing-ring",
+                       "name":  "着地リング",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/landing_ring.mp4",
+                       "description":  "ジャンプやダッシュから着地した時に出る地面リング。",
+                       "tags":  [
+                                    "着地",
+                                    "移動",
+                                    "リング"
+                                ],
+                       "thumbnail":  "thumbnails/fx-landing-ring.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-parry-ring",
+                       "name":  "パリィリング",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/parry_ring.mp4",
+                       "description":  "パリィ成功時に表示される拡大リングエフェクト。",
+                       "tags":  [
+                                    "パリィ",
+                                    "ガード",
+                                    "リング"
+                                ],
+                       "thumbnail":  "thumbnails/fx-parry-ring.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "fx-skill",
+                       "name":  "スキル",
+                       "category":  "particles",
+                       "type":  "video",
+                       "path":  "captures/particles/skill.mp4",
+                       "description":  "プレイヤースキル発動時に出る詠唱エフェクト。",
+                       "tags":  [
+                                    "スキル",
+                                    "詠唱",
+                                    "魔法"
+                                ],
+                       "thumbnail":  "thumbnails/fx-skill.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "scene-title",
+                       "name":  "タイトル画面",
+                       "category":  "scenes",
+                       "type":  "image",
+                       "path":  "captures/screens/01_title.png",
+                       "description":  "アニメーション時計メニュー付きのメインタイトル画面。",
+                       "tags":  [
+                                    "UI",
+                                    "タイトル",
+                                    "メニュー"
+                                ],
+                       "thumbnail":  "thumbnails/scene-title.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "scene-battle",
+                       "name":  "バトルHUD",
+                       "category":  "scenes",
+                       "type":  "image",
+                       "path":  "captures/screens/02_battle.png",
+                       "description":  "HPバー・スキルアイコン・コンボカウンター・目標表示を含むゲーム内HUD。",
+                       "tags":  [
+                                    "UI",
+                                    "HUD",
+                                    "バトル",
+                                    "ゲームプレイ"
+                                ],
+                       "thumbnail":  "thumbnails/scene-battle.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "scene-pause",
+                       "name":  "ポーズメニュー",
+                       "category":  "scenes",
+                       "type":  "image",
+                       "path":  "captures/screens/03_pause.png",
+                       "description":  "背景ぼかし付きのポーズメニューオーバーレイ。",
+                       "tags":  [
+                                    "UI",
+                                    "ポーズ",
+                                    "メニュー"
+                                ],
+                       "thumbnail":  "thumbnails/scene-pause.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "scene-settings",
+                       "name":  "設定パネル",
+                       "category":  "scenes",
+                       "type":  "image",
+                       "path":  "captures/screens/04_settings.png",
+                       "description":  "ゲーム内設定パネル（映像・音声・ゲームプレイ項目）。",
+                       "tags":  [
+                                    "UI",
+                                    "設定",
+                                    "メニュー"
+                                ],
+                       "thumbnail":  "thumbnails/scene-settings.jpg",
+                       "captured_at":  "2026-12-19 09:17"
+                   },
+                   {
+                       "id":  "hud-hand",
+                       "name":  "手アイコン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/HAND.png",
+                       "thumbnail":  "thumbnails/hud-hand.jpg",
+                       "description":  "HUDテクスチャ：手・インタラクションアイコン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "hud-dragon-hp-border",
+                       "name":  "ドラゴンHPバー枠",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/DRAGON_HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-dragon-hp-border.jpg",
+                       "description":  "HUDテクスチャ：ドラゴンHPバーの枠・ボーダー。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-select-setting",
+                       "name":  "ポーズ設定ボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/select_setting.png",
+                       "thumbnail":  "thumbnails/pause-select-setting.jpg",
+                       "description":  "UIテクスチャ：設定メニューボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "logo",
+                       "name":  "ゲームロゴ",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/logo.png",
+                       "description":  "COLD COLOSSEUM のロゴアートワーク。",
+                       "tags":  [
+                                    "ロゴ",
+                                    "ブランド"
+                                ],
+                       "thumbnail":  "thumbnails/logo.jpg"
+                   },
+                   {
+                       "id":  "hud-hp-bar",
+                       "name":  "HPバー",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/HP_BAR.png",
+                       "thumbnail":  "thumbnails/hud-hp-bar.jpg",
+                       "description":  "HUDテクスチャ：HPバーの塗り部分。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "hud-dragon-hp-bar",
+                       "name":  "ドラゴンHPバー",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/DRAGON_HP_BAR.png",
+                       "thumbnail":  "thumbnails/hud-dragon-hp-bar.jpg",
+                       "description":  "HUDテクスチャ：ドラゴンボスHPバーの塗り部分。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "hud-character-hp",
+                       "name":  "キャラクターHPバー",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/Character_HP.png",
+                       "thumbnail":  "thumbnails/hud-character-hp.jpg",
+                       "description":  "HUDテクスチャ：プレイヤーHPバーの塗り部分。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-select-quit",
+                       "name":  "ポーズ終了ボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/select_quit.png",
+                       "thumbnail":  "thumbnails/pause-select-quit.jpg",
+                       "description":  "UIテクスチャ：終了メニューボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-menu-art",
+                       "name":  "ポーズメニューアート",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/menu.png",
+                       "thumbnail":  "thumbnails/pause-menu-art.jpg",
+                       "description":  "ポーズ画面で使うタイトル／メニューアートワーク。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "hud-hp-border",
+                       "name":  "HPバー枠",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
+                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-esc-back",
+                       "name":  "ポーズ戻るボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/esc_back.png",
+                       "thumbnail":  "thumbnails/pause-esc-back.jpg",
+                       "description":  "UIテクスチャ：メニュー用の戻る／Escボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-select-game",
+                       "name":  "ポーズ再開ボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/select_game.png",
+                       "thumbnail":  "thumbnails/pause-select-game.jpg",
+                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "sword-effect",
+                       "name":  "剣エフェクトテクスチャ",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/swordEffect.png",
+                       "description":  "近接攻撃VFXで使う斬撃・軌跡エフェクトテクスチャ。",
+                       "tags":  [
+                                    "VFX",
+                                    "テクスチャ",
+                                    "近接"
+                                ],
+                       "thumbnail":  "thumbnails/sword-effect.jpg"
+                   }
+               ]
+}

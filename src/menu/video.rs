@@ -2,9 +2,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
+use bevy::asset::RenderAssetUsages;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages};
+
 const LOADING_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/loading/load.mp4");
 
-pub(super) struct LoadingVideoStream {
+pub(super) struct VideoStream {
     child: Child,
     stdout: ChildStdout,
     ffmpeg: PathBuf,
@@ -22,17 +26,32 @@ pub(super) struct LoadingVideoStream {
     frame_bytes: usize,
 }
 
-impl Drop for LoadingVideoStream {
+impl Drop for VideoStream {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 
-pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
+pub(super) fn start_loading_video() -> Option<VideoStream> {
+    start_embedded_video(LOADING_VIDEO_BYTES, "kaken_pause_load.mp4", true)
+}
+
+/// GameOver / GameClear で1回だけ再生する結果動画。
+/// ffmpeg が使えない環境では None を返し、呼び出し側は
+/// 動画なしの従来UIをそのまま表示する。
+pub(super) fn start_result_video(bytes: &'static [u8], temp_name: &str) -> Option<VideoStream> {
+    start_embedded_video(bytes, temp_name, false)
+}
+
+fn start_embedded_video(
+    bytes: &'static [u8],
+    temp_name: &str,
+    loop_playback: bool,
+) -> Option<VideoStream> {
     let ffmpeg = find_tool("ffmpeg")?;
     let ffprobe = find_tool("ffprobe").unwrap_or_else(|| ffmpeg.clone());
-    let path = write_temp_video()?;
+    let path = write_temp_video(temp_name, bytes)?;
     let Some((width, height, fps, duration)) = probe_video(&ffprobe, &path) else {
         eprintln!("[LoadingVideo] probe_video failed for {}", path.display());
         return None;
@@ -41,7 +60,7 @@ pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
         return None;
     };
     let (child, stdout) = stream;
-    Some(LoadingVideoStream {
+    Some(VideoStream {
         child,
         stdout,
         ffmpeg,
@@ -53,7 +72,7 @@ pub(super) fn start_loading_video() -> Option<LoadingVideoStream> {
         playhead: 0.0,
         frame_index: 0,
         finished: false,
-        loop_playback: true,
+        loop_playback,
         frame_bytes: width as usize * height as usize * 4,
     })
 }
@@ -94,7 +113,7 @@ fn spawn_ffmpeg(ffmpeg: &Path, path: &Path) -> Option<(Child, ChildStdout)> {
     Some((child, stdout))
 }
 
-impl LoadingVideoStream {
+impl VideoStream {
     pub(super) fn advance(&mut self, delta_secs: f32, speed: f32, frame: &mut [u8]) {
         if self.finished {
             return;
@@ -156,9 +175,9 @@ impl LoadingVideoStream {
     }
 }
 
-fn write_temp_video() -> Option<PathBuf> {
-    let path = std::env::temp_dir().join("kaken_pause_load.mp4");
-    std::fs::write(&path, LOADING_VIDEO_BYTES).ok()?;
+fn write_temp_video(name: &str, bytes: &[u8]) -> Option<PathBuf> {
+    let path = std::env::temp_dir().join(name);
+    std::fs::write(&path, bytes).ok()?;
     Some(path)
 }
 
@@ -228,6 +247,87 @@ fn parse_frame_rate(value: &str) -> f32 {
     numerator / denominator.max(1.0)
 }
 
+/// GameOver / GameClear で共用する全画面ムービー再生リソース。
+/// 動画が最後まで再生されると `finished` になり、
+/// 最終フレームを保持したまま止まる。
+#[derive(Resource)]
+pub(super) struct ResultVideo {
+    image: Handle<Image>,
+    stream: Option<VideoStream>,
+    finished: bool,
+    scratch: Vec<u8>,
+}
+
+/// 結果画面の動画を開始し、UIに貼る Image ハンドルを返す。
+/// ffmpeg が使えない等で開始できない場合は None を返す
+/// （呼び出し側は動画ノードを出さず従来UIのみ表示する）。
+pub(super) fn spawn_result_video(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    bytes: &'static [u8],
+    temp_name: &str,
+) -> Option<Handle<Image>> {
+    let stream = start_result_video(bytes, temp_name)?;
+    let (width, height) = (stream.width, stream.height);
+    let mut image = Image::new_fill(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[0, 0, 0, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST;
+    let image_handle = images.add(image);
+    commands.insert_resource(ResultVideo {
+        image: image_handle.clone(),
+        stream: Some(stream),
+        finished: false,
+        scratch: vec![0; width as usize * height as usize * 4],
+    });
+    Some(image_handle)
+}
+
+/// 結果動画のフレームを Image へ転送する共有システム。
+/// GameOver / GameClear の Update に `in_state` 付きで登録する。
+/// リソースが無い画面では何もしない。
+pub(super) fn update_result_video(
+    time: Res<Time>,
+    mut images: ResMut<Assets<Image>>,
+    mut video: Option<ResMut<ResultVideo>>,
+) {
+    let Some(video) = video.as_mut() else {
+        return;
+    };
+    if video.finished {
+        return;
+    }
+    // stream が無いのは開始失敗時のみ。再生不可として終了扱いにする。
+    if video.stream.is_none() {
+        video.finished = true;
+        return;
+    }
+
+    let mut scratch = std::mem::take(&mut video.scratch);
+    {
+        let stream = video.stream.as_mut().unwrap();
+        stream.advance(time.delta_secs(), 1.0, &mut scratch);
+        video.finished = stream.finished;
+    }
+    video.scratch = scratch;
+
+    let image_handle = video.image.clone();
+    if let Some(mut image) = images.get_mut(&image_handle)
+        && let Some(data) = image.data.as_mut()
+        && data.len() == video.scratch.len()
+    {
+        data.copy_from_slice(&video.scratch);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,5 +344,33 @@ mod tests {
             frame.iter().any(|&b| b > 8),
             "first video frame should not be black"
         );
+    }
+
+    #[test]
+    fn result_videos_decode_non_black_frames() {
+        for (bytes, name) in [
+            (
+                &include_bytes!("../../assets/movie/END_died_motion.mp4")[..],
+                "kaken_test_end_died.mp4",
+            ),
+            (
+                &include_bytes!("../../assets/movie/END_clear_motion.mp4")[..],
+                "kaken_test_end_clear.mp4",
+            ),
+        ] {
+            let Some(mut stream) = start_result_video(bytes, name) else {
+                // このマシンではffmpeg/ffprobeが使えない。検証するものがない。
+                return;
+            };
+            assert_eq!((stream.width, stream.height), (1920, 1080));
+            assert_eq!(stream.fps, 30.0);
+            assert!(!stream.loop_playback);
+            let mut frame = vec![0u8; stream.width as usize * stream.height as usize * 4];
+            stream.advance(1.0 / 30.0, 1.0, &mut frame);
+            assert!(
+                frame.iter().any(|&b| b > 8),
+                "{name}: first video frame should not be black"
+            );
+        }
     }
 }

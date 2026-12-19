@@ -32,6 +32,7 @@ pub mod ik;
 mod pause;
 pub mod player;
 pub mod quest;
+pub mod quest_guide;
 pub(crate) mod ray_debug;
 pub mod run_stats;
 mod scene;
@@ -81,6 +82,7 @@ fn sync_collider_debug_gizmos(
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
+            .init_resource::<dragon::attack::DragonFireAnimation>()
             .add_plugins(PhysicsPlugins::default())
             // コライダーのワイヤーフレーム表示。
             // 既定では無効で、Dev タブの Collider Debug で切り替える。
@@ -128,6 +130,8 @@ impl Plugin for GameplayPlugin {
             .init_resource::<victory::PendingVictory>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .init_resource::<quest::QuestState>()
+            .init_resource::<quest_guide::QuestGuideState>()
+            .init_resource::<quest_guide::QuestGuideTarget>()
             .add_systems(
                 Startup,
                 (
@@ -265,12 +269,28 @@ impl Plugin for GameplayPlugin {
                         .after(dragon::attack::update_dragon_lunge),
                 ),
             )
+            // タプル上限（20システム）対策で火炎モデル更新は別登録。
+            .add_systems(
+                Update,
+                dragon::attack::update_dragon_fire_blasts
+                    .run_if(in_state(AppState::InGame))
+                    .after(dragon::attack::update_dragon_attacks),
+            )
+            .add_systems(
+                Update,
+                // クエスト誘導：目的地解決→経路計算の順で chained。
+                (quest_guide::resolve_quest_guide_target, quest_guide::update_quest_guide)
+                    .chain()
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 // 誘導モートの流れ → 残像ゴーストの順で更新する。
                 (
                     elevator::animate_guide_motes,
                     elevator::animate_guide_mote_trails,
+                    quest_guide::animate_quest_guide_motes,
+                    quest_guide::animate_quest_guide_mote_trails,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -523,6 +543,7 @@ impl Plugin for GameplayPlugin {
                 (
                     pause::cleanup_gameplay,
                     elevator::reset_elevator,
+                    quest_guide::reset_quest_guide,
                     character::damage::cleanup_damage_numbers,
                 ),
             )

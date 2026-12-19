@@ -715,6 +715,9 @@ fn spawn_dragon_encode(recorded: [u32; ACT_COUNT]) {
             match result {
                 Ok(out) if out.status.success() => {
                     info!("[DragonCapture] encoded {}", output.display());
+                    // mp4 ができたので連写フレームは削除する
+                    // （残すと次回キャプチャと混在して容量を圧迫する）。
+                    let _ = std::fs::remove_dir_all(&frames_dir);
                 }
                 Ok(out) => {
                     warn!(

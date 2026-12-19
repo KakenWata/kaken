@@ -25,7 +25,7 @@ pub(crate) enum GuideGroundProbe {
 /// レイは `baseline_y + GUIDE_PROBE_UP` から下向きに飛ばすため、
 /// その上にある屋根・オーバーハングの天面には当たらず、
 /// 橋や建物の下にある地面を正しく拾える。
-fn probe_guide_ground(
+pub(crate) fn probe_guide_ground(
     spatial_query: &SpatialQuery,
     names: &Query<&Name>,
     filter: &SpatialQueryFilter,
@@ -347,7 +347,7 @@ pub(crate) fn find_guide_path(
 /// モート用の単位XY平面クアッド（法線+Z、片面）。
 /// 実際のサイズは Transform.scale、見た目はソフト円形テクスチャと
 /// カメラ向きビルボード回転で決まる。
-fn guide_mote_mesh() -> Mesh {
+pub(crate) fn guide_mote_mesh() -> Mesh {
     let positions = [
         Vec3::new(-0.5, -0.5, 0.0),
         Vec3::new(0.5, -0.5, 0.0),
@@ -369,7 +369,7 @@ fn guide_mote_mesh() -> Mesh {
 
 /// 決定論的な疑似乱数（0.0-1.0）。パーティクルの個体差を
 /// フレーム間で安定させるためインデックス＋シードから生成する。
-fn guide_rand(index: usize, seed: u32, salt: f32) -> f32 {
+pub(crate) fn guide_rand(index: usize, seed: u32, salt: f32) -> f32 {
     let v = (index as f32 * 12.9898 + seed as f32 * 78.233 + salt * 37.719)
         .sin()
         .abs();
@@ -378,7 +378,7 @@ fn guide_rand(index: usize, seed: u32, salt: f32) -> f32 {
 
 /// 経路に沿った距離 `distance` のフェード係数（0.0-1.0）。
 /// 出発側・到着側でスムーズに0へ落ち、粒子の出現/消滅を自然にする。
-fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
+pub(crate) fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
     if length <= 0.0 {
         return 0.0;
     }
@@ -392,7 +392,7 @@ fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
 /// 光の筋を向けるための経路接線を返す。
 /// `seed` で個体ごとの揺れ方を変え、全体としてはエレベーターへ
 /// 向かう流れを保つ「緩やかな蛇行」にする。
-fn guide_mote_position(
+pub(crate) fn guide_mote_position(
     path: &ElevatorGuidePath,
     distance: f32,
     seed: f32,

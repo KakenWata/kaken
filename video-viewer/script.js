@@ -139,7 +139,8 @@ function renderGrid() {
     body.className = "card-body";
     body.innerHTML = `
       <h3 class="card-title">${escapeHtml(asset.name)}</h3>
-      <p class="card-desc">${escapeHtml(asset.description || "")}</p>`;
+      <p class="card-desc">${escapeHtml(asset.description || "")}</p>
+      ${asset.captured_at ? `<p class="card-date">撮影 ${escapeHtml(asset.captured_at)}</p>` : ""}`;
 
     card.appendChild(thumb);
     card.appendChild(body);
@@ -182,6 +183,13 @@ function openPreview(asset) {
   $("#preview-category").textContent =
     categories.find((c) => c.id === asset.category)?.name || asset.category;
   $("#preview-type").textContent = typeLabel(asset.type);
+  const capBadge = $("#preview-captured");
+  if (asset.captured_at) {
+    capBadge.textContent = `撮影 ${asset.captured_at}`;
+    capBadge.hidden = false;
+  } else {
+    capBadge.hidden = true;
+  }
   $("#preview-path").textContent = asset.path;
 
   const tagsWrap = $("#preview-tags");
@@ -253,6 +261,8 @@ function typeLabel(type) {
   if (type === "image") return "画像";
   return "ファイル";
 }
+
+
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({

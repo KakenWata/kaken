@@ -171,6 +171,20 @@ foreach ($a in $assets) {
     if ($LASTEXITCODE -eq 0) { Write-Host "thumbnail: $thumbRel" }
 }
 
+# ---- record capture timestamps --------------------------------------------
+# captures/ 配下のファイル更新日時を「リキャプチャ日時」として
+# assets.json の captured_at に記録し、ビューアに表示する。
+foreach ($a in $assets) {
+    if (-not $a.path) { continue }
+    $rel = $a.path -replace '\\', '/'
+    if ($rel -notmatch '^captures/') { continue }
+    $src = Join-Path $root ($rel -replace '/', '\')
+    if (-not (Test-Path $src)) { continue }
+    $mtime = (Get-Item $src).LastWriteTime
+    $a | Add-Member -NotePropertyName captured_at `
+        -NotePropertyValue $mtime.ToString('yyyy-MM-dd HH:mm') -Force
+}
+
 # ---- write registry --------------------------------------------------------
 $out = [ordered]@{ assets = $assets }
 $out | ConvertTo-Json -Depth 6 | Set-Content -Path $registryPath -Encoding UTF8

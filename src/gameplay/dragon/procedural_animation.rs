@@ -147,6 +147,17 @@ fn chain_amplitude(group: BoneGroup, index: usize, len: usize) -> f32 {
     }
 }
 
+/// 首・頭グループの振幅スケール。首振り・見回し・威嚇の首の動きを
+/// 全クリップ一律で半分にする（攻撃の照準ピッチも同じ比率で緩くなる）。
+const NECK_HEAD_SWAY_SCALE: f32 = 0.5;
+
+fn group_sway_scale(group: BoneGroup) -> f32 {
+    match group {
+        BoneGroup::Neck | BoneGroup::Head => NECK_HEAD_SWAY_SCALE,
+        _ => 1.0,
+    }
+}
+
 /// 右側翼（`.R`）に掛けるオイラー角デルタのミラー係数。
 /// ボーンのローカル軸が左右でミラー済みなら `1.0` のままで対称に動く。
 /// 実機で翼が非対称に見えたら `-1.0` にする（x/z成分の符号が反転する）。
@@ -1309,6 +1320,8 @@ fn bone_rotation(
     let amp = chain_amplitude(group, chain_index, chain_len);
     let shifted = t - phase;
     let mut euler = sample_track(track, shifted, spec.duration, spec.looped) * amp;
+    // 首・頭の振り（首振り・見回し・威嚇）は全体的に大きすぎたため半分にする。
+    euler *= group_sway_scale(group);
     // 右側翼は x/z 成分を反転して左右対称にする（WING_R_MIRROR で調整可）。
     euler.x *= bone.mirror_xz;
     euler.z *= bone.mirror_xz;

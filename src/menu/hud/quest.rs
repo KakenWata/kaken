@@ -159,7 +159,17 @@ pub(crate) fn setup_quest_log(
     commands
         .spawn((
             QuestLogRoot,
-            ImageNode::new(asset_server.load(QUEST_PANEL_TEXTURE)),
+            // コンテンツ量で高さが変わるため 9-slice でパネル枠を伸縮させる。
+            // Auto だと画像がアスペクト比固定(320px幅→高さ175px)で描画され、
+            // 下部のコンテンツが枠の外にはみ出して見える。
+            ImageNode::new(asset_server.load(QUEST_PANEL_TEXTURE)).with_mode(
+                NodeImageMode::Sliced(TextureSlicer {
+                    border: BorderRect::all(14.0),
+                    center_scale_mode: SliceScaleMode::Stretch,
+                    sides_scale_mode: SliceScaleMode::Stretch,
+                    max_corner_scale: 1.0,
+                }),
+            ),
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(18.0),

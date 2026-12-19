@@ -817,6 +817,9 @@ fn spawn_encode_job(
         match result {
             Ok(out) if out.status.success() => {
                 info!("[AutoCapture] encoded {}", output.display());
+                // mp4 ができたので連写フレームは削除する
+                // （残すと次回キャプチャと混在して容量を圧迫する）。
+                let _ = std::fs::remove_dir_all(dir);
             }
             Ok(out) => {
                 warn!(

@@ -37,11 +37,15 @@ use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
     play_dragon_roar,
 };
-use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
+use crate::gameplay::{DRAGON_FIRE_GLB, Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
+use bevy::animation::AnimationPlayer;
+use bevy::animation::graph::{AnimationGraph, AnimationGraphHandle, AnimationNodeIndex};
 use bevy::asset::RenderAssetUsages;
+use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use std::time::Duration;
 
 // ============================================================================
 // 攻撃の数値（根拠コメント付き・[C6]）
@@ -57,6 +61,35 @@ pub const BREATH_HIT_RADIUS: f32 = 2.0;
 /// 弾は半径 `BREATH_HIT_RADIUS` の球なので、頭のメッシュを
 /// 内側から突き抜けない程度に前へ出す。
 pub const BREATH_MUZZLE_FORWARD: f32 = 3.0;
+
+/// 口から吐き出す火炎モデル（dragonFire.glb）のスケール。
+/// モデルは半径約1の発光球＋水平クアッドで構成され、
+/// この値で約6 units の火炎塊になる。
+pub const DRAGON_FIRE_SCALE: f32 = 3.0;
+
+/// 火炎モデルの生存時間 [s]。EmptyAction(1.25s)を1ループ再生して消える。
+pub const DRAGON_FIRE_BLAST_SECONDS: f32 = 1.3;
+
+/// ドラゴンが口から吐く火炎モデルの一時エンティティ。
+/// GLBシーンの AnimationPlayer へ EmptyAction をループ再生し、
+/// `duration` 経過で消える。見た目のみで判定は持たない
+/// （ダメージは従来どおり発射される炎弾エンティティが担う）。
+#[derive(Component)]
+pub(crate) struct DragonFireBlast {
+    pub elapsed: f32,
+    pub duration: f32,
+    /// 子孫の AnimationPlayer への再生開始が済んだか。
+    /// GLBの非同期ロード完了を待つためフラグで管理する。
+    pub anim_started: bool,
+}
+
+/// dragonFire.glb の EmptyAction を再生するための共有グラフ。
+/// クリップはGLB内アニメーションを `GltfAssetLabel::Animation(0)` で読む。
+#[derive(Resource, Default)]
+pub(crate) struct DragonFireAnimation {
+    graph: Option<AnimationGraphHandle>,
+    node: Option<AnimationNodeIndex>,
+}
 
 /// 頭ボーンが見つからない場合の発射高さフォールバック。
 /// ドラゴン原点（足元）からの高さ[m]。
@@ -816,7 +849,7 @@ fn pattern_values(behavior: &DragonBehavior, act: DragonAct) -> (i32, f32, f32) 
 /// 攻撃の実体を spawn する（[P0-1] の中心）。
 fn spawn_attack_entity(
     commands: &mut Commands,
-    _asset_server: &Res<AssetServer>,
+    asset_server: &Res<AssetServer>,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
     fx_assets: &crate::gameplay::fx::particles::FxAssets,
@@ -885,6 +918,26 @@ fn spawn_attack_entity(
                     crate::gameplay::fx::particles::FxKind::Breath,
                     spawn_position,
                 );
+
+                // 口から火炎モデル（dragonFire.glb）を吐き出す。
+                // モデルの +Z を飛翔方向へ合わせ、EmptyAction を
+                // ループ再生する（update_dragon_fire_blasts が担当）。
+                commands.spawn((
+                    GameplayEntity,
+                    DragonFireBlast {
+                        elapsed: 0.0,
+                        duration: DRAGON_FIRE_BLAST_SECONDS,
+                        anim_started: false,
+                    },
+                    WorldAssetRoot(
+                        asset_server
+                            .load(GltfAssetLabel::Scene(0).from_asset(DRAGON_FIRE_GLB)),
+                    ),
+                    Transform::from_translation(spawn_position)
+                        .with_rotation(Quat::from_rotation_arc(Vec3::Z, direction))
+                        .with_scale(Vec3::splat(DRAGON_FIRE_SCALE)),
+                    GlobalTransform::default(),
+                ));
 
                 commands.spawn((
                     GameplayEntity,
@@ -1343,6 +1396,111 @@ pub fn update_telegraph_markers(
     }
 }
 
+// ============================================================================
+// ブレス火炎モデル（dragonFire.glb）
+// ============================================================================
+
+/// dragonFire.glb の EmptyAction 用 AnimationGraph を一度だけ構築する。
+fn ensure_dragon_fire_graph(
+    fire_anim: &mut DragonFireAnimation,
+    asset_server: &AssetServer,
+    graphs: &mut Assets<AnimationGraph>,
+) -> Option<AnimationNodeIndex> {
+    if fire_anim.graph.is_none() {
+        let mut graph = AnimationGraph::new();
+        let node = graph.add_clip(
+            asset_server.load(GltfAssetLabel::Animation(0).from_asset(DRAGON_FIRE_GLB)),
+            1.0,
+            graph.root,
+        );
+        fire_anim.graph = Some(AnimationGraphHandle(graphs.add(graph)));
+        fire_anim.node = Some(node);
+    }
+    fire_anim.node
+}
+
+/// ブレスで吐き出した火炎モデルの寿命管理とアニメーション開始。
+/// GLBシーンは非同期ロードなので、子孫に AnimationPlayer が現れてから
+/// EmptyAction をループ再生する。寿命終了で子孫ごと despawn する。
+pub(crate) fn update_dragon_fire_blasts(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    asset_server: Res<AssetServer>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut fire_anim: ResMut<DragonFireAnimation>,
+    mut blasts: Query<(Entity, &mut DragonFireBlast, &Children, &mut Transform)>,
+    children_query: Query<&Children>,
+    mut players: Query<
+        (
+            &mut AnimationPlayer,
+            Option<&mut AnimationTransitions>,
+            Option<&AnimationGraphHandle>,
+        ),
+        Without<DragonFireBlast>,
+    >,
+) {
+    // ポーズ中は火炎の経過時間もアニメーション開始も止める。
+    if pause_menu.open {
+        return;
+    }
+
+    let delta = time.delta_secs();
+    let node = ensure_dragon_fire_graph(&mut fire_anim, &asset_server, &mut graphs);
+
+    for (entity, mut blast, children, mut transform) in &mut blasts {
+        blast.elapsed += delta;
+
+        // 寿命に沿ってゆっくり膨らませて「噴き出し→拡散」を表現する。
+        let t = (blast.elapsed / blast.duration).clamp(0.0, 1.0);
+        let grow = 0.7 + 0.6 * t;
+        transform.scale = Vec3::splat(DRAGON_FIRE_SCALE * grow);
+
+        // GLBロード完了後、子孫の AnimationPlayer に EmptyAction を
+        // ループ再生させる。プレイヤーが見つかるまで毎フレーム試す。
+        if !blast.anim_started {
+            if let Some(node) = node {
+                let mut descendants = Vec::new();
+                collect_descendants(children, &children_query, &mut descendants);
+                for descendant in descendants {
+                    let Ok((mut player, transitions, graph)) = players.get_mut(descendant)
+                    else {
+                        continue;
+                    };
+                    if graph.is_none_or(|graph| fire_anim.graph.as_ref().is_none_or(|g| graph.0 != g.0))
+                    {
+                        if let Some(graph) = &fire_anim.graph {
+                            commands.entity(descendant).insert((
+                                graph.clone(),
+                                AnimationTransitions::default(),
+                            ));
+                        }
+                        continue;
+                    }
+                    let Some(mut transitions) = transitions else {
+                        commands
+                            .entity(descendant)
+                            .insert(AnimationTransitions::default());
+                        continue;
+                    };
+                    if transitions.get_main_animation() != Some(node) {
+                        transitions
+                            .play(&mut player, node, Duration::from_millis(0))
+                            .repeat();
+                        info!("[DragonFire] EmptyAction started on {descendant:?}");
+                    }
+                    blast.anim_started = true;
+                    break;
+                }
+            }
+        }
+
+        if blast.elapsed >= blast.duration {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{SWOOP_DAMAGE, SWOOP_HIT_RADIUS, SWOOP_TRAVEL};
@@ -1552,6 +1710,7 @@ mod tests {
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
         .init_asset::<Image>()
+        .init_asset::<WorldAsset>()
         .init_asset::<EffectAsset>()
         .insert_resource(PauseMenuState::default())
         .add_systems(Startup, build_fx_assets);

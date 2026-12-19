@@ -2,7 +2,7 @@ use crate::gameplay::{
     DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_GLB,
     SKY_PANORAMA_TEXTURE, SWORD_GLB, UI_FONT, skybox_uses_glb,
 };
-use crate::menu::video::{self, LoadingVideoStream};
+use crate::menu::video::{self, VideoStream};
 use crate::AppState;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::Gltf;
@@ -57,7 +57,7 @@ struct LoadingScreenRoot;
 #[derive(Resource)]
 struct LoadingVideo {
     image: Handle<Image>,
-    stream: Option<LoadingVideoStream>,
+    stream: Option<VideoStream>,
     finished: bool,
     scratch: Vec<u8>,
 }
