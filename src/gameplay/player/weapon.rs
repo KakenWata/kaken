@@ -9,7 +9,7 @@ const RIGHT_HAND_BONE_NAME: &str = "Hand_R";
 // 剣の柄はGLBのZ -0.66〜+1.71（刃は負のZへ伸びる）の範囲にあり、
 // 幾何中心は約0.5。モデルの中点ではなく、この柄の中心を手のひらの中心に合わせる。
 const SWORD_GRIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.55);
-const SWORD_MODEL_SCALE: f32 = 0.35;
+const SWORD_MODEL_SCALE: f32 = 0.28;
 
 // ハンドボーン（Hand_R）のローカル軸はキャラクターの前後と一致しないため、
 // モデル空間で回転させて刃がキャラクターの前下方を向くように補正する。
@@ -206,13 +206,13 @@ mod tests {
         assert!(grip_position.length() < 1e-5, "grip at {grip_position:?}");
         assert!((transform.scale.x - SWORD_MODEL_SCALE).abs() < f32::EPSILON);
         assert!(
-            blade_tip.length() > 0.4,
-            "blade tip should be more than 0.4m from the hand pivot: {blade_tip:?}"
+            blade_tip.length() > 0.3,
+            "blade tip should be more than 0.3m from the hand pivot: {blade_tip:?}"
         );
         let start = Quat::from_rotation_z(-SWORD_BLADE_SWING_ANGLE) * blade_tip;
         let end = Quat::from_rotation_z(SWORD_BLADE_SWING_ANGLE) * blade_tip;
         assert!(
-            start.distance(end) > 0.5,
+            start.distance(end) > 0.4,
             "blade tip should travel visibly while staying at the hand pivot"
         );
     }

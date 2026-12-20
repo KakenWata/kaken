@@ -62,6 +62,11 @@ struct FootBonesIdentified;
 #[derive(Component)]
 struct PlayerArmatureRoot;
 
+/// アーマチュアが属するプレイヤー。攻撃アニメーション中はクリップ側の
+/// 構え・踏み込みの高さ変化を優先するため、Y 固定を外す判定に使う。
+#[derive(Component)]
+struct ArmaturePlayer(Entity);
+
 fn identify_foot_bones(
     mut commands: Commands,
     player_query: Query<(Entity, &Children), (With<Player>, Without<FootBonesIdentified>)>,
@@ -100,7 +105,9 @@ fn mark_foot_bones_recursive(
     let mut found = false;
     if let Ok(name) = name_query.get(entity) {
         if name.as_str() == "Armature" && armature_roots.get(entity).is_err() {
-            commands.entity(entity).insert(PlayerArmatureRoot);
+            commands
+                .entity(entity)
+                .insert((PlayerArmatureRoot, ArmaturePlayer(player)));
         }
 
         let toe_name = match name.as_str() {
@@ -149,10 +156,31 @@ fn stabilize_armature_height(transform: &mut Transform) {
 }
 
 fn stabilize_player_armature_vertical_motion(
-    mut armatures: Query<&mut Transform, With<PlayerArmatureRoot>>,
+    mut armatures: Query<(&mut Transform, &ArmaturePlayer), With<PlayerArmatureRoot>>,
+    characters: Query<&crate::gameplay::character::Character>,
 ) {
-    for mut transform in &mut armatures {
-        stabilize_armature_height(&mut transform);
+    for (mut transform, owner) in &mut armatures {
+        // 変換済みクリップの Armature トラックにはルートモーション相当の
+        // 並進が焼き込まれている（attack_jump は前方へ 2m 超、
+        // jog_diagonal も約 1m ドリフト）。アーマチュアの XZ をバインド位置に
+        // 固定し、メッシュがコライダーからズレて浮いて見えるのを防ぐ。
+        // 実際の移動はエンティティ側の速度・リュージが担当する。
+        let bind = PLAYER_ARMATURE_BIND_TRANSLATION;
+        if transform.translation.x != bind.x {
+            transform.translation.x = bind.x;
+        }
+        if transform.translation.z != bind.z {
+            transform.translation.z = bind.z;
+        }
+        // Y は通常バインド高に固定するが、攻撃アニメーション中はクリップが
+        // 構え・踏み込みの高さを制御するため追従させる。固定したままだと
+        // クリップが意図した低い構えに対してメッシュが浮いて見える。
+        let attacking = characters.get(owner.0).is_ok_and(|character| {
+            character.combat_state == crate::gameplay::combat::CombatState::Attacking
+        });
+        if !attacking {
+            stabilize_armature_height(&mut transform);
+        }
     }
 }
 
