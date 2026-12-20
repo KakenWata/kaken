@@ -1,7 +1,17 @@
 # 未使用コード・警告の調査記録
 
-`cargo check --all-targets` の警告は 17件 → 2件 に減らしてある。
-残り2件はアニメーション実装予定で残しているドラゴン用enum（下記）。
+`cargo check --all-targets` の警告は 17件 → 1件 に減らしてある。
+残り1件はアニメーション実装予定で残しているドラゴン用enum（下記）。
+
+## アセット整理（assets_quarantine/）
+
+実行時に参照されないアセットを `assets_quarantine/` へ隔離した
+（embed-assets で exe に全量埋め込まれるため assets/ 直下に残さない）。
+主なもの: dragonFire.glb / honoo_mesh.glb（honoo_layers.glb に置換）、
+SiroinoSotai.glb（panime.glb を使用）、旧 sky EXR、未使用 HUD 画像
+（hud/buttons 直下・settings_tab）、未使用 SE 3件、assets/my_icon.ico
+（ルートの my_icon.ico を build.rs が使用）。
+Mixamo FBX は実行時不要なため `tmp_anim/fbx_src/` へ移動。
 
 ## 削除したもの
 
@@ -29,8 +39,7 @@
 7クリップ規約に対応する予約バリアントなので、アニメーション実装時に使う。
 `#[allow(dead_code)]` は付けない。
 
-### `DragonBehaviorState::Stagger`
-同上。のけぞり行動が未実装。
+（`DragonBehaviorState::Stagger` の警告は現在出ていない）
 
 ## その他
 

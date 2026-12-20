@@ -65,6 +65,14 @@ pub const SKY_GLB: &str = "3d/sky/skybox.glb";
 /// GLB スカイボックスを優先するか。`false` ならパノラマテクスチャを使う。
 pub const SKY_USE_GLB: bool = false;
 
+/// パノラマ空テクスチャの明るさ倍率（unlit マテリアルの base_color として掛かる）。
+/// Blender レンダリング（blenderDragon.png）の暗いトーンに合わせて 1.0 未満。
+pub const SKY_TEXTURE_BRIGHTNESS: f32 = 0.5;
+
+/// ディレクショナルライトの照度 [lux]。
+/// Blender レンダリングに合わせた暗めの環境光に調整する値。
+pub const SUN_ILLUMINANCE: f32 = 2_200.0;
+
 /// GLB スカイボックスを使うかどうか。
 /// `SKY_USE_GLB` が有効でファイルが存在すれば true（パノラマより優先）。
 /// 読み込み画面とシーン構築の両方から同じ判定を使う。
@@ -81,12 +89,19 @@ pub const SKY_DOME_ROTATION: Vec3 = Vec3::new(
     std::f32::consts::FRAC_PI_6,
     -std::f32::consts::FRAC_PI_3,
 );
+/// パノラマをワールドY軸まわりに追加で回す角度（ラジアン）。
+/// `DayInTheClouds4k.hdr` の明部（雲の切れ間・日差し）が
+/// プレイヤーの後方(+Z)を向いていたため、π で前後を入れ替える。
+/// 地平線は水平のまま、方位だけが180°回る。
+pub const SKY_DOME_YAW_OFFSET: f32 = std::f32::consts::PI;
 pub const MAP_GLB: &str = "3d/map/mainMap.glb";
 pub const MAP_COL_GLB: &str = "3d/map/mainMap.glb"; // 軽量化のためmainMap_col.glbを使用
 pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
-/// ブレス発射時に口から出す火炎モデル（発光球＋炎クアッド構成、
-/// EmptyAction アニメーション付き）。
-pub const DRAGON_FIRE_GLB: &str = "3d/dragon/dragonFire.glb";
+/// 炎ブラストのシェーダー近似で使うメッシュ群（炎.blend の
+/// 平面.001〜004、Displace適用済み・マテリアル無しでエクスポート済み）。
+pub const HONOO_LAYERS_GLB: &str = "3d/dragon/honoo_layers.glb";
+/// 炎シェーダーのノイズテクスチャ（512x512 グレースケール、Repeat サンプル）。
+pub const FLAME_NOISE_GLB_PATH: &str = "3d/dragon/flame_noise.png";
 /// ドラゴンのアニメーションクリップ。プレイヤーと同じくリグを共有する
 /// 別GLBを `GltfAssetLabel::Animation(0)` として読み込む。
 /// `assets/3d/dragon/animations/<name>.glb` に置くと自動で読み込まれる
@@ -132,8 +147,6 @@ pub const JP_FONT: &str = "fonts/NotoSansJP-VariableFont_wght.ttf";
 pub const QUEST_PANEL_TEXTURE: &str = "ui/quest_panel.png";
 /// タイトルメニュー：選択中ボタンのプレート。
 pub const MENU_BTN_SELECTED_TEXTURE: &str = "ui/menu_btn_selected.png";
-/// タイトルメニュー：選択アンダーライン（装飾バー）。
-pub const MENU_SELECT_BAR_TEXTURE: &str = "ui/menu_select_bar.png";
 /// パーティクル：ソフト円。
 pub const FX_SOFT_TEXTURE: &str = "fx/soft.png";
 /// パーティクル：速度方向の火花ストリーク。

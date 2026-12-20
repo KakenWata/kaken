@@ -173,59 +173,57 @@ pub fn apply_zone_damage(
 #[derive(Component)]
 pub struct DamageNumberLayer;
 
-/// ダメージ数値の種類。色・サイズ・表示時間を差別化して
+/// ダメージ数値の種類。サイズと表示時間を差別化して
 /// 通常ヒット/被弾/ガード/パリィの手応えを視覚的に伝える。
+/// 見た目は全種類とも氷グラデーションの数字スプライト
+/// （`assets/ui/damage/d0.png`〜`d9.png`）で統一する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageNumberKind {
-    /// 敵への通常ヒット（黄金色）。
+    /// 敵への通常ヒット。
     Normal,
-    /// プレイヤー被弾（赤橙・やや大きめ）。
+    /// プレイヤー被弾。
     PlayerHurt,
-    /// ガードで軽減されたヒット（水色・小さめ）。
+    /// ガードで軽減されたヒット。
     Guarded,
-    /// パリィ反射ダメージ（白金色・最大）。
+    /// パリィ反射ダメージ。
     Parry,
 }
 
 impl DamageNumberKind {
-    /// (文字色, フォントサイズ, 寿命[s]) のスタイル。
-    fn style(self) -> (Color, f32, f32) {
+    /// (数字の表示高さ[px], 寿命[s]) のスタイル。
+    fn style(self) -> (f32, f32) {
         match self {
-            Self::Normal => (
-                Color::srgb(1.0, 0.85, 0.2),
-                DAMAGE_NUMBER_FONT_SIZE,
-                DAMAGE_NUMBER_LIFETIME_SECS,
-            ),
+            Self::Normal => (DAMAGE_NUMBER_HEIGHT, DAMAGE_NUMBER_LIFETIME_SECS),
             Self::PlayerHurt => (
-                Color::srgb(1.0, 0.35, 0.25),
-                DAMAGE_NUMBER_FONT_SIZE * 1.1,
+                DAMAGE_NUMBER_HEIGHT * 1.1,
                 DAMAGE_NUMBER_LIFETIME_SECS,
             ),
             Self::Guarded => (
-                Color::srgb(0.45, 0.85, 1.0),
-                DAMAGE_NUMBER_FONT_SIZE * 0.8,
+                DAMAGE_NUMBER_HEIGHT * 0.8,
                 DAMAGE_NUMBER_LIFETIME_SECS * 0.8,
             ),
             Self::Parry => (
-                Color::srgb(1.0, 0.95, 0.7),
-                DAMAGE_NUMBER_FONT_SIZE * 1.6,
+                DAMAGE_NUMBER_HEIGHT * 1.6,
                 DAMAGE_NUMBER_LIFETIME_SECS * 1.3,
             ),
         }
     }
 }
 
+/// ダメージ数値を構成する1桁のスプライト。
+#[derive(Component)]
+pub struct DamageDigit;
+
 #[derive(Component)]
 pub struct DamageNumber {
-    /// 表示中のダメージ値。桁数からテキストの半幅を推定するのに使う。
-    pub damage: i32,
     /// 数値が追従する対象エンティティ。
     pub target: Entity,
     pub timer: Timer,
-    /// スポーン時の文字色。フェードアウト時にアルファだけを下げるため保持する。
-    base_color: Color,
-    /// スポーン時のフォントサイズ。テキスト半幅の推定に使う。
-    font_size: f32,
+    /// 桁スプライトの基準表示サイズ[px]。縮小アニメーションの基準値。
+    digit_width: f32,
+    digit_height: f32,
+    /// 数値全体の半幅[px]。スポーン時に1回だけ計算する。
+    half_width: f32,
     /// 対象が消えた場合に備えて、直近のワールド座標を保持する。
     last_world_pos: Vec3,
 }
@@ -287,7 +285,7 @@ pub fn damage_detection(
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut commands: Commands,
     mut screen_shake: ResMut<crate::gameplay::camera::ScreenShake>,
-    ui_font: Res<crate::UiFont>,
+    asset_server: Res<AssetServer>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -435,7 +433,7 @@ pub fn damage_detection(
 
             spawn_damage_number(
                 &mut commands,
-                &ui_font,
+                &asset_server,
                 damage_number_layer,
                 entity,
                 transform.translation,
@@ -579,48 +577,76 @@ pub fn tick_invincibility_timers(
     }
 }
 
-const DAMAGE_NUMBER_LIFETIME_SECS: f32 = 1.0;
+const DAMAGE_NUMBER_LIFETIME_SECS: f32 = 1.1;
 const DAMAGE_NUMBER_RISE_SPEED: f32 = 70.0; // px/s
-const DAMAGE_NUMBER_FONT_SIZE: f32 = 28.0;
+/// 数字スプライト1枚の表示高さ[px]（通常ヒット時）。
+const DAMAGE_NUMBER_HEIGHT: f32 = 56.0;
 const DAMAGE_NUMBER_WORLD_HEIGHT: f32 = 2.0;
+/// 数字スプライトPNGの幅/高さ比（110x106 で生成）。
+const DAMAGE_DIGIT_ASPECT: f32 = 110.0 / 106.0;
+/// スポーン直後の拡大率。時間とともに 1.0 を割って縮んでいく。
+const DAMAGE_NUMBER_START_SCALE: f32 = 1.35;
+const DAMAGE_NUMBER_END_SCALE: f32 = 0.85;
+/// 終了前のこの秒数だけフェードアウトする。
+const DAMAGE_NUMBER_FADE_SECS: f32 = 0.35;
 
-/// ダメージ数値をUIテキストとしてスポーンする。
+/// ダメージ数値を桁スプライトの横並びとしてスポーンする。
 /// 3D座標からのスクリーン投影は `update_damage_numbers` が毎フレーム行う。
 fn spawn_damage_number(
     commands: &mut Commands,
-    ui_font: &crate::UiFont,
+    asset_server: &AssetServer,
     layer: Entity,
     target: Entity,
     initial_pos: Vec3,
     damage: i32,
     kind: DamageNumberKind,
 ) {
-    let (color, font_size, lifetime) = kind.style();
-    commands.spawn((
-        DamageNumber {
-            damage,
-            target,
-            timer: Timer::from_seconds(lifetime, TimerMode::Once),
-            base_color: color,
-            font_size,
-            last_world_pos: initial_pos,
-        },
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            top: Val::Px(0.0),
-            ..default()
-        },
-        Text::new(damage.to_string()),
-        TextFont {
-            font: FontSource::Handle(ui_font.0.clone()),
-            font_size: FontSize::Px(font_size),
-            ..default()
-        },
-        TextColor(color),
-        ChildOf(layer),
-        Visibility::Hidden,
-    ));
+    let (height, lifetime) = kind.style();
+    let digit_height = height;
+    let digit_width = height * DAMAGE_DIGIT_ASPECT;
+    let text = damage.to_string();
+    let digit_count = text.chars().filter(|c| c.is_ascii_digit()).count();
+    let half_width = digit_count as f32 * digit_width * 0.5;
+
+    let number_entity = commands
+        .spawn((
+            DamageNumber {
+                target,
+                timer: Timer::from_seconds(lifetime, TimerMode::Once),
+                digit_width,
+                digit_height,
+                half_width,
+                last_world_pos: initial_pos,
+            },
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                flex_direction: FlexDirection::Row,
+                ..default()
+            },
+            ChildOf(layer),
+            Visibility::Hidden,
+        ))
+        .id();
+
+    // 桁スプライトは DamageDigit マーカー付きで子にぶら下げる。
+    // update_damage_numbers が Children 経由でサイズと透明度を更新する。
+    for ch in text.chars() {
+        if !ch.is_ascii_digit() {
+            continue;
+        }
+        commands.spawn((
+            DamageDigit,
+            ImageNode::new(asset_server.load(format!("ui/damage/d{ch}.png"))),
+            Node {
+                width: Val::Px(digit_width),
+                height: Val::Px(digit_height),
+                ..default()
+            },
+            ChildOf(number_entity),
+        ));
+    }
 }
 
 fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: Vec3) {
@@ -630,18 +656,33 @@ fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: V
     });
 }
 
-/// ダメージ数値を対象の頭上に投影し、上昇させながらフェードアウトして削除する。
+/// ダメージ数値の進行度に応じた縮尺。
+/// スポーン時は大きめ（1.35倍）で、時間とともに緩やかに縮んで
+/// 終盤は 0.85倍まで小さくなる（残り時間でフェードアウト）。
+fn damage_number_scale(progress: f32) -> f32 {
+    let p = progress.clamp(0.0, 1.0);
+    // イーズアウトで「最初だけ大きく、その後ゆっくり縮む」動きにする。
+    let eased = 1.0 - (1.0 - p) * (1.0 - p);
+    DAMAGE_NUMBER_START_SCALE
+        + (DAMAGE_NUMBER_END_SCALE - DAMAGE_NUMBER_START_SCALE) * eased
+}
+
+/// ダメージ数値を対象の頭上に投影し、上昇・縮小・フェードアウトして削除する。
 /// 旧実装はText2dをワールド座標の40倍に置いていたため画面に表示されなかった。
 pub fn update_damage_numbers(
     time: Res<Time>,
     mut commands: Commands,
-    mut numbers: Query<(
-        Entity,
-        &mut DamageNumber,
-        &mut Node,
-        &mut Visibility,
-        Option<&mut TextColor>,
-    )>,
+    mut numbers: Query<
+        (
+            Entity,
+            &mut DamageNumber,
+            &Children,
+            &mut Node,
+            &mut Visibility,
+        ),
+        Without<DamageDigit>,
+    >,
+    mut digits: Query<(&mut Node, &mut ImageNode), With<DamageDigit>>,
     anchors: Query<&GlobalTransform, Without<DamageNumber>>,
     camera: Query<(&Camera, &GlobalTransform), With<crate::gameplay::camera::TpsCamera>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -654,7 +695,7 @@ pub fn update_damage_numbers(
         .map(|window| window.scale_factor())
         .unwrap_or(1.0);
 
-    for (entity, mut number, mut node, mut visibility, text_color) in numbers.iter_mut() {
+    for (entity, mut number, children, mut node, mut visibility) in numbers.iter_mut() {
         number.timer.tick(time.delta());
 
         if number.timer.is_finished() {
@@ -674,10 +715,12 @@ pub fn update_damage_numbers(
         };
 
         let rise = number.timer.elapsed_secs() * DAMAGE_NUMBER_RISE_SPEED;
-        let half_width =
-            number.damage.to_string().len() as f32 * number.font_size * 0.28;
-        let x = viewport_pos.x / scale_factor - half_width;
-        let y = viewport_pos.y / scale_factor - DAMAGE_NUMBER_FONT_SIZE * 0.5 - rise;
+        // 全体の縮尺。桁スプライトの実サイズはこの倍率で更新する。
+        let scale = damage_number_scale(number.timer.fraction());
+        let digit_width = number.digit_width * scale;
+        let digit_height = number.digit_height * scale;
+        let x = viewport_pos.x / scale_factor - number.half_width * scale;
+        let y = viewport_pos.y / scale_factor - digit_height * 0.5 - rise;
 
         if node.left != Val::Px(x) {
             node.left = Val::Px(x);
@@ -689,12 +732,21 @@ pub fn update_damage_numbers(
             *visibility = Visibility::Visible;
         }
 
-        // 残り0.3秒でフェードアウト。色相はスポーン時のものを維持する。
-        if let Some(mut color) = text_color {
-            let fade = (number.timer.remaining_secs() / 0.3).clamp(0.0, 1.0);
-            let faded = number.base_color.with_alpha(fade);
-            if color.0 != faded {
-                color.0 = faded;
+        // 終了前の一瞬だけフェードアウト。スプライト自体の色は
+        // 変えず、ImageNode のティントアルファで薄くする。
+        let alpha = (number.timer.remaining_secs() / DAMAGE_NUMBER_FADE_SECS).clamp(0.0, 1.0);
+        for child in children.iter() {
+            if let Ok((mut digit_node, mut image)) = digits.get_mut(child) {
+                if digit_node.width != Val::Px(digit_width) {
+                    digit_node.width = Val::Px(digit_width);
+                }
+                if digit_node.height != Val::Px(digit_height) {
+                    digit_node.height = Val::Px(digit_height);
+                }
+                let tint = Color::WHITE.with_alpha(alpha);
+                if image.color != tint {
+                    image.color = tint;
+                }
             }
         }
     }

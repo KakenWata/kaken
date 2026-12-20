@@ -82,7 +82,8 @@ fn sync_collider_debug_gizmos(
 impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
-            .init_resource::<dragon::attack::DragonFireAnimation>()
+            .init_resource::<fx::flame::FlameAssets>()
+            .init_asset::<fx::flame::FlameMaterial>()
             .add_plugins(PhysicsPlugins::default())
             // コライダーのワイヤーフレーム表示。
             // 既定では無効で、Dev タブの Collider Debug で切り替える。
@@ -122,7 +123,6 @@ impl Plugin for GameplayPlugin {
             .init_resource::<scene::DragonEncounterSpawn>()
             .init_resource::<time_attack::RunTimer>()
             .init_resource::<run_stats::RunStats>()
-            .init_resource::<dragon::attack::DragonFireTexture>()
             .init_resource::<dragon::crystal::CrystalWaveTracker>()
             .init_resource::<dragon::crystal::ArenaCenter>()
             .init_resource::<Difficulty>()
@@ -275,6 +275,18 @@ impl Plugin for GameplayPlugin {
                 dragon::attack::update_dragon_fire_blasts
                     .run_if(in_state(AppState::InGame))
                     .after(dragon::attack::update_dragon_attacks),
+            )
+            // 炎シェーダー素材のロード監視＋プレーンへのマテリアル割当＋時間進行。
+            .add_systems(
+                Update,
+                (
+                    fx::flame::setup_flame_assets,
+                    fx::flame::apply_flame_materials
+                        .run_if(in_state(AppState::InGame)),
+                    fx::flame::update_flame_time
+                        .run_if(in_state(AppState::InGame))
+                        .after(fx::flame::setup_flame_assets),
+                ),
             )
             .add_systems(
                 Update,
@@ -551,6 +563,19 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 PostUpdate,
                 initialize_player_collider.after(TransformSystems::Propagate),
+            )
+            // 剣振りに連動する腕振り：アニメーション評価（AnimationSystems）の
+            // 後・Transform伝播の前にボーンへ追加回転を掛ける。
+            .add_systems(
+                PostUpdate,
+                (
+                    player::attack::resolve_sword_arm_bones,
+                    player::attack::animate_sword_arm_swing,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::InGame))
+                    .after(bevy::app::AnimationSystems)
+                    .before(TransformSystems::Propagate),
             );
         // 任意の自動戦闘検証。
         if combat_selftest::selftest_enabled() {

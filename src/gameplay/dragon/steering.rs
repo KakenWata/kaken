@@ -19,11 +19,12 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 /// 遠い時の接近速度（m/s）。プレイヤーを追いかけて距離を詰める。
-const APPROACH_SPEED: f32 = 4.5;
+/// プレイヤーの走行速度を上回る値にし、「距離を取れば安全」を防ぐ。
+const APPROACH_SPEED: f32 = 7.0;
 /// 適正距離での周回速度（m/s）。威嚇しつつ位置取りする速さ。
-const CRUISE_SPEED: f32 = 2.4;
+const CRUISE_SPEED: f32 = 3.0;
 /// 近すぎる時の離脱速度（m/s）。Bite 圏内に留まり続けないよう後退する。
-const RETREAT_SPEED: f32 = 3.2;
+const RETREAT_SPEED: f32 = 4.0;
 /// この距離より遠いと近づき、近いと離れる。
 const PREFERRED_MIN_DIST: f32 = 4.0;
 const PREFERRED_MAX_DIST: f32 = 9.0;
@@ -232,8 +233,24 @@ pub fn plan_dragon_steering(
         // 接地する（テレグラフ中の降下がそのまま着地の予告になる）。
         // 接地タイマーが残る間は Idle/Recover でも接地を維持し、
         // 着地時間を延ばす。Swoop の攻撃中と Stagger 中は高さを変えない。
+        // 飛行中は高度目標に緩やかな上下動を載せ、一定高度の
+        // 円運動に見えないようにする（位置を位相シードに使う）。
+        // 振幅は direction_blocked の地面確認レイが届く範囲
+        // （原点+1m から足元+GROUND_CHECK_DEPTH まで）に収める。
+        let phase = origin.x * 0.7 + origin.z * 1.3;
+        let altitude_bob = if matches!(
+            behavior.state,
+            DragonBehaviorState::Idle | DragonBehaviorState::Recover
+        ) && behavior.grounded_timer <= 0.0
+        {
+            (orbit_time * 0.6 + phase).sin() * 0.8
+        } else {
+            0.0
+        };
         plan.vertical_step = altitude_target_offset(behavior.state, behavior.grounded_timer)
-            .map(|offset| altitude_step(&spatial_query, excluded, origin, dt, offset))
+            .map(|offset| {
+                altitude_step(&spatial_query, excluded, origin, dt, offset + altitude_bob)
+            })
             .unwrap_or(0.0);
 
         // 戦闘行動中は水平移動しない（テレグラフ・攻撃・硬直・怯み）。
@@ -295,7 +312,10 @@ pub fn plan_dragon_steering(
             }
         }
 
-        plan.step = dir * speed * dt;
+        // 速度を緩やかに増減させ（surge and glide）、
+        // 等速の単調な動きに見えないようにする。
+        let speed_var = 0.85 + 0.3 * (orbit_time * 0.8 + phase).sin();
+        plan.step = dir * speed * speed_var * dt;
     }
 }
 

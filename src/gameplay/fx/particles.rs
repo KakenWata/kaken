@@ -331,6 +331,41 @@ fn burst_effect(
     orient: OrientMode,
     spawn_radius: f32,
 ) -> EffectAsset {
+    particle_effect(
+        name,
+        capacity,
+        SpawnerSettings::once(CpuValue::Single(count as f32)),
+        speed,
+        lifetime,
+        drag,
+        gravity,
+        color_stops,
+        size_stops,
+        alpha_mode,
+        roundness,
+        look,
+        orient,
+        spawn_radius,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn particle_effect(
+    name: &str,
+    capacity: u32,
+    spawner: SpawnerSettings,
+    speed: (f32, f32),
+    lifetime: (f32, f32),
+    drag: f32,
+    gravity: Vec3,
+    color_stops: &[(f32, Vec4)],
+    size_stops: &[(f32, Vec3)],
+    alpha_mode: AlphaMode,
+    roundness: f32,
+    look: ParticleLook,
+    orient: OrientMode,
+    spawn_radius: f32,
+) -> EffectAsset {
     let writer = ExprWriter::new();
 
     let init_age = SetAttributeModifier::new(Attribute::AGE, writer.lit(0.0f32).expr());
@@ -364,11 +399,7 @@ fn burst_effect(
     };
     module.add_texture_slot(slot_name);
 
-    EffectAsset::new(
-        capacity,
-        SpawnerSettings::once(CpuValue::Single(count as f32)),
-        module,
-    )
+    EffectAsset::new(capacity, spawner, module)
     .with_name(name)
     .init(init_age)
     .init(init_lifetime)

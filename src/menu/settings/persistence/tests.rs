@@ -39,6 +39,7 @@ fn roundtrip_preserves_settings() {
         show_fps_graph: true,
         show_perf_overlay: true,
         show_dragon_debug: true,
+        show_datetime_debug: true,
         show_hp_numbers: false,
         bloom_enabled: false,
         ssao_enabled: true,

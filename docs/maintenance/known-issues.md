@@ -2,6 +2,51 @@
 
 ## 修正済み
 
+### クエストパネルの背景と文字のずれ・はみ出し
+
+`quest_panel.png` の `ImageNode` がデフォルトの `VisualBox::ContentBox` で、
+9-slice 画像がパディングの内側に描画されて枠と文字位置がずれていた。
+`VisualBox::BorderBox` に変更して解消（`menu/hud/quest.rs`）。
+
+### デバッグ表示が右上で重なっていた
+
+FPS・座標・ドラゴンデバッグがそれぞれ絶対配置で右上に重なっていた。
+`menu/hud/debug_column.rs` の `DebugColumn` 縦積みルートを追加し、
+各オーバーレイはカラム存在時にその子へ、無い場合は従来の絶対配置へ
+フォールバックする方式に変更。
+
+### 空の向きが逆（前=曇り/後ろ=晴れ）
+
+`DayInTheClouds4k.hdr` の明部（雲の切れ間）がプレイヤー後方(+Z)を
+向いていた。`SKY_DOME_YAW_OFFSET = π` を `scene.rs` でパノラマの
+姿勢に前掛けし、明部が正面(-Z)を向くようにした。
+ディレクショナルライト（(5,8,5)→原点）は従来のまま。
+
+### 剣の振りがすぐ元に戻る／振りに見えない
+
+`SWORD_ATTACK_DURATION` 0.3s のうち戻りフェーズが末尾20%（0.06s）
+しかなく、さらに戻り開始時に角度が不連続に半減するスナップがあった。
+- `SWORD_ATTACK_DURATION` → 0.45s、`SWORD_ATTACK_RETURN_START` → 0.6
+  （戻りに全体の4割≈0.18sを確保）
+- スイング/戻りに smoothstep イージングを適用
+- 戻り中はスイング終端姿勢から手ボーンの実ワールド姿勢へ slerp し、
+  終了時の identity リセットで姿勢が飛ばないようにした
+  （`player/attack.rs`）
+
+### ダメージ数字の見た目
+
+テキスト描画から `assets/ui/damage/d0.png`〜`d9.png` の
+氷色グラデーション数字スプライト合成に変更。出現時は大きく、
+寿命に沿って縮小・フェードアウトする（`character/damage.rs`）。
+
+### リザルト画面の演出
+
+GameOver/GameClear で結果動画（mp4）再生中にリザルトパネルが
+最初から重なって見えていた。動画終了後にパネルを表示し、
+最前面の黒帯を `RESULT_REVEAL_FADE_SECS`（1.4s）かけて
+フェードアウトする「ゆっくり遷移」に変更（`menu/result.rs` の
+`update_result_reveal`）。
+
 ### IKテスト失敗
 `player_visual_transform_compensates_armature_tilt_without_model_height_offset`
 

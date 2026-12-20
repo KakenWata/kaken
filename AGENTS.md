@@ -39,13 +39,18 @@ src/
   menu/                 # UI層
     start.rs            # タイトル（時計メニュー）
     loading.rs          # ローディング画面
-    hud/                # HPバー・スキル・FPS/位置/性能オーバーレイ・チュートリアル
+    hud/                # HPバー・スキル・FPS/位置/性能/日時オーバーレイ・クエスト・チュートリアル
+                        # （debug_column.rs で右上デバッグ表示を縦積み共有）
     settings/           # 設定パネル・ハンドラ・永続化（RON）
     game_over.rs, game_clear.rs
-    video.rs            # タイトル動画
-assets/                 # GLB・wav・フォント・テクスチャ（mainMap.glbはGit管理外）
+    result.rs           # リザルト共通（戦績表示・動画後フェードイン）
+    video.rs            # ローディング/リザルト動画（ffmpegパイプ再生）
+assets/                 # GLB・wav・フォント・テクスチャ（mainMap.glbはGit管理外。
+                        #  embed-assets でexeに全量埋め込まれるため未使用物は置かない）
+assets_quarantine/      # 未使用アセットの隔離場所（assets/の外。git管理は継続）
 tmp_anim/               # Mixamo FBX→GLB変換作業場（convert_all.py 等）
-docs/                   # 開発計画・テスト仕様・WBS・保守ドキュメント
+  fbx_src/              #   FBXソース（convert_all.py の入力）
+docs/                   # 開発計画・テスト仕様・WBS・保守ドキュメント（README.md が目次）
 ```
 
 ## ビルド・テスト
@@ -60,7 +65,7 @@ docs/                   # 開発計画・テスト仕様・WBS・保守ドキュ
 .\dev.ps1 -Release         # 本番リリース（release.ps1: maxperfビルド→vX.Y.Zタグ）
 .\dev.ps1 -SkipPush        # dev リリースの push をスキップ（ローカルタグのみ）
 cargo check --all-targets   # コンパイル確認（高速）
-cargo test                  # ユニット+統合テスト（139件）
+cargo test                  # ユニット+統合テスト（179件）
 cargo build --release       # リリース確認用（thin LTO + incremental、差分約7分）
 cargo run                   # 実行（dev, opt-level=1）
 .\release.ps1               # 本番リリース: バージョンbump→maxperfビルド→vX.Y.Zタグ→push
@@ -102,7 +107,7 @@ cargo run                   # 実行（dev, opt-level=1）
 
 - **既存UX・ゲームバランスを壊さない**。新演出は個別ON/OFF可能に。
 - **既存機能を勝手に削除しない**。デッドコード削除時は呼び出し経路をgrepで確認。
-- `cargo test` 全件成功を維持（現在139件）。`docs/test.md` にテスト仕様あり。
+- `cargo test` 全件成功を維持（現在179件）。`docs/test.md` にテスト仕様あり。
 - 警告を増やさない。dead_code警告が出たら `docs/maintenance/unused-code.md` の判断基準に従う。
 - `git` 管理: 作業前に `git status` でユーザーの既存変更を確認・保護。
 

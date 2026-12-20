@@ -16,7 +16,9 @@ impl Plugin for GameOverPlugin {
                     handle_game_over_input,
                     handle_game_over_buttons,
                     video::update_result_video,
+                    result::update_result_reveal,
                 )
+                    .chain()
                     .run_if(in_state(AppState::GameOver)),
             )
             .add_systems(OnExit(AppState::GameOver), cleanup_game_over_screen);
@@ -114,6 +116,9 @@ fn setup_game_over_screen(
                     },
                     BorderColor::all(Color::srgba(0.95, 0.35, 0.35, 0.35)),
                     BackgroundColor(PANEL_BG),
+                    // 動画終了まで隠し、`update_result_reveal` が公開する。
+                    result::ResultPanel,
+                    Visibility::Hidden,
                 ))
                 .with_children(|panel| {
                     panel.spawn((
@@ -245,6 +250,20 @@ fn setup_game_over_screen(
                         )],
                     ));
                 });
+
+            // 動画終了後にゆっくりフェードインする黒帯（パネルより前面）。
+            parent.spawn((
+                result::ResultFadeOverlay,
+                result::ResultFadePhase::default(),
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    position_type: PositionType::Absolute,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0)),
+                Visibility::Hidden,
+            ));
         });
 }
 

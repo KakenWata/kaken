@@ -1,3 +1,5 @@
+pub mod datetime;
+pub mod debug_column;
 pub mod dragon_debug;
 pub mod fps;
 pub mod hp;
@@ -16,14 +18,19 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
+        // 右上カラムを先に作り、各オーバーレイをその子にして
+        // 縦積みで重なりを防ぐ。chain で生成順を保証する。
         app.add_systems(
             Startup,
             (
+                debug_column::setup_debug_overlay_column,
                 fps::setup_fps_overlay,
                 position::setup_position_overlay,
                 perf::setup_perf_overlay,
                 dragon_debug::setup_dragon_debug_overlay,
-            ),
+                datetime::setup_datetime_overlay,
+            )
+                .chain(),
         )
         .init_resource::<perf::PerfMonitor>()
         .add_systems(
@@ -38,6 +45,8 @@ impl Plugin for HudPlugin {
                 perf::sync_perf_overlay_visibility,
                 dragon_debug::update_dragon_debug,
                 dragon_debug::sync_dragon_debug_visibility,
+                datetime::update_datetime_overlay,
+                datetime::sync_datetime_overlay_visibility,
             ),
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)

@@ -11,7 +11,7 @@ use super::settings::{
     sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
     update_settings_content, volume_slider_interaction,
 };
-use crate::gameplay::{MENU_BTN_SELECTED_TEXTURE, MENU_SELECT_BAR_TEXTURE};
+use crate::gameplay::MENU_BTN_SELECTED_TEXTURE;
 use crate::gameplay::sound::{
     SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
 };
@@ -54,8 +54,8 @@ const MENU_TEXT_SELECTED: Color = Color::srgb(0.05, 0.05, 0.06);
 const MENU_TEXT_IDLE: Color = Color::srgba(0.42, 0.46, 0.52, 0.92);
 const MENU_TEXT_HOVER: Color = Color::srgb(0.78, 0.82, 0.88);
 const SUBTLE: Color = Color::srgba(0.38, 0.42, 0.48, 0.9);
-const DIFF_SELECTED: Color = Color::srgb(0.92, 0.94, 0.96);
-const DIFF_IDLE: Color = Color::srgba(0.4, 0.44, 0.5, 0.88);
+const DIFF_SELECTED: Color = Color::srgb(0.02, 0.02, 0.03);
+const DIFF_IDLE: Color = Color::srgba(0.05, 0.05, 0.06, 0.88);
 const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
 const DIFF_FRAME_SELECTED: Color = Color::srgba(0.85, 0.9, 0.95, 0.55);
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
@@ -128,10 +128,6 @@ struct MainMenuButton {
     index: usize,
 }
 
-/// メインメニュー／難易度ボタンの選択アンダーライン（選択時のみ表示）。
-#[derive(Component)]
-struct MenuUnderline;
-
 /// 選択中ボタンの背後プレート（金属枠アセット）。
 #[derive(Component)]
 struct MenuSelectPlate;
@@ -152,23 +148,6 @@ const DIFFICULTY_ORDER: [Difficulty; 3] = [
     Difficulty::Normal,
     Difficulty::Hard,
 ];
-
-/// 選択時だけ見える装飾バー（ダイヤモンド端つき）。
-fn spawn_menu_underline(parent: &mut ChildSpawnerCommands, asset_server: &AssetServer) {
-    parent.spawn((
-        MenuUnderline,
-        ImageNode::new(asset_server.load(MENU_SELECT_BAR_TEXTURE)),
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(4.0),
-            left: Val::Percent(8.0),
-            width: Val::Percent(84.0),
-            height: Val::Px(18.0),
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
-}
 
 /// 難易度を `dir` 分だけ巡回させる（dir: -1=前, +1=次）。
 fn cycle_difficulty(difficulty: &mut Difficulty, dir: i32) {
@@ -380,8 +359,8 @@ fn setup_start_menu(
                                         ImageNode {
                                             image: asset_server
                                                 .load(MENU_BTN_SELECTED_TEXTURE),
-                                            // 白プレート＋黒文字で選択を示す。
-                                            color: Color::srgb(0.96, 0.96, 0.97),
+                                            // 白プレートを黒のアンダーライン／横棒に。
+                                            color: Color::srgb(0.02, 0.02, 0.03),
                                             ..default()
                                         },
                                         Node {

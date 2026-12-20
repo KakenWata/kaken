@@ -48,7 +48,7 @@
 .\dev.ps1 -DragonTest                  # ドラゴン戦テストモード
 .\dev.ps1 -Release                     # ビルド確認→リリースまで自動
 .\dev.ps1 -Dev                         # dev プロファイルで起動
-cargo test                             # テスト（139件）
+cargo test                             # テスト（179件）
 cargo build --release                  # リリース確認用（thin LTO）
 .\release.ps1                          # バージョンbump→maxperfビルド→タグ→push
 ```
@@ -170,7 +170,7 @@ Mへの発注物（hanabiが不得意なもの）:
 
 - 新機能・新演出は個別ON/OFF可能にする（`GameSettings` + 設定UI + persistence）
 - 既存UX・ゲームバランスを壊さない
-- `cargo test` 全件成功を維持（現在139件）
+- `cargo test` 全件成功を維持（現在179件）
 - ポーズ対応: 新しいゲームロジックsystemは `pause_menu.open` の早期returnを忘れない
 - コメント・ログは日本語。定数は `constants.rs`、アセットパスも同様に集約
 - 外部素材が必要なものは勝手に代替素材を作らない

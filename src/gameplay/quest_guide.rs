@@ -63,12 +63,32 @@ pub const QUEST_GUIDE_REPATH_INTERVAL_PLAYER: f32 = 0.5;
 pub const QUEST_GUIDE_REPATH_INTERVAL_TARGET: f32 = 0.75;
 /// 壁判定レイの腰の高さ（エレベーター誘導と同じ考え方）。
 const QUEST_GUIDE_WALL_RAY_HEIGHT: f32 = 0.9;
-/// 光の帯（リボン）の半幅[m]。
-const QUEST_GUIDE_RIBBON_HALF_WIDTH: f32 = 0.38;
-/// リボンを地面から浮かせる量[m]（z-fighting 防止）。
-pub const QUEST_GUIDE_RIBBON_LIFT: f32 = 0.06;
-/// リボンの不透明度（unlit の base_color alpha）。
-const QUEST_GUIDE_RIBBON_ALPHA: f32 = 0.14;
+/// 光の帯（リボン）のストランド数。
+/// 「完全につながった1本の帯」ではなく、微妙に違う薄い曲線を
+/// 数枚重ねて、粒の流れに沿った曖昧な光の道に見せる。
+const QUEST_GUIDE_RIBBON_STRANDS: usize = 5;
+/// リボン中央の高さ[m]（経路点＝地面からのオフセット）。誘導モート
+/// （地面 + GUIDE_MOTE_HEIGHT=0.9）とほぼ同じ高さに浮かせ、
+/// 床に接して見えないようにする。
+const QUEST_GUIDE_RIBBON_HEIGHT: f32 = 0.9;
+/// ストランドごとの高さの刻み[m]。中央ストランドを基準に上下へ散らす。
+const QUEST_GUIDE_RIBBON_HEIGHT_STEP: f32 = 0.07;
+/// 各ストランドの半幅[m]。従来の 0.38 から大幅に細くして「薄い線」にする。
+const QUEST_GUIDE_RIBBON_HALF_WIDTH: f32 = 0.11;
+/// ストランドごとの横揺れ振幅[m]。互いに位相をずらして
+/// うねりの位相が少しずつ違う「別々の曲線」に見せる。
+const QUEST_GUIDE_RIBBON_LATERAL_AMP: f32 = 0.22;
+/// 横揺れの空間周波数（経路全長に対する山の数）。
+const QUEST_GUIDE_RIBBON_LATERAL_FREQ: f32 = 5.0;
+/// ストランドごとの縦揺れ振幅[m]。
+const QUEST_GUIDE_RIBBON_VERT_AMP: f32 = 0.045;
+/// 縦揺れの空間周波数。
+const QUEST_GUIDE_RIBBON_VERT_FREQ: f32 = 8.0;
+/// リボンを地面からさらに浮かせる量[m]（z-fighting 防止の保険）。
+const QUEST_GUIDE_RIBBON_LIFT: f32 = 0.03;
+/// リボン1枚あたりの不透明度（unlit の base_color alpha）。
+/// 複数枚重なるので1枚はかなり薄くする。
+const QUEST_GUIDE_RIBBON_ALPHA: f32 = 0.07;
 /// Chaikin スムージングの反復回数。1回で十分な丸みが出る。
 const QUEST_GUIDE_SMOOTH_ITERATIONS: usize = 1;
 
@@ -85,9 +105,10 @@ pub struct QuestGuideState {
     texture: Option<Handle<Image>>,
     /// モート用マテリアル。[0]=コア, [1]=メイン, [2]=グロー, [3]=ゴースト。
     materials: Vec<Handle<StandardMaterial>>,
-    /// 光の帯（リボン）エンティティ。経路再計算のたびに作り直す。
-    ribbon: Option<Entity>,
-    ribbon_material: Option<Handle<StandardMaterial>>,
+    /// 光の帯（リボン）エンティティ群。経路再計算のたびに作り直す。
+    /// 複数ストランドを重ねて「薄い曲線の集まり」に見せる。
+    ribbons: Vec<Entity>,
+    ribbon_materials: Vec<Handle<StandardMaterial>>,
     /// モートが進む経路（累積距離付きポリライン）。
     path: ElevatorGuidePath,
     /// パーティクルプールを再生成するたびに増えるシード。
@@ -279,10 +300,28 @@ fn smooth_guide_path(
 // 光の帯（リボン）メッシュ
 // ============================================================================
 
-/// 経路ポリラインに沿った地面の帯メッシュを生成する。
+/// ストランド `strand` / 全 `strands` 本目のリボンの形状パラメータ。
+/// 高さ・横揺れ位相・縦揺れ位相をストランドごとにずらし、
+/// 「微妙に違う薄い曲線」を決定的に生成する。
+fn ribbon_strand_params(strand: usize, strands: usize) -> (f32, f32, f32, f32, f32, f32) {
+    let center = (strands.saturating_sub(1)) as f32 * 0.5;
+    let i = strand as f32;
+    let height = QUEST_GUIDE_RIBBON_HEIGHT
+        + (i - center) * QUEST_GUIDE_RIBBON_HEIGHT_STEP;
+    // 位相は黄金比で散らし、ストランド間でうねりが重なりにくくする。
+    let lateral_phase = i * 2.399_963;
+    let vert_phase = i * 1.618_034 + 0.7;
+    let lateral_freq = QUEST_GUIDE_RIBBON_LATERAL_FREQ + i * 0.35;
+    let vert_freq = QUEST_GUIDE_RIBBON_VERT_FREQ + i * 0.5;
+    (height, lateral_phase, lateral_freq, vert_phase, vert_freq, QUEST_GUIDE_RIBBON_HALF_WIDTH)
+}
+
+/// 経路ポリラインに沿った「浮遊する帯」メッシュを生成する。
+/// 地面には這わせず、誘導モートと同じ高さ（約0.9m）に浮かべ、
+/// ストランドごとに位相の違う緩やかな蛇行を載せる。
 /// 上面をカメラへ向ける必要はなく、両面描画のunlitマテリアルで
 /// 淡く光らせる。UVのv成分に経路距離を入れておく（将来のスクロール用）。
-fn guide_ribbon_mesh(path: &ElevatorGuidePath, half_width: f32, lift: f32) -> Mesh {
+fn guide_ribbon_mesh(path: &ElevatorGuidePath, strand: usize, strands: usize) -> Mesh {
     let n = path.points.len();
     if n < 2 || path.length <= 0.0 {
         return Mesh::new(
@@ -290,6 +329,8 @@ fn guide_ribbon_mesh(path: &ElevatorGuidePath, half_width: f32, lift: f32) -> Me
             RenderAssetUsages::default(),
         );
     }
+    let (base_height, lat_phase, lat_freq, vert_phase, vert_freq, half_width) =
+        ribbon_strand_params(strand, strands);
     let mut positions = Vec::with_capacity(n * 2);
     let mut normals = Vec::with_capacity(n * 2);
     let mut uvs = Vec::with_capacity(n * 2);
@@ -307,14 +348,23 @@ fn guide_ribbon_mesh(path: &ElevatorGuidePath, half_width: f32, lift: f32) -> Me
                 Vec3::X
             }
         };
-        let y = p.y + lift;
-        positions.push(p - side * half_width + Vec3::Y * (y - p.y));
-        positions.push(p + side * half_width + Vec3::Y * (y - p.y));
+        // 経路距離に対する位相で横揺れ・縦揺れを与える。
+        // モートの蛇行よりはるかに穏やかにし、線が暴れないようにする。
+        // 高さは経路点（地面スナップ済み）からの「オフセット」として扱い、
+        // モート（地面 + GUIDE_MOTE_HEIGHT）と同じ浮き方にする。
+        let v = (path.cumulative[i] / path.length) * std::f32::consts::TAU;
+        let lateral = (v * lat_freq + lat_phase).sin() * QUEST_GUIDE_RIBBON_LATERAL_AMP;
+        let height_offset = base_height
+            + (v * vert_freq + vert_phase).sin() * QUEST_GUIDE_RIBBON_VERT_AMP
+            + QUEST_GUIDE_RIBBON_LIFT;
+        let center = p + side * lateral;
+        positions.push(center - side * half_width + Vec3::Y * height_offset);
+        positions.push(center + side * half_width + Vec3::Y * height_offset);
         normals.push(Vec3::Y);
         normals.push(Vec3::Y);
-        let v = path.cumulative[i] / path.length;
-        uvs.push([0.0, v]);
-        uvs.push([1.0, v]);
+        let uv_v = path.cumulative[i] / path.length;
+        uvs.push([0.0, uv_v]);
+        uvs.push([1.0, uv_v]);
         if i + 1 < n {
             let base = (i * 2) as u32;
             indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
@@ -374,6 +424,12 @@ pub fn resolve_quest_guide_target(
     };
 }
 
+/// クエスト誘導モートを出すかどうか。
+/// 「エレベーターまでの道のり」以外では道しるべを出さない要望のため
+/// 現在は無効。エレベーター誘導（elevator::update_elevator_guide）が
+/// エレベーターまでの経路を担当する。再有効化する場合は true に戻す。
+pub const QUEST_GUIDE_ENABLED: bool = false;
+
 /// クエスト目的地への誘導光を更新する。
 /// 目的地の決定・経路計算・モートのプール再生成を担当し、
 /// 実際の流れアニメーションは `animate_quest_guide_motes` が行う。
@@ -397,7 +453,7 @@ pub fn update_quest_guide(
     // 最後に経路を計算した (経過時間, プレイヤー位置, ステップ, 目的地)。
     mut last_repath: Local<Option<(f32, Vec3, usize, Vec3)>>,
 ) {
-    if pause_menu.open {
+    if pause_menu.open || !QUEST_GUIDE_ENABLED {
         return;
     }
 
@@ -410,7 +466,7 @@ pub fn update_quest_guide(
             commands.entity(entity).despawn();
         }
         guide.path.clear();
-        guide.ribbon = None;
+        guide.ribbons.clear();
         *last_repath = None;
         return;
     };
@@ -424,7 +480,7 @@ pub fn update_quest_guide(
             commands.entity(entity).despawn();
         }
         guide.path.clear();
-        guide.ribbon = None;
+        guide.ribbons.clear();
         *last_repath = None;
         return;
     };
@@ -497,7 +553,7 @@ pub fn update_quest_guide(
     for entity in particles.iter() {
         commands.entity(entity).despawn();
     }
-    guide.ribbon = None;
+    guide.ribbons.clear();
 
     // 経路が見つからない場合は誘導光を出さない（誤誘導しない）。
     if raw_path.len() < 2 {
@@ -515,31 +571,46 @@ pub fn update_quest_guide(
     }
 
     // 光の帯（リボン）を経路に沿って敷く。
-    if guide.ribbon_material.is_none() {
-        guide.ribbon_material = Some(materials.add(StandardMaterial {
-            base_color: Color::LinearRgba(LinearRgba::new(2.2, 1.5, 0.35, QUEST_GUIDE_RIBBON_ALPHA)),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            ..default()
-        }));
+    // 1本の帯ではなく、微妙に違う薄い曲線を数枚重ねる。
+    if guide.ribbon_materials.is_empty() {
+        guide.ribbon_materials = (0..QUEST_GUIDE_RIBBON_STRANDS)
+            .map(|i| {
+                // ストランドごとにほんの少しだけ明るさを変えて奥行きを出す。
+                let jitter = 0.85 + 0.075 * ((i * 37 % 5) as f32);
+                materials.add(StandardMaterial {
+                    base_color: Color::LinearRgba(LinearRgba::new(
+                        2.2 * jitter,
+                        1.5 * jitter,
+                        0.35 * jitter,
+                        QUEST_GUIDE_RIBBON_ALPHA,
+                    )),
+                    unlit: true,
+                    alpha_mode: AlphaMode::Blend,
+                    cull_mode: None,
+                    ..default()
+                })
+            })
+            .collect();
     }
-    let ribbon_mesh = meshes.add(guide_ribbon_mesh(
-        &guide.path,
-        QUEST_GUIDE_RIBBON_HALF_WIDTH,
-        QUEST_GUIDE_RIBBON_LIFT,
-    ));
-    guide.ribbon = Some(
-        commands
-            .spawn((
-                GameplayEntity,
-                QuestGuideRibbon,
-                Mesh3d(ribbon_mesh),
-                MeshMaterial3d(guide.ribbon_material.clone().unwrap()),
-                Transform::default(),
-            ))
-            .id(),
-    );
+    let ribbon_materials = guide.ribbon_materials.clone();
+    for strand in 0..QUEST_GUIDE_RIBBON_STRANDS {
+        let ribbon_mesh = meshes.add(guide_ribbon_mesh(
+            &guide.path,
+            strand,
+            QUEST_GUIDE_RIBBON_STRANDS,
+        ));
+        guide.ribbons.push(
+            commands
+                .spawn((
+                    GameplayEntity,
+                    QuestGuideRibbon,
+                    Mesh3d(ribbon_mesh),
+                    MeshMaterial3d(ribbon_materials[strand].clone()),
+                    Transform::default(),
+                ))
+                .id(),
+        );
+    }
 
     // 共有アセットを初回だけ構築する。
     if guide.mesh.is_none() {

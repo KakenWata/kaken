@@ -7,6 +7,7 @@
 
 use bevy::prelude::*;
 
+use super::debug_column::DebugOverlayColumn;
 use crate::gameplay::{
     Dragon, DragonBehavior, DragonBehaviorState, DragonSpawnIntro,
 };
@@ -18,40 +19,56 @@ pub(crate) struct DragonDebugRoot;
 #[derive(Component)]
 pub(crate) struct DragonDebugText;
 
-pub(crate) fn setup_dragon_debug_overlay(mut commands: Commands, settings: Res<GameSettings>) {
+pub(crate) fn setup_dragon_debug_overlay(
+    mut commands: Commands,
+    settings: Res<GameSettings>,
+    columns: Query<Entity, With<DebugOverlayColumn>>,
+) {
     let visibility = if settings.show_dragon_debug {
         Visibility::Inherited
     } else {
         Visibility::Hidden
     };
 
-    commands
-        .spawn((
-            DragonDebugRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(16.0),
-                right: Val::Px(16.0),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                border: UiRect::all(Val::Px(1.0)),
+    // 右上カラムがあれば子にして縦積みに参加させる。
+    // カラムが無い場合（単体テスト等）は従来通り右上に絶対配置する。
+    let in_column = columns.single().is_ok();
+    let root_id = {
+        let mut root = commands.spawn((
+        DragonDebugRoot,
+        Node {
+            position_type: if in_column {
+                PositionType::Relative
+            } else {
+                PositionType::Absolute
+            },
+            top: if in_column { Val::Auto } else { Val::Px(16.0) },
+            right: if in_column { Val::Auto } else { Val::Px(16.0) },
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        visibility,
+        BorderColor::all(Color::srgba(0.55, 0.35, 0.9, 0.5)),
+        BackgroundColor(Color::srgba(0.06, 0.04, 0.09, 0.78)),
+        ZIndex(100),
+    ));
+    root.with_children(|root| {
+        root.spawn((
+            DragonDebugText,
+            Text::new("Dragon: --"),
+            TextFont {
+                font_size: FontSize::Px(14.0),
                 ..default()
             },
-            visibility,
-            BorderColor::all(Color::srgba(0.55, 0.35, 0.9, 0.5)),
-            BackgroundColor(Color::srgba(0.06, 0.04, 0.09, 0.78)),
-            ZIndex(100),
-        ))
-        .with_children(|root| {
-            root.spawn((
-                DragonDebugText,
-                Text::new("Dragon: --"),
-                TextFont {
-                    font_size: FontSize::Px(14.0),
-                    ..default()
-                },
-                TextColor(Color::srgba(0.9, 0.85, 1.0, 0.95)),
-            ));
-        });
+            TextColor(Color::srgba(0.9, 0.85, 1.0, 0.95)),
+        ));
+    });
+        root.id()
+    };
+    if let Ok(column) = columns.single() {
+        commands.entity(root_id).insert(ChildOf(column));
+    }
 }
 
 pub(crate) fn sync_dragon_debug_visibility(

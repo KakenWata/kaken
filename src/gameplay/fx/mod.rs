@@ -1,4 +1,5 @@
 pub mod blob_shadow;
+pub mod flame;
 pub mod hit_stop;
 pub mod landing;
 pub mod particles;

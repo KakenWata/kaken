@@ -1,0 +1,39 @@
+# COLD COLOSSEUM ドキュメント目次
+
+Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアクションゲーム
+「COLD COLOSSEUM (kaken)」の開発ドキュメント一覧。
+
+## 計画・仕様
+
+| ファイル | 内容 |
+|---|---|
+| [dev-plan.md](dev-plan.md) | 開発計画・フェーズ・バックログ・現状サマリ |
+| [test.md](test.md) | テストの実行方法・結果・デバッグ環境変数・実機確認項目 |
+| [wbs.md](wbs.md) | 作業分解構成（WBS）。`wbs.drawio` / `wbs.xlsx` が図版 |
+| [differences.md](differences.md) | 仕様差分メモ |
+| [final-report.md](final-report.md) | 最終レポート |
+
+## 調査・考察
+
+| ファイル | 内容 |
+|---|---|
+| [color-research.md](color-research.md) | 画面の色味と Blender 上の色味の違いの考察（AgXトーンマッピング、炎・空の色調整の記録） |
+
+## メンテナンス（`maintenance/`）
+
+| ファイル | 内容 |
+|---|---|
+| [maintenance/project-audit.md](maintenance/project-audit.md) | 監査結果・完成度 |
+| [maintenance/unused-code.md](maintenance/unused-code.md) | 未使用コード調査・警告削減の記録 |
+| [maintenance/performance.md](maintenance/performance.md) | ビルド/実行性能の計測 |
+| [maintenance/known-issues.md](maintenance/known-issues.md) | バグ・既知の問題（修正済み/未解決） |
+| [maintenance/feature-roadmap.md](maintenance/feature-roadmap.md) | 今後の機能計画 |
+| [maintenance/resume-progress.md](maintenance/resume-progress.md) | 作業再開メモ（中断時の再開地点） |
+| [maintenance/codebase-build-analysis.md](maintenance/codebase-build-analysis.md) | コードベース/ビルド構成の分析 |
+
+## 運用メモ
+
+- 状態マーカー: `[ ]` 未調査 / `[ ]` 調査済み / `[ ]` 修正予定 / `[ ]` 作業中 / `[x]` 修正済み / `[!]` 要判断・外部素材待ち
+- ルートの `AGENTS.md` にコーディング規約・ECS設計上の注意・ビルド/テスト手順を集約
+- 未使用アセットは `assets_quarantine/` に隔離（削除ではなく退避。git管理は継続）
+- Mixamo FBX ソースは `tmp_anim/fbx_src/`（`tmp_anim/convert_all.py` が参照）

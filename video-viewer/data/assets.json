@@ -15,7 +15,7 @@
                                     "攻撃",
                                     "近接"
                                 ],
-                       "captured_at":  "2026-12-19 09:51"
+                       "captured_at":  "2026-12-19 21:32"
                    },
                    {
                        "id":  "dragon-breath",
@@ -31,7 +31,7 @@
                                     "ブレス",
                                     "攻撃"
                                 ],
-                       "captured_at":  "2026-12-19 09:50"
+                       "captured_at":  "2026-12-19 21:28"
                    },
                    {
                        "id":  "dragon-charge",
@@ -47,7 +47,7 @@
                                     "チャージ",
                                     "攻撃"
                                 ],
-                       "captured_at":  "2026-12-19 09:50"
+                       "captured_at":  "2026-12-19 21:28"
                    },
                    {
                        "id":  "dragon-swoop",
@@ -64,7 +64,7 @@
                                     "攻撃",
                                     "飛行"
                                 ],
-                       "captured_at":  "2026-12-19 09:52"
+                       "captured_at":  "2026-12-19 21:32"
                    },
                    {
                        "id":  "dragon-tail-sweep",
@@ -81,7 +81,7 @@
                                     "攻撃",
                                     "範囲"
                                 ],
-                       "captured_at":  "2026-12-19 09:51"
+                       "captured_at":  "2026-12-19 21:32"
                    },
                    {
                        "id":  "captures-guide-check",
@@ -149,7 +149,7 @@
                                     "追尾",
                                     "剣"
                                 ],
-                       "captured_at":  "2026-12-19 07:37"
+                       "captured_at":  "2026-12-19 16:03"
                    },
                    {
                        "id":  "skill-b",
@@ -165,7 +165,7 @@
                                     "氷",
                                     "波動"
                                 ],
-                       "captured_at":  "2026-12-19 07:37"
+                       "captured_at":  "2026-12-19 16:03"
                    },
                    {
                        "id":  "fx-breath",
@@ -181,7 +181,7 @@
                                     "ボス"
                                 ],
                        "thumbnail":  "thumbnails/fx-breath.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-debris",
@@ -196,7 +196,7 @@
                                     "物理"
                                 ],
                        "thumbnail":  "thumbnails/fx-debris.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-dust",
@@ -211,7 +211,7 @@
                                     "移動"
                                 ],
                        "thumbnail":  "thumbnails/fx-dust.jpg",
-                       "captured_at":  "2026-12-19 07:37"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-guard",
@@ -226,7 +226,7 @@
                                     "盾"
                                 ],
                        "thumbnail":  "thumbnails/fx-guard.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-guide-motes",
@@ -242,7 +242,7 @@
                                     "案内"
                                 ],
                        "thumbnail":  "thumbnails/fx-guide-motes.jpg",
-                       "captured_at":  "2026-12-19 07:37"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-hit-ice",
@@ -257,7 +257,7 @@
                                     "衝撃"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-ice.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-hit-player",
@@ -272,7 +272,7 @@
                                     "ダメージ"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-player.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-landing-ring",
@@ -287,7 +287,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-landing-ring.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-parry-ring",
@@ -302,7 +302,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-parry-ring.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "fx-skill",
@@ -317,7 +317,7 @@
                                     "魔法"
                                 ],
                        "thumbnail":  "thumbnails/fx-skill.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "scene-title",
@@ -332,7 +332,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-title.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "scene-battle",
@@ -348,7 +348,7 @@
                                     "ゲームプレイ"
                                 ],
                        "thumbnail":  "thumbnails/scene-battle.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "scene-pause",
@@ -363,7 +363,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-pause.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "scene-settings",
@@ -378,7 +378,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-settings.jpg",
-                       "captured_at":  "2026-12-19 09:17"
+                       "captured_at":  "2026-12-19 16:02"
                    },
                    {
                        "id":  "hud-hand",
@@ -459,13 +459,13 @@
                                 ]
                    },
                    {
-                       "id":  "hud-character-hp",
-                       "name":  "キャラクターHPバー",
+                       "id":  "hud-hp-border",
+                       "name":  "HPバー枠",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/hud/Character_HP.png",
-                       "thumbnail":  "thumbnails/hud-character-hp.jpg",
-                       "description":  "HUDテクスチャ：プレイヤーHPバーの塗り部分。",
+                       "path":  "assets/hud/HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
+                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -498,13 +498,13 @@
                                 ]
                    },
                    {
-                       "id":  "hud-hp-border",
-                       "name":  "HPバー枠",
+                       "id":  "pause-select-game",
+                       "name":  "ポーズ再開ボタン",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/hud/HP_BAR_BOADER.png",
-                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
-                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
+                       "path":  "assets/pause/select_game.png",
+                       "thumbnail":  "thumbnails/pause-select-game.jpg",
+                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -524,13 +524,13 @@
                                 ]
                    },
                    {
-                       "id":  "pause-select-game",
-                       "name":  "ポーズ再開ボタン",
+                       "id":  "hud-character-hp",
+                       "name":  "キャラクターHPバー",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/pause/select_game.png",
-                       "thumbnail":  "thumbnails/pause-select-game.jpg",
-                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
+                       "path":  "assets/hud/Character_HP.png",
+                       "thumbnail":  "thumbnails/hud-character-hp.jpg",
+                       "description":  "HUDテクスチャ：プレイヤーHPバーの塗り部分。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"

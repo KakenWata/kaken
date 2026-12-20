@@ -794,17 +794,28 @@ pub fn setup_game(
             SkyDome,
             Mesh3d(meshes.add(Sphere::new(800.0).mesh().uv(64, 32))),
             MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgba(
+                    super::constants::SKY_TEXTURE_BRIGHTNESS,
+                    super::constants::SKY_TEXTURE_BRIGHTNESS,
+                    super::constants::SKY_TEXTURE_BRIGHTNESS,
+                    1.0,
+                ),
                 base_color_texture: Some(sky_texture),
                 unlit: true,
                 cull_mode: Some(Face::Front),
                 ..default()
             })),
-            Transform::from_rotation(Quat::from_euler(
-                EulerRot::XYZ,
-                SKY_DOME_ROTATION.x,
-                SKY_DOME_ROTATION.y,
-                SKY_DOME_ROTATION.z,
-            )),
+            // SKY_DOME_YAW_OFFSET でパノラマを180°回し、
+            // 明部（晴れ）がプレイヤー正面(-Z)を向くようにする。
+            Transform::from_rotation(
+                Quat::from_rotation_y(super::constants::SKY_DOME_YAW_OFFSET)
+                    * Quat::from_euler(
+                        EulerRot::XYZ,
+                        SKY_DOME_ROTATION.x,
+                        SKY_DOME_ROTATION.y,
+                        SKY_DOME_ROTATION.z,
+                    ),
+            ),
         ));
     }
 
@@ -822,7 +833,7 @@ pub fn setup_game(
     commands.spawn((
         GameplayEntity,
         DirectionalLight {
-            illuminance: 10000.0,
+            illuminance: super::constants::SUN_ILLUMINANCE,
             ..default()
         },
         Transform::from_xyz(5.0, 8.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),

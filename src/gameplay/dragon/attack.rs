@@ -37,22 +37,13 @@ use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
     play_dragon_roar,
 };
-use crate::gameplay::{DRAGON_FIRE_GLB, Dragon, GameplayEntity, PauseMenuState, Player};
+use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
-use bevy::animation::AnimationPlayer;
-use bevy::animation::graph::{AnimationGraph, AnimationGraphHandle, AnimationNodeIndex};
-use bevy::asset::RenderAssetUsages;
-use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use std::time::Duration;
 
 // ============================================================================
 // 攻撃の数値（根拠コメント付き・[C6]）
 // ============================================================================
-
-/// 炎弾の速度（units/sec）。`BREATH_RANGE`(15.0) を約0.7秒で走り抜ける。
-pub const BREATH_PROJECTILE_SPEED: f32 = 22.0;
 
 /// 炎弾の見た目／ヒット半径。弾の見た目と判定を一致させる。
 pub const BREATH_HIT_RADIUS: f32 = 2.0;
@@ -62,33 +53,24 @@ pub const BREATH_HIT_RADIUS: f32 = 2.0;
 /// 内側から突き抜けない程度に前へ出す。
 pub const BREATH_MUZZLE_FORWARD: f32 = 3.0;
 
-/// 口から吐き出す火炎モデル（dragonFire.glb）のスケール。
-/// モデルは半径約1の発光球＋水平クアッドで構成され、
+/// 口から吐き出す火炎ブラスト（honoo_layers.glb ベースの
+/// シェーダー近似メッシュ）のスケール。
 /// この値で約6 units の火炎塊になる。
 pub const DRAGON_FIRE_SCALE: f32 = 3.0;
 
-/// 火炎モデルの生存時間 [s]。EmptyAction(1.25s)を1ループ再生して消える。
-pub const DRAGON_FIRE_BLAST_SECONDS: f32 = 1.3;
+/// 火炎ブラストの飛翔速度 [m/s]。
+/// プレイヤーへ向かって放たれる。大きな火炎塊が画面に残るよう
+/// 見た目の大きさに対して控えめな速度にしている。
+pub const DRAGON_FIRE_SPEED: f32 = 16.0;
 
-/// ドラゴンが口から吐く火炎モデルの一時エンティティ。
-/// GLBシーンの AnimationPlayer へ EmptyAction をループ再生し、
-/// `duration` 経過で消える。見た目のみで判定は持たない
-/// （ダメージは従来どおり発射される炎弾エンティティが担う）。
+/// ドラゴンが口から吐く火炎ブラストの一時エンティティ。
+/// 見た目は `fx::flame` のシェーダー近似メッシュ3層
+/// （honoo_layers.glb の炎板＋flame.wgsl）。
+/// `duration` 経過で消える。ダメージ判定は DragonAttack が担う。
 #[derive(Component)]
 pub(crate) struct DragonFireBlast {
     pub elapsed: f32,
     pub duration: f32,
-    /// 子孫の AnimationPlayer への再生開始が済んだか。
-    /// GLBの非同期ロード完了を待つためフラグで管理する。
-    pub anim_started: bool,
-}
-
-/// dragonFire.glb の EmptyAction を再生するための共有グラフ。
-/// クリップはGLB内アニメーションを `GltfAssetLabel::Animation(0)` で読む。
-#[derive(Resource, Default)]
-pub(crate) struct DragonFireAnimation {
-    graph: Option<AnimationGraphHandle>,
-    node: Option<AnimationNodeIndex>,
 }
 
 /// 頭ボーンが見つからない場合の発射高さフォールバック。
@@ -250,7 +232,7 @@ pub fn spawn_dragon_attacks(
     sound_assets: Option<Res<crate::gameplay::sound::SoundAssets>>,
     sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
-    fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    flame_assets: Res<crate::gameplay::fx::flame::FlameAssets>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
@@ -260,8 +242,6 @@ pub fn spawn_dragon_attacks(
     // ブレスの発射位置を頭ボーンから取るための子孫走査用。
     children_query: Query<&Children>,
     named_transform_query: Query<(&Name, &GlobalTransform)>,
-    mut images: Option<ResMut<Assets<Image>>>,
-    mut fire_texture_cache: Option<ResMut<DragonFireTexture>>,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -382,15 +362,6 @@ pub fn spawn_dragon_attacks(
                     continue;
                 }
 
-                // ブレスの火球テクスチャ。画像アセットが無い環境
-                // （テスト等）ではテクスチャ無しの発光球へフォールバック。
-                let fire_texture = match (images.as_deref_mut(), fire_texture_cache.as_deref_mut()) {
-                    (Some(images), Some(cache)) => {
-                        Some(dragon_fire_texture(&asset_server, images, cache))
-                    }
-                    _ => None,
-                };
-
                 // ブレスは口（頭ボーン）から発射する。
                 // ボーンが取れない環境では原点+フォールバック高さを使う。
                 let breath_origin = (act == DragonAct::Breath).then(|| {
@@ -403,12 +374,11 @@ pub fn spawn_dragon_attacks(
                     &asset_server,
                     &mut meshes,
                     &mut materials,
-                    &fx_assets,
+                    &flame_assets,
                     act,
                     behavior,
                     origin,
                     attack_player_position,
-                    fire_texture,
                     breath_origin,
                 );
 
@@ -741,72 +711,6 @@ fn spawn_telegraph_marker(
 // 攻撃エンティティの生成
 // ============================================================================
 
-/// 炎テクスチャ（未使用だったアセットを [C1] の方針どおり活用する）。
-pub const DRAGON_FIRE_TEXTURE: &str = "dragon/textures/Ani_Fire_A.png";
-
-/// ブレスの火球テクスチャ。ファイルが存在すればそれを、
-/// 無ければコード生成の炎グラデーションへフォールバックする
-/// （暫定措置。[C1] の素材が揃ったらファイル側へ戻す）。
-#[derive(Resource, Default)]
-pub struct DragonFireTexture(Option<Handle<Image>>);
-
-/// 炎テクスチャのハンドルを返す。初回だけ生成/ロードしてキャッシュする。
-fn dragon_fire_texture(
-    asset_server: &AssetServer,
-    images: &mut Assets<Image>,
-    cache: &mut DragonFireTexture,
-) -> Handle<Image> {
-    if cache.0.is_none() {
-        // asset_server.load のパスは assets/ からの相対。
-        // 実ファイルは assets/dragon/textures/Ani_Fire_A.png。
-        const FILE_PATH: &str = "assets/dragon/textures/Ani_Fire_A.png";
-        cache.0 = Some(if std::path::Path::new(FILE_PATH).is_file() {
-            asset_server.load(DRAGON_FIRE_TEXTURE)
-        } else {
-            images.add(fire_fallback_texture())
-        });
-    }
-    cache.0.clone().expect("fire texture cache initialized")
-}
-
-/// コード生成の炎テクスチャ（暫定）：
-/// 中心が白黄→橙→端が透明へ抜ける放射グラデーション。
-fn fire_fallback_texture() -> Image {
-    const SIZE: u32 = 64;
-    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let dx = x as f32 / SIZE as f32 - 0.5;
-            let dy = y as f32 / SIZE as f32 - 0.5;
-            // 中心0 → 端およそ0.71
-            let dist = (dx * dx + dy * dy).sqrt() * 2.0;
-            let heat = (1.0 - dist).clamp(0.0, 1.0);
-            // 白熱→橙→赤のグラデーション。不透明度は二次で減衰。
-            let r = 1.0;
-            let g = 0.35 + 0.6 * heat;
-            let b = 0.05 + 0.55 * heat * heat;
-            let a = heat * heat;
-            data.extend_from_slice(&[
-                (r * 255.0) as u8,
-                (g * 255.0) as u8,
-                (b * 255.0) as u8,
-                (a * 255.0) as u8,
-            ]);
-        }
-    }
-    Image::new(
-        Extent3d {
-            width: SIZE,
-            height: SIZE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
-}
-
 /// 突進ゾーンをボディの前方どれだけに置くか（体の前半分）。
 pub const CHARGE_FOLLOW_OFFSET: f32 = 2.5;
 
@@ -852,12 +756,11 @@ fn spawn_attack_entity(
     asset_server: &Res<AssetServer>,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
-    fx_assets: &crate::gameplay::fx::particles::FxAssets,
+    flame_assets: &crate::gameplay::fx::flame::FlameAssets,
     act: DragonAct,
     behavior: &DragonBehavior,
     origin: Vec3,
     player_position: Option<Vec3>,
-    fire_texture: Option<Handle<Image>>,
     // ブレスの発射原点（頭ボーン位置）。Breath 以外では None。
     breath_origin: Option<Vec3>,
 ) {
@@ -898,66 +801,48 @@ fn spawn_attack_entity(
                 &[0.0]
             };
 
-            let material = materials.add(StandardMaterial {
-                // テクスチャがあればそれを、無ければ暖色の発光球。
-                base_color_texture: fire_texture,
-                base_color: Color::srgb(1.0, 0.72, 0.4),
-                unlit: true,
-                alpha_mode: AlphaMode::Add,
-                ..default()
-            });
-
             for &angle in spread_angles {
                 let direction = Quat::from_rotation_y(angle) * base_direction;
                 let spawn_position = launch_origin + direction * BREATH_MUZZLE_FORWARD;
 
-                // ブレス発射の火炎エフェクト。
-                crate::gameplay::fx::particles::spawn_effect(
-                    commands,
-                    fx_assets,
-                    crate::gameplay::fx::particles::FxKind::Breath,
-                    spawn_position,
-                );
-
-                // 口から火炎モデル（dragonFire.glb）を吐き出す。
-                // モデルの +Z を飛翔方向へ合わせ、EmptyAction を
-                // ループ再生する（update_dragon_fire_blasts が担当）。
-                commands.spawn((
-                    GameplayEntity,
-                    DragonFireBlast {
-                        elapsed: 0.0,
-                        duration: DRAGON_FIRE_BLAST_SECONDS,
-                        anim_started: false,
-                    },
-                    WorldAssetRoot(
-                        asset_server
-                            .load(GltfAssetLabel::Scene(0).from_asset(DRAGON_FIRE_GLB)),
-                    ),
-                    Transform::from_translation(spawn_position)
-                        .with_rotation(Quat::from_rotation_arc(Vec3::Z, direction))
-                        .with_scale(Vec3::splat(DRAGON_FIRE_SCALE)),
-                    GlobalTransform::default(),
-                ));
-
-                commands.spawn((
-                    GameplayEntity,
-                    DragonAttack {
-                        kind,
-                        timer: timer.clone(),
-                        hit_radius: BREATH_HIT_RADIUS,
-                        damage,
-                        hit: AttackHits {
-                            targets: Vec::new(),
+                // 口から火炎ブラストをプレイヤーへ向かって放つ。
+                // 1エンティティに炎ビジュアル＋ダメージ判定（DragonAttack）を
+                // まとめ、移動は DragonAttack 側が担う（速度・寿命が一致する）。
+                // モデルの +Z を飛翔方向へ合わせる。
+                // 見た目は honoo_layers.glb の4プレーン＋FlameMaterial
+                // （Blender パーティクルは glTF 非対応のためシェーダー近似）。
+                // hanabi の炎パーティクルは使わず、このビジュアルのみとする。
+                let fire_blast = commands
+                    .spawn((
+                        GameplayEntity,
+                        DragonFireBlast {
+                            elapsed: 0.0,
+                            duration: attack_duration,
                         },
-                        velocity: direction * BREATH_PROJECTILE_SPEED,
-                        origin: spawn_position,
-                        max_travel: range,
-                    },
-                    Mesh3d(meshes.add(Sphere::new(BREATH_HIT_RADIUS))),
-                    MeshMaterial3d(material.clone()),
-                    Transform::from_translation(spawn_position),
-                    GlobalTransform::default(),
-                ));
+                        DragonAttack {
+                            kind,
+                            timer: timer.clone(),
+                            hit_radius: BREATH_HIT_RADIUS,
+                            damage,
+                            hit: AttackHits {
+                                targets: Vec::new(),
+                            },
+                            velocity: direction * DRAGON_FIRE_SPEED,
+                            origin: spawn_position,
+                            max_travel: range,
+                        },
+                        Transform::from_translation(spawn_position)
+                            .with_rotation(Quat::from_rotation_arc(Vec3::Z, direction))
+                            .with_scale(Vec3::splat(DRAGON_FIRE_SCALE)),
+                        GlobalTransform::default(),
+                    ))
+                    .id();
+                crate::gameplay::fx::flame::spawn_flame_blast_visual(
+                    commands,
+                    asset_server,
+                    flame_assets,
+                    fire_blast,
+                );
             }
         }
         DragonAttackKind::Charge => {
@@ -1397,103 +1282,33 @@ pub fn update_telegraph_markers(
 }
 
 // ============================================================================
-// ブレス火炎モデル（dragonFire.glb）
+// ブレス火炎ブラスト（honoo_layers.glb ＋ flame.wgsl）
 // ============================================================================
 
-/// dragonFire.glb の EmptyAction 用 AnimationGraph を一度だけ構築する。
-fn ensure_dragon_fire_graph(
-    fire_anim: &mut DragonFireAnimation,
-    asset_server: &AssetServer,
-    graphs: &mut Assets<AnimationGraph>,
-) -> Option<AnimationNodeIndex> {
-    if fire_anim.graph.is_none() {
-        let mut graph = AnimationGraph::new();
-        let node = graph.add_clip(
-            asset_server.load(GltfAssetLabel::Animation(0).from_asset(DRAGON_FIRE_GLB)),
-            1.0,
-            graph.root,
-        );
-        fire_anim.graph = Some(AnimationGraphHandle(graphs.add(graph)));
-        fire_anim.node = Some(node);
-    }
-    fire_anim.node
-}
-
-/// ブレスで吐き出した火炎モデルの寿命管理とアニメーション開始。
-/// GLBシーンは非同期ロードなので、子孫に AnimationPlayer が現れてから
-/// EmptyAction をループ再生する。寿命終了で子孫ごと despawn する。
+/// ブレスで吐き出した火炎ブラストの寿命管理。
+/// 移動は DragonAttack 側が担い、ここでは寿命に沿った拡大と
+/// 寿命終了時の despawn だけを行う（見た目は fx::flame の
+/// シェーダーアニメーションが時間で進む）。
 pub(crate) fn update_dragon_fire_blasts(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    asset_server: Res<AssetServer>,
-    mut graphs: ResMut<Assets<AnimationGraph>>,
-    mut fire_anim: ResMut<DragonFireAnimation>,
-    mut blasts: Query<(Entity, &mut DragonFireBlast, &Children, &mut Transform)>,
-    children_query: Query<&Children>,
-    mut players: Query<
-        (
-            &mut AnimationPlayer,
-            Option<&mut AnimationTransitions>,
-            Option<&AnimationGraphHandle>,
-        ),
-        Without<DragonFireBlast>,
-    >,
+    mut blasts: Query<(Entity, &mut DragonFireBlast, &mut Transform)>,
 ) {
-    // ポーズ中は火炎の経過時間もアニメーション開始も止める。
+    // ポーズ中は火炎の経過時間も止める。
     if pause_menu.open {
         return;
     }
 
     let delta = time.delta_secs();
-    let node = ensure_dragon_fire_graph(&mut fire_anim, &asset_server, &mut graphs);
 
-    for (entity, mut blast, children, mut transform) in &mut blasts {
+    for (entity, mut blast, mut transform) in &mut blasts {
         blast.elapsed += delta;
 
         // 寿命に沿ってゆっくり膨らませて「噴き出し→拡散」を表現する。
         let t = (blast.elapsed / blast.duration).clamp(0.0, 1.0);
         let grow = 0.7 + 0.6 * t;
         transform.scale = Vec3::splat(DRAGON_FIRE_SCALE * grow);
-
-        // GLBロード完了後、子孫の AnimationPlayer に EmptyAction を
-        // ループ再生させる。プレイヤーが見つかるまで毎フレーム試す。
-        if !blast.anim_started {
-            if let Some(node) = node {
-                let mut descendants = Vec::new();
-                collect_descendants(children, &children_query, &mut descendants);
-                for descendant in descendants {
-                    let Ok((mut player, transitions, graph)) = players.get_mut(descendant)
-                    else {
-                        continue;
-                    };
-                    if graph.is_none_or(|graph| fire_anim.graph.as_ref().is_none_or(|g| graph.0 != g.0))
-                    {
-                        if let Some(graph) = &fire_anim.graph {
-                            commands.entity(descendant).insert((
-                                graph.clone(),
-                                AnimationTransitions::default(),
-                            ));
-                        }
-                        continue;
-                    }
-                    let Some(mut transitions) = transitions else {
-                        commands
-                            .entity(descendant)
-                            .insert(AnimationTransitions::default());
-                        continue;
-                    };
-                    if transitions.get_main_animation() != Some(node) {
-                        transitions
-                            .play(&mut player, node, Duration::from_millis(0))
-                            .repeat();
-                        info!("[DragonFire] EmptyAction started on {descendant:?}");
-                    }
-                    blast.anim_started = true;
-                    break;
-                }
-            }
-        }
 
         if blast.elapsed >= blast.duration {
             commands.entity(entity).despawn();
@@ -1713,6 +1528,7 @@ mod tests {
         .init_asset::<WorldAsset>()
         .init_asset::<EffectAsset>()
         .insert_resource(PauseMenuState::default())
+        .init_resource::<crate::gameplay::fx::flame::FlameAssets>()
         .add_systems(Startup, build_fx_assets);
 
         // 平らな床（天面 y=0）。

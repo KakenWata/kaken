@@ -1,6 +1,7 @@
 import bpy, sys, os
 
-SRC = r"C:\Rust\kaken\assets\3d\player\animations"
+# Mixamo FBX ソースは tmp_anim/fbx_src/ に隔離済み（assets/ は実行時アセットのみ）。
+SRC = r"C:\Rust\kaken\tmp_anim\fbx_src"
 OUT = r"C:\Rust\kaken\tmp_anim\glb_out"
 os.makedirs(OUT, exist_ok=True)
 

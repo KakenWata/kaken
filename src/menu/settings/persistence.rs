@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 17;
+const FORMAT_VERSION: u32 = 18;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -120,7 +120,7 @@ impl GraphicsQuality {
     /// 値の微調整は Dev タブの ambient_brightness ステッパーで可能。
     pub fn ambient_brightness(self) -> f32 {
         let _ = self;
-        3_200.0
+        600.0
     }
 
     /// 2カスケード以上のときの先頭カスケード遠端。
@@ -165,6 +165,8 @@ pub struct GameSettings {
     pub show_perf_overlay: bool,
     /// ドラゴンの現在の行動（状態・技・タイマー）を右上に表示するデバッグ。
     pub show_dragon_debug: bool,
+    /// 現在の日時を右上に表示するデバッグ。
+    pub show_datetime_debug: bool,
     /// HPバーに現在値/最大値の数値を表示する。
     pub show_hp_numbers: bool,
     /// カメラの Bloom ポストプロセス。
@@ -228,6 +230,7 @@ impl Default for GameSettings {
             show_fps_graph: false,
             show_perf_overlay: false,
             show_dragon_debug: false,
+            show_datetime_debug: false,
             show_hp_numbers: true,
             bloom_enabled: true,
             ssao_enabled: false,
@@ -392,6 +395,7 @@ struct SettingsFileRepr {
     show_fps_graph: bool,
     show_perf_overlay: bool,
     show_dragon_debug: bool,
+    show_datetime_debug: bool,
     show_hp_numbers: bool,
     bloom_enabled: bool,
     ssao_enabled: bool,
@@ -439,6 +443,7 @@ impl Default for SettingsFileRepr {
             show_fps_graph: settings.show_fps_graph,
             show_perf_overlay: settings.show_perf_overlay,
             show_dragon_debug: settings.show_dragon_debug,
+            show_datetime_debug: settings.show_datetime_debug,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: settings.color_strength,
@@ -549,6 +554,7 @@ impl From<SettingsFileRepr> for GameSettings {
             show_fps_graph: repr.show_fps_graph,
             show_perf_overlay: repr.show_perf_overlay,
             show_dragon_debug: repr.show_dragon_debug,
+            show_datetime_debug: repr.show_datetime_debug,
             show_hp_numbers: repr.show_hp_numbers,
             bloom_enabled: repr.bloom_enabled,
             ssao_enabled: repr.ssao_enabled,
@@ -597,6 +603,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             show_fps_graph: settings.show_fps_graph,
             show_perf_overlay: settings.show_perf_overlay,
             show_dragon_debug: settings.show_dragon_debug,
+            show_datetime_debug: settings.show_datetime_debug,
             bloom_enabled: settings.bloom_enabled,
             ssao_enabled: settings.ssao_enabled,
             color_strength: sanitize_color_strength(settings.color_strength),
@@ -687,6 +694,8 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_dragon_debug));
     // v17: HP数値表示。末尾に追加して旧版との互換を保つ。
     bytes.push(u8::from(settings.show_hp_numbers));
+    // v18: 日時デバッグ表示。末尾に追加して旧版との互換を保つ。
+    bytes.push(u8::from(settings.show_datetime_debug));
     bytes
 }
 
@@ -877,6 +886,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_hp_numbers
     };
+    let show_datetime_debug = if version >= 18 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_datetime_debug)
+    } else {
+        defaults.show_datetime_debug
+    };
 
     Some(GameSettings {
         show_fps,
@@ -911,6 +927,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         depth_of_field_enabled,
         show_perf_overlay,
         show_dragon_debug,
+        show_datetime_debug,
         show_hp_numbers,
         fx_hitstop_enabled,
         fx_screen_shake_enabled,

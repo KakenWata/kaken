@@ -46,7 +46,7 @@ fn sword_model_transform() -> Transform {
     }
 }
 
-fn find_named_descendants(
+pub(super) fn find_named_descendants(
     roots: &[Entity],
     wanted_name: &str,
     mut children_of: impl FnMut(Entity) -> Vec<Entity>,

@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use std::collections::VecDeque;
 
+use super::debug_column::DebugOverlayColumn;
 use crate::menu::settings::GameSettings;
 
 #[derive(Component)]
@@ -52,7 +53,11 @@ impl FpsSampleAccumulator {
     }
 }
 
-pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettings>) {
+pub(crate) fn setup_fps_overlay(
+    mut commands: Commands,
+    settings: Res<GameSettings>,
+    columns: Query<Entity, With<DebugOverlayColumn>>,
+) {
     let root_visibility = if settings.show_fps || settings.show_fps_graph {
         Visibility::Inherited
     } else {
@@ -88,24 +93,31 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
         bevy_inspector_egui::bevy_egui::PrimaryEguiContext,
     ));
 
+    // 右上カラムがあれば子にして縦積みに参加させる。
+    // カラムが無い場合（単体テスト等）は従来通り右上に絶対配置する。
+    let in_column = columns.single().is_ok();
     let mut bar_entities = Vec::with_capacity(FPS_GRAPH_BARS);
-    commands
-        .spawn((
-            FpsOverlayRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(12.0),
-                right: Val::Px(16.0),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                border: UiRect::all(Val::Px(1.0)),
-                ..default()
+    let root_id = {
+        let mut root = commands.spawn((
+        FpsOverlayRoot,
+        Node {
+            position_type: if in_column {
+                PositionType::Relative
+            } else {
+                PositionType::Absolute
             },
-            root_visibility,
-            BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
-            BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.75)),
-            ZIndex(100),
-        ))
-        .with_children(|root| {
+            top: if in_column { Val::Auto } else { Val::Px(12.0) },
+            right: if in_column { Val::Auto } else { Val::Px(16.0) },
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..default()
+        },
+        root_visibility,
+        BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
+        BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.75)),
+        ZIndex(100),
+    ));
+    root.with_children(|root| {
             root.spawn((
                 FpsOverlayText,
                 text_visibility,
@@ -146,7 +158,12 @@ pub(crate) fn setup_fps_overlay(mut commands: Commands, settings: Res<GameSettin
                     );
                 }
             });
-        });
+    });
+        root.id()
+    };
+    if let Ok(column) = columns.single() {
+        commands.entity(root_id).insert(ChildOf(column));
+    }
     commands.insert_resource(FpsGraphBars(bar_entities));
 }
 

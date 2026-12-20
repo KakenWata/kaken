@@ -2,9 +2,84 @@ use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
 
 use crate::gameplay::run_stats::{RunRank, RunStats};
+use crate::menu::video;
 use crate::UiFont;
 
 const RESULT_STAT_COLOR: Color = Color::srgb(0.82, 0.84, 0.9);
+
+/// リザルトパネル（結果表示のかたまり）。
+/// 結果動画の再生中は隠し、終了後に `update_result_reveal` が表示する。
+#[derive(Component)]
+pub(crate) struct ResultPanel;
+
+/// 動画終了後に画面を黒からゆっくりフェードさせる全面オーバーレイ。
+#[derive(Component)]
+pub(crate) struct ResultFadeOverlay;
+
+/// フェードオーバーレイの進行状態。
+#[derive(Component, Default)]
+pub(crate) struct ResultFadePhase {
+    /// フェードを開始したか（動画終了を検出したフレームで true）。
+    started: bool,
+    /// フェード開始からの経過秒。
+    elapsed: f32,
+}
+
+/// 動画終了からリザルト画面が見え始めるまでのフェード秒数。
+/// 「ゆっくり遷移」要件のため 1 秒超に設定する。
+pub(crate) const RESULT_REVEAL_FADE_SECS: f32 = 1.4;
+
+/// 結果動画の終了を検出してリザルトを公開する共有システム。
+/// GameOver / GameClear の Update に `in_state` 付きで登録する。
+///
+/// * 動画再生中: パネルは Hidden、フェード帯も非表示。
+/// * 動画終了後: パネルを表示し、最前面の黒帯を不透明→透明へ
+///   `RESULT_REVEAL_FADE_SECS` 秒かけて薄める（ゆっくり遷移）。
+/// * ffmpeg 非搭載など動画が無い環境では即座にパネルを表示する。
+pub(crate) fn update_result_reveal(
+    time: Res<Time>,
+    video: Option<Res<video::ResultVideo>>,
+    mut panels: Query<
+        &mut Visibility,
+        (With<ResultPanel>, Without<ResultFadeOverlay>),
+    >,
+    mut overlays: Query<
+        (&mut Visibility, &mut BackgroundColor, &mut ResultFadePhase),
+        (With<ResultFadeOverlay>, Without<ResultPanel>),
+    >,
+) {
+    // B0001対策: 2つのQueryが &mut Visibility を共有するため
+    // Without で disjoint にする（パネルと帯は別コンポーネント）。
+    let video_done = video.as_ref().is_none_or(|v| v.is_finished());
+
+    for mut visibility in &mut panels {
+        let want = if video_done {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+
+    for (mut visibility, mut background, mut phase) in &mut overlays {
+        if !phase.started {
+            if !video_done {
+                continue;
+            }
+            phase.started = true;
+            *visibility = Visibility::Inherited;
+            *background = BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 1.0));
+        }
+        phase.elapsed += time.delta_secs();
+        let t = (phase.elapsed / RESULT_REVEAL_FADE_SECS).clamp(0.0, 1.0);
+        *background = BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 1.0 - t));
+        if t >= 1.0 {
+            *visibility = Visibility::Hidden;
+        }
+    }
+}
 
 /// GameClear/GameOver共通のドラゴン戦戦績4項目を表示する。
 pub(crate) fn spawn_run_stats(

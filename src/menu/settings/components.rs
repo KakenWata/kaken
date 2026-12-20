@@ -96,6 +96,7 @@ pub enum SettingsToggleTarget {
     ShowFpsGraph,
     ShowPerfOverlay,
     ShowDragonDebug,
+    ShowDateTimeDebug,
     ShowHpNumbers,
     BloomEnabled,
     SsaoEnabled,
@@ -124,6 +125,7 @@ impl SettingsToggleTarget {
             Self::ShowFpsGraph => settings.show_fps_graph,
             Self::ShowPerfOverlay => settings.show_perf_overlay,
             Self::ShowDragonDebug => settings.show_dragon_debug,
+            Self::ShowDateTimeDebug => settings.show_datetime_debug,
             Self::ShowHpNumbers => settings.show_hp_numbers,
             Self::BloomEnabled => settings.bloom_enabled,
             Self::SsaoEnabled => settings.ssao_enabled,
@@ -156,6 +158,9 @@ impl SettingsToggleTarget {
             }
             Self::ShowDragonDebug => {
                 settings.show_dragon_debug = !settings.show_dragon_debug;
+            }
+            Self::ShowDateTimeDebug => {
+                settings.show_datetime_debug = !settings.show_datetime_debug;
             }
             Self::ShowHpNumbers => {
                 settings.show_hp_numbers = !settings.show_hp_numbers;

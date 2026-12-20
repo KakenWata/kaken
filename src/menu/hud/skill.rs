@@ -11,21 +11,18 @@ pub enum SkillType {
 }
 
 impl SkillType {
-    fn button_image_path(&self) -> &'static str {
-        match self {
-            SkillType::Attack => "hud/buttons/L_CLICK_BUTTON.png",
-            SkillType::Guard => "hud/buttons/R_CLICK_BUTTON.png",
-            SkillType::MagicA => "hud/buttons/Q_KEY_BUTTON.png",
-            SkillType::MagicB => "hud/buttons/E_KEY_BUTTON.png",
-        }
+    /// ボタン最背面の共通ベース画像（after/back.png）。
+    fn back_image_path(&self) -> &'static str {
+        "hud/buttons/after/back.png"
     }
 
+    /// アイコン最前面に重ねるスキル別画像（after/*_click.png）。
     fn label_image_path(&self) -> &'static str {
         match self {
-            SkillType::Attack => "hud/buttons/L_CLICK.png",
-            SkillType::Guard => "hud/buttons/R_CLICK.png",
-            SkillType::MagicA => "hud/buttons/Q_KEY.png",
-            SkillType::MagicB => "hud/buttons/E_KEY.png",
+            SkillType::Attack => "hud/buttons/after/l_click.png",
+            SkillType::Guard => "hud/buttons/after/r_click.png",
+            SkillType::MagicA => "hud/buttons/after/q_click.png",
+            SkillType::MagicB => "hud/buttons/after/e_click.png",
         }
     }
 }
@@ -45,7 +42,7 @@ pub(crate) struct SkillHudCamera;
 pub(crate) struct SkillButtonIcon;
 
 #[derive(Component)]
-struct SkillButtonLabel;
+pub(crate) struct SkillButtonLabel;
 
 #[derive(Component)]
 pub struct SkillCooldownText;
@@ -75,6 +72,10 @@ pub(crate) struct ComboTimerFill;
 /// `ImageNode::rect` でセルを切り替えて表示する。
 #[derive(Component)]
 pub(crate) struct SkillChargeSweep;
+
+/// クールダウン中にアイコン全面を覆う暗い円盤。
+#[derive(Component)]
+pub(crate) struct SkillCooldownShade;
 
 /// ガードのクールダウン時間 [s]（player/skill.rs の代入値と一致させる）。
 const GUARD_COOLDOWN_SECS: f32 = 0.25;
@@ -110,17 +111,6 @@ fn skill_icon_size(skill_type: SkillType) -> f32 {
         SkillType::Guard => 72.0,
         SkillType::MagicA => 84.0,
         SkillType::MagicB => 96.0,
-    }
-}
-
-/// スキルが満タン（使用可能）なときのアイコン色。
-/// チャージ色を明るくしたもの。基本攻撃は対象外。
-fn skill_ready_color(skill_type: SkillType) -> Option<Color> {
-    match skill_type {
-        SkillType::Guard => Some(Color::srgb(0.45, 0.9, 0.9)),
-        SkillType::MagicA => Some(Color::srgb(0.6, 1.0, 0.75)),
-        SkillType::MagicB => Some(Color::srgb(1.0, 1.0, 0.6)),
-        SkillType::Attack => None,
     }
 }
 
@@ -189,6 +179,46 @@ fn charge_sweep_image() -> Image {
     )
 }
 
+/// クールダウン中にアイコンを覆う暗い円盤テクスチャ（96x96）。
+/// 中央はほぼ不透明の黒、縁へ向かってソフトに消える。
+/// `ImageNode::color` は黒系にして全面を暗く沈める。
+fn cooldown_shade_image() -> Image {
+    const SIZE: u32 = 96;
+    let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
+    let c = SIZE as f32;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let nx = (x as f32 + 0.5) / c * 2.0 - 1.0;
+            let ny = (y as f32 + 0.5) / c * 2.0 - 1.0;
+            let r = (nx * nx + ny * ny).sqrt();
+            if r > 1.0 {
+                continue;
+            }
+            // 内側8割はほぼ均一、外縁だけ約15%の幅でフェードする。
+            let alpha = ((1.0 - r) / 0.15).clamp(0.0, 1.0) * 0.62;
+            if alpha <= 0.0 {
+                continue;
+            }
+            let idx = ((y * SIZE + x) * 4) as usize;
+            pixels[idx] = 0;
+            pixels[idx + 1] = 0;
+            pixels[idx + 2] = 0;
+            pixels[idx + 3] = (alpha * 255.0) as u8;
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 pub(crate) fn setup_skill_hud(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -196,6 +226,8 @@ pub(crate) fn setup_skill_hud(
 ) {
     // 円形チャージのスプライトシート（全スキルで共有）。
     let charge_sheet = images.add(charge_sweep_image());
+    // クールダウン暗幕（全スキルで共有）。
+    let shade_tex = images.add(cooldown_shade_image());
     commands.spawn((
         SkillHudCamera,
         Camera2d,
@@ -237,7 +269,13 @@ pub(crate) fn setup_skill_hud(
                         SkillType::MagicA,
                         SkillType::MagicB,
                     ] {
-                        spawn_skill_button(container, &asset_server, *skill_type, &charge_sheet);
+                        spawn_skill_button(
+                            container,
+                            &asset_server,
+                            *skill_type,
+                            &charge_sheet,
+                            &shade_tex,
+                        );
                     }
                 });
         });
@@ -309,8 +347,9 @@ fn spawn_skill_button(
     asset_server: &AssetServer,
     skill_type: SkillType,
     cooldown_sheet: &Handle<Image>,
+    shade_tex: &Handle<Image>,
 ) {
-    let button_handle: Handle<Image> = asset_server.load(skill_type.button_image_path());
+    let button_handle: Handle<Image> = asset_server.load(skill_type.back_image_path());
     let label_handle: Handle<Image> = asset_server.load(skill_type.label_image_path());
     let icon_size = skill_icon_size(skill_type);
 
@@ -320,19 +359,19 @@ fn spawn_skill_button(
             Node {
                 position_type: PositionType::Relative,
                 width: Val::Px(icon_size),
+                height: Val::Px(icon_size),
                 display: Display::Flex,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(6.0),
                 ..default()
             },
         ))
         .with_children(|btn| {
+            // 最背面: 共通ベース（after/back.png）。
+            // 押下色・クールダウン減光はこの画像に適用する。
             btn.spawn((
                 SkillButtonIcon,
                 ImageNode::new(button_handle),
                 Node {
+                    position_type: PositionType::Absolute,
                     width: Val::Px(icon_size),
                     height: Val::Px(icon_size),
                     ..default()
@@ -357,14 +396,29 @@ fn spawn_skill_button(
                     Visibility::Hidden,
                 ));
             }
+            // 最前面: スキル別アイコン（after/*_click.png）を全面に重ねる。
             btn.spawn((
                 SkillButtonLabel,
                 ImageNode::new(label_handle),
                 Node {
-                    width: Val::Px(32.0),
-                    height: Val::Px(32.0),
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(icon_size),
+                    height: Val::Px(icon_size),
                     ..default()
                 },
+            ));
+            // クールダウン中にアイコン全面を覆う暗い円盤。
+            // 全要素の最前面に置き、アイコン・円ゲージを一括で暗くする。
+            btn.spawn((
+                SkillCooldownShade,
+                ImageNode::new(shade_tex.clone()),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(icon_size),
+                    height: Val::Px(icon_size),
+                    ..default()
+                },
+                Visibility::Hidden,
             ));
             btn.spawn((
                 SkillCooldownText,
@@ -373,7 +427,8 @@ fn spawn_skill_button(
                     font_size: FontSize::Px(14.0),
                     ..default()
                 },
-                TextColor(Color::srgba(1.0, 0.3, 0.3, 1.0)),
+                // クールダウン秒数は暗幕越しでも読めるよう控えめなグレー系にする。
+                TextColor(Color::srgba(0.72, 0.74, 0.8, 0.95)),
                 Node {
                     position_type: PositionType::Absolute,
                     top: Val::Px(4.0),
@@ -390,7 +445,23 @@ pub(crate) fn skill_button_interaction(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     buttons: Query<(&SkillButton, &Children)>,
-    mut icons: Query<&mut ImageNode, With<SkillButtonIcon>>,
+    mut icons: Query<
+        &mut ImageNode,
+        (
+            With<SkillButtonIcon>,
+            Without<SkillButtonLabel>,
+            Without<SkillCooldownShade>,
+        ),
+    >,
+    // クールダウン時にラベル側も暗くするための最前面アイコン。
+    mut labels: Query<
+        &mut ImageNode,
+        (
+            With<SkillButtonLabel>,
+            Without<SkillButtonIcon>,
+            Without<SkillCooldownShade>,
+        ),
+    >,
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
 ) {
     let Ok(character) = player_query.single() else {
@@ -413,21 +484,22 @@ pub(crate) fn skill_button_interaction(
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
         };
 
-        // 満タン（使用可能）か：ガードはチャージ中を「使用中」として除外する。
-        let is_ready = !is_on_cooldown
-            && !(skill_button.skill_type == SkillType::Guard
-                && character.combat_state
-                    == crate::gameplay::character::CombatState::Guarding);
-
         for child in children.iter() {
             if let Ok(mut image_node) = icons.get_mut(child) {
+                // クールダウン中は暗く、それ以外は色を変えない
+                // （「使える」表示は円ゲージ層の発光が担う）。
                 image_node.color = if is_on_cooldown {
                     Color::srgba(0.3, 0.3, 0.3, 0.5)
                 } else if is_pressed {
                     Color::srgba(0.7, 0.85, 1.0, 1.0)
-                } else if is_ready {
-                    // 満タンのスキルはそのスキル色のまま使える。
-                    skill_ready_color(skill_button.skill_type).unwrap_or(Color::WHITE)
+                } else {
+                    Color::WHITE
+                };
+            }
+            if let Ok(mut image_node) = labels.get_mut(child) {
+                // ラベル（スキル絵）もクールダウン中は全体を暗くする。
+                image_node.color = if is_on_cooldown {
+                    Color::srgba(0.35, 0.35, 0.4, 0.85)
                 } else {
                     Color::WHITE
                 };
@@ -548,19 +620,34 @@ pub(crate) fn update_combo_display(
 }
 
 pub(crate) fn update_skill_cooldown_display(
+    time: Res<Time>,
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     buttons: Query<(&SkillButton, &Children)>,
     // 秒数テキストとチャージスイープは別エンティティだが、Visibility を
     // 両方が変更するため Without で disjoint を証明する（B0001対策）。
+    // 暗幕も Visibility を触るので同様に除外する。
     mut cooldown_texts: Query<
         (&mut Text, &mut Visibility),
-        (With<SkillCooldownText>, Without<SkillChargeSweep>),
+        (
+            With<SkillCooldownText>,
+            Without<SkillChargeSweep>,
+            Without<SkillCooldownShade>,
+        ),
     >,
     mut charge_sweeps: Query<
         (&mut ImageNode, &mut Visibility),
         (
             With<SkillChargeSweep>,
             Without<SkillCooldownText>,
+            Without<SkillCooldownShade>,
+        ),
+    >,
+    mut shades: Query<
+        &mut Visibility,
+        (
+            With<SkillCooldownShade>,
+            Without<SkillCooldownText>,
+            Without<SkillChargeSweep>,
         ),
     >,
 ) {
@@ -630,11 +717,39 @@ pub(crate) fn update_skill_cooldown_display(
         // 円形チャージ：充填率に対応するセルを表示する。
         // ガードのチャージ中は guard_charge_time がそのまま伸び、
         // クールダウン中は回復進行度が下から上へ溜まっていく。
+        // 使用可能時（クールダウン無し・ガード非チャージ中）は
+        // 満タン＋alphaパルスで「光る」。光るのはこのスキル色の
+        // 円ゲージ層だけで、アイコン自体の色は一切変えない。
+        let usable = cooldown_value <= 0.0;
+        let guard_charging = skill_button.skill_type == SkillType::Guard
+            && character.combat_state
+                == crate::gameplay::character::CombatState::Guarding;
+        let ready_glow = usable && !guard_charging;
+        let sweep_fraction = if ready_glow {
+            Some(1.0)
+        } else {
+            charge_fraction
+        };
+        // 発光パルス。スキルごとに位相をずらして同時に光らないようにする。
+        let glow_phase = match skill_button.skill_type {
+            SkillType::Attack => 0.0,
+            SkillType::Guard => 1.7,
+            SkillType::MagicA => 3.4,
+            SkillType::MagicB => 5.1,
+        };
+        let glow_pulse = 0.6 + 0.4 * (time.elapsed_secs() * 2.5 + glow_phase).sin();
+        let base_sweep_color = skill_charge_color(skill_button.skill_type);
+        let sweep_color = if ready_glow {
+            base_sweep_color.with_alpha(base_sweep_color.alpha() * glow_pulse)
+        } else {
+            base_sweep_color
+        };
+
         for child in children.iter() {
             let Ok((mut image, mut vis)) = charge_sweeps.get_mut(child) else {
                 continue;
             };
-            match charge_fraction.and_then(charge_sweep_cell) {
+            match sweep_fraction.and_then(charge_sweep_cell) {
                 Some(cell) => {
                     let rect = bevy::math::Rect::from_corners(
                         Vec2::new(cell as f32 * CHARGE_SWEEP_CELL as f32, 0.0),
@@ -656,6 +771,24 @@ pub(crate) fn update_skill_cooldown_display(
                     }
                 }
             }
+            // 発光色の更新（変更があった時だけ書き込む）。
+            if image.color != sweep_color {
+                image.color = sweep_color;
+            }
+        }
+
+        // クールダウン中は暗幕（SkillCooldownShade）が全面を覆う。
+        for child in children.iter() {
+            if let Ok(mut vis) = shades.get_mut(child) {
+                let target = if usable {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Visible
+                };
+                if *vis != target {
+                    *vis = target;
+                }
+            }
         }
     }
 }
@@ -672,25 +805,25 @@ mod tests {
             SkillType::MagicA,
             SkillType::MagicB,
         ];
-        let button_images = skills.map(|skill| skill.button_image_path());
+        let back_images = skills.map(|skill| skill.back_image_path());
         let label_images = skills.map(|skill| skill.label_image_path());
 
         assert_eq!(
-            button_images,
+            back_images,
             [
-                "hud/buttons/L_CLICK_BUTTON.png",
-                "hud/buttons/R_CLICK_BUTTON.png",
-                "hud/buttons/Q_KEY_BUTTON.png",
-                "hud/buttons/E_KEY_BUTTON.png",
+                "hud/buttons/after/back.png",
+                "hud/buttons/after/back.png",
+                "hud/buttons/after/back.png",
+                "hud/buttons/after/back.png",
             ]
         );
         assert_eq!(
             label_images,
             [
-                "hud/buttons/L_CLICK.png",
-                "hud/buttons/R_CLICK.png",
-                "hud/buttons/Q_KEY.png",
-                "hud/buttons/E_KEY.png",
+                "hud/buttons/after/l_click.png",
+                "hud/buttons/after/r_click.png",
+                "hud/buttons/after/q_click.png",
+                "hud/buttons/after/e_click.png",
             ]
         );
     }

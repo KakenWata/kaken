@@ -30,7 +30,10 @@ pub(crate) fn combo_attack_damage(combo_step: u8) -> i32 {
     }
 }
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
-pub const SWORD_ATTACK_DURATION: f32 = 0.3;
+/// 近接攻撃1振りの全体尺（秒）。
+/// 振り→戻りをゆっくり読めるよう 0.45s に設定
+/// （0.3s では戻りが一瞬で「振った」感が出なかった）。
+pub const SWORD_ATTACK_DURATION: f32 = 0.45;
 
 /// 近接攻撃ゾーンのヒット半径（剣の位置を中心とする）。
 pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
@@ -41,7 +44,17 @@ pub const SWORD_ATTACK_FACING_ANGLE: f32 = 1.1;
 pub const SWORD_ATTACK_FORWARD_OFFSET: f32 = 1.0;
 pub const SWORD_ATTACK_HEIGHT_OFFSET: f32 = 1.0;
 const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
-pub(crate) const SWORD_ATTACK_RETURN_START: f32 = 0.8;
+/// スイングが終わり手元へ戻り始める進行度。
+/// 0.8 だと戻りが全体の2割（0.06s）しかなく一瞬で戻って見えたため、
+/// 0.6 にして戻りフェーズを全体の4割（約0.18s）確保する。
+pub(crate) const SWORD_ATTACK_RETURN_START: f32 = 0.6;
+
+/// 滑らかな加減速カーブ（smoothstep）。
+/// 振り始め・戻り終わりで速度0になるよう両端を緩やかにする。
+fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 /// 各追尾剣のヒット半径（剣の位置を中心とする）。
 pub const HOMING_SWORD_HIT_RADIUS: f32 = 1.5;
 /// ホーミング剣が敵ではなく木箱を優先して狙う距離（対象位置からの半径）。
@@ -104,14 +117,15 @@ pub struct SwordAttack {
 pub(crate) fn sword_attack_offset(progress: f32) -> Vec3 {
     let return_start = SWORD_ATTACK_RETURN_START;
     if progress <= return_start {
-        let swing_progress = (progress / return_start).clamp(0.0, 1.0);
+        let swing_progress = ease_in_out((progress / return_start).clamp(0.0, 1.0));
         let side = -SWORD_ATTACK_SIDE_OFFSET + 2.0 * SWORD_ATTACK_SIDE_OFFSET * swing_progress;
         let forward =
             SWORD_ATTACK_FORWARD_OFFSET + 0.9 * (std::f32::consts::PI * swing_progress).sin();
 
         Vec3::new(side, SWORD_ATTACK_HEIGHT_OFFSET, -forward)
     } else {
-        let return_progress = ((progress - return_start) / (1.0 - return_start)).clamp(0.0, 1.0);
+        let return_progress =
+            ease_in_out(((progress - return_start) / (1.0 - return_start)).clamp(0.0, 1.0));
         let slash_end = Vec3::new(
             SWORD_ATTACK_SIDE_OFFSET,
             SWORD_ATTACK_HEIGHT_OFFSET,
@@ -500,14 +514,14 @@ pub fn update_sword_attacks(
             let mut center =
                 player_transform.translation + player_transform.rotation * local_offset;
 
-            let swing_progress = (progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0);
+            let swing_progress = ease_in_out((progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0));
+            // 戻りフェーズの角度は実際の手の姿勢へブレンドするため、
+            // ここではスイング終端角を保持する（直後の return ブロックで上書き）。
+            // スイング側の終端値も SWORD_SWING_ANGLE に一致するので連続する。
             let swing_angle = if is_swinging {
                 (swing_progress - 0.5) * super::weapon::SWORD_SWING_ANGLE * 2.0
             } else {
-                let return_progress = ((progress - SWORD_ATTACK_RETURN_START)
-                    / (1.0 - SWORD_ATTACK_RETURN_START))
-                    .clamp(0.0, 1.0);
-                (1.0 - return_progress) * (super::weapon::SWORD_SWING_ANGLE * 0.5)
+                super::weapon::SWORD_SWING_ANGLE
             };
             world_rotation = player_transform.rotation * Quat::from_rotation_y(swing_angle);
 
@@ -515,10 +529,18 @@ pub fn update_sword_attacks(
             // ブレンドし、終了時のスナップを目立たなくする。
             if progress > SWORD_ATTACK_RETURN_START {
                 if let Ok(hand_global) = hand_globals.get(child_of.parent()) {
-                    let return_progress = ((progress - SWORD_ATTACK_RETURN_START)
-                        / (1.0 - SWORD_ATTACK_RETURN_START))
-                        .clamp(0.0, 1.0);
+                    let return_progress = ease_in_out(
+                        ((progress - SWORD_ATTACK_RETURN_START)
+                            / (1.0 - SWORD_ATTACK_RETURN_START))
+                            .clamp(0.0, 1.0),
+                    );
                     center = center.lerp(hand_global.translation(), return_progress);
+                    // 角度もスイング終端姿勢から手ボーンの実姿勢へ
+                    // 徐々にブレンドし、終了時のidentityリセットで
+                    // 姿勢が飛ばないようにする。
+                    let swing_end_rotation = player_transform.rotation
+                        * Quat::from_rotation_y(super::weapon::SWORD_SWING_ANGLE);
+                    world_rotation = swing_end_rotation.slerp(hand_global.rotation(), return_progress);
                 }
             }
 
@@ -595,6 +617,144 @@ pub fn update_sword_attacks(
                     character.combat_state = CombatState::Idle;
                 }
             }
+        }
+    }
+}
+
+// ============================================================================
+// 剣振りに連動する腕振り
+// ============================================================================
+//
+// 剣の見た目は手ボーン（Hand_R）の子をワールド空間へ変換して振っているが、
+// 腕のボーン自体は locomotion アニメーションのままだった。
+// ここでは UpperArm_R / LowerArm_R のローカル回転へ「追加デルタ」を
+// PostUpdate（アニメーション評価の後・Transform伝播の前）で重ね、
+// 肩と肘が剣に合わせて動くようにする。アニメーションの出力を
+// 上書きはしないので、振り終われば係数0で自然に元のポーズへ戻る。
+
+/// 腕振りに使う右腕ボーン。プレイヤーごとに一度だけ解決して保持する。
+#[derive(Component)]
+pub struct SwordArmBones {
+    pub upper_arm: Entity,
+    pub lower_arm: Entity,
+}
+
+/// UpperArm_R / LowerArm_R をプレイヤーの子孫から探して登録する。
+/// GLTFの子階層は非同期で揃うため、見つかるまで毎フレーム再試行する
+/// （attach_sword_to_right_hand と同じ方式）。
+pub fn resolve_sword_arm_bones(
+    mut commands: Commands,
+    players: Query<
+        (Entity, &Children),
+        (With<crate::gameplay::Player>, Without<SwordArmBones>),
+    >,
+    children_query: Query<&Children>,
+    name_query: Query<&Name>,
+) {
+    let find_one = |wanted: &str, roots: &[Entity]| -> Option<Entity> {
+        let found = super::weapon::find_named_descendants(
+            roots,
+            wanted,
+            |entity| {
+                children_query
+                    .get(entity)
+                    .map(|children| children.iter().collect())
+                    .unwrap_or_default()
+            },
+            |entity, name| {
+                name_query
+                    .get(entity)
+                    .is_ok_and(|n| n.as_str() == name)
+            },
+        );
+        (found.len() == 1).then(|| found[0])
+    };
+
+    for (player, children) in &players {
+        let roots: Vec<Entity> = children.iter().collect();
+        let (Some(upper_arm), Some(lower_arm)) =
+            (find_one("UpperArm_R", &roots), find_one("LowerArm_R", &roots))
+        else {
+            continue;
+        };
+        commands.entity(player).insert(SwordArmBones {
+            upper_arm,
+            lower_arm,
+        });
+    }
+}
+
+/// 肩の水平振り（剣のスイング角に比例）。
+const ARM_YAW_SCALE: f32 = 0.7;
+/// 振り抜き中に腕を前へ上げる角度の最大値。
+const ARM_PITCH_ANGLE: f32 = 0.5;
+/// 肘の曲げの最大値。
+const ELBOW_BEND: f32 = 0.5;
+
+/// 剣の振りに合わせて右腕を追加回転させる。
+/// 呼び出しは PostUpdate の AnimationSystems 以降・
+/// TransformSystems::Propagate 以前に行うこと。
+pub fn animate_sword_arm_swing(
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    attacks: Query<(&SwordAttack, &super::weapon::HeldSword)>,
+    arm_bones: Query<&SwordArmBones>,
+    players: Query<&Transform, With<crate::gameplay::Player>>,
+    globals: Query<&GlobalTransform>,
+    mut bones: Query<(&ChildOf, &mut Transform), Without<crate::gameplay::Player>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    for (attack, held) in &attacks {
+        let Ok(arm) = arm_bones.get(held.player) else {
+            continue;
+        };
+        let Ok(player_transform) = players.get(held.player) else {
+            continue;
+        };
+
+        let progress = attack.timer.fraction();
+        // スイング中は振り抜きに合わせて腕を振り、戻りフェーズでは
+        // 係数を0へ減衰させてアニメーションのポーズへ戻す。
+        let swing = if progress <= SWORD_ATTACK_RETURN_START {
+            ease_in_out(progress / SWORD_ATTACK_RETURN_START)
+        } else {
+            1.0 - ease_in_out(
+                (progress - SWORD_ATTACK_RETURN_START) / (1.0 - SWORD_ATTACK_RETURN_START),
+            )
+        };
+        if swing <= 0.001 {
+            continue;
+        }
+
+        // プレイヤー空間での腕振り：水平斬撃に合わせて肩をヨーで振り、
+        // 振り抜きの山で肘を伸ばす。ワールド空間のデルタとして合成し、
+        // 各ボーンの親ワールド姿勢を介してローカル回転へ変換する。
+        let yaw = (swing * 2.0 - 1.0) * super::weapon::SWORD_SWING_ANGLE * ARM_YAW_SCALE;
+        let pitch = (std::f32::consts::PI * swing).sin() * ARM_PITCH_ANGLE;
+        let player_rot = player_transform.rotation;
+        let world_delta = player_rot
+            * Quat::from_rotation_y(yaw)
+            * Quat::from_rotation_x(-pitch)
+            * player_rot.inverse();
+        let elbow_delta = player_rot
+            * Quat::from_rotation_x(ELBOW_BEND * swing)
+            * player_rot.inverse();
+
+        for (bone, extra) in [(arm.upper_arm, None), (arm.lower_arm, Some(elbow_delta))] {
+            let Ok((child_of, mut transform)) = bones.get_mut(bone) else {
+                continue;
+            };
+            let Ok(parent_global) = globals.get(child_of.parent()) else {
+                continue;
+            };
+            let parent_rot = parent_global.rotation();
+            let mut local_delta = parent_rot.inverse() * world_delta * parent_rot;
+            if let Some(extra) = extra {
+                local_delta = local_delta * (parent_rot.inverse() * extra * parent_rot);
+            }
+            transform.rotation = local_delta * transform.rotation;
         }
     }
 }

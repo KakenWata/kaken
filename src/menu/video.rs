@@ -258,6 +258,13 @@ pub(super) struct ResultVideo {
     scratch: Vec<u8>,
 }
 
+impl ResultVideo {
+    /// 動画が最後まで再生されたか（最終フレーム保持中も true）。
+    pub(super) fn is_finished(&self) -> bool {
+        self.finished
+    }
+}
+
 /// 結果画面の動画を開始し、UIに貼る Image ハンドルを返す。
 /// ffmpeg が使えない等で開始できない場合は None を返す
 /// （呼び出し側は動画ノードを出さず従来UIのみ表示する）。
