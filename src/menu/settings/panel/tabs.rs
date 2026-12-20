@@ -316,6 +316,11 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
                 ColorStrengthIncreaseButton,
                 ColorStrengthValueText,
             >("色の強さ", "1.0", ui_font));
+            content.spawn(toggle_row::<FlameMethodCycleButton, FlameMethodValueText>(
+                "ドラゴン炎の方式",
+                "レイヤーシェーダー",
+                ui_font,
+            ));
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowInspector,
                 "ワールドインスペクター",

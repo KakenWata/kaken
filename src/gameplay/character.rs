@@ -17,6 +17,8 @@ pub struct Character {
     pub team: damage::Team,
     pub invincibility_timer: Timer,
     pub damage_detection_total: i32, // ダメージ検出へのヒットによる累計ダメージ。
+    /// 最後に検出した攻撃のワールド座標。ダメージ数値の起点に使う。
+    pub damage_detection_position: Option<Vec3>,
     /// パリィ反射ダメージが次の damage_detection で適用される予約フラグ。
     /// ダメージ数値を「パリィ」として強調表示するために使う。
     pub parry_reflect_pending: bool,
@@ -61,6 +63,7 @@ impl Character {
             team,
             invincibility_timer: Timer::new(std::time::Duration::new(0, 0), TimerMode::Once),
             damage_detection_total: 0,
+            damage_detection_position: None,
             parry_reflect_pending: false,
 
             // 戦闘システムの初期化

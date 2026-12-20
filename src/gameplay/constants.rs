@@ -100,6 +100,14 @@ pub const DRAGON_GLTF: &str = "3d/dragon/dragon.glb";
 /// 炎ブラストのシェーダー近似で使うメッシュ群（炎.blend の
 /// 平面.001〜004、Displace適用済み・マテリアル無しでエクスポート済み）。
 pub const HONOO_LAYERS_GLB: &str = "3d/dragon/honoo_layers.glb";
+/// Blender パーティクルをアニメーションベイクしたブレス炎。
+pub const DRAGON_FIRE_BAKED_GLB: &str = "3d/dragon/dragonFire.glb";
+/// 炎.blend の連番レンダーを64コマにまとめたフリップブック。
+pub const FLAME_FLIPBOOK_TEXTURE: &str = "3d/dragon/flame_flipbook.png";
+/// Blenderレンダーから密度・温度・煙量をRGBにパックしたテクスチャ。
+pub const FLAME_PACKED_TEXTURE: &str = "3d/dragon/flame_packed.png";
+/// 炎.blendのパーティクル密度をスライス格納した3Dボリュームアトラス。
+pub const FLAME_VOLUME_ATLAS: &str = "3d/dragon/flame_volume_atlas.png";
 /// 炎シェーダーのノイズテクスチャ（512x512 グレースケール、Repeat サンプル）。
 pub const FLAME_NOISE_GLB_PATH: &str = "3d/dragon/flame_noise.png";
 /// ドラゴンのアニメーションクリップ。プレイヤーと同じくリグを共有する

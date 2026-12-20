@@ -7,8 +7,9 @@
 
 実行時に参照されないアセットを `assets_quarantine/` へ隔離した
 （embed-assets で exe に全量埋め込まれるため assets/ 直下に残さない）。
-主なもの: dragonFire.glb / honoo_mesh.glb（honoo_layers.glb に置換）、
-SiroinoSotai.glb（panime.glb を使用）、旧 sky EXR、未使用 HUD 画像
+主なもの: dragonFire.glb（実行時比較用に `assets/3d/dragon/` へ再配置）、
+honoo_mesh.glb（honoo_layers.glb に置換）、SiroinoSotai.glb（panime.glb を使用）、
+旧 sky EXR、未使用 HUD 画像
 （hud/buttons 直下・settings_tab）、未使用 SE 3件、assets/my_icon.ico
 （ルートの my_icon.ico を build.rs が使用）。
 Mixamo FBX は実行時不要なため `tmp_anim/fbx_src/` へ移動。

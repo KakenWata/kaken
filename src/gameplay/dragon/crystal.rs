@@ -544,12 +544,14 @@ pub fn detect_crystal_hits(
             wave.remaining = wave.remaining.saturating_sub(1);
             if let Ok(mut dragon_character) = characters.get_mut(wave.dragon) {
                 dragon_character.damage_detection_total += CRYSTAL_BREAK_DAMAGE;
+                dragon_character.damage_detection_position = Some(crystal_pos + Vec3::Y);
             }
             // 全破壊：追加で大ダメージ（一度だけ）。
             if wave.remaining == 0 && !wave.cleared {
                 wave.cleared = true;
                 if let Ok(mut dragon_character) = characters.get_mut(wave.dragon) {
                     dragon_character.damage_detection_total += CRYSTAL_CLEAR_DAMAGE;
+                    dragon_character.damage_detection_position = Some(crystal_pos + Vec3::Y);
                 }
                 info!("[Crystal] all crystals broken: clear bonus damage");
             }

@@ -167,3 +167,19 @@ pub fn sync_collider_debug_label(
         **text = label.to_string();
     }
 }
+
+/// Dev タブのドラゴン炎方式ラベルを同期する。
+pub fn sync_flame_method_label(
+    settings: Res<GameSettings>,
+    panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
+    mut query: Query<&mut Text, With<FlameMethodValueText>>,
+) {
+    if !settings.is_changed() && panel_visibility.is_empty() {
+        return;
+    }
+
+    let label = settings.dragon_flame_method.display_label();
+    for mut text in &mut query {
+        **text = label.to_string();
+    }
+}

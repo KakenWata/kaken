@@ -4,11 +4,13 @@ use super::settings::{
     create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
     ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
     player_position_toggle_button, quality_cycle_button, ray_debug_toggle_button,
+    flame_method_cycle_button,
     ambient_brightness_stepper_buttons, collider_debug_toggle_button, scroll_developer_tab,
     settings_reset_button, settings_save_button,
     settings_tab_buttons, sync_ambient_brightness_label, sync_collider_debug_label,
     settings_toggle_button, color_strength_stepper_buttons, sync_generic_toggle_labels,
     sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
+    sync_flame_method_label,
     update_settings_content, volume_slider_interaction,
 };
 use crate::gameplay::MENU_BTN_SELECTED_TEXTURE;
@@ -57,7 +59,7 @@ const SUBTLE: Color = Color::srgba(0.38, 0.42, 0.48, 0.9);
 const DIFF_SELECTED: Color = Color::srgb(0.02, 0.02, 0.03);
 const DIFF_IDLE: Color = Color::srgba(0.05, 0.05, 0.06, 0.88);
 const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
-const DIFF_FRAME_SELECTED: Color = Color::srgba(0.85, 0.9, 0.95, 0.55);
+const DIFF_FRAME_SELECTED: Color = Color::BLACK;
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
 
 pub struct StartMenuPlugin;
@@ -88,11 +90,13 @@ impl Plugin for StartMenuPlugin {
                         readme_close_button,
                         settings_toggle_button,
                         quality_cycle_button,
+                        flame_method_cycle_button,
                         ambient_brightness_stepper_buttons,
                         color_strength_stepper_buttons,
                         sync_ambient_brightness_label,
                         sync_collider_debug_label,
                         sync_generic_toggle_labels,
+                        sync_flame_method_label,
                         scroll_developer_tab,
                     ),
                     fullscreen_toggle_button,
@@ -434,7 +438,7 @@ fn setup_start_menu(
                                             height: Val::Px(28.0),
                                             justify_content: JustifyContent::Center,
                                             align_items: AlignItems::Center,
-                                            border: UiRect::all(Val::Px(1.0)),
+                                            border: UiRect::all(Val::Px(2.0)),
                                             ..default()
                                         },
                                         BorderColor::all(Color::NONE),

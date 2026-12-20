@@ -233,6 +233,8 @@ pub fn spawn_dragon_attacks(
     sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
     flame_assets: Res<crate::gameplay::fx::flame::FlameAssets>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    settings: Option<Res<crate::menu::settings::GameSettings>>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
@@ -375,6 +377,11 @@ pub fn spawn_dragon_attacks(
                     &mut meshes,
                     &mut materials,
                     &flame_assets,
+                    fx_assets.as_deref(),
+                    settings
+                        .as_deref()
+                        .map(|settings| settings.dragon_flame_method)
+                        .unwrap_or_default(),
                     act,
                     behavior,
                     origin,
@@ -757,6 +764,8 @@ fn spawn_attack_entity(
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
     flame_assets: &crate::gameplay::fx::flame::FlameAssets,
+    fx_assets: Option<&crate::gameplay::fx::particles::FxAssets>,
+    flame_method: crate::menu::settings::DragonFlameMethod,
     act: DragonAct,
     behavior: &DragonBehavior,
     origin: Vec3,
@@ -809,9 +818,7 @@ fn spawn_attack_entity(
                 // 1エンティティに炎ビジュアル＋ダメージ判定（DragonAttack）を
                 // まとめ、移動は DragonAttack 側が担う（速度・寿命が一致する）。
                 // モデルの +Z を飛翔方向へ合わせる。
-                // 見た目は honoo_layers.glb の4プレーン＋FlameMaterial
-                // （Blender パーティクルは glTF 非対応のためシェーダー近似）。
-                // hanabi の炎パーティクルは使わず、このビジュアルのみとする。
+                // 見た目は Dev 設定でレイヤーシェーダー方式か Hanabi 方式を選ぶ。
                 let fire_blast = commands
                     .spawn((
                         GameplayEntity,
@@ -837,12 +844,56 @@ fn spawn_attack_entity(
                         GlobalTransform::default(),
                     ))
                     .id();
-                crate::gameplay::fx::flame::spawn_flame_blast_visual(
-                    commands,
-                    asset_server,
-                    flame_assets,
-                    fire_blast,
-                );
+                match flame_method {
+                    crate::menu::settings::DragonFlameMethod::LayeredShader => {
+                        crate::gameplay::fx::flame::spawn_flame_blast_visual(
+                            commands,
+                            asset_server,
+                            flame_assets,
+                            fire_blast,
+                        );
+                    }
+                    crate::menu::settings::DragonFlameMethod::HanabiParticles => {
+                        if let Some(fx_assets) = fx_assets {
+                            let visual = crate::gameplay::fx::particles::spawn_effect_lifetime(
+                                commands,
+                                fx_assets,
+                                crate::gameplay::fx::particles::FxKind::Breath,
+                                Vec3::ZERO,
+                                attack_duration,
+                            );
+                            commands.entity(visual).insert(ChildOf(fire_blast));
+                        } else {
+                            warn!("Hanabi 炎エフェクト用の FxAssets が利用できません");
+                        }
+                    }
+                    crate::menu::settings::DragonFlameMethod::HybridCards => {
+                        crate::gameplay::fx::flame::spawn_hybrid_flame_cards(
+                            commands,
+                            asset_server,
+                            flame_assets,
+                            fire_blast,
+                        );
+                    }
+                    crate::menu::settings::DragonFlameMethod::BakedGlb => {
+                        crate::gameplay::fx::flame::spawn_baked_flame_blast_visual(
+                            commands,
+                            asset_server,
+                            fire_blast,
+                        );
+                    }
+                    crate::menu::settings::DragonFlameMethod::Flipbook
+                    | crate::menu::settings::DragonFlameMethod::PackedTexture
+                    | crate::menu::settings::DragonFlameMethod::VolumeRaymarch => {
+                        crate::gameplay::fx::flame::spawn_comparison_flame_blast_visual(
+                            commands,
+                            meshes,
+                            flame_assets,
+                            fire_blast,
+                            flame_method,
+                        );
+                    }
+                }
             }
         }
         DragonAttackKind::Charge => {

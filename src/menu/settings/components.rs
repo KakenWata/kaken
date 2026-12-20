@@ -226,6 +226,12 @@ pub struct AmbientBrightnessIncreaseButton;
 pub struct AmbientBrightnessValueText;
 
 #[derive(Component)]
+pub struct FlameMethodCycleButton;
+
+#[derive(Component)]
+pub struct FlameMethodValueText;
+
+#[derive(Component)]
 pub struct QualityCycleButton;
 
 #[derive(Component)]
@@ -392,6 +398,8 @@ impl_default_marker!(
     AmbientBrightnessDecreaseButton,
     AmbientBrightnessIncreaseButton,
     AmbientBrightnessValueText,
+    FlameMethodCycleButton,
+    FlameMethodValueText,
     ColorStrengthDecreaseButton,
     ColorStrengthIncreaseButton,
     ColorStrengthValueText,

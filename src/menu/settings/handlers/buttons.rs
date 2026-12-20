@@ -297,6 +297,25 @@ pub fn quality_cycle_button(
     }
 }
 
+pub fn flame_method_cycle_button(
+    mut settings: ResMut<GameSettings>,
+    mut buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<FlameMethodCycleButton>),
+    >,
+) {
+    for (interaction, mut color) in &mut buttons {
+        match *interaction {
+            Interaction::Pressed => {
+                settings.dragon_flame_method = settings.dragon_flame_method.next();
+                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+            }
+            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        }
+    }
+}
+
 pub fn fullscreen_toggle_button(
     mut settings: ResMut<GameSettings>,
     mut buttons: Query<

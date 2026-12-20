@@ -21,6 +21,7 @@ fn roundtrip_preserves_settings() {
         sfx_volume: 0.75,
         sound_enabled: true,
         graphics_quality: GraphicsQuality::Medium,
+        dragon_flame_method: DragonFlameMethod::HanabiParticles,
         key_bindings: KeyBindings {
             forward: KeyCode::KeyT,
             backward: KeyCode::KeyG,
@@ -62,6 +63,84 @@ fn roundtrip_preserves_settings() {
     let bytes = serialize_settings(&settings);
     let loaded = deserialize_settings(&bytes).expect("valid settings blob");
     assert_eq!(loaded, settings);
+}
+
+#[test]
+fn ron_roundtrip_preserves_dragon_flame_method() {
+    let settings = GameSettings {
+        dragon_flame_method: DragonFlameMethod::HanabiParticles,
+        ..GameSettings::default()
+    };
+
+    let text = settings_to_ron(&settings).expect("settings serialize");
+    let loaded = settings_from_ron(&text).expect("settings deserialize");
+
+    assert_eq!(
+        loaded.dragon_flame_method,
+        DragonFlameMethod::HanabiParticles
+    );
+}
+
+#[test]
+fn flame_method_selector_cycles_through_all_runtime_options() {
+    let methods = [
+        DragonFlameMethod::LayeredShader,
+        DragonFlameMethod::HanabiParticles,
+        DragonFlameMethod::HybridCards,
+        DragonFlameMethod::BakedGlb,
+        DragonFlameMethod::Flipbook,
+        DragonFlameMethod::PackedTexture,
+        DragonFlameMethod::VolumeRaymarch,
+    ];
+
+    for (current, next) in methods.iter().zip(methods.iter().cycle().skip(1)) {
+        assert_eq!(current.next(), *next);
+    }
+}
+
+#[test]
+fn every_dragon_flame_method_roundtrips_in_binary_and_ron_settings() {
+    let methods = [
+        DragonFlameMethod::LayeredShader,
+        DragonFlameMethod::HanabiParticles,
+        DragonFlameMethod::HybridCards,
+        DragonFlameMethod::BakedGlb,
+        DragonFlameMethod::Flipbook,
+        DragonFlameMethod::PackedTexture,
+        DragonFlameMethod::VolumeRaymarch,
+    ];
+
+    for method in methods {
+        let settings = GameSettings {
+            dragon_flame_method: method,
+            ..GameSettings::default()
+        };
+        let binary =
+            deserialize_settings(&serialize_settings(&settings)).expect("valid binary settings");
+        let ron = settings_from_ron(&settings_to_ron(&settings).expect("settings serialize"))
+            .expect("valid RON settings");
+
+        assert_eq!(binary.dragon_flame_method, method);
+        assert_eq!(ron.dragon_flame_method, method);
+    }
+}
+
+#[test]
+fn version_eighteen_settings_use_default_dragon_flame_method() {
+    let settings = GameSettings {
+        dragon_flame_method: DragonFlameMethod::HanabiParticles,
+        ..GameSettings::default()
+    };
+    let mut bytes = serialize_settings(&settings);
+    bytes[4..8].copy_from_slice(&18u32.to_le_bytes());
+    bytes.pop();
+
+    let loaded = deserialize_settings(&bytes).expect("valid version 18 settings");
+
+    assert_eq!(
+        loaded.dragon_flame_method,
+        DragonFlameMethod::LayeredShader
+    );
 }
 
 #[test]

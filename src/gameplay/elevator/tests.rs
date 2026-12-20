@@ -65,6 +65,20 @@ fn elevator_guide_particles_follow_the_route_and_stay_bounded() {
 }
 
 #[test]
+fn elevator_guide_motes_stay_close_to_a_straight_path() {
+    let mut path = ElevatorGuidePath::default();
+    path.build(&[Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)]);
+
+    for seed in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        for time in [0.0, 1.0, 3.0, 8.0, 15.0] {
+            let (position, _) = guide_mote_position(&path, 5.0, seed, time).unwrap();
+            assert!(position.z.abs() <= 0.13);
+            assert!((position.y - GUIDE_MOTE_HEIGHT).abs() <= 0.05);
+        }
+    }
+}
+
+#[test]
 fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
     let mut app = App::new();
     app.add_plugins((

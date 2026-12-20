@@ -7,7 +7,8 @@ pub mod persistence;
 // コアな型とリソースを再エクスポート（crate::menu::settings::* との後方互換のため）
 #[allow(unused_imports)]
 pub use persistence::{
-    GameSettings, adjust_mouse_sensitivity, is_rebindable_key, key_code_display_name,
+    DragonFlameMethod, GameSettings, adjust_mouse_sensitivity, is_rebindable_key,
+    key_code_display_name,
     load_settings, sanitize_color_strength, sanitize_fov_degrees, sanitize_volume, save_settings,
     settings_from_ron, settings_ron_file_path, settings_to_ron,
 };
@@ -84,6 +85,7 @@ impl Plugin for GameSettingsPlugin {
             .register_type::<GameSettings>()
             .register_type::<persistence::KeyBindings>()
             .register_type::<persistence::GraphicsQuality>()
+            .register_type::<persistence::DragonFlameMethod>()
             .add_systems(Startup, apply_initial_window_mode)
             .add_systems(Update, hot_reload_settings_file)
             .add_systems(

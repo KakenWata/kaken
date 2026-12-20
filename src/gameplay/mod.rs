@@ -84,6 +84,11 @@ impl Plugin for GameplayPlugin {
         app.insert_resource(Time::<Fixed>::from_hz(FIXED_UPDATE_HZ))
             .init_resource::<fx::flame::FlameAssets>()
             .init_asset::<fx::flame::FlameMaterial>()
+            .init_asset::<fx::flame::FlameComparisonMaterial>()
+            .add_plugins((
+                bevy::pbr::MaterialPlugin::<fx::flame::FlameMaterial>::default(),
+                bevy::pbr::MaterialPlugin::<fx::flame::FlameComparisonMaterial>::default(),
+            ))
             .add_plugins(PhysicsPlugins::default())
             // コライダーのワイヤーフレーム表示。
             // 既定では無効で、Dev タブの Collider Debug で切り替える。
@@ -283,7 +288,14 @@ impl Plugin for GameplayPlugin {
                     fx::flame::setup_flame_assets,
                     fx::flame::apply_flame_materials
                         .run_if(in_state(AppState::InGame)),
+                    fx::flame::play_baked_flame_animations
+                        .run_if(in_state(AppState::InGame))
+                        .after(fx::flame::setup_flame_assets),
+                    fx::flame::update_flame_cards.run_if(in_state(AppState::InGame)),
                     fx::flame::update_flame_time
+                        .run_if(in_state(AppState::InGame))
+                        .after(fx::flame::setup_flame_assets),
+                    fx::flame::update_flame_comparison_time
                         .run_if(in_state(AppState::InGame))
                         .after(fx::flame::setup_flame_assets),
                 ),
@@ -395,6 +407,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::collider_debug_toggle_button,
                     crate::menu::settings::settings_toggle_button,
                     crate::menu::settings::quality_cycle_button,
+                    crate::menu::settings::flame_method_cycle_button,
                     crate::menu::settings::fullscreen_toggle_button,
                     (
                         crate::menu::settings::fov_stepper_buttons,
@@ -417,6 +430,7 @@ impl Plugin for GameplayPlugin {
                     crate::menu::settings::sync_ambient_brightness_label,
                     crate::menu::settings::sync_collider_debug_label,
                     crate::menu::settings::sync_generic_toggle_labels,
+                    crate::menu::settings::sync_flame_method_label,
                     (
                         crate::menu::settings::volume_slider_interaction,
                         crate::menu::settings::sync_volume_sliders,

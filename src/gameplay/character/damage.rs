@@ -50,6 +50,15 @@ pub fn hit_half_size(character: &Character) -> Vec3 {
     )
 }
 
+fn world_position(
+    global_transform: Option<&GlobalTransform>,
+    transform: Option<&Transform>,
+) -> Option<Vec3> {
+    global_transform
+        .map(GlobalTransform::translation)
+        .or_else(|| transform.map(|transform| transform.translation))
+}
+
 fn is_just_dodge(team: Team, character: &Character) -> bool {
     team == Team::Enemy
         && character.team == Team::Player
@@ -152,6 +161,7 @@ pub fn apply_zone_damage(
 
             hits.targets.push(entity);
             character.damage_detection_total += damage;
+            character.damage_detection_position = Some(transform.translation() + closest);
 
             info!(
                 "[ZONE HIT] target={:?}, accumulated_damage={}",
@@ -224,6 +234,8 @@ pub struct DamageNumber {
     digit_height: f32,
     /// 数値全体の半幅[px]。スポーン時に1回だけ計算する。
     half_width: f32,
+    /// 対象の原点からヒット座標までのオフセット。
+    target_offset: Vec3,
     /// 対象が消えた場合に備えて、直近のワールド座標を保持する。
     last_world_pos: Vec3,
 }
@@ -244,14 +256,14 @@ pub enum Team {
 /// コライダーが接触した敵対キャラクターにダメージを与える。
 pub fn damage_detection_collision_start(
     event: On<collision_events::CollisionStart>,
-    mut characters: Query<&mut Character>,
-    damage_areas: Query<&DamageArea>,
+    mut characters: Query<(&mut Character, Option<&GlobalTransform>, Option<&Transform>)>,
+    damage_areas: Query<(&DamageArea, Option<&GlobalTransform>, Option<&Transform>)>,
 ) {
     let entity1 = event.collider1;
     let entity2 = event.collider2;
 
-    if let Ok(mut character) = characters.get_mut(entity1) {
-        if let Ok(damage_area) = damage_areas.get(entity2) {
+    if let Ok((mut character, character_global, character_local)) = characters.get_mut(entity1) {
+        if let Ok((damage_area, damage_global, damage_local)) = damage_areas.get(entity2) {
             if character.team != damage_area.team {
                 info!(
                     "[COLLISION DAMAGE] target={:?}, team={:?}, \
@@ -260,12 +272,20 @@ pub fn damage_detection_collision_start(
                 );
 
                 character.damage_detection_total += damage_area.damage;
+                if let (Some(target_pos), Some(area_pos)) = (
+                    world_position(character_global, character_local),
+                    world_position(damage_global, damage_local),
+                ) {
+                    let half_size = hit_half_size(&character);
+                    let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
+                    character.damage_detection_position = Some(target_pos + contact_offset);
+                }
             }
         }
     }
 
-    if let Ok(mut character) = characters.get_mut(entity2) {
-        if let Ok(damage_area) = damage_areas.get(entity1) {
+    if let Ok((mut character, character_global, character_local)) = characters.get_mut(entity2) {
+        if let Ok((damage_area, damage_global, damage_local)) = damage_areas.get(entity1) {
             if character.team != damage_area.team {
                 info!(
                     "[COLLISION DAMAGE] target={:?}, team={:?}, \
@@ -274,6 +294,14 @@ pub fn damage_detection_collision_start(
                 );
 
                 character.damage_detection_total += damage_area.damage;
+                if let (Some(target_pos), Some(area_pos)) = (
+                    world_position(character_global, character_local),
+                    world_position(damage_global, damage_local),
+                ) {
+                    let half_size = hit_half_size(&character);
+                    let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
+                    character.damage_detection_position = Some(target_pos + contact_offset);
+                }
             }
         }
     }
@@ -281,7 +309,13 @@ pub fn damage_detection_collision_start(
 
 /// 累積ダメージを適用し、無敵処理と死亡遷移を行う。
 pub fn damage_detection(
-    mut characters: Query<(Entity, &mut Character, &mut Transform, Has<crate::gameplay::Dragon>)>,
+    mut characters: Query<(
+        Entity,
+        &mut Character,
+        &mut Transform,
+        Option<&GlobalTransform>,
+        Has<crate::gameplay::Dragon>,
+    )>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut commands: Commands,
     mut screen_shake: ResMut<crate::gameplay::camera::ScreenShake>,
@@ -302,7 +336,7 @@ pub fn damage_detection(
 
     let mut reflected_damage = 0;
 
-    for (entity, mut character, transform, is_dragon) in characters.iter_mut() {
+    for (entity, mut character, transform, global_transform, is_dragon) in characters.iter_mut() {
         let incoming_damage = character.damage_detection_total;
         let invincibility_remaining = character.invincibility_timer.remaining_secs();
 
@@ -402,6 +436,13 @@ pub fn damage_detection(
         character.invincibility_timer.reset();
 
         if applied_damage > 0 {
+            let target_world_pos =
+                world_position(global_transform, Some(&transform)).unwrap_or(transform.translation);
+            let initial_pos = character
+                .damage_detection_position
+                .take()
+                .unwrap_or(target_world_pos + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT);
+
             // ダメージ数値の親レイヤー。初回ヒット時に遅延生成する。
             let damage_number_layer = damage_number_layers.iter().next().unwrap_or_else(|| {
                 commands
@@ -436,7 +477,8 @@ pub fn damage_detection(
                 &asset_server,
                 damage_number_layer,
                 entity,
-                transform.translation,
+                initial_pos,
+                target_world_pos,
                 applied_damage,
                 number_kind,
             );
@@ -488,6 +530,7 @@ pub fn damage_detection(
 
         // このヒットを消費し、無敵期間後に再適用されないようにする。
         character.damage_detection_total = 0;
+        character.damage_detection_position = None;
 
         if character.hp <= 0 && character.team == Team::Enemy {
             info!(
@@ -542,7 +585,7 @@ pub fn damage_detection(
     }
 
     if reflected_damage > 0 {
-        for (entity, mut character, _, _) in characters.iter_mut() {
+        for (entity, mut character, _, global_transform, _) in characters.iter_mut() {
             if character.team == Team::Enemy {
                 info!(
                     "[PARRY REFLECT] target={:?}, reflected_damage={}, \
@@ -551,6 +594,9 @@ pub fn damage_detection(
                 );
 
                 character.damage_detection_total += reflected_damage;
+                character.damage_detection_position = global_transform.map(|transform| {
+                    transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT
+                });
                 // 次フレームのダメージ数値をパリィ風にする予約フラグ。
                 character.parry_reflect_pending = true;
                 break;
@@ -598,6 +644,7 @@ fn spawn_damage_number(
     layer: Entity,
     target: Entity,
     initial_pos: Vec3,
+    target_world_pos: Vec3,
     damage: i32,
     kind: DamageNumberKind,
 ) {
@@ -616,6 +663,7 @@ fn spawn_damage_number(
                 digit_width,
                 digit_height,
                 half_width,
+                target_offset: initial_pos - target_world_pos,
                 last_world_pos: initial_pos,
             },
             Node {
@@ -667,7 +715,7 @@ fn damage_number_scale(progress: f32) -> f32 {
         + (DAMAGE_NUMBER_END_SCALE - DAMAGE_NUMBER_START_SCALE) * eased
 }
 
-/// ダメージ数値を対象の頭上に投影し、上昇・縮小・フェードアウトして削除する。
+/// ダメージ数値をヒット位置に投影し、上昇・縮小・フェードアウトして削除する。
 /// 旧実装はText2dをワールド座標の40倍に置いていたため画面に表示されなかった。
 pub fn update_damage_numbers(
     time: Res<Time>,
@@ -685,16 +733,10 @@ pub fn update_damage_numbers(
     mut digits: Query<(&mut Node, &mut ImageNode), With<DamageDigit>>,
     anchors: Query<&GlobalTransform, Without<DamageNumber>>,
     camera: Query<(&Camera, &GlobalTransform), With<crate::gameplay::camera::TpsCamera>>,
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
     let Ok((camera, camera_transform)) = camera.single() else {
         return;
     };
-    let scale_factor = windows
-        .single()
-        .map(|window| window.scale_factor())
-        .unwrap_or(1.0);
-
     for (entity, mut number, children, mut node, mut visibility) in numbers.iter_mut() {
         number.timer.tick(time.delta());
 
@@ -706,7 +748,7 @@ pub fn update_damage_numbers(
         // 対象を追従する。対象が消えたら直近位置に留まる。
         let world_pos = anchors
             .get(number.target)
-            .map(|transform| transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT)
+            .map(|transform| transform.translation() + number.target_offset)
             .unwrap_or(number.last_world_pos);
         number.last_world_pos = world_pos;
 
@@ -719,8 +761,8 @@ pub fn update_damage_numbers(
         let scale = damage_number_scale(number.timer.fraction());
         let digit_width = number.digit_width * scale;
         let digit_height = number.digit_height * scale;
-        let x = viewport_pos.x / scale_factor - number.half_width * scale;
-        let y = viewport_pos.y / scale_factor - digit_height * 0.5 - rise;
+        let x = viewport_pos.x - number.half_width * scale;
+        let y = viewport_pos.y - digit_height * 0.5 - rise;
 
         if node.left != Val::Px(x) {
             node.left = Val::Px(x);
@@ -894,6 +936,29 @@ mod tests {
 
         assert_eq!(damage_of(&app, target), 10);
         assert_eq!(damage_of(&app, bystander), 0);
+    }
+
+    #[test]
+    fn zone_damage_records_the_contact_point_for_damage_numbers() {
+        let mut app = probe_app();
+        let target = spawn_enemy(&mut app, Vec3::ZERO);
+        app.insert_resource(ZoneProbe {
+            center: Vec3::new(1.0, 0.0, 0.0),
+            radius: 0.6,
+            damage: 10,
+            facing: None,
+            only_target: Some(target),
+        });
+
+        app.update();
+
+        assert_eq!(
+            app.world()
+                .get::<Character>(target)
+                .unwrap()
+                .damage_detection_position,
+            Some(Vec3::new(0.5, 0.0, 0.0)),
+        );
     }
 
     /// ZoneFacing：攻撃者の正面コーン内だけがダメージを受け、

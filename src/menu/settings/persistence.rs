@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 18;
+const FORMAT_VERSION: u32 = 22;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -131,6 +131,44 @@ impl GraphicsQuality {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Reflect, Serialize, Deserialize)]
+pub enum DragonFlameMethod {
+    #[default]
+    LayeredShader,
+    HanabiParticles,
+    HybridCards,
+    BakedGlb,
+    Flipbook,
+    PackedTexture,
+    VolumeRaymarch,
+}
+
+impl DragonFlameMethod {
+    pub fn next(self) -> Self {
+        match self {
+            Self::LayeredShader => Self::HanabiParticles,
+            Self::HanabiParticles => Self::HybridCards,
+            Self::HybridCards => Self::BakedGlb,
+            Self::BakedGlb => Self::Flipbook,
+            Self::Flipbook => Self::PackedTexture,
+            Self::PackedTexture => Self::VolumeRaymarch,
+            Self::VolumeRaymarch => Self::LayeredShader,
+        }
+    }
+
+    pub fn display_label(self) -> &'static str {
+        match self {
+            Self::LayeredShader => "レイヤーシェーダー",
+            Self::HanabiParticles => "Hanabiパーティクル",
+            Self::HybridCards => "ハイブリッド・カード",
+            Self::BakedGlb => "ベイク済みGLB",
+            Self::Flipbook => "Blenderフリップブック",
+            Self::PackedTexture => "パックドテクスチャ",
+            Self::VolumeRaymarch => "ボリュームレイマーチ",
+        }
+    }
+}
+
 #[derive(Resource, Clone, Debug, PartialEq, Reflect)]
 pub struct GameSettings {
     pub show_fps: bool,
@@ -148,6 +186,7 @@ pub struct GameSettings {
     pub sfx_volume: f32,
     pub sound_enabled: bool,
     pub graphics_quality: GraphicsQuality,
+    pub dragon_flame_method: DragonFlameMethod,
     pub key_bindings: KeyBindings,
     /// KAKEN_DEBUG_MOVE=1 相当の移動デバッグログ。
     pub debug_move_log: bool,
@@ -221,6 +260,7 @@ impl Default for GameSettings {
             sfx_volume: 1.0,
             sound_enabled: true,
             graphics_quality: GraphicsQuality::High,
+            dragon_flame_method: DragonFlameMethod::default(),
             key_bindings: KeyBindings::default(),
             debug_move_log: false,
             debug_step_up_log: false,
@@ -386,6 +426,7 @@ struct SettingsFileRepr {
     ambient_volume: f32,
     sound_enabled: bool,
     graphics_quality: String,
+    dragon_flame_method: DragonFlameMethod,
     key_bindings: KeyBindingsRepr,
     debug_move_log: bool,
     debug_step_up_log: bool,
@@ -434,6 +475,7 @@ impl Default for SettingsFileRepr {
             ambient_volume: settings.ambient_volume,
             sound_enabled: settings.sound_enabled,
             graphics_quality: settings.graphics_quality.label().to_string(),
+            dragon_flame_method: settings.dragon_flame_method,
             key_bindings: KeyBindingsRepr::from(&settings.key_bindings),
             debug_move_log: settings.debug_move_log,
             debug_step_up_log: settings.debug_step_up_log,
@@ -533,6 +575,7 @@ impl From<SettingsFileRepr> for GameSettings {
             ambient_volume: sanitize_volume(repr.ambient_volume),
             sound_enabled: repr.sound_enabled,
             graphics_quality: quality_from_label(&repr.graphics_quality, defaults.graphics_quality),
+            dragon_flame_method: repr.dragon_flame_method,
             key_bindings: KeyBindings {
                 forward: key_from_name(&bindings.forward, default_bindings.forward),
                 backward: key_from_name(&bindings.backward, default_bindings.backward),
@@ -594,6 +637,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             ambient_volume: sanitize_volume(settings.ambient_volume),
             sound_enabled: settings.sound_enabled,
             graphics_quality: settings.graphics_quality.label().to_string(),
+            dragon_flame_method: settings.dragon_flame_method,
             key_bindings: KeyBindingsRepr::from(&settings.key_bindings),
             debug_move_log: settings.debug_move_log,
             debug_step_up_log: settings.debug_step_up_log,
@@ -696,6 +740,17 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_hp_numbers));
     // v18: 日時デバッグ表示。末尾に追加して旧版との互換を保つ。
     bytes.push(u8::from(settings.show_datetime_debug));
+    // v19: ドラゴン炎の実装方式。末尾に追加して旧版との互換を保つ。
+    // v20-v22: 炎方式の選択肢を追加。
+    bytes.push(match settings.dragon_flame_method {
+        DragonFlameMethod::LayeredShader => 0,
+        DragonFlameMethod::HanabiParticles => 1,
+        DragonFlameMethod::BakedGlb => 2,
+        DragonFlameMethod::HybridCards => 3,
+        DragonFlameMethod::Flipbook => 4,
+        DragonFlameMethod::PackedTexture => 5,
+        DragonFlameMethod::VolumeRaymarch => 6,
+    });
     bytes
 }
 
@@ -893,6 +948,19 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.show_datetime_debug
     };
+    let dragon_flame_method = if version >= 19 {
+        match read_u8(bytes, &mut cursor) {
+            Some(1) => DragonFlameMethod::HanabiParticles,
+            Some(2) => DragonFlameMethod::BakedGlb,
+            Some(3) => DragonFlameMethod::HybridCards,
+            Some(4) => DragonFlameMethod::Flipbook,
+            Some(5) => DragonFlameMethod::PackedTexture,
+            Some(6) => DragonFlameMethod::VolumeRaymarch,
+            _ => defaults.dragon_flame_method,
+        }
+    } else {
+        defaults.dragon_flame_method
+    };
 
     Some(GameSettings {
         show_fps,
@@ -910,6 +978,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         sfx_volume,
         sound_enabled,
         graphics_quality,
+        dragon_flame_method,
         key_bindings,
         debug_move_log,
         debug_step_up_log,

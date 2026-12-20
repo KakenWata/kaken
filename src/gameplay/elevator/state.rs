@@ -26,11 +26,10 @@ pub(crate) const GUIDE_MOTE_HEIGHT: f32 = 0.9;
 pub(crate) const GUIDE_MOTE_FADE_IN: f32 = 3.0;
 pub(crate) const GUIDE_MOTE_FADE_OUT: f32 = 4.5;
 /// 進行方向に直交する蛇行の振幅[m]。
-/// 大きすぎると粒子が経路から外れて「バラバラの針」に見えるため、
-/// 経路に沿った帯状の流れを保てる範囲に抑える。
-pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.3;
+/// 経路から大きく逸れず、ほぼ直線的な流れに見えるよう小さく抑える。
+pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.08;
 /// 上下の浮遊振幅[m]。
-pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.16;
+pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.04;
 /// モート進行速度[m/s]。
 /// 全モートを同一速度にして相対位置を固定する。
 /// 速度に個体差を持たせると時間とともに間隔が開き、

@@ -25,6 +25,15 @@ impl SkillType {
             SkillType::MagicB => "hud/buttons/after/e_click.png",
         }
     }
+
+    fn navigation_image_path(&self) -> &'static str {
+        match self {
+            SkillType::Attack => "hud/buttons/after/navi/l_navi.png",
+            SkillType::Guard => "hud/buttons/after/navi/r_navi.png",
+            SkillType::MagicA => "hud/buttons/after/navi/q_navi.png",
+            SkillType::MagicB => "hud/buttons/after/navi/e_navi.png",
+        }
+    }
 }
 
 #[derive(Component)]
@@ -45,8 +54,12 @@ pub(crate) struct SkillButtonIcon;
 pub(crate) struct SkillButtonLabel;
 
 #[derive(Component)]
+pub(crate) struct SkillButtonNavigation;
+
+#[derive(Component)]
 pub struct SkillCooldownText;
 
+const SKILL_NAVIGATION_ICON_SIZE: f32 = 32.0;
 /// コンボ数表示のラッパー（画面上部中央）。
 #[derive(Component)]
 pub(crate) struct ComboDisplayRoot;
@@ -351,6 +364,7 @@ fn spawn_skill_button(
 ) {
     let button_handle: Handle<Image> = asset_server.load(skill_type.back_image_path());
     let label_handle: Handle<Image> = asset_server.load(skill_type.label_image_path());
+    let navigation_handle: Handle<Image> = asset_server.load(skill_type.navigation_image_path());
     let icon_size = skill_icon_size(skill_type);
 
     parent
@@ -359,7 +373,7 @@ fn spawn_skill_button(
             Node {
                 position_type: PositionType::Relative,
                 width: Val::Px(icon_size),
-                height: Val::Px(icon_size),
+                height: Val::Px(icon_size + SKILL_NAVIGATION_ICON_SIZE),
                 display: Display::Flex,
                 ..default()
             },
@@ -437,6 +451,18 @@ fn spawn_skill_button(
                 },
                 Visibility::Hidden,
             ));
+            btn.spawn((
+                SkillButtonNavigation,
+                ImageNode::new(navigation_handle),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px((icon_size - SKILL_NAVIGATION_ICON_SIZE) * 0.5),
+                    top: Val::Px(icon_size),
+                    width: Val::Px(SKILL_NAVIGATION_ICON_SIZE),
+                    height: Val::Px(SKILL_NAVIGATION_ICON_SIZE),
+                    ..default()
+                },
+            ));
         });
 }
 
@@ -486,8 +512,7 @@ pub(crate) fn skill_button_interaction(
 
         for child in children.iter() {
             if let Ok(mut image_node) = icons.get_mut(child) {
-                // クールダウン中は暗く、それ以外は色を変えない
-                // （「使える」表示は円ゲージ層の発光が担う）。
+                // クールダウン中は暗く、それ以外は色を変えない。
                 image_node.color = if is_on_cooldown {
                     Color::srgba(0.3, 0.3, 0.3, 0.5)
                 } else if is_pressed {
@@ -718,8 +743,7 @@ pub(crate) fn update_skill_cooldown_display(
         // ガードのチャージ中は guard_charge_time がそのまま伸び、
         // クールダウン中は回復進行度が下から上へ溜まっていく。
         // 使用可能時（クールダウン無し・ガード非チャージ中）は
-        // 満タン＋alphaパルスで「光る」。光るのはこのスキル色の
-        // 円ゲージ層だけで、アイコン自体の色は一切変えない。
+        // 満タン＋alphaパルスで円ゲージを光らせる。アイコン自体の色は変えない。
         let usable = cooldown_value <= 0.0;
         let guard_charging = skill_button.skill_type == SkillType::Guard
             && character.combat_state
@@ -807,6 +831,7 @@ mod tests {
         ];
         let back_images = skills.map(|skill| skill.back_image_path());
         let label_images = skills.map(|skill| skill.label_image_path());
+        let navigation_images = skills.map(|skill| skill.navigation_image_path());
 
         assert_eq!(
             back_images,
@@ -826,5 +851,15 @@ mod tests {
                 "hud/buttons/after/e_click.png",
             ]
         );
+        assert_eq!(
+            navigation_images,
+            [
+                "hud/buttons/after/navi/l_navi.png",
+                "hud/buttons/after/navi/r_navi.png",
+                "hud/buttons/after/navi/q_navi.png",
+                "hud/buttons/after/navi/e_navi.png",
+            ]
+        );
     }
+
 }

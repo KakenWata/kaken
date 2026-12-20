@@ -388,10 +388,10 @@ pub(crate) fn guide_mote_envelope(distance: f32, length: f32) -> f32 {
     smooth(fi) * smooth(fo)
 }
 
-/// モートの経路上位置＋オフセット（蛇行＋上下の浮遊）と、
+/// モートの経路上位置＋小さな蛇行・上下の浮遊と、
 /// 光の筋を向けるための経路接線を返す。
 /// `seed` で個体ごとの揺れ方を変え、全体としてはエレベーターへ
-/// 向かう流れを保つ「緩やかな蛇行」にする。
+/// 向かう直線的な流れを保つ。
 pub(crate) fn guide_mote_position(
     path: &ElevatorGuidePath,
     distance: f32,
@@ -399,7 +399,7 @@ pub(crate) fn guide_mote_position(
     t: f32,
 ) -> Option<(Vec3, Vec3)> {
     let (base, tangent) = path.sample(distance)?;
-    // 進行方向に直交する水平方向へ蛇行させる。
+    // 進行方向に直交する水平方向へ控えめに蛇行させる。
     // 垂直区間（エレベーター昇降）では接線がYを向くため、
     // 水平成分が取れない場合はX方向を側方とみなす。
     let side = Vec3::new(-tangent.z, 0.0, tangent.x);
