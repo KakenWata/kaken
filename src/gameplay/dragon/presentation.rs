@@ -1,5 +1,7 @@
 use super::attack::{DragonLunge, DragonSwoop, dragon_head_position, probe_ground_y};
-use super::{DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+use super::{
+    DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, DragonSteerPlan,
+};
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
 use avian3d::prelude::{Position, SpatialQuery};
@@ -238,8 +240,8 @@ pub fn apply_dragon_head_lift(
 /// モデルが逆を向いている場合は `PI` にする。
 const DRAGON_MODEL_YAW_OFFSET: f32 = 0.0;
 
-/// 向きの追従速度（rad/秒相当の補間係数）。テレグラフ中は素早く正面を取る。
-const DRAGON_FACING_TURN_SPEED: f32 = 8.0;
+/// 向きの最大旋回速度[rad/s]。急な方向転換で姿勢が跳ねないよう制限する。
+const DRAGON_FACING_TURN_SPEED: f32 = 3.0;
 
 /// ドラゴンの正面（yaw）を状況に応じたターゲットへ滑らかに向ける。
 ///
@@ -249,13 +251,20 @@ const DRAGON_FACING_TURN_SPEED: f32 = 8.0;
 ///
 /// * 突進中        : 突進方向
 /// * ブレス        : テレグラフで固定した着弾地点
-/// * それ以外      : プレイヤー
+/// * 移動中        : ステアリングの移動方向
+/// * 停止中        : ロック地点またはプレイヤー
 pub fn update_dragon_facing(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
-        (&DragonActCues, Option<&DragonLunge>, Option<&DragonSwoop>, &mut Transform),
+        (
+            &DragonActCues,
+            Option<&DragonLunge>,
+            Option<&DragonSwoop>,
+            Option<&DragonSteerPlan>,
+            &mut Transform,
+        ),
         With<Dragon>,
     >,
 ) {
@@ -266,7 +275,7 @@ pub fn update_dragon_facing(
     let dt = time.delta_secs();
     let player_position = player_query.single().ok().map(|t| t.translation());
 
-    for (cues, lunge, swoop, mut transform) in dragon_query.iter_mut() {
+    for (cues, lunge, swoop, steer_plan, mut transform) in dragon_query.iter_mut() {
         // 急降下中は update_dragon_swoop がヨー＋ピッチを直接制御する。
         // ここで yaw のみへ slerp するとピッチが消えるためスキップする。
         if swoop.is_some() {
@@ -279,6 +288,8 @@ pub fn update_dragon_facing(
         // 突進中は進行方向を向く。
         let target = if let Some(lunge) = lunge {
             Some(origin + lunge.direction)
+        } else if let Some(direction) = steer_plan.and_then(DragonSteerPlan::movement_direction) {
+            Some(origin + direction)
         } else {
             cues.locked_target.or(player_position)
         };
@@ -303,7 +314,8 @@ pub fn update_dragon_facing(
         if transform.rotation.angle_between(target_rotation) < 0.001 {
             continue;
         }
-        let t = (dt * DRAGON_FACING_TURN_SPEED).clamp(0.0, 1.0);
+        let t = ((dt * DRAGON_FACING_TURN_SPEED) / transform.rotation.angle_between(target_rotation))
+            .clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target_rotation, t);
     }
 }

@@ -48,6 +48,53 @@ fn vertical_elevator_segments_advance_without_physics_velocity() {
 }
 
 #[test]
+fn elevator_beacon_marks_the_boarding_point_and_then_the_destination() {
+    let start = Vec3::new(1.0, 0.0, 2.0);
+    let destination = Vec3::new(12.0, 4.0, -3.0);
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        bevy::asset::AssetPlugin::default(),
+    ))
+    .init_asset::<Mesh>()
+    .init_asset::<StandardMaterial>()
+    .insert_resource(PauseMenuState::default())
+    .insert_resource(ElevatorState {
+        start: Some(start),
+        destination: Some(destination),
+        phase: Some(ElevatorPhase::Idle),
+        ..default()
+    })
+    .init_resource::<ElevatorDestinationGuideState>()
+    .add_systems(Update, update_elevator_destination_guide);
+
+    let beam_base = |app: &mut App| {
+        let world = app.world_mut();
+        let mut particles = world.query::<&ElevatorDestinationParticle>();
+        particles
+            .iter(world)
+            .find(|particle| particle.beam)
+            .map(|particle| particle.base_position)
+    };
+
+    app.update();
+    let idle_beam = beam_base(&mut app).expect("idle elevator should have a boarding beacon");
+    assert_eq!(idle_beam.x, start.x);
+    assert_eq!(idle_beam.z, start.z);
+
+    app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Moving);
+    app.update();
+    let moving_beam =
+        beam_base(&mut app).expect("moving elevator should have a destination beacon");
+    assert_eq!(moving_beam.x, destination.x);
+    assert_eq!(moving_beam.z, destination.z);
+
+    app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Arrived);
+    app.update();
+    assert_eq!(beam_base(&mut app), None);
+}
+
+#[test]
 fn elevator_guide_particles_follow_the_route_and_stay_bounded() {
     let player = Vec3::new(0.0, 2.0, 0.0);
     let elevator = Vec3::new(10.0, 4.0, 0.0);
@@ -97,8 +144,10 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
     .init_resource::<ElevatorGuideState>()
     .init_resource::<ElevatorDestinationGuideState>()
     .add_systems(Update, update_elevator_guide);
-    app.world_mut()
-        .spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)));
+    let player = app
+        .world_mut()
+        .spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)))
+        .id();
 
     app.update();
     let mut particles = app
@@ -109,9 +158,43 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
         (4..=GUIDE_MOTE_MAX_COUNT).contains(&count),
         "guide should spawn a pool of motes: {count}"
     );
+    assert_eq!(app.world().resource::<ElevatorGuideState>().spawn_serial, 1);
 
     app.update();
     assert_eq!(particles.iter(app.world()).count(), count);
+
+    // 経路に沿って進む間は、A*もパーティクルプールの再生成も行わない。
+    for x in [2.0, 4.0, 6.0] {
+        app.world_mut()
+            .get_mut::<Transform>(player)
+            .unwrap()
+            .translation
+            .x = x;
+        app.update();
+        assert_eq!(particles.iter(app.world()).count(), count);
+        assert_eq!(app.world().resource::<ElevatorGuideState>().spawn_serial, 1);
+    }
+
+    // 経路から外れたら引き直すが、既存のモートは新経路へ引き継ぐ。
+    app.world_mut()
+        .get_mut::<Transform>(player)
+        .unwrap()
+        .translation
+        .z = 4.0;
+    app.update();
+    assert_eq!(particles.iter(app.world()).count(), count);
+    assert_eq!(app.world().resource::<ElevatorGuideState>().spawn_serial, 1);
+    let path_has_reanchored = app
+        .world()
+        .resource::<ElevatorGuideState>()
+        .path
+        .points
+        .iter()
+        .any(|point| point.z > 1.0);
+    assert!(
+        path_has_reanchored,
+        "route did not re-anchor to the deviating player"
+    );
 
     app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Moving);
     app.update();

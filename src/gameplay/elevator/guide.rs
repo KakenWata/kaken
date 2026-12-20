@@ -557,6 +557,32 @@ pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) 
         .collect()
 }
 
+/// 経路の水平投影とプレイヤーの距離[m]。
+/// 経路上を進んでいるだけなら、起点を追いかけて経路を作り直さない。
+fn horizontal_distance_to_guide_path(position: Vec3, points: &[Vec3]) -> f32 {
+    let position = Vec2::new(position.x, position.z);
+    if points.len() == 1 {
+        let point = Vec2::new(points[0].x, points[0].z);
+        return position.distance(point);
+    }
+
+    points
+        .windows(2)
+        .map(|pair| {
+            let start = Vec2::new(pair[0].x, pair[0].z);
+            let end = Vec2::new(pair[1].x, pair[1].z);
+            let segment = end - start;
+            let length_squared = segment.length_squared();
+            let progress = if length_squared > f32::EPSILON {
+                ((position - start).dot(segment) / length_squared).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            position.distance(start + segment * progress)
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
 /// プレイヤーからエレベーターまでの誘導モート（光の粒）を表示する。
 ///
 /// 経路はグリッドA*（`find_guide_path`）で求め、歩行可能な面だけを
@@ -564,8 +590,8 @@ pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) 
 /// 計算した経路は `ElevatorGuidePath` へ細分化して格納し、
 /// 実際の粒子の移動・描画は `animate_guide_motes` /
 /// `animate_guide_mote_trails` が担当する（経路計算と分離）。
-/// プレイヤーが GUIDE_REPATH_DISTANCE 以上動いた時だけ再計算し、
-/// それ以外は粒子を据え置く（毎フレームのレイキャストを避ける）。
+/// プレイヤーが GUIDE_REPATH_DISTANCE 以上動き、かつ経路から外れた時だけ
+/// 再計算する。経路上の移動では既存の粒子を使い続ける。
 pub(crate) fn update_elevator_guide(
     mut commands: Commands,
     pause_menu: Res<PauseMenuState>,
@@ -576,6 +602,7 @@ pub(crate) fn update_elevator_guide(
         Entity,
         Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
     >,
+    mut motes: Query<&mut ElevatorGuideParticle>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -631,16 +658,25 @@ pub(crate) fn update_elevator_guide(
         return;
     }
 
-    // 静止判定：前回の経路計算からほとんど動いていなければ、
-    // パスも粒子位置も変わらないのでA*も粒子更新も行わない。
-    // モート自体の流れは animate_guide_motes が毎フレーム進める。
-    if last_repath.is_some_and(|last| {
-        (last - player_position).length_squared()
-            < GUIDE_REPATH_DISTANCE * GUIDE_REPATH_DISTANCE
-    }) {
+    // 再計算間隔：前回の確認位置から一定距離動いていなければ、
+    // 経路チェックもA*も行わない。モート自体の流れは毎フレーム進める。
+    let moved_since_repath = match *last_repath {
+        None => true,
+        Some(last) => {
+            (last - player_position).length_squared()
+                >= GUIDE_REPATH_DISTANCE * GUIDE_REPATH_DISTANCE
+        }
+    };
+    if !moved_since_repath {
         return;
     }
     *last_repath = Some(player_position);
+    if guide.path.length > 0.0
+        && horizontal_distance_to_guide_path(player_position, &guide.path.points)
+            <= GUIDE_REPATH_DISTANCE
+    {
+        return;
+    }
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
     let ground_probe = |x: f32, z: f32, baseline_y: f32| -> GuideGroundProbe {
@@ -690,14 +726,29 @@ pub(crate) fn update_elevator_guide(
     };
 
     // 経路をモート移動用に細分化してリソースへ格納する。
+    let previous_length = guide.path.length;
     guide.path.build(&path);
 
-    // 既存のモート・ゴーストを消してから新しい経路でプールを作り直す。
-    // 経路が見つからない場合は粒子を出さない（誤った場所へ誘導しない）。
-    for entity in particles.iter() {
-        commands.entity(entity).despawn();
-    }
+    // 経路が見つからない場合は古い誘導を消す（誤った場所へ誘導しない）。
     if guide.path.length <= 0.0 {
+        for entity in particles.iter() {
+            commands.entity(entity).despawn();
+        }
+        guide.created = true;
+        return;
+    }
+
+    // 再経路探索では既存モートを新しい経路へ引き継ぎ、全消去・再生成を避ける。
+    let has_motes = motes.iter().next().is_some();
+    if has_motes {
+        for mut mote in &mut motes {
+            let progress = if previous_length > f32::EPSILON {
+                (mote.distance / previous_length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            mote.distance = progress * guide.path.length;
+        }
         guide.created = true;
         return;
     }
@@ -709,7 +760,7 @@ pub(crate) fn update_elevator_guide(
     if guide.texture.is_none() {
         guide.texture = fx_assets
             .as_ref()
-            .map(|fx| fx.soft_particle.clone())
+            .map(|fx| fx.star_particle.clone())
             .or_else(|| {
                 images
                     .as_mut()
@@ -752,6 +803,7 @@ pub(crate) fn update_elevator_guide(
         .clamp(4, GUIDE_MOTE_MAX_COUNT);
     let serial = guide.spawn_serial;
     guide.spawn_serial = serial.wrapping_add(1);
+    let mote_spacing = length / count as f32;
     for i in 0..count {
         let r = |salt: f32| guide_rand(i, serial, salt);
         let mat_roll = r(5.0);
@@ -763,7 +815,7 @@ pub(crate) fn update_elevator_guide(
             2
         };
         let trail = r(6.0) < GUIDE_MOTE_TRAIL_CHANCE;
-        let distance = r(1.0) * length;
+        let distance = (i as f32 + 0.35 + r(1.0) * 0.3) * mote_spacing;
         let seed = r(4.0);
         // 初回フレームから経路上の正しい位置に置く
         // （アニメーション系が未登録の環境でも破綻しない）。
@@ -933,13 +985,12 @@ pub(crate) fn animate_guide_mote_trails(
 const DESTINATION_BEAM_HEIGHT: f32 = 8.0;
 const DESTINATION_BEAM_RADIUS: f32 = 0.6;
 /// 柱の頂上に置く発光球の半径。
-const DESTINATION_ORB_RADIUS: f32 = 0.5;
+const DESTINATION_ORB_RADIUS: f32 = 0.22;
 /// 光の柱の下端を地面から浮かせる量（めり込み防止）。
-const DESTINATION_BEAM_LIFT: f32 = 0.15;
+const DESTINATION_BEAM_LIFT: f32 = 0.03;
 
-/// エレベーター移動中、目的地に「光の柱」マーカーを表示する。
-/// 地面から伸びる半透明の光のビームと、その頂上で脈打つ発光球の
-/// 2点構成。従来の小さな球3つの周回配置を置き換えたもの。
+/// 待機中は乗り場、移動中は到着地点に「光の柱」マーカーを表示する。
+/// 地面から伸びる先細りのビームと、その頂上で脈打つ小さな発光球の2点構成。
 pub(crate) fn update_elevator_destination_guide(
     mut commands: Commands,
     time: Res<Time>,
@@ -954,25 +1005,35 @@ pub(crate) fn update_elevator_destination_guide(
         return;
     }
 
-    if elevator.phase != Some(ElevatorPhase::Moving) {
+    let target = match elevator.phase {
+        Some(ElevatorPhase::Idle) => elevator.start,
+        Some(ElevatorPhase::Moving) => elevator.destination,
+        Some(ElevatorPhase::Arrived) | None => None,
+    };
+    let Some(destination) = target else {
         for (entity, _, _) in &particles {
             commands.entity(entity).despawn();
         }
         dest_guide.created = false;
-        return;
-    }
-
-    let Some(destination) = elevator.destination else {
+        dest_guide.target = None;
         return;
     };
 
+    if dest_guide.target != Some(destination) {
+        for (entity, _, _) in &particles {
+            commands.entity(entity).despawn();
+        }
+        dest_guide.created = false;
+        dest_guide.target = Some(destination);
+    }
+
     if !dest_guide.created {
-        // 光の柱（細長い半透明シリンダー）。
+        // 地面から上へ先細りになる半透明の光柱。
         let beam_mesh = dest_guide
             .beam_mesh
             .get_or_insert_with(|| {
                 meshes.add(
-                    Cylinder::new(DESTINATION_BEAM_RADIUS, DESTINATION_BEAM_HEIGHT)
+                    Cone::new(DESTINATION_BEAM_RADIUS, DESTINATION_BEAM_HEIGHT)
                         .mesh()
                         .build(),
                 )
@@ -1010,7 +1071,7 @@ pub(crate) fn update_elevator_destination_guide(
             })
             .clone();
 
-        // シリンダーの中心が柱の中点になるよう配置する。
+        // コーンの中心が柱の中点になるよう配置する。
         let beam_base =
             destination + Vec3::Y * (DESTINATION_BEAM_LIFT + DESTINATION_BEAM_HEIGHT * 0.5);
         commands.spawn((

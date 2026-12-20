@@ -587,45 +587,9 @@ fn crescent_particle_image() -> Image {
     )
 }
 
-/// 誘導モート用の光の帯：中央が明るい横方向のグラデーション。
-/// 細い針ではなく、原神の誘導光のような「幅のある柔らかい帯」に
-/// 見えるよう、縦方向の減衰を緩く・両端を丸くしてある。
+/// FxAssets が無い環境でもゲーム中と同じ四点星の誘導モートを表示する。
 pub(crate) fn guide_streak_image() -> Image {
-    const SIZE: u32 = 128;
-    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
-    let center = (SIZE as f32 - 1.0) * 0.5;
-    let radius = SIZE as f32 * 0.5;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let nx = (x as f32 - center) / radius;
-            let ny = (y as f32 - center) / radius;
-            // 横長の帯：縦方向は緩やかに減衰（幅広の光の帯）、
-            // 横方向は両端を丸く落として「ダーツ」状にする。
-            let across = (-((ny / 0.24).powi(2))).exp();
-            let tip = (1.0 - nx.abs()).max(0.0);
-            let along = tip.powf(0.45);
-            // 中央の細いハイライト筋で光の芯を強調する。
-            let core = (-((ny / 0.05).powi(2))).exp() * tip.powf(1.1) * 0.9;
-            let a = (across * along * 0.95 + core * 0.35).clamp(0.0, 1.0);
-            if a <= 0.02 {
-                data.extend_from_slice(&[0, 0, 0, 0]);
-                continue;
-            }
-            let val = ((0.7 + core * 0.3).clamp(0.0, 1.0) * 255.0) as u8;
-            data.extend_from_slice(&[val, val, val, (a * 255.0) as u8]);
-        }
-    }
-    Image::new(
-        Extent3d {
-            width: SIZE,
-            height: SIZE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    star_particle_image()
 }
 
 /// 不規則な四面体の破片メッシュ（メッシュパーティクル用の暫定品）。

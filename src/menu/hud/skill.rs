@@ -59,7 +59,7 @@ pub(crate) struct SkillButtonNavigation;
 #[derive(Component)]
 pub struct SkillCooldownText;
 
-const SKILL_NAVIGATION_ICON_SIZE: f32 = 32.0;
+const SKILL_NAVIGATION_ICON_SIZE: f32 = 16.0;
 /// コンボ数表示のラッパー（画面上部中央）。
 #[derive(Component)]
 pub(crate) struct ComboDisplayRoot;
@@ -102,7 +102,6 @@ const GUARD_CHARGE_FULL_SECS: f32 = 2.0;
 const CHARGE_SWEEP_STEPS: u32 = 32;
 /// 各セルの一辺[px]。
 const CHARGE_SWEEP_CELL: u32 = 32;
-
 /// スキルごとのチャージ色。
 /// 参照画像（Gear of Ages）の配色に合わせ、
 /// Guard=青緑 / MagicA=緑 / MagicB=黄緑。基本攻撃は対象外。
@@ -645,7 +644,6 @@ pub(crate) fn update_combo_display(
 }
 
 pub(crate) fn update_skill_cooldown_display(
-    time: Res<Time>,
     player_query: Query<&crate::gameplay::Character, With<crate::gameplay::Player>>,
     buttons: Query<(&SkillButton, &Children)>,
     // 秒数テキストとチャージスイープは別エンティティだが、Visibility を
@@ -743,7 +741,7 @@ pub(crate) fn update_skill_cooldown_display(
         // ガードのチャージ中は guard_charge_time がそのまま伸び、
         // クールダウン中は回復進行度が下から上へ溜まっていく。
         // 使用可能時（クールダウン無し・ガード非チャージ中）は
-        // 満タン＋alphaパルスで円ゲージを光らせる。アイコン自体の色は変えない。
+        // 使用可能時は固有色を薄く重ねて、控えめに点灯させる。
         let usable = cooldown_value <= 0.0;
         let guard_charging = skill_button.skill_type == SkillType::Guard
             && character.combat_state
@@ -754,20 +752,8 @@ pub(crate) fn update_skill_cooldown_display(
         } else {
             charge_fraction
         };
-        // 発光パルス。スキルごとに位相をずらして同時に光らないようにする。
-        let glow_phase = match skill_button.skill_type {
-            SkillType::Attack => 0.0,
-            SkillType::Guard => 1.7,
-            SkillType::MagicA => 3.4,
-            SkillType::MagicB => 5.1,
-        };
-        let glow_pulse = 0.6 + 0.4 * (time.elapsed_secs() * 2.5 + glow_phase).sin();
         let base_sweep_color = skill_charge_color(skill_button.skill_type);
-        let sweep_color = if ready_glow {
-            base_sweep_color.with_alpha(base_sweep_color.alpha() * glow_pulse)
-        } else {
-            base_sweep_color
-        };
+        let sweep_color = base_sweep_color;
 
         for child in children.iter() {
             let Ok((mut image, mut vis)) = charge_sweeps.get_mut(child) else {

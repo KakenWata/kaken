@@ -14,39 +14,34 @@ pub(crate) const GUIDE_PARTICLE_SPACING: f32 = 1.4;
 pub(crate) const GUIDE_PARTICLE_MAX_COUNT: usize = 96;
 /// モート（光の粒）の最大数。経路長に応じてこの範囲で増減する。
 pub(crate) const GUIDE_MOTE_MAX_COUNT: usize = 170;
-/// モート同士の目標間隔[m]。経路長をこの間隔で割った数だけ粒子を出す。
-/// 参照画（miti.jpe）のように、粒同士が少しずつ重なり合う
-/// 「光の粒が連なる道」に見せるため、粒サイズより狭めに取る。
-pub(crate) const GUIDE_MOTE_SPACING: f32 = 0.5;
+/// モート同士の間隔[m]。疎らで追いやすい光点の列にする。
+pub(crate) const GUIDE_MOTE_SPACING: f32 = 0.8;
 /// 経路をモート移動用に細分化する間隔[m]。
 pub(crate) const GUIDE_PATH_SAMPLE_STEP: f32 = 0.4;
 /// モートが地面から浮かせる基準高さ[m]。
-pub(crate) const GUIDE_MOTE_HEIGHT: f32 = 0.9;
+pub(crate) const GUIDE_MOTE_HEIGHT: f32 = 0.38;
 /// 出発側・到着側のフェードイン/アウト距離[m]。
 pub(crate) const GUIDE_MOTE_FADE_IN: f32 = 3.0;
 pub(crate) const GUIDE_MOTE_FADE_OUT: f32 = 4.5;
 /// 進行方向に直交する蛇行の振幅[m]。
-/// 経路から大きく逸れず、ほぼ直線的な流れに見えるよう小さく抑える。
-pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.08;
+pub(crate) const GUIDE_MOTE_MEANDER: f32 = 0.04;
 /// 上下の浮遊振幅[m]。
-pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.04;
+pub(crate) const GUIDE_MOTE_VERT_AMP: f32 = 0.02;
 /// モート進行速度[m/s]。
 /// 全モートを同一速度にして相対位置を固定する。
 /// 速度に個体差を持たせると時間とともに間隔が開き、
-/// 光の帯が途切れて「散らばった針」に見えてしまう。
+/// 光点の列が途切れて見えてしまう。
 pub(crate) const GUIDE_MOTE_SPEED: f32 = 1.6;
 /// モートのクアッド一辺サイズの範囲[m]。
-/// 細い針に見えないよう、ある程度大きめの光の塊にする。
-pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.28;
-pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.55;
+pub(crate) const GUIDE_MOTE_SIZE_MIN: f32 = 0.16;
+pub(crate) const GUIDE_MOTE_SIZE_MAX: f32 = 0.32;
 /// 尻尾（残像ゴースト）を持つモートの割合（0.0-1.0）。
-pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.55;
+pub(crate) const GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.12;
 /// ゴーストがモートの後ろを追うラグ[m]。
-pub(crate) const GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.45, 0.9];
+pub(crate) const GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.3, 0.6];
 /// 光の粒の長さ倍率（モート基本サイズに対する進行方向スケール）。
-/// 参照画のような「丸い光の粒が連なる」見た目にするため、
-/// 進行方向への伸長はごく僅かに留める。
-pub(crate) const GUIDE_MOTE_STREAK_LEN: f32 = 1.3;
+/// 星形の光点を潰さないよう、進行方向への伸長はしない。
+pub(crate) const GUIDE_MOTE_STREAK_LEN: f32 = 1.0;
 /// 光の粒の太さ倍率（進行方向に直交するスケール）。
 pub(crate) const GUIDE_MOTE_STREAK_WIDTH: f32 = 1.0;
 pub(crate) const GUIDE_DISMISS_DISTANCE: f32 = 2.8;
@@ -144,6 +139,7 @@ pub(crate) struct ElevatorGuidePath {
 #[derive(Resource, Default)]
 pub struct ElevatorDestinationGuideState {
     pub(crate) created: bool,
+    pub(crate) target: Option<Vec3>,
     pub(crate) mesh: Option<Handle<Mesh>>,
     pub(crate) material: Option<Handle<StandardMaterial>>,
     /// 光の柱（ビーム）用のメッシュとマテリアル。

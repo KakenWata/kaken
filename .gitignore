@@ -64,3 +64,7 @@ vhacd/*
 target/*
 # Vercel deploy staging (generated from video-viewer + captures)
 /site/
+
+# dev-only capture artifacts
+captures/attack/
+tmp_anim/GreatSwordPack/

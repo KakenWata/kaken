@@ -98,25 +98,33 @@ const QUEST_TRAVEL_STEP: usize = 2;
 
 /// 現在のクエスト目標のワールド座標を返す。
 /// 「ドラゴンのもとへ向かう」ステップ中は：
-/// * エレベーター未到着 → エレベーター乗り場（start）
-/// * エレベーター到着済み → 闘技場（destination。ドラゴン出現地点の直下）
+/// * 乗車前 → エレベーター乗り場（start）
+/// * エレベーター移動中 → 到着地点（destination）
+/// * 到着後 → 闘技場（destination。ドラゴン出現地点の直下）
 /// それ以外のステップでは None（既存の誘導経路ベース表示に任せる）。
 fn quest_objective_target(quest: &QuestState, elevator: &ElevatorState) -> Option<Vec3> {
     if current_quest_step(quest) != Some(QUEST_TRAVEL_STEP) {
         return None;
     }
-    if elevator.phase == Some(ElevatorPhase::Arrived) {
-        // エレベーター到着後は闘技場が目的地。
-        elevator.destination.map(|p| p + Vec3::Y)
-    } else {
-        // まだ乗っていない間はエレベーター乗り場へ誘導する。
-        elevator.start.map(|p| p + Vec3::Y)
+    match elevator.phase {
+        Some(ElevatorPhase::Arrived) => {
+            // エレベーター到着後は闘技場が目的地。
+            elevator.destination.map(|p| p + Vec3::Y)
+        }
+        Some(ElevatorPhase::Moving) => {
+            // 移動中は光柱と同じ到着地点を目的地にする。
+            elevator.destination.map(|p| p + Vec3::Y)
+        }
+        Some(ElevatorPhase::Idle) | None => {
+            // まだ乗っていない間はエレベーター乗り場へ誘導する。
+            elevator.start.map(|p| p + Vec3::Y)
+        }
     }
 }
 
 /// 誘導粒子が有効な間（エレベーターが Idle で経路が構築済み）、
 /// またはクエストの「ドラゴンのもとへ向かう」ステップ中は、
-/// 目的地への距離と画面上の方向矢印を更新する。
+/// 目的地までの距離を表示する。エレベーター行きの矢印は光柱に置き換える。
 pub(crate) fn update_objective_indicator(
     elevator: Res<ElevatorState>,
     guide: Res<ElevatorGuideState>,
@@ -144,6 +152,11 @@ pub(crate) fn update_objective_indicator(
     let quest_target = quest_objective_target(&quest, &elevator);
     let active = guide_active || quest_target.is_some();
     let target = quest_target.or_else(|| elevator.start.map(|p| p + Vec3::Y));
+    let elevator_beacon_active = match elevator.phase {
+        Some(ElevatorPhase::Idle) => elevator.start.is_some(),
+        Some(ElevatorPhase::Moving) => elevator.destination.is_some(),
+        Some(ElevatorPhase::Arrived) | None => false,
+    };
     let Ok(player_transform) = player_query.single() else {
         return;
     };
@@ -179,6 +192,13 @@ pub(crate) fn update_objective_indicator(
     }
     if *distance_vis != Visibility::Visible {
         *distance_vis = Visibility::Visible;
+    }
+
+    if elevator_beacon_active {
+        if *marker_vis != Visibility::Hidden {
+            *marker_vis = Visibility::Hidden;
+        }
+        return;
     }
 
     // 目的地をカメラでビューポート投影し、画面外なら端にクランプする。

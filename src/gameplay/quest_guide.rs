@@ -35,20 +35,20 @@ use super::{Dragon, GameplayEntity, PauseMenuState, Player, PLAYER_COLLIDER_HALF
 // ============================================================================
 
 /// モート同士の目標間隔[m]。粒同士が少し重なり合う「光の粒の道」にする。
-pub const QUEST_GUIDE_MOTE_SPACING: f32 = 0.5;
+pub const QUEST_GUIDE_MOTE_SPACING: f32 = 0.8;
 /// モートの最大数。
 pub const QUEST_GUIDE_MOTE_MAX_COUNT: usize = 170;
 /// モート進行速度[m/s]。
 pub const QUEST_GUIDE_MOTE_SPEED: f32 = 1.6;
 /// モートのクアッド一辺サイズの範囲[m]。
-pub const QUEST_GUIDE_MOTE_SIZE_MIN: f32 = 0.28;
-pub const QUEST_GUIDE_MOTE_SIZE_MAX: f32 = 0.55;
+pub const QUEST_GUIDE_MOTE_SIZE_MIN: f32 = 0.16;
+pub const QUEST_GUIDE_MOTE_SIZE_MAX: f32 = 0.32;
 /// 尻尾（残像ゴースト）を持つモートの割合（0.0-1.0）。
-pub const QUEST_GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.55;
+pub const QUEST_GUIDE_MOTE_TRAIL_CHANCE: f32 = 0.12;
 /// ゴーストがモートの後ろを追うラグ[m]。
-pub const QUEST_GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.45, 0.9];
+pub const QUEST_GUIDE_MOTE_TRAIL_LAGS: [f32; 2] = [0.3, 0.6];
 /// モートの進行方向スケール（長さ・太さの比率）。
-pub const QUEST_GUIDE_MOTE_STREAK_LEN: f32 = 1.3;
+pub const QUEST_GUIDE_MOTE_STREAK_LEN: f32 = 1.0;
 pub const QUEST_GUIDE_MOTE_STREAK_WIDTH: f32 = 1.0;
 /// フェードイン/アウト距離は `guide_mote_envelope`（エレベーター誘導と共通）
 /// の定数をそのまま使う。
@@ -619,7 +619,7 @@ pub fn update_quest_guide(
     if guide.texture.is_none() {
         guide.texture = fx_assets
             .as_ref()
-            .map(|fx| fx.soft_particle.clone())
+            .map(|fx| fx.star_particle.clone())
             .or_else(|| images.as_mut().map(|images| images.add(guide_streak_image())));
     }
     if guide.materials.is_empty() {
@@ -649,6 +649,7 @@ pub fn update_quest_guide(
     let length = guide.path.length;
     let count = ((length / QUEST_GUIDE_MOTE_SPACING).ceil() as usize)
         .clamp(4, QUEST_GUIDE_MOTE_MAX_COUNT);
+    let mote_spacing = length / count as f32;
     let serial = guide.spawn_serial;
     guide.spawn_serial = serial.wrapping_add(1);
     for i in 0..count {
@@ -662,7 +663,7 @@ pub fn update_quest_guide(
             2
         };
         let trail = r(6.0) < QUEST_GUIDE_MOTE_TRAIL_CHANCE;
-        let distance = r(1.0) * length;
+        let distance = (i as f32 + 0.35 + r(1.0) * 0.3) * mote_spacing;
         let seed = r(4.0);
         let position = guide_mote_position(&guide.path, distance, seed, 0.0)
             .map(|(pos, _)| pos)

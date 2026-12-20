@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="COLD COLOSSEUMの次の作業を優先度順にまとめた開発タスクボード">
+  <title>次にやること | COLD COLOSSEUM</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #101318;
+      --surface: #191e25;
+      --surface-raised: #202731;
+      --line: #343d49;
+      --text: #edf1f5;
+      --muted: #aab4c0;
+      --accent: #f0a45b;
+      --blue: #8ebcda;
+      --green: #91c5a5;
+      --amber-bg: #302719;
+      --green-bg: #1b2a21;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font: 16px/1.6 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+
+    main {
+      width: min(940px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 44px 0 64px;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; font-size: clamp(28px, 5vw, 38px); line-height: 1.2; }
+    h2 { margin-bottom: 14px; font-size: 21px; }
+    h3 { margin-bottom: 6px; font-size: 17px; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .12em;
+    }
+
+    .lede { max-width: 720px; margin-bottom: 24px; color: var(--muted); }
+
+    .summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 20px;
+      padding: 18px 20px;
+      border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      background: var(--amber-bg);
+    }
+
+    .summary strong { display: block; margin-bottom: 3px; }
+    .summary p { margin: 0; color: #d7c8b9; }
+    .progress-wrap { min-width: 156px; color: var(--muted); font-size: 13px; text-align: right; }
+    progress { display: block; width: 156px; height: 8px; margin-top: 6px; accent-color: var(--green); }
+
+    section { margin-top: 34px; }
+    .task-list { display: grid; gap: 10px; }
+    .task {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 12px;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .task input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--green); }
+    .task h3 { margin-bottom: 4px; }
+    .task p { margin: 0; color: var(--muted); font-size: 14px; }
+    .task p + p { margin-top: 7px; }
+    .task.done h3 { color: var(--muted); text-decoration: line-through; }
+
+    .priority {
+      padding: 3px 8px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      color: var(--blue);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .priority.high { border-color: #76563a; color: var(--accent); }
+    .priority.later { color: var(--muted); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+    button {
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface-raised);
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
+    button:hover { border-color: var(--muted); }
+    .notice { min-height: 20px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+
+    .blocked {
+      padding: 16px 18px;
+      border: 1px solid #3e5947;
+      border-radius: 8px;
+      background: var(--green-bg);
+    }
+    .blocked p { margin: 0; color: var(--muted); }
+    .blocked p + p { margin-top: 7px; }
+    .source { margin-top: 28px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 620px) {
+      main { padding-top: 28px; }
+      .summary { grid-template-columns: 1fr; }
+      .progress-wrap { text-align: left; }
+      .task { grid-template-columns: 22px minmax(0, 1fr); }
+      .priority { grid-column: 2; justify-self: start; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">COLD COLOSSEUM · DEVELOPMENT QUEUE</p>
+    <h1>次にやること</h1>
+    <p class="lede">既存ロードマップと直近の要望から、まず実機で確かめる項目を上位に並べています。チェック状態はこのブラウザーに保存されます。</p>
+
+    <div class="summary">
+      <div>
+        <strong>最優先：通常攻撃の見た目を実機で確認</strong>
+        <p>コード上の回転テストは通過済み。次はゲーム内で剣の軌道、握り位置、関節の自然さを確認します。</p>
+      </div>
+      <div class="progress-wrap">
+        <span id="progress-label">0 / 6 完了</span>
+        <progress id="progress" value="0" max="6">0%</progress>
+      </div>
+    </div>
+
+    <section>
+      <h2>直近の実機確認・調整</h2>
+      <div class="task-list" id="tasks">
+        <article class="task" data-kind="verify">
+          <input type="checkbox" id="sword-visual" aria-label="剣の通常攻撃を正面・斜めから確認">
+          <div>
+            <h3>剣の通常攻撃を正面・斜めから確認</h3>
+            <p><strong>完了条件:</strong> 溜めから振り抜きまで剣先の動きが見え、柄は手からずれず、肩・肘・手首に折れやねじれがない。</p>
+            <p>現在はテストで回転を確認済みですが、ゲーム画面の目視確認は未実施です。</p>
+          </div>
+          <span class="priority high">最優先 · 確認</span>
+        </article>
+
+        <article class="task" data-kind="implement">
+          <input type="checkbox" id="sword-hit" aria-label="剣の見た目・命中範囲・斬撃エフェクトを合わせる">
+          <div>
+            <h3>剣の見た目・命中範囲・斬撃エフェクトを合わせる</h3>
+            <p><strong>完了条件:</strong> ダメージ表示が剣先の到達位置に出て、空振り時も斬撃エフェクトと剣の軌道が一致する。</p>
+            <p>攻撃判定と斬撃エフェクトは <code>sword_attack_offset</code>、剣の見た目は手元の回転で別々に動いているため、実機比較が必要です。</p>
+          </div>
+          <span class="priority high">高 · 調整</span>
+        </article>
+
+        <article class="task" data-kind="verify">
+          <input type="checkbox" id="dragon-playtest" aria-label="ドラゴン戦を距離別に通しプレイ">
+          <div>
+            <h3>ドラゴン戦を距離別に通しプレイ</h3>
+            <p><strong>完了条件:</strong> 遠距離で待ち続けず接近し、近距離でも攻撃・離脱・再接近が切り替わる。通常攻撃だけで安全に勝てない。</p>
+            <p>通常プレイと <code>.\dev.ps1 -DragonTest</code> の両方で、遠距離・中距離・近距離を確認します。</p>
+          </div>
+          <span class="priority high">高 · 確認</span>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>次の回帰確認</h2>
+      <div class="task-list">
+        <article class="task" data-kind="verify">
+          <input type="checkbox" id="guide-effects" aria-label="道しるべ粒子とエレベーター光柱を実機確認">
+          <div>
+            <h3>道しるべ粒子とエレベーター光柱を実機確認</h3>
+            <p><strong>完了条件:</strong> 経路上で粒子が不自然に再生成されず、線形に流れる。エレベーター待機中・移動中の光柱が目的地を示す。</p>
+          </div>
+          <span class="priority">中 · 確認</span>
+        </article>
+
+        <article class="task" data-kind="verify">
+          <input type="checkbox" id="known-bugs" aria-label="既知の実機問題を再現確認">
+          <div>
+            <h3>既知の実機問題を再現確認</h3>
+            <p><strong>完了条件:</strong> タル破壊時のパニック、闘技場中央の地面の段差、マップ外マテリアルの片面欠けを再現し、残存分だけ修正する。</p>
+          </div>
+          <span class="priority">中 · 再現確認</span>
+        </article>
+
+        <article class="task" data-kind="release">
+          <input type="checkbox" id="release-capture" aria-label="全テスト・ビルド・キャプチャ・公開を通す">
+          <div>
+            <h3>全テスト・ビルド・キャプチャ・公開を通す</h3>
+            <p><strong>完了条件:</strong> <code>cargo test</code> とビルドが成功し、設定ごとの画面・ブレス動画を撮り直して、公開先へ反映する。</p>
+            <p>公開は、上記の戦闘・演出確認が終わってから行います。</p>
+          </div>
+          <span class="priority later">後段 · リリース</span>
+        </article>
+      </div>
+      <div class="controls" role="group" aria-label="タスク表示">
+        <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+        <button type="button" data-filter="open" aria-pressed="false">未完了</button>
+        <button type="button" data-filter="done" aria-pressed="false">完了</button>
+        <button type="button" id="reset">チェックをリセット</button>
+      </div>
+      <p class="notice" id="notice" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2>素材・判断待ち</h2>
+      <div class="blocked">
+        <p><strong>ドラゴン専用アニメーション、プレイヤー衣装、本番BGM</strong>は外部素材待ちです。素材が来るまでは代替を増やさず、現行の演出確認を優先します。</p>
+        <p>優先順位の元資料: <a href="maintenance/feature-roadmap.md">機能ロードマップ</a> · <a href="maintenance/known-issues.md">既知の問題</a></p>
+      </div>
+    </section>
+
+    <p class="source">テスト・ビルド手順は <a href="test.md">docs/test.md</a> を参照。チェック状態はこの端末のブラウザー内に保存され、ゲームデータやソースコードは変更しません。</p>
+  </main>
+
+  <script>
+    (() => {
+      const storageKey = "kaken-next-tasks-v1";
+      const checkboxes = [...document.querySelectorAll(".task input[type=checkbox]")];
+      const progress = document.getElementById("progress");
+      const progressLabel = document.getElementById("progress-label");
+      const notice = document.getElementById("notice");
+      let saved = {};
+      let activeFilter = "all";
+
+      try {
+        saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      } catch {
+        notice.textContent = "このブラウザーではチェック状態を保存できません。";
+      }
+
+      const update = () => {
+        const complete = checkboxes.filter((box) => box.checked).length;
+        progress.value = complete;
+        progressLabel.textContent = `${complete} / ${checkboxes.length} 完了`;
+        for (const box of checkboxes) {
+          const card = box.closest(".task");
+          card.classList.toggle("done", box.checked);
+          card.hidden = activeFilter === "open" ? box.checked : activeFilter === "done" ? !box.checked : false;
+        }
+      };
+
+      for (const box of checkboxes) {
+        box.checked = saved[box.id] === true;
+        box.addEventListener("change", () => {
+          saved[box.id] = box.checked;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(saved));
+            notice.textContent = "";
+          } catch {
+            notice.textContent = "チェックは保存できませんでした。ページを閉じる前に内容を控えてください。";
+          }
+          update();
+        });
+      }
+
+      for (const button of document.querySelectorAll("[data-filter]")) {
+        button.addEventListener("click", () => {
+          activeFilter = button.dataset.filter;
+          for (const other of document.querySelectorAll("[data-filter]")) {
+            other.setAttribute("aria-pressed", String(other === button));
+          }
+          update();
+        });
+      }
+
+      document.getElementById("reset").addEventListener("click", () => {
+        for (const box of checkboxes) {
+          box.checked = false;
+        }
+        saved = {};
+        try {
+          localStorage.removeItem(storageKey);
+          notice.textContent = "チェックをリセットしました。";
+        } catch {
+          notice.textContent = "表示はリセットしましたが、保存データは消去できませんでした。";
+        }
+        update();
+      });
+
+      update();
+    })();
+  </script>
+</body>
+</html>

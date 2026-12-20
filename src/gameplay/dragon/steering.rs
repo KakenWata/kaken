@@ -47,6 +47,13 @@ pub(crate) struct DragonSteerPlan {
     vertical_step: f32,
 }
 
+impl DragonSteerPlan {
+    pub(crate) fn movement_direction(&self) -> Option<Vec3> {
+        let horizontal_step = Vec3::new(self.step.x, 0.0, self.step.z);
+        (horizontal_step.length_squared() > 1e-4).then(|| horizontal_step.normalize())
+    }
+}
+
 /// プレイヤーとの距離帯を保つ移動方向と速度を返す。
 /// 遠い時は速く接近、適正距離では緩やかに周回、近い時は離脱する。
 /// 戻り値は (正規化前の方向, 速度 m/s)。距離がほぼ0なら (ZERO, 0)。
@@ -87,16 +94,27 @@ fn desired_move_direction(
     }
 }
 
+fn collect_entity_and_children(
+    root: Entity,
+    children_query: &Query<&Children>,
+    excluded: &mut Vec<Entity>,
+) {
+    excluded.push(root);
+    if let Ok(children) = children_query.get(root) {
+        excluded.extend(children.iter());
+    }
+}
+
 /// 指定方向に障害物（壁・縁）があるか調べる。
 /// 水平ヒゲレイ3本＋進行先の地面確認で判定する。
 fn direction_blocked(
     spatial_query: &SpatialQuery,
-    excluded: [Entity; 2],
+    excluded: &[Entity],
     origin: Vec3,
     dir: Vec3,
     profile: &DragonBehaviorProfile,
 ) -> bool {
-    let filter = SpatialQueryFilter::from_excluded_entities(excluded);
+    let filter = SpatialQueryFilter::from_excluded_entities(excluded.iter().copied());
 
     // 進行方向の壁チェック（中央＋左右）。
     // 正面中央を先に調べ、壁に真正面から向かっている場合は
@@ -169,12 +187,12 @@ fn altitude_target_offset(
 /// 地面が見つからない場合は 0（高度を変えない）。
 fn altitude_step(
     spatial_query: &SpatialQuery,
-    excluded: [Entity; 2],
+    excluded: &[Entity],
     origin: Vec3,
     dt: f32,
     target_offset: f32,
 ) -> f32 {
-    let filter = SpatialQueryFilter::from_excluded_entities(excluded);
+    let filter = SpatialQueryFilter::from_excluded_entities(excluded.iter().copied());
     let Some(hit) = spatial_query.cast_ray(
         origin,
         Dir3::NEG_Y,
@@ -201,6 +219,7 @@ pub fn plan_dragon_steering(
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
     player_query: Query<(Entity, &GlobalTransform), (With<Player>, Without<Dragon>)>,
+    children_query: Query<&Children>,
     mut dragon_query: Query<
         (Entity, &DragonBehavior, &Transform, &mut DragonSteerPlan),
         (With<Dragon>, Without<DragonSpawnIntro>),
@@ -218,7 +237,9 @@ pub fn plan_dragon_steering(
 
     for (entity, behavior, transform, mut plan) in dragon_query.iter_mut() {
         let origin = transform.translation;
-        let excluded = [entity, player_entity];
+        let mut excluded = Vec::with_capacity(20);
+        collect_entity_and_children(entity, &children_query, &mut excluded);
+        collect_entity_and_children(player_entity, &children_query, &mut excluded);
 
         // 高度：行動状態に応じて飛行高度か接地かを目指す。
         // 待機・回復・ブレスは飛行し、地上技のテレグラフ/攻撃中は
@@ -245,7 +266,7 @@ pub fn plan_dragon_steering(
             behavior.profile.preferred_flight_height,
         )
         .map(|offset| {
-            altitude_step(&spatial_query, excluded, origin, dt, offset + altitude_bob)
+            altitude_step(&spatial_query, &excluded, origin, dt, offset + altitude_bob)
         })
             .unwrap_or(0.0);
 
@@ -269,7 +290,7 @@ pub fn plan_dragon_steering(
         // 障害物回避：正面が塞がれていたら、近い角度から順に
         // 空いている方位を探す。壁際で左右どちらも塞がっていても
         // さらに振れば抜け道があることが多く、完全停止を防ぐ。
-        if direction_blocked(&spatial_query, excluded, origin, dir, &behavior.profile) {
+        if direction_blocked(&spatial_query, &excluded, origin, dir, &behavior.profile) {
             let to_player = Vec3::new(
                 player_pos.x - origin.x,
                 0.0,
@@ -297,7 +318,7 @@ pub fn plan_dragon_steering(
             for (_, candidate) in candidates {
                 if !direction_blocked(
                     &spatial_query,
-                    excluded,
+                    &excluded,
                     origin,
                     candidate,
                     &behavior.profile,
@@ -398,14 +419,28 @@ mod tests {
 
         // ドラゴン：原点は宙に浮いた状態から開始する。
         // 高度スナップにより足元高さ（地面+dragon_feet_offset）へ降りることを検証する。
+        let dragon_entity = app
+            .world_mut()
+            .spawn((
+                Dragon,
+                DragonSteerPlan::default(),
+                DragonBehavior::default(),
+                RigidBody::Static,
+                Transform::from_xyz(0.0, 9.5, 0.0).with_scale(Vec3::splat(0.5)),
+                GlobalTransform::from(
+                    Transform::from_xyz(0.0, 9.5, 0.0).with_scale(Vec3::splat(0.5)),
+                ),
+                Position(Vec3::new(0.0, 9.5, 0.0)),
+                Rotation::IDENTITY,
+            ))
+            .id();
+        // 実際のドラゴンと同じ腹部・脚の子コライダーを置く。
+        // ステアリングレイはこの内側から始まるため、子も除外しないと移動を妨げる。
         app.world_mut().spawn((
-            Dragon,
-            DragonSteerPlan::default(),
-            DragonBehavior::default(),
-            Transform::from_xyz(0.0, 9.5, 0.0),
-            GlobalTransform::from_xyz(0.0, 9.5, 0.0),
-            Position(Vec3::new(0.0, 9.5, 0.0)),
-            Rotation::IDENTITY,
+            Collider::cuboid(6.0, 7.0, 12.0),
+            Transform::from_xyz(0.0, 3.5, 0.5),
+            GlobalTransform::default(),
+            ChildOf(dragon_entity),
         ));
 
         // 物理の初期化と空間クエリの構築を数フレーム待つ。
@@ -487,4 +522,44 @@ mod tests {
         assert!(first_dir.z * reversed_dir.z < 0.0);
         assert!(first_dir.x > 0.0 && reversed_dir.x > 0.0);
     }
+
+    #[test]
+    fn dragon_faces_its_movement_direction_with_a_bounded_turn() {
+        let mut app = App::new();
+        app.insert_resource(PauseMenuState::default())
+            .insert_resource(Time::<()>::default());
+        app.world_mut().spawn((
+            Player,
+            GlobalTransform::from_translation(Vec3::new(0.0, 0.0, 10.0)),
+        ));
+        app.world_mut().spawn((
+            Dragon,
+            super::super::DragonActCues::default(),
+            DragonSteerPlan {
+                step: Vec3::X,
+                vertical_step: 0.0,
+            },
+            Transform::default(),
+        ));
+
+        app.world_mut()
+            .resource_mut::<Time<()>>()
+            .advance_by(std::time::Duration::from_millis(100));
+        app.world_mut()
+            .run_system_once(super::super::presentation::update_dragon_facing)
+            .unwrap();
+
+        let rotation = {
+            let world = app.world_mut();
+            let mut query = world.query_filtered::<&Transform, With<Dragon>>();
+            query.single(world).unwrap().rotation
+        };
+        let forward = rotation * Vec3::Z;
+        let turned_angle = Quat::IDENTITY.angle_between(rotation);
+
+        assert!(forward.x > 0.2 && forward.z > 0.9);
+        assert!(turned_angle <= DRAGON_TURN_TEST_MAX_ANGLE);
+    }
+
+    const DRAGON_TURN_TEST_MAX_ANGLE: f32 = 0.31;
 }

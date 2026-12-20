@@ -8,6 +8,7 @@ Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアク�
 | ファイル | 内容 |
 |---|---|
 | [dev-plan.md](dev-plan.md) | 開発計画・フェーズ・バックログ・現状サマリ |
+| [next-tasks.html](next-tasks.html) | 次に行う実機確認・調整・リリース作業のチェックリスト |
 | [test.md](test.md) | テストの実行方法・結果・デバッグ環境変数・実機確認項目 |
 | [wbs.md](wbs.md) | 作業分解構成（WBS）。`wbs.drawio` / `wbs.xlsx` が図版 |
 | [differences.md](differences.md) | 仕様差分メモ |
