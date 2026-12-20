@@ -14,6 +14,7 @@ use bevy_inspector_egui::{
 };
 use std::time::Duration;
 
+mod attack_capture;
 mod auto_capture;
 mod gameplay;
 mod menu;
@@ -89,6 +90,7 @@ fn main() {
     );
 
     app.add_plugins((
+            attack_capture::AttackCapturePlugin,
             auto_capture::AutoCapturePlugin,
             gameplay::dragon_capture::DragonCapturePlugin,
             GameSettingsPlugin,

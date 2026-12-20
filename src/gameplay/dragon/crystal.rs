@@ -463,7 +463,7 @@ pub fn detect_crystal_hits(
     mut crystals: Query<(Entity, &GlobalTransform, &mut BreakableCrystal)>,
     mut waves: Query<&mut CrystalWave>,
     mut characters: Query<&mut Character>,
-    sword_attacks: Query<(&SwordAttack, &HeldSword), Without<HomingSword>>,
+    sword_attacks: Query<(&SwordAttack, &HeldSword, &GlobalTransform), Without<HomingSword>>,
     homing_swords: Query<(Entity, &HomingSword)>,
     homing_positions: Query<&GlobalTransform, With<HomingSword>>,
     ice_cones: Query<(&IceConeAttack, &GlobalTransform)>,

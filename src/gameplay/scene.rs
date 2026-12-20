@@ -896,6 +896,62 @@ pub fn setup_game(
         1.0,
         player_graph.root,
     );
+    // 通常攻撃クリップ（GreatSwordPack）。状況に応じて
+    // player::attack::select_attack_clip が選ぶ。
+    let player_attack_slash1_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH1_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_slash3_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH3_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_slash4_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH4_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_slash5_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH5_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_heavy_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_HEAVY_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_impact_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_IMPACT_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_spin_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SPIN_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_slide_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLIDE_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_attack_jump_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_JUMP_GLB)),
+        1.0,
+        player_graph.root,
+    );
     let player_graph_handle = AnimationGraphHandle(graphs.add(player_graph));
     commands.insert_resource(PlayerAnimations {
         graph: player_graph_handle.clone(),
@@ -909,6 +965,15 @@ pub fn setup_game(
         roll_node: player_roll_node,
         guard_node: player_guard_node,
         cast_node: player_cast_node,
+        attack_slash1_node: player_attack_slash1_node,
+        attack_slash3_node: player_attack_slash3_node,
+        attack_slash4_node: player_attack_slash4_node,
+        attack_slash5_node: player_attack_slash5_node,
+        attack_heavy_node: player_attack_heavy_node,
+        attack_impact_node: player_attack_impact_node,
+        attack_spin_node: player_attack_spin_node,
+        attack_slide_node: player_attack_slide_node,
+        attack_jump_node: player_attack_jump_node,
     });
 
     info!(

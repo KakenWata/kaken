@@ -52,7 +52,7 @@ pub(in crate::gameplay) fn control_player_animation_test(
         );
         if test.enabled {
             info!(
-                "[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 diagonal jog, 6 side step, 7 jump, 8 roll, 9 guard, 0 cast"
+                "[AnimationTest] 1 idle, 2 walk, 3 sprint, 4 sprint-left, 5 diagonal jog, 6 side step, 7 jump, 8 roll, 9 guard, 0 cast; Shift+1..9 attack clips"
             );
         }
     }
@@ -93,12 +93,52 @@ pub(in crate::gameplay) fn control_player_animation_test(
         return;
     }
 
+    // Shift+数字：攻撃クリップの単体プレビュー。
+    // 通常攻撃と同じノードを1回だけ再生する（同じキーでリプレイ）。
+    let shift_held = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    if shift_held {
+        let attack_selection = [
+            (KeyCode::Digit1, PlayerAnimationKind::AttackSlash1),
+            (KeyCode::Digit2, PlayerAnimationKind::AttackSlash3),
+            (KeyCode::Digit3, PlayerAnimationKind::AttackSlash4),
+            (KeyCode::Digit4, PlayerAnimationKind::AttackSlash5),
+            (KeyCode::Digit5, PlayerAnimationKind::AttackHeavy),
+            (KeyCode::Digit6, PlayerAnimationKind::AttackImpact),
+            (KeyCode::Digit7, PlayerAnimationKind::AttackSpin),
+            (KeyCode::Digit8, PlayerAnimationKind::AttackSlide),
+            (KeyCode::Digit9, PlayerAnimationKind::AttackJump),
+        ];
+        for (key, kind) in attack_selection {
+            if keys.just_pressed(key) {
+                test.selected = kind;
+                test.restart_generation = test.restart_generation.wrapping_add(1);
+                info!("[AnimationTest] selected {kind:?} (attack clip); press same key to replay");
+            }
+        }
+        return;
+    }
+
     for (key, kind) in selection {
         if keys.just_pressed(key) {
             test.selected = kind;
             test.restart_generation = test.restart_generation.wrapping_add(1);
             info!("[AnimationTest] selected {kind:?}; press the same number to replay");
         }
+    }
+}
+
+/// InGame を抜けたらテストモードを解除する。
+/// `enabled` は Resource なのでシーン遷移をまたいで残り、
+/// ホームに戻って再開してもプレビュー選択がアニメ選択を
+/// 奪い続けてしまう（実攻撃でクリップが出ない不具合の原因）。
+pub(in crate::gameplay) fn reset_player_animation_test(
+    mut test: ResMut<PlayerAnimationTest>,
+) {
+    if test.enabled {
+        test.enabled = false;
+        test.selected = PlayerAnimationKind::Idle;
+        test.restart_generation = test.restart_generation.wrapping_add(1);
+        info!("[AnimationTest] disabled on leaving gameplay");
     }
 }
 
@@ -187,5 +227,26 @@ pub(in crate::gameplay) fn report_player_animation_test(
     }
     if !found_player {
         warn!("[AnimationTest] no AnimationPlayer exists below the player scene");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_gameplay_disables_animation_test_mode() {
+        let mut app = App::new();
+        app.init_resource::<PlayerAnimationTest>();
+        {
+            let mut test = app.world_mut().resource_mut::<PlayerAnimationTest>();
+            test.enabled = true;
+            test.selected = PlayerAnimationKind::AttackJump;
+        }
+        app.add_systems(Update, reset_player_animation_test);
+        app.update();
+        let test = app.world().resource::<PlayerAnimationTest>();
+        assert!(!test.enabled);
+        assert_eq!(test.selected, PlayerAnimationKind::Idle);
     }
 }

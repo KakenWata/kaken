@@ -14,6 +14,11 @@ pub const GUARD_LEVEL3_REDUCTION: f32 = 1.0;
 /// ガード中の移動速度倍率。盾を構えている間はゆっくりしか動けない。
 pub const GUARD_MOVE_SPEED_MULTIPLIER: f32 = 0.55;
 
+/// 攻撃中の移動速度倍率。スイングアニメーションに専念するため
+/// ほぼ停止する（踏み込みは root_motion のリュージが担当）。
+/// 0.0 で完全に静止、微小なドリフトを許すなら 0.1〜0.3 程度。
+pub const ATTACK_MOVE_SPEED_MULTIPLIER: f32 = 0.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
     Idle,

@@ -33,12 +33,9 @@ use crate::gameplay::sound::{SoundAssets, SoundSettings, play_combat_sword_hit};
 use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState};
 
 use super::ray_debug;
-use super::player::attack::{
-    SWORD_ATTACK_RETURN_START, SwordAttack, sword_attack_offset,
-};
+use super::player::attack::{HomingSword, SwordAttack, sword_attack_zone};
 use super::player::skill::IceConeAttack;
 use super::player::weapon::HeldSword;
-use super::player::attack::HomingSword;
 use crate::gameplay::LocalPlayer;
 
 // ============================================================================
@@ -393,7 +390,7 @@ impl VisualNode {
 /// 巻き込んで壊さないため。氷の範囲攻撃はAoEなので無制限。
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn collect_attack_zones(
-    sword_attacks: &Query<(&SwordAttack, &HeldSword), Without<HomingSword>>,
+    sword_attacks: &Query<(&SwordAttack, &HeldSword, &GlobalTransform), Without<HomingSword>>,
     homing_swords: &Query<(Entity, &HomingSword)>,
     homing_positions: &Query<&GlobalTransform, With<HomingSword>>,
     ice_cones: &Query<(&IceConeAttack, &GlobalTransform)>,
@@ -401,17 +398,17 @@ pub(crate) fn collect_attack_zones(
 ) -> Vec<(Vec3, f32, usize)> {
     let mut hits: Vec<(Vec3, f32, usize)> = Vec::with_capacity(8);
 
-    // 近接攻撃：斬りつけ中のゾーン中心を攻撃側と同じ式で再計算する。
-    for (attack, held) in sword_attacks.iter() {
-        let progress = attack.timer.fraction();
-        if progress > SWORD_ATTACK_RETURN_START {
-            continue; // 振り戻し中はヒットしない（attack.rs と同じ条件）
-        }
+    // 近接攻撃：ヒットウィンドウ中のゾーン中心を攻撃側と同じ式で再計算する
+    // （アニメーション攻撃は剣の実位置、従来はプレイヤー前方オフセット）。
+    for (attack, held, sword_global) in sword_attacks.iter() {
         let Ok(player_transform) = player_transforms.get(held.player) else {
             continue;
         };
-        let local_offset = sword_attack_offset(progress);
-        let center = player_transform.translation + player_transform.rotation * local_offset;
+        let Some((center, _)) =
+            sword_attack_zone(attack, sword_global.translation(), player_transform)
+        else {
+            continue;
+        };
         hits.push((center, BARREL_MELEE_CONTACT_RADIUS, 1));
     }
 
@@ -442,7 +439,7 @@ pub fn detect_breakable_hits(
         (Entity, &GlobalTransform, &mut BreakableBarrel, &mut BarrelPieces),
         Without<BreakableLifetime>,
     >,
-    sword_attacks: Query<(&SwordAttack, &HeldSword), Without<HomingSword>>,
+    sword_attacks: Query<(&SwordAttack, &HeldSword, &GlobalTransform), Without<HomingSword>>,
     homing_swords: Query<(Entity, &HomingSword)>,
     homing_positions: Query<&GlobalTransform, With<HomingSword>>,
     ice_cones: Query<(&IceConeAttack, &GlobalTransform)>,

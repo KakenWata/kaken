@@ -15,12 +15,15 @@ use bevy::prelude::*;
 use std::collections::HashMap;
 
 use crate::gameplay::combat::CombatState;
+use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
 use crate::gameplay::{PauseMenuState, Player};
-use super::attack::SWORD_ATTACK_DURATION;
+use super::attack::{AttackClip, SWORD_ATTACK_DURATION, SwordAttack};
+use super::weapon::HeldSword;
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::gameplay::Character;
 
 /// 攻撃1回あたりの踏み込み距離（メートル）。
+/// GREAT_SWORD_ATTACK_ANIMS 有効時は `AttackClip::lunge_distance` を使う。
 const ATTACK_LUNGE_DISTANCE: f32 = 0.45;
 /// 詠唱中の前進速度（m/s）。
 const CAST_DRIFT_SPEED: f32 = 0.7;
@@ -43,12 +46,28 @@ pub fn apply_root_motion(
     pause_menu: Res<PauseMenuState>,
     fx_assets: Res<FxAssets>,
     mut players: Query<(Entity, &Transform, &Character, &mut LinearVelocity), With<Player>>,
+    melee_attacks: Query<(&SwordAttack, &HeldSword)>,
     mut attack_elapsed: Local<HashMap<Entity, f32>>,
 ) {
     if pause_menu.open {
         return;
     }
     let dt = time.delta_secs();
+
+    // アニメーション攻撃のコンボ段階 → (クリップ尺, 踏み込み距離)。
+    // 踏み込みを攻撃アニメーションの尺に合わせて終了させる。
+    let attack_params: HashMap<Entity, (f32, f32)> = melee_attacks
+        .iter()
+        .map(|(attack, held)| {
+            (
+                held.player,
+                (
+                    attack.clip.duration(),
+                    attack.clip.lunge_distance(),
+                ),
+            )
+        })
+        .collect();
 
     for (entity, transform, character, mut velocity) in players.iter_mut() {
         let forward = (transform.rotation * Vec3::NEG_Z)
@@ -60,6 +79,14 @@ pub fn apply_root_motion(
 
         let lunge_speed = match character.combat_state {
             CombatState::Attacking => {
+                let (duration, distance) = if GREAT_SWORD_ATTACK_ANIMS {
+                    attack_params
+                        .get(&entity)
+                        .copied()
+                        .unwrap_or((AttackClip::Slash1.duration(), AttackClip::Slash1.lunge_distance()))
+                } else {
+                    (SWORD_ATTACK_DURATION, ATTACK_LUNGE_DISTANCE)
+                };
                 let elapsed = attack_elapsed.entry(entity).or_insert(0.0);
                 if *elapsed == 0.0 {
                     // 攻撃開始の踏み込みで足元に砂埃。
@@ -71,11 +98,7 @@ pub fn apply_root_motion(
                     );
                 }
                 *elapsed += dt;
-                pulse_speed(
-                    ATTACK_LUNGE_DISTANCE,
-                    SWORD_ATTACK_DURATION,
-                    *elapsed / SWORD_ATTACK_DURATION,
-                )
+                pulse_speed(distance, duration, *elapsed / duration)
             }
             CombatState::CastingSkillA | CombatState::CastingSkillB
                 if CAST_DRIFT_ENABLED =>

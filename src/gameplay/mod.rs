@@ -65,6 +65,15 @@ pub struct PlayerAnimations {
     pub roll_node: AnimationNodeIndex,
     pub guard_node: AnimationNodeIndex,
     pub cast_node: AnimationNodeIndex,
+    pub attack_slash1_node: AnimationNodeIndex,
+    pub attack_slash3_node: AnimationNodeIndex,
+    pub attack_slash4_node: AnimationNodeIndex,
+    pub attack_slash5_node: AnimationNodeIndex,
+    pub attack_heavy_node: AnimationNodeIndex,
+    pub attack_impact_node: AnimationNodeIndex,
+    pub attack_spin_node: AnimationNodeIndex,
+    pub attack_slide_node: AnimationNodeIndex,
+    pub attack_jump_node: AnimationNodeIndex,
 }
 
 /// Dev タブの Collider Debug 設定を PhysicsGizmos の有効/無効に反映する。
@@ -206,6 +215,10 @@ impl Plugin for GameplayPlugin {
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(OnEnter(AppState::InGame), quest::reset_quest)
             .add_systems(
+                OnExit(AppState::InGame),
+                player::animation_test::reset_player_animation_test,
+            )
+            .add_systems(
                 Update,
                 ground_probe::probe_player_ground
                     .run_if(in_state(AppState::InGame))
@@ -325,7 +338,9 @@ impl Plugin for GameplayPlugin {
                     // ドラゴン出現シーケンス（空からの滑空・着地）。
                     scene::update_dragon_spawn_intro.run_if(in_state(AppState::InGame)),
                     dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
-                    dragon::update_dragon_facing.run_if(in_state(AppState::InGame)),
+                    dragon::update_dragon_facing
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::plan_dragon_steering),
                     dragon::update_dragon_idle_roars.run_if(in_state(AppState::InGame)),
                     dragon::ensure_dragon_procedural_rig
                         .run_if(in_state(AppState::InGame))

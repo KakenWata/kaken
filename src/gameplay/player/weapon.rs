@@ -9,7 +9,7 @@ const RIGHT_HAND_BONE_NAME: &str = "Hand_R";
 // 剣の柄はGLBのZ -0.66〜+1.71（刃は負のZへ伸びる）の範囲にあり、
 // 幾何中心は約0.5。モデルの中点ではなく、この柄の中心を手のひらの中心に合わせる。
 const SWORD_GRIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.55);
-const SWORD_MODEL_SCALE: f32 = 0.15;
+const SWORD_MODEL_SCALE: f32 = 0.35;
 
 // ハンドボーン（Hand_R）のローカル軸はキャラクターの前後と一致しないため、
 // モデル空間で回転させて刃がキャラクターの前下方を向くように補正する。
@@ -18,10 +18,9 @@ const SWORD_MODEL_SCALE: f32 = 0.15;
 // 数値的に求めたもの（tmp_anim/grid_sword.py, refine_sword.py で検証）。
 // この回転がないと刃がキャラクターの後方（+Z）を向き、
 // 尻に刺さっているように見える。
-fn sword_model_rotation() -> Quat {
+pub(crate) fn sword_model_rotation() -> Quat {
     Quat::from_xyzw(0.156, 0.820, -0.501, 0.229)
 }
-pub(super) const SWORD_SWING_ANGLE: f32 = 1.15;
 
 #[derive(Component)]
 pub struct HeldSword {
@@ -147,7 +146,10 @@ pub fn attach_sword_to_right_hand(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gameplay::player::attack::SWORD_BLADE_SWING_ANGLE;
     use std::collections::HashMap;
+
+    const SWORD_BLADE_TIP_MODEL_POSITION: Vec3 = Vec3::new(0.0, 0.0, -0.66);
 
     #[test]
     fn finds_only_the_exact_right_hand_bone_in_nested_armature() {
@@ -199,9 +201,20 @@ mod tests {
     fn calibrated_grip_point_lands_at_the_hand_pivot() {
         let transform = sword_model_transform();
         let grip_position = transform.transform_point(SWORD_GRIP_MODEL_POSITION);
+        let blade_tip = transform.transform_point(SWORD_BLADE_TIP_MODEL_POSITION);
 
         assert!(grip_position.length() < 1e-5, "grip at {grip_position:?}");
         assert!((transform.scale.x - SWORD_MODEL_SCALE).abs() < f32::EPSILON);
+        assert!(
+            blade_tip.length() > 0.4,
+            "blade tip should be more than 0.4m from the hand pivot: {blade_tip:?}"
+        );
+        let start = Quat::from_rotation_z(-SWORD_BLADE_SWING_ANGLE) * blade_tip;
+        let end = Quat::from_rotation_z(SWORD_BLADE_SWING_ANGLE) * blade_tip;
+        assert!(
+            start.distance(end) > 0.5,
+            "blade tip should travel visibly while staying at the hand pivot"
+        );
     }
 
     #[test]

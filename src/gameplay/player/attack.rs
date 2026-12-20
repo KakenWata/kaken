@@ -7,6 +7,10 @@ use crate::gameplay::character::damage::{
     AttackHits, Team, ZoneFacing, apply_zone_damage,
 };
 use crate::gameplay::combat::{CombatState, GuardLevel};
+use crate::gameplay::constants::{
+    ATTACK_ANIM_VARIETY, GREAT_SWORD_ATTACK_ANIMS, SWORD_ATTACK_BLADE_ALIGN,
+};
+use rand::Rng;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
 use crate::menu::settings::GameSettings;
@@ -18,7 +22,8 @@ use bevy::prelude::*;
 
 pub const HOMING_SWORD_DAMAGE: i32 = 25;
 pub const SWORD_ATTACK_DAMAGE: i32 = 15;
-pub const COMBO_WINDOW: f32 = 0.9;
+/// スイングを4倍に遅くした分、コンボ入力の猶予も伸ばす。
+pub const COMBO_WINDOW: f32 = 3.6;
 
 /// コンボ段階(1〜3)に対応する攻撃ダメージ。
 /// HUDのコンボ表示でも同じ値を使うため共有化している。
@@ -31,9 +36,166 @@ pub(crate) fn combo_attack_damage(combo_step: u8) -> i32 {
 }
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
 /// 近接攻撃1振りの全体尺（秒）。
-/// 振り→戻りをゆっくり読めるよう 0.45s に設定
-/// （0.3s では戻りが一瞬で「振った」感が出なかった）。
-pub const SWORD_ATTACK_DURATION: f32 = 0.45;
+/// 従来の0.45秒から4倍にし、剣を振る速度を1/4にする。
+/// GREAT_SWORD_ATTACK_ANIMS 有効時は使わず、クリップ実尺
+/// （`attack_clip_duration`）に合わせる。
+pub const SWORD_ATTACK_DURATION: f32 = 1.8;
+
+/// 近接攻撃で再生するスラッシュクリップ（GreatSwordPack 由来）。
+/// 状況（空中/移動速度）とコンボ段階に応じて `select_attack_clip` が選ぶ。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AttackClip {
+    /// 水平斬撃（1段目の基本）。
+    Slash1,
+    /// 別方向の斬撃。
+    Slash3,
+    /// 溜めからの斬撃。
+    Slash4,
+    /// 回転斬り（2段目の基本）。
+    Slash5,
+    /// 溜め叩きつけ（3段目の基本）。
+    Heavy,
+    /// 短い打突。
+    Impact,
+    /// 回転突進（ダッシュ攻撃・3段目の変化球）。
+    Spin,
+    /// 滑り込み斬り（ダッシュ攻撃）。
+    Slide,
+    /// 跳躍叩きつけ（空中攻撃）。
+    Jump,
+}
+
+impl AttackClip {
+    /// コンボ段階だけで決まる基本クリップ（バリエーション無しの既定）。
+    pub fn for_step(step: u8) -> Self {
+        match step {
+            1 => Self::Slash1,
+            2 => Self::Slash5,
+            _ => Self::Heavy,
+        }
+    }
+
+    /// クリップの実尺（秒）。`tmp_anim/dump_glb.py` の実測値。
+    pub fn duration(self) -> f32 {
+        match self {
+            Self::Slash1 => 1.30,
+            Self::Slash3 => 1.87,
+            Self::Slash4 => 1.83,
+            Self::Slash5 => 1.47,
+            Self::Heavy => 1.23,
+            Self::Impact => 0.90,
+            Self::Spin => 1.90,
+            Self::Slide => 2.17,
+            Self::Jump => 2.20,
+        }
+    }
+
+    /// ヒット判定を有効にするアニメーション進行度 (start, end)。
+    /// `tmp_anim/analyze_swing.py` で Hand_R の速度プロファイルを実測し、
+    /// 剣が実際に振られる区間だけを残している（溜め・戻りは除外）。
+    pub fn hit_window(self) -> (f32, f32) {
+        match self {
+            // slash1: 溜め(~0.36)の後 0.40-0.56 が斬撃ピーク
+            Self::Slash1 => (0.34, 0.66),
+            Self::Slash3 => (0.15, 0.65),
+            Self::Slash4 => (0.15, 0.75),
+            // slash5: 回転斬りで刃が長く触れる（0.18-0.32 と 0.76-0.93 の二山）
+            Self::Slash5 => (0.14, 0.95),
+            // heavy: 溜め(~0.30)の後 0.34-0.46 が叩きつけ
+            Self::Heavy => (0.28, 0.58),
+            Self::Impact => (0.30, 0.62),
+            Self::Spin => (0.15, 0.70),
+            Self::Slide => (0.20, 0.85),
+            Self::Jump => (0.35, 0.90),
+        }
+    }
+
+    /// 踏み込み距離（メートル）。root_motion.rs が使う。
+    /// アーマチュアのルートモーションで既に大きく前進するクリップ
+    /// （spin/slide/jump/slash4）は見た目側が動くので小さくする。
+    pub fn lunge_distance(self) -> f32 {
+        match self {
+            Self::Slash1 => ATTACK_LUNGE_DISTANCE_STEP1,
+            Self::Slash3 => 0.60,
+            Self::Slash4 => 0.30,
+            Self::Slash5 => ATTACK_LUNGE_DISTANCE_STEP2,
+            Self::Heavy => ATTACK_LUNGE_DISTANCE_STEP3,
+            Self::Impact => 0.30,
+            Self::Spin => 0.40,
+            Self::Slide => 0.30,
+            Self::Jump => 0.0,
+        }
+    }
+
+    /// ヒット判定の半径（剣のグリップ＝Hand_R 位置中心）。
+    /// 回転・滑り込み系は刃が大きく回るので広めに取る。
+    pub fn hit_radius(self) -> f32 {
+        match self {
+            Self::Spin => 2.6,
+            Self::Slide => 2.4,
+            Self::Jump => 2.2,
+            _ => SWORD_BLADE_HIT_RADIUS,
+        }
+    }
+
+    /// 正面コーンの半角（ラジアン）。回転突進は周囲を薙ぐので全方向。
+    pub fn hit_angle(self) -> f32 {
+        match self {
+            Self::Spin => std::f32::consts::PI,
+            Self::Slide => 1.4,
+            _ => SWORD_ATTACK_FACING_ANGLE,
+        }
+    }
+}
+
+/// 攻撃アニメーションの状況別選択で使う移動速度の閾値（m/s）。
+/// MOVE_SPEED=8.0 / DASH_SPEED=12.0 基準：
+/// 1.5未満=静止、1.5〜10=移動中、10超=ダッシュ級。
+const ATTACK_STILL_SPEED: f32 = 1.5;
+const ATTACK_RUSH_SPEED: f32 = 10.0;
+
+/// 状況に応じて攻撃クリップを選ぶ。
+///
+/// - `ATTACK_ANIM_VARIETY` 無効時：コンボ段階固定（`AttackClip::for_step`）
+/// - 空中：必ず跳躍叩きつけ
+/// - ダッシュ級の高速移動中：回転突進/滑り込み斬り
+/// - 移動中：移動向け斬撃プールからランダム
+/// - 静止：コンボ段階ごとのプールからランダム（毎振り変化）
+pub(crate) fn select_attack_clip(
+    step: u8,
+    grounded: bool,
+    horizontal_speed: f32,
+) -> AttackClip {
+    if !ATTACK_ANIM_VARIETY {
+        return AttackClip::for_step(step);
+    }
+    if !grounded {
+        return AttackClip::Jump;
+    }
+    let mut rng = rand::thread_rng();
+    if horizontal_speed > ATTACK_RUSH_SPEED {
+        return [AttackClip::Spin, AttackClip::Slide][rng.gen_range(0..2)];
+    }
+    if horizontal_speed > ATTACK_STILL_SPEED {
+        return [AttackClip::Slash3, AttackClip::Slash4, AttackClip::Slash5]
+            [rng.gen_range(0..3)];
+    }
+    match step {
+        1 => [AttackClip::Slash1, AttackClip::Impact][rng.gen_range(0..2)],
+        2 => [AttackClip::Slash5, AttackClip::Slash3][rng.gen_range(0..2)],
+        // 3段目は heavy 主体＋時々回転突進の変化球。
+        _ => [AttackClip::Heavy, AttackClip::Heavy, AttackClip::Spin][rng.gen_range(0..3)],
+    }
+}
+
+const ATTACK_LUNGE_DISTANCE_STEP1: f32 = 0.45;
+const ATTACK_LUNGE_DISTANCE_STEP2: f32 = 0.55;
+const ATTACK_LUNGE_DISTANCE_STEP3: f32 = 0.75;
+
+/// アニメーション攻撃時の敵ヒット半径（剣のグリップ＝Hand_R 位置中心）。
+/// 従来の手前ゾーン（半径2.5・中心はプレイヤー前方1.9m）より実測の
+/// リーチに寄せつつ、当たり判定の取りこぼしを防ぐためやや広めに取る。
+const SWORD_BLADE_HIT_RADIUS: f32 = 2.0;
 
 /// 近接攻撃ゾーンのヒット半径（剣の位置を中心とする）。
 pub const SWORD_ATTACK_RADIUS: f32 = 2.5;
@@ -48,6 +210,8 @@ const SWORD_ATTACK_SIDE_OFFSET: f32 = 1.25;
 /// 0.8 だと戻りが全体の2割（0.06s）しかなく一瞬で戻って見えたため、
 /// 0.6 にして戻りフェーズを全体の4割（約0.18s）確保する。
 pub(crate) const SWORD_ATTACK_RETURN_START: f32 = 0.6;
+const SWORD_SWING_PEAK: f32 = 0.48;
+pub(super) const SWORD_BLADE_SWING_ANGLE: f32 = 0.75;
 
 /// 滑らかな加減速カーブ（smoothstep）。
 /// 振り始め・戻り終わりで速度0になるよう両端を緩やかにする。
@@ -106,12 +270,49 @@ pub struct SwordAttack {
     pub timer: Timer,
     pub damage: i32,
 
+    /// 実際に再生するスラッシュクリップ。状況別選択の結果で、
+    /// アニメーション・ヒットウィンドウ・踏み込みはこちらを見る。
+    pub clip: AttackClip,
+
+    /// 前フレームの剣（グリップ）ワールド位置。刃をスイング方向へ
+    /// 合わせる速度推定に使う。攻撃開始時は None。
+    pub sword_prev_pos: Option<Vec3>,
+
     /// この攻撃がすでにヒットした敵（対象ごとに1回のみ）。
     pub hit: AttackHits,
 
     /// この振りでコンボを進め済みか（1振りにつき1回だけ）。
     /// 空振りではコンボが増えないよう、実際にダメージが入った時だけ立てる。
     pub combo_registered: bool,
+}
+
+/// 近接攻撃のヒットゾーン `(中心, 半径)` を返す。無効区間は None。
+///
+/// - GREAT_SWORD_ATTACK_ANIMS 有効時：剣エンティティ（Hand_R の子）の
+///   ワールド位置＝実際の刃の位置を中心にし、アニメの速度プロファイル
+///   実測に基づくヒットウィンドウ（`AttackClip::hit_window`）の間だけ有効。
+/// - 無効時（従来）：`sword_attack_offset` の手前ゾーンを
+///   スイング中（RETURN_START まで）だけ有効にする。
+pub(crate) fn sword_attack_zone(
+    attack: &SwordAttack,
+    sword_world_position: Vec3,
+    player_transform: &Transform,
+) -> Option<(Vec3, f32)> {
+    let progress = attack.timer.fraction();
+    if GREAT_SWORD_ATTACK_ANIMS {
+        let (start, end) = attack.clip.hit_window();
+        if !(start..=end).contains(&progress) {
+            return None;
+        }
+        return Some((sword_world_position, attack.clip.hit_radius()));
+    }
+    if progress > SWORD_ATTACK_RETURN_START {
+        return None;
+    }
+    Some((
+        player_transform.translation + player_transform.rotation * sword_attack_offset(progress),
+        SWORD_ATTACK_RADIUS,
+    ))
 }
 
 pub(crate) fn sword_attack_offset(progress: f32) -> Vec3 {
@@ -413,7 +614,15 @@ pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
-    mut query: Query<(Entity, &mut Character), With<crate::gameplay::Player>>,
+    mut query: Query<
+        (
+            Entity,
+            &mut Character,
+            &avian3d::prelude::LinearVelocity,
+            &crate::gameplay::ik::IkState,
+        ),
+        With<crate::gameplay::Player>,
+    >,
     mut commands: Commands,
     held_swords: Query<(Entity, &super::weapon::HeldSword)>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
@@ -425,7 +634,7 @@ pub fn handle_normal_attack(
         return;
     }
 
-    for (player, mut character) in &mut query {
+    for (player, mut character, velocity, ik_state) in &mut query {
         // アイドル状態かつクールダウン完了時のみ攻撃を許可
         if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
             continue;
@@ -447,9 +656,26 @@ pub fn handle_normal_attack(
             // 剣を振る音を再生
             play_sword_swing(&sound_assets, &sound_settings, &audio);
 
+            // アニメーション攻撃はクリップ実尺に合わせ、
+            // ヒットウィンドウとアニメの速度プロファイルを同期させる。
+            // クリップは空中/移動速度/コンボ段階で状況別に選ぶ。
+            let horizontal_speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
+            let clip = if GREAT_SWORD_ATTACK_ANIMS {
+                select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
+            } else {
+                AttackClip::for_step(next_step)
+            };
+            let duration = if GREAT_SWORD_ATTACK_ANIMS {
+                clip.duration()
+            } else {
+                SWORD_ATTACK_DURATION
+            };
+
             commands.entity(sword).insert(SwordAttack {
-                timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
+                timer: Timer::from_seconds(duration, TimerMode::Once),
                 damage: combo_attack_damage(next_step),
+                clip,
+                sword_prev_pos: None,
                 hit: AttackHits {
                     targets: Vec::new(),
                 },
@@ -461,10 +687,9 @@ pub fn handle_normal_attack(
 
 /// 剣を前方へ振って敵に当て、振り終わりに手元へ戻す。
 ///
-/// 剣の見た目は「手のボーンの子」でありながら、攻撃中はワールド空間の
-/// 斬撃アーク（ダメージゾーンと同じ軌道）へ変換してローカル姿勢を書き込む。
-/// これによりアニメーションクリップ無しでも「持ったまま大きく振り抜く」
-/// 動きになる。終了時はローカル姿勢を恒等へ戻して手の位置に復帰する。
+/// 剣のピボットは手ボーンの子に保ち、柄を支点に刃を振る。
+/// 肩から手首までの関節運動も重ね、剣の位置を手からずらさない。
+/// ダメージ判定と斬撃エフェクトだけを `sword_attack_offset` の軌道に置く。
 pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
@@ -474,9 +699,9 @@ pub fn update_sword_attacks(
         (
             Entity,
             &mut Transform,
+            &GlobalTransform,
             &mut SwordAttack,
             &super::weapon::HeldSword,
-            &ChildOf,
         ),
         Without<HomingSword>,
     >,
@@ -488,7 +713,6 @@ pub fn update_sword_attacks(
             Without<super::weapon::HeldSword>,
         ),
     >,
-    hand_globals: Query<&GlobalTransform>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     mut run_stats: Option<ResMut<RunStats>>,
 ) {
@@ -499,89 +723,51 @@ pub fn update_sword_attacks(
         return;
     }
 
-    for (entity, mut transform, mut attack, held_sword, child_of) in attack_query.iter_mut() {
+    for (entity, mut sword_transform, sword_global, mut attack, held_sword) in
+        attack_query.iter_mut()
+    {
         attack.timer.tick(time.delta());
 
         let progress = attack.timer.fraction();
-        let is_swinging = progress <= SWORD_ATTACK_RETURN_START;
-
-        let mut zone_center = transform.translation;
-        let mut world_rotation = Quat::IDENTITY;
-        let mut has_pose = false;
-
-        if let Ok(player_transform) = player_query.get(held_sword.player) {
-            let local_offset = sword_attack_offset(progress);
-            let mut center =
-                player_transform.translation + player_transform.rotation * local_offset;
-
-            let swing_progress = ease_in_out((progress / SWORD_ATTACK_RETURN_START).clamp(0.0, 1.0));
-            // 戻りフェーズの角度は実際の手の姿勢へブレンドするため、
-            // ここではスイング終端角を保持する（直後の return ブロックで上書き）。
-            // スイング側の終端値も SWORD_SWING_ANGLE に一致するので連続する。
-            let swing_angle = if is_swinging {
-                (swing_progress - 0.5) * super::weapon::SWORD_SWING_ANGLE * 2.0
-            } else {
-                super::weapon::SWORD_SWING_ANGLE
-            };
-            world_rotation = player_transform.rotation * Quat::from_rotation_y(swing_angle);
-
-            // 復帰フェーズは固定の手位置ではなく実際の手のワールド位置へ
-            // ブレンドし、終了時のスナップを目立たなくする。
-            if progress > SWORD_ATTACK_RETURN_START {
-                if let Ok(hand_global) = hand_globals.get(child_of.parent()) {
-                    let return_progress = ease_in_out(
-                        ((progress - SWORD_ATTACK_RETURN_START)
-                            / (1.0 - SWORD_ATTACK_RETURN_START))
-                            .clamp(0.0, 1.0),
-                    );
-                    center = center.lerp(hand_global.translation(), return_progress);
-                    // 角度もスイング終端姿勢から手ボーンの実姿勢へ
-                    // 徐々にブレンドし、終了時のidentityリセットで
-                    // 姿勢が飛ばないようにする。
-                    let swing_end_rotation = player_transform.rotation
-                        * Quat::from_rotation_y(super::weapon::SWORD_SWING_ANGLE);
-                    world_rotation = swing_end_rotation.slerp(hand_global.rotation(), return_progress);
-                }
-            }
-
-            zone_center = center;
-            has_pose = true;
-        }
-
-        // ワールド空間の目標姿勢を手ボーンのローカルへ変換して書き込む。
-        // ボーンの向きに依存しないので、どんなリグでも同じ斬撃が見える。
-        if has_pose {
-            if let Ok(hand_global) = hand_globals.get(child_of.parent()) {
-                let desired = Mat4::from_scale_rotation_translation(
-                    Vec3::ONE,
-                    world_rotation,
-                    zone_center,
+        if GREAT_SWORD_ATTACK_ANIMS {
+            // 剣の見た目は Hand_R のアニメーションが動かす。
+            // それに加えて、刃先を手のスイング方向へ合わせる
+            // プロシージャルな向き補正だけを掛ける（トグル可能）。
+            if SWORD_ATTACK_BLADE_ALIGN {
+                align_sword_to_swing(
+                    &mut sword_transform,
+                    sword_global,
+                    &mut attack,
+                    time.delta_secs(),
                 );
-                let local = hand_global.to_matrix().inverse() * desired;
-                let (scale, rotation, translation) = local.to_scale_rotation_translation();
-                transform.translation = translation;
-                transform.rotation = rotation;
-                transform.scale = scale;
             }
+        } else {
+            sword_transform.rotation =
+                Quat::from_rotation_z(SWORD_BLADE_SWING_ANGLE * sword_sweep(progress));
         }
 
-        // 斬りつけ中に剣の周囲へいる敵全員に、それぞれ一度だけダメージを与える。
-        // 正面コーン外の敵は対象外（向きを変えれば当てられる）。
-        if is_swinging {
+        // ヒットゾーン：アニメーション攻撃は剣の実位置＋実測ウィンドウ、
+        // 従来はプレイヤー前方のオフセットゾーン（sword_attack_zone 参照）。
+        let zone = player_query.get(held_sword.player).ok().and_then(|player_transform| {
+            sword_attack_zone(&attack, sword_global.translation(), player_transform)
+                .map(|(center, radius)| (center, radius, *player_transform))
+        });
+
+        if let Some((zone_center, zone_radius, player_transform)) = zone {
+            // 斬撃中に剣の届く範囲にいる敵全員に、それぞれ一度だけダメージを与える。
+            // 正面コーン外の敵は対象外（向きを変えれば当てられる）。
             // 難易度によるダメージ補正（適用時に一括で行う）。
             let damage = difficulty.player_damage(attack.damage);
-            let facing = player_query.get(held_sword.player).ok().map(|player_transform| {
-                ZoneFacing {
-                    origin: player_transform.translation,
-                    forward: player_transform.rotation * Vec3::NEG_Z,
-                    max_angle: SWORD_ATTACK_FACING_ANGLE,
-                }
+            let facing = Some(ZoneFacing {
+                origin: player_transform.translation,
+                forward: player_transform.rotation * Vec3::NEG_Z,
+                max_angle: attack.clip.hit_angle(),
             });
             let hits_before = attack.hit.targets.len();
             apply_zone_damage(
                 &mut attack.hit,
                 zone_center,
-                SWORD_ATTACK_RADIUS,
+                zone_radius,
                 damage,
                 Team::Player,
                 facing,
@@ -605,12 +791,10 @@ pub fn update_sword_attacks(
         }
 
         if attack.timer.is_finished() {
+            // スイング用の追加回転（プロシージャル／刃方向合わせ）を
+            // 手元のキャリブレーション姿勢へ戻す。
+            sword_transform.rotation = Quat::IDENTITY;
             commands.entity(entity).remove::<SwordAttack>();
-            // ローカル姿勢を恒等へ戻し、剣を手の位置へ復帰させる。
-            transform.translation = Vec3::ZERO;
-            transform.rotation = Quat::IDENTITY;
-            transform.scale = Vec3::ONE;
-
             // 戦闘状態をIdleにリセットする。
             if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
                 if character.combat_state == CombatState::Attacking {
@@ -622,24 +806,79 @@ pub fn update_sword_attacks(
 }
 
 // ============================================================================
+// 剣をスイング方向へ合わせる
+// ============================================================================
+//
+// アニメーション攻撃では Hand_R の動きが剣を運ぶが、柄に対する刃の向きは
+// ロコモーション用キャリビレーションのままなので、溜め斬撃や回転斬りで
+// 刃が振り方向を向かず不自然に見える。手（＝剣グリップ）の速度方向を
+// スイングの接線とみなし、速度に比例して刃先をその方向へ回す。
+
+/// この速度（m/s）未満では向きを更新しない（溜め・戻りで刃が暴れないように）。
+const SWORD_ALIGN_MIN_SPEED: f32 = 0.6;
+/// この速度で刃の向き合わせが最大になる（m/s）。
+const SWORD_ALIGN_MAX_SPEED: f32 = 3.0;
+
+/// アニメーション攻撃中、剣ピボットのローカル回転を更新して
+/// 刃先をスイング方向へ合わせる。`sword_prev_pos` に前フレームの
+/// ワールド位置を記録して速度を推定する。
+fn align_sword_to_swing(
+    sword_transform: &mut Transform,
+    sword_global: &GlobalTransform,
+    attack: &mut SwordAttack,
+    dt: f32,
+) {
+    let position = sword_global.translation();
+    let Some(previous) = attack.sword_prev_pos.replace(position) else {
+        return;
+    };
+    let velocity = (position - previous) / dt.max(f32::EPSILON);
+    let speed = velocity.length();
+    if speed < SWORD_ALIGN_MIN_SPEED {
+        return;
+    }
+
+    // ピボット空間での刃方向（weapon.rs のキャリブレーション済み姿勢）。
+    let blade_local = super::weapon::sword_model_rotation() * Vec3::NEG_Z;
+    let world_rotation = sword_global.rotation();
+    let current_blade = world_rotation * blade_local;
+
+    // 速度が速いほど刃をスイング方向へ強く合わせる。
+    let align = (speed / SWORD_ALIGN_MAX_SPEED).clamp(0.0, 1.0);
+    let desired = current_blade
+        .slerp(velocity.normalize_or_zero(), align)
+        .normalize_or_zero();
+    if desired.length_squared() < 0.5 {
+        return;
+    }
+
+    // ワールド空間で current_blade → desired へ回す回転を、
+    // ハンドボーンのローカル空間に変換してピボットへ適用する。
+    // 剣は Hand_R の直下なので hand_world_rot = world_rot * local_rot⁻¹。
+    let delta = Quat::from_rotation_arc(current_blade, desired);
+    let local = sword_transform.rotation;
+    let hand_world_rot = world_rotation * local.inverse();
+    sword_transform.rotation = hand_world_rot.inverse() * (delta * world_rotation);
+}
+
+// ============================================================================
 // 剣振りに連動する腕振り
 // ============================================================================
 //
-// 剣の見た目は手ボーン（Hand_R）の子をワールド空間へ変換して振っているが、
-// 腕のボーン自体は locomotion アニメーションのままだった。
-// ここでは UpperArm_R / LowerArm_R のローカル回転へ「追加デルタ」を
-// PostUpdate（アニメーション評価の後・Transform伝播の前）で重ね、
-// 肩と肘が剣に合わせて動くようにする。アニメーションの出力を
-// 上書きはしないので、振り終われば係数0で自然に元のポーズへ戻る。
+// 既存アニメーションの後に関節ごとのローカル回転を加え、握りをずらさずに振る。
 
-/// 腕振りに使う右腕ボーン。プレイヤーごとに一度だけ解決して保持する。
+/// 腕振りに使う右腕ボーン。標準アニメーションで回転が更新される関節のみ保持する。
 #[derive(Component)]
 pub struct SwordArmBones {
+    pub shoulder: Entity,
     pub upper_arm: Entity,
     pub lower_arm: Entity,
+    pub hand: Entity,
 }
 
-/// UpperArm_R / LowerArm_R をプレイヤーの子孫から探して登録する。
+/// 右肩から手までのボーンをプレイヤーの子孫から探して登録する。
+/// 未キーの twist ボーンは毎フレーム回転が蓄積しうるため、前腕回旋は LowerArm_R の
+/// 長軸（モデルのローカル Y）に加える。
 /// GLTFの子階層は非同期で揃うため、見つかるまで毎フレーム再試行する
 /// （attach_sword_to_right_hand と同じ方式）。
 pub fn resolve_sword_arm_bones(
@@ -672,24 +911,96 @@ pub fn resolve_sword_arm_bones(
 
     for (player, children) in &players {
         let roots: Vec<Entity> = children.iter().collect();
-        let (Some(upper_arm), Some(lower_arm)) =
-            (find_one("UpperArm_R", &roots), find_one("LowerArm_R", &roots))
-        else {
+        let (Some(shoulder), Some(upper_arm), Some(lower_arm), Some(hand)) = (
+            find_one("Shoulder_R", &roots),
+            find_one("UpperArm_R", &roots),
+            find_one("LowerArm_R", &roots),
+            find_one("Hand_R", &roots),
+        ) else {
             continue;
         };
         commands.entity(player).insert(SwordArmBones {
+            shoulder,
             upper_arm,
             lower_arm,
+            hand,
         });
     }
 }
 
-/// 肩の水平振り（剣のスイング角に比例）。
-const ARM_YAW_SCALE: f32 = 0.7;
-/// 振り抜き中に腕を前へ上げる角度の最大値。
-const ARM_PITCH_ANGLE: f32 = 0.5;
-/// 肘の曲げの最大値。
-const ELBOW_BEND: f32 = 0.5;
+/// 肩帯の補助回旋は小さくし、上腕が主にスイングするようにする。
+const SHOULDER_SWEEP_ANGLE: f32 = 0.20;
+const SHOULDER_LIFT_ANGLE: f32 = 0.12;
+const UPPER_ARM_SWEEP_ANGLE: f32 = 0.85;
+const UPPER_ARM_LIFT_ANGLE: f32 = 0.26;
+const UPPER_ARM_TWIST_ANGLE: f32 = 0.18;
+const ELBOW_WINDUP_FLEX: f32 = 0.50;
+const ELBOW_STRIKE_EXTENSION: f32 = 0.52;
+const ELBOW_FOLLOW_FLEX: f32 = 0.18;
+const FOREARM_PRONATION_ANGLE: f32 = 0.38;
+const WRIST_FLEX_ANGLE: f32 = 0.20;
+const WRIST_DEVIATION_ANGLE: f32 = 0.06;
+/// 振り始めに短い溜めを作る進行度。
+const ARM_WINDUP_END: f32 = 0.16;
+
+#[derive(Clone, Copy)]
+struct SwordArmPose {
+    shoulder: Quat,
+    upper_arm: Quat,
+    elbow: Quat,
+    forearm_rotation: Quat,
+    wrist: Quat,
+}
+
+fn sword_sweep(progress: f32) -> f32 {
+    let progress = progress.clamp(0.0, 1.0);
+    if progress <= ARM_WINDUP_END {
+        -ease_in_out(progress / ARM_WINDUP_END)
+    } else if progress <= SWORD_SWING_PEAK {
+        let swing_progress =
+            ease_in_out((progress - ARM_WINDUP_END) / (SWORD_SWING_PEAK - ARM_WINDUP_END));
+        2.0 * swing_progress - 1.0
+    } else if progress <= SWORD_ATTACK_RETURN_START {
+        1.0
+    } else {
+        let return_progress =
+            ease_in_out((progress - SWORD_ATTACK_RETURN_START) / (1.0 - SWORD_ATTACK_RETURN_START));
+        1.0 - return_progress
+    }
+}
+
+fn sword_arm_pose(progress: f32) -> SwordArmPose {
+    let progress = progress.clamp(0.0, 1.0);
+    let sweep = sword_sweep(progress);
+    let lift = (std::f32::consts::PI * progress)
+        .sin()
+        .max(0.0);
+
+    let strike = ease_in_out(((progress - 0.18) / 0.42).clamp(0.0, 1.0));
+    let follow = ease_in_out(((progress - 0.60) / 0.18).clamp(0.0, 1.0));
+    let recover = ease_in_out(((progress - 0.78) / 0.22).clamp(0.0, 1.0));
+    let recovery = 1.0 - recover;
+    let windup = ease_in_out((progress / 0.18).clamp(0.0, 1.0));
+
+    let elbow_flex = (ELBOW_WINDUP_FLEX * windup - ELBOW_STRIKE_EXTENSION * strike
+        + ELBOW_FOLLOW_FLEX * follow)
+        * recovery;
+    let forearm_rotation =
+        (0.10 * windup + FOREARM_PRONATION_ANGLE * strike + 0.12 * follow) * recovery;
+    let wrist_flex = (0.04 * windup + 0.08 * strike + WRIST_FLEX_ANGLE * follow) * recovery;
+
+    SwordArmPose {
+        shoulder: Quat::from_rotation_z(SHOULDER_SWEEP_ANGLE * sweep)
+            * Quat::from_rotation_x(-SHOULDER_LIFT_ANGLE * lift),
+        upper_arm: Quat::from_rotation_z(UPPER_ARM_SWEEP_ANGLE * sweep)
+            * Quat::from_rotation_x(-UPPER_ARM_LIFT_ANGLE * lift)
+            * Quat::from_rotation_y(UPPER_ARM_TWIST_ANGLE * sweep),
+        elbow: Quat::from_rotation_z(elbow_flex),
+        forearm_rotation: Quat::from_rotation_y(forearm_rotation),
+        wrist: Quat::from_rotation_z(wrist_flex)
+            * Quat::from_rotation_x(WRIST_DEVIATION_ANGLE * sweep * recovery),
+    }
+}
 
 /// 剣の振りに合わせて右腕を追加回転させる。
 /// 呼び出しは PostUpdate の AnimationSystems 以降・
@@ -698,11 +1009,10 @@ pub fn animate_sword_arm_swing(
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     attacks: Query<(&SwordAttack, &super::weapon::HeldSword)>,
     arm_bones: Query<&SwordArmBones>,
-    players: Query<&Transform, With<crate::gameplay::Player>>,
-    globals: Query<&GlobalTransform>,
-    mut bones: Query<(&ChildOf, &mut Transform), Without<crate::gameplay::Player>>,
+    mut bones: Query<&mut Transform, Without<crate::gameplay::Player>>,
 ) {
-    if pause_menu.open {
+    // アニメーション攻撃では腕は実クリップが動かすので補正を掛けない。
+    if pause_menu.open || GREAT_SWORD_ATTACK_ANIMS {
         return;
     }
 
@@ -710,51 +1020,21 @@ pub fn animate_sword_arm_swing(
         let Ok(arm) = arm_bones.get(held.player) else {
             continue;
         };
-        let Ok(player_transform) = players.get(held.player) else {
-            continue;
-        };
 
-        let progress = attack.timer.fraction();
-        // スイング中は振り抜きに合わせて腕を振り、戻りフェーズでは
-        // 係数を0へ減衰させてアニメーションのポーズへ戻す。
-        let swing = if progress <= SWORD_ATTACK_RETURN_START {
-            ease_in_out(progress / SWORD_ATTACK_RETURN_START)
-        } else {
-            1.0 - ease_in_out(
-                (progress - SWORD_ATTACK_RETURN_START) / (1.0 - SWORD_ATTACK_RETURN_START),
-            )
-        };
-        if swing <= 0.001 {
-            continue;
-        }
-
-        // プレイヤー空間での腕振り：水平斬撃に合わせて肩をヨーで振り、
-        // 振り抜きの山で肘を伸ばす。ワールド空間のデルタとして合成し、
-        // 各ボーンの親ワールド姿勢を介してローカル回転へ変換する。
-        let yaw = (swing * 2.0 - 1.0) * super::weapon::SWORD_SWING_ANGLE * ARM_YAW_SCALE;
-        let pitch = (std::f32::consts::PI * swing).sin() * ARM_PITCH_ANGLE;
-        let player_rot = player_transform.rotation;
-        let world_delta = player_rot
-            * Quat::from_rotation_y(yaw)
-            * Quat::from_rotation_x(-pitch)
-            * player_rot.inverse();
-        let elbow_delta = player_rot
-            * Quat::from_rotation_x(ELBOW_BEND * swing)
-            * player_rot.inverse();
-
-        for (bone, extra) in [(arm.upper_arm, None), (arm.lower_arm, Some(elbow_delta))] {
-            let Ok((child_of, mut transform)) = bones.get_mut(bone) else {
+        let pose = sword_arm_pose(attack.timer.fraction());
+        for (bone, delta) in [
+            (Some(arm.shoulder), pose.shoulder),
+            (Some(arm.upper_arm), pose.upper_arm),
+            (Some(arm.lower_arm), pose.elbow * pose.forearm_rotation),
+            (Some(arm.hand), pose.wrist),
+        ] {
+            let Some(bone) = bone else {
                 continue;
             };
-            let Ok(parent_global) = globals.get(child_of.parent()) else {
+            let Ok(mut transform) = bones.get_mut(bone) else {
                 continue;
             };
-            let parent_rot = parent_global.rotation();
-            let mut local_delta = parent_rot.inverse() * world_delta * parent_rot;
-            if let Some(extra) = extra {
-                local_delta = local_delta * (parent_rot.inverse() * extra * parent_rot);
-            }
-            transform.rotation = local_delta * transform.rotation;
+            transform.rotation *= delta;
         }
     }
 }
@@ -777,6 +1057,107 @@ mod sword_attack_tests {
         assert!(middle.z < start.z);
         assert!(middle.z < end.z);
         assert_eq!(hand, Vec3::new(0.45, SWORD_ATTACK_HEIGHT_OFFSET, -0.2));
+    }
+
+    #[test]
+    fn sword_blade_draws_back_then_holds_a_slow_follow_through() {
+        assert!(sword_sweep(ARM_WINDUP_END) < -0.99);
+        assert!(sword_sweep(0.4) > 0.5);
+        assert!(sword_sweep(SWORD_SWING_PEAK) > 0.99);
+        assert!(sword_sweep(SWORD_ATTACK_RETURN_START) > 0.99);
+        assert!(sword_sweep(1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn sword_arm_pose_uses_separate_hinge_and_forearm_axes() {
+        let start = sword_arm_pose(0.0);
+        let middle = sword_arm_pose(0.4);
+        let end = sword_arm_pose(1.0);
+
+        assert!(start.shoulder.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(start.upper_arm.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(start.elbow.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(start.wrist.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(!middle.upper_arm.abs_diff_eq(Quat::IDENTITY, 0.1));
+        assert!(!middle.elbow.abs_diff_eq(Quat::IDENTITY, 0.1));
+        assert!(!middle.forearm_rotation.abs_diff_eq(Quat::IDENTITY, 0.1));
+        assert!(middle.elbow.x.abs() < 1e-5);
+        assert!(middle.elbow.y.abs() < 1e-5);
+        assert!(middle.forearm_rotation.x.abs() < 1e-5);
+        assert!(middle.forearm_rotation.z.abs() < 1e-5);
+        assert!(end.shoulder.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(end.upper_arm.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(end.elbow.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(end.forearm_rotation.abs_diff_eq(Quat::IDENTITY, 1e-5));
+        assert!(end.wrist.abs_diff_eq(Quat::IDENTITY, 1e-5));
+    }
+
+    #[test]
+    fn sword_arm_animation_moves_the_chain_without_offsetting_the_grip() {
+        let mut app = App::new();
+        app.insert_resource(PauseMenuState::default())
+            .add_systems(Update, animate_sword_arm_swing);
+
+        let shoulder = app.world_mut().spawn(Transform::default()).id();
+        let upper_arm = app
+            .world_mut()
+            .spawn((Transform::default(), ChildOf(shoulder)))
+            .id();
+        let lower_arm = app
+            .world_mut()
+            .spawn((Transform::default(), ChildOf(upper_arm)))
+            .id();
+        let hand = app
+            .world_mut()
+            .spawn((Transform::default(), ChildOf(lower_arm)))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn(SwordArmBones {
+                shoulder,
+                upper_arm,
+                lower_arm,
+                hand,
+            })
+            .id();
+
+        let mut timer = Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once);
+        timer.tick(std::time::Duration::from_secs_f32(SWORD_ATTACK_DURATION * 0.4));
+        let sword = app
+            .world_mut()
+            .spawn((
+                SwordAttack {
+                    timer,
+                    damage: 10,
+                    clip: AttackClip::Slash1,
+                    sword_prev_pos: None,
+                    hit: AttackHits {
+                        targets: Vec::new(),
+                    },
+                    combo_registered: false,
+                },
+                super::super::weapon::HeldSword { player },
+                Transform::default(),
+                ChildOf(hand),
+            ))
+            .id();
+
+        app.update();
+
+        // GREAT_SWORD_ATTACK_ANIMS 有効時は腕を実クリップが動かすため、
+        // プロシージャルな腕補正は掛からずボーンは初期姿勢のまま。
+        for bone in [shoulder, upper_arm, lower_arm, hand] {
+            assert!(
+                app.world()
+                    .get::<Transform>(bone)
+                    .unwrap()
+                    .rotation
+                    .abs_diff_eq(Quat::IDENTITY, 0.01)
+            );
+        }
+        let sword_transform = app.world().get::<Transform>(sword).unwrap();
+        assert_eq!(sword_transform.translation, Vec3::ZERO);
+        assert_eq!(sword_transform.rotation, Quat::IDENTITY);
     }
 
     /// 持ったまま振る剣攻撃：斬撃ゾーンはプレイヤー正面の弧にあり、
@@ -805,25 +1186,32 @@ mod sword_attack_tests {
             .spawn(GlobalTransform::from_xyz(0.0, 1.0, -0.4))
             .id();
 
-        // 振り途中（進行度0.4＝スイング中央）の剣エンティティ。
-        app.world_mut().spawn((
-            SwordAttack {
-                timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
-                damage: 10,
-                hit: AttackHits {
-                    targets: Vec::new(),
+        // 振り途中（進行度0.4）の剣エンティティ。
+        // アニメーション攻撃ではゾーン中心は剣のワールド位置なので、
+        // プレイヤー正面に振られた刃先の位置を GlobalTransform で再現する。
+        let sword = app
+            .world_mut()
+            .spawn((
+                SwordAttack {
+                    timer: Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once),
+                    damage: 10,
+                    clip: AttackClip::Slash1,
+                    sword_prev_pos: None,
+                    hit: AttackHits {
+                        targets: Vec::new(),
+                    },
+                    combo_registered: false,
                 },
-                combo_registered: false,
-            },
-            super::super::weapon::HeldSword { player },
-            ChildOf(hand),
-            Transform::default(),
-            GlobalTransform::default(),
-        ));
+                super::super::weapon::HeldSword { player },
+                ChildOf(hand),
+                Transform::default(),
+                GlobalTransform::from_xyz(0.0, 1.0, -1.2),
+            ))
+            .id();
 
         // 敵3体：正面（ヒットするはず）、斜め後ろ（半径内だが正面コーン外）、
         // 真後ろ（半径内だが正面と逆）。
-        // ゾーン中心は進行度0.4でおよそ (0, 1.0, -1.9)、半径 2.5。
+        // ゾーン中心は剣のワールド位置 (0, 1.0, -1.2)、半径 2.0。
         let front = app
             .world_mut()
             .spawn((
@@ -849,7 +1237,9 @@ mod sword_attack_tests {
         // タイマーを進行度0.4（スイング中央）まで進めて1フレーム実行。
         app.world_mut()
             .resource_mut::<Time<()>>()
-            .advance_by(std::time::Duration::from_secs_f32(0.12));
+            .advance_by(std::time::Duration::from_secs_f32(
+                SWORD_ATTACK_DURATION * 0.4,
+            ));
         app.update();
 
         let damage_of = |app: &App, entity: Entity| {
@@ -861,6 +1251,11 @@ mod sword_attack_tests {
         assert_eq!(damage_of(&app, front), 10);
         assert_eq!(damage_of(&app, side), 0);
         assert_eq!(damage_of(&app, behind), 0);
+        let sword_transform = app.world().get::<Transform>(sword).unwrap();
+        assert_eq!(sword_transform.translation, Vec3::ZERO);
+        // アニメーション攻撃では剣へプロシージャル回転を掛けない。
+        assert_eq!(sword_transform.rotation, Quat::IDENTITY);
+        assert_eq!(sword_transform.scale, Vec3::ONE);
     }
 }
 

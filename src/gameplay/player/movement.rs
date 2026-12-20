@@ -1,7 +1,9 @@
 use super::super::*;
 
 use crate::gameplay::character::Character;
-use crate::gameplay::combat::{CombatState, GUARD_MOVE_SPEED_MULTIPLIER};
+use crate::gameplay::combat::{
+    ATTACK_MOVE_SPEED_MULTIPLIER, CombatState, GUARD_MOVE_SPEED_MULTIPLIER,
+};
 use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
     DASH_SPEED, JUMP_SPEED, MOVE_SPEED, MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT,
@@ -320,7 +322,15 @@ pub(in crate::gameplay) fn player_move(
                 );
             }
         }
-        if let Some(target_yaw) = movement_facing_yaw(look.yaw, input) {
+        // 攻撃中は移動入力の方向ではなくカメラの方角を向く。
+        // スイングの向きとヒット判定の正面（player_transform.forward）を
+        // 一致させるため。
+        let facing_yaw = if character.combat_state == CombatState::Attacking {
+            Some(look.yaw)
+        } else {
+            movement_facing_yaw(look.yaw, input)
+        };
+        if let Some(target_yaw) = facing_yaw {
             let target_rotation = Quat::from_rotation_y(target_yaw);
 
             let turn_smoothing = 1.0 - (-delta_secs * 12.0).exp();
@@ -390,6 +400,11 @@ fn apply_network_input_with_delta(
         * speed_scale
         * if combat_state == CombatState::Guarding {
             GUARD_MOVE_SPEED_MULTIPLIER
+        } else {
+            1.0
+        }
+        * if combat_state == CombatState::Attacking {
+            ATTACK_MOVE_SPEED_MULTIPLIER
         } else {
             1.0
         };

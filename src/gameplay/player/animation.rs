@@ -4,6 +4,7 @@ use bevy::animation::{AnimationTargetId, RepeatAnimation};
 use std::collections::HashMap;
 
 use crate::gameplay::combat::CombatState;
+use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
 use crate::gameplay::PauseMenuState;
 use crate::gameplay::scene::PlayerColliderInitialized;
 use crate::gameplay::constants::{
@@ -12,8 +13,10 @@ use crate::gameplay::constants::{
 };
 
 use super::animation_test::PlayerAnimationTest;
+use super::attack::SwordAttack;
 use super::ground_stick::player_ground_ray_origin_with_height;
 use super::super::ground_probe::PlayerGroundProbe;
+use super::weapon::HeldSword;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlayerAnimationKind {
@@ -27,6 +30,31 @@ pub(crate) enum PlayerAnimationKind {
     Roll,
     Guard,
     Cast,
+    AttackSlash1,
+    AttackSlash3,
+    AttackSlash4,
+    AttackSlash5,
+    AttackHeavy,
+    AttackImpact,
+    AttackSpin,
+    AttackSlide,
+    AttackJump,
+}
+
+/// 攻撃クリップに対応するアニメーションクリップ種別。
+pub(crate) fn attack_clip_kind(clip: super::attack::AttackClip) -> PlayerAnimationKind {
+    use super::attack::AttackClip::*;
+    match clip {
+        Slash1 => PlayerAnimationKind::AttackSlash1,
+        Slash3 => PlayerAnimationKind::AttackSlash3,
+        Slash4 => PlayerAnimationKind::AttackSlash4,
+        Slash5 => PlayerAnimationKind::AttackSlash5,
+        Heavy => PlayerAnimationKind::AttackHeavy,
+        Impact => PlayerAnimationKind::AttackImpact,
+        Spin => PlayerAnimationKind::AttackSpin,
+        Slide => PlayerAnimationKind::AttackSlide,
+        Jump => PlayerAnimationKind::AttackJump,
+    }
 }
 
 pub(crate) fn select_player_animation(
@@ -72,6 +100,15 @@ pub(crate) fn animation_node(
         PlayerAnimationKind::Roll => animations.roll_node,
         PlayerAnimationKind::Guard => animations.guard_node,
         PlayerAnimationKind::Cast => animations.cast_node,
+        PlayerAnimationKind::AttackSlash1 => animations.attack_slash1_node,
+        PlayerAnimationKind::AttackSlash3 => animations.attack_slash3_node,
+        PlayerAnimationKind::AttackSlash4 => animations.attack_slash4_node,
+        PlayerAnimationKind::AttackSlash5 => animations.attack_slash5_node,
+        PlayerAnimationKind::AttackHeavy => animations.attack_heavy_node,
+        PlayerAnimationKind::AttackImpact => animations.attack_impact_node,
+        PlayerAnimationKind::AttackSpin => animations.attack_spin_node,
+        PlayerAnimationKind::AttackSlide => animations.attack_slide_node,
+        PlayerAnimationKind::AttackJump => animations.attack_jump_node,
     }
 }
 
@@ -272,7 +309,7 @@ fn locomotion_weights(horizontal_speed: f32) -> (f32, f32, f32) {
 /// 全ノードの目標重みを計算する。
 /// 戻り値は (ノード, 目標重み) のリスト。重み0のものは停止対象。
 fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> Vec<(AnimationNodeIndex, f32)> {
-    let mut weights: Vec<(AnimationNodeIndex, f32)> = Vec::with_capacity(10);
+    let mut weights: Vec<(AnimationNodeIndex, f32)> = Vec::with_capacity(13);
 
     // テストモードでは選択クリップだけを単独で再生する（従来通り）。
     let selected = animation_node(kind, animations);
@@ -287,6 +324,15 @@ fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> V
         animations.roll_node,
         animations.guard_node,
         animations.cast_node,
+        animations.attack_slash1_node,
+        animations.attack_slash3_node,
+        animations.attack_slash4_node,
+        animations.attack_slash5_node,
+        animations.attack_heavy_node,
+        animations.attack_impact_node,
+        animations.attack_spin_node,
+        animations.attack_slide_node,
+        animations.attack_jump_node,
     ] {
         weights.push((candidate, if candidate == selected { 1.0 } else { 0.0 }));
     }
@@ -294,11 +340,14 @@ fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> V
 }
 
 /// 通常モードのレイヤー重みを計算する。
+/// `attack` が Some の場合は攻撃クリップで全身を上書きする
+/// （GREAT_SWORD_ATTACK_ANIMS 有効時の Attacking 状態）。
 fn layered_weights(
     animations: &PlayerAnimations,
     horizontal_speed: f32,
     grounded: bool,
     combat_state: CombatState,
+    attack: Option<PlayerAnimationKind>,
 ) -> Vec<(AnimationNodeIndex, f32)> {
     let mut weights: Vec<(AnimationNodeIndex, f32)> = [
         animations.idle_node,
@@ -311,10 +360,28 @@ fn layered_weights(
         animations.roll_node,
         animations.guard_node,
         animations.cast_node,
+        animations.attack_slash1_node,
+        animations.attack_slash3_node,
+        animations.attack_slash4_node,
+        animations.attack_slash5_node,
+        animations.attack_heavy_node,
+        animations.attack_impact_node,
+        animations.attack_spin_node,
+        animations.attack_slide_node,
+        animations.attack_jump_node,
     ]
     .into_iter()
     .map(|node| (node, 0.0))
     .collect();
+
+    // 攻撃アニメーションは全身オーバーライド（回避の roll と同じ扱い）。
+    if let Some(kind) = attack {
+        let node = animation_node(kind, animations);
+        for (n, w) in weights.iter_mut() {
+            *w = if *n == node { 1.0 } else { 0.0 };
+        }
+        return weights;
+    }
 
     let set = |weights: &mut Vec<(AnimationNodeIndex, f32)>, node: AnimationNodeIndex, w: f32| {
         if let Some(entry) = weights.iter_mut().find(|(n, _)| *n == node) {
@@ -366,6 +433,7 @@ fn apply_layer_weights(
     animations: &PlayerAnimations,
     dt: f32,
     horizontal_speed: f32,
+    replay_node: Option<AnimationNodeIndex>,
 ) {
     for &(node, target) in weights {
         let current = *smoothed.get(&node).unwrap_or(&0.0);
@@ -380,6 +448,14 @@ fn apply_layer_weights(
                 player.stop(node);
             }
             continue;
+        }
+
+        // 新しい攻撃の開始：同じクリップが前の攻撃の終端で
+        // 止まったまま残っている場合に巻き戻して再生し直す。
+        if replay_node == Some(node) {
+            if let Some(animation) = player.animation_mut(node) {
+                animation.replay();
+            }
         }
 
         if !active {
@@ -421,6 +497,15 @@ fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimations) -> Play
         (animations.roll_node, PlayerAnimationKind::Roll),
         (animations.guard_node, PlayerAnimationKind::Guard),
         (animations.cast_node, PlayerAnimationKind::Cast),
+        (animations.attack_slash1_node, PlayerAnimationKind::AttackSlash1),
+        (animations.attack_slash3_node, PlayerAnimationKind::AttackSlash3),
+        (animations.attack_slash4_node, PlayerAnimationKind::AttackSlash4),
+        (animations.attack_slash5_node, PlayerAnimationKind::AttackSlash5),
+        (animations.attack_heavy_node, PlayerAnimationKind::AttackHeavy),
+        (animations.attack_impact_node, PlayerAnimationKind::AttackImpact),
+        (animations.attack_spin_node, PlayerAnimationKind::AttackSpin),
+        (animations.attack_slide_node, PlayerAnimationKind::AttackSlide),
+        (animations.attack_jump_node, PlayerAnimationKind::AttackJump),
     ]
     .into_iter()
     .find(|(n, _)| *n == node)
@@ -439,6 +524,10 @@ pub(in crate::gameplay) fn player_animation(
     mut last_test_restart: Local<Option<u64>>,
     mut last_grounded_time: Local<HashMap<Entity, f32>>,
     mut smoothed_weights: Local<HashMap<Entity, HashMap<AnimationNodeIndex, f32>>>,
+    // プレイヤーEntity → 直前に観測した攻撃タイマーの経過秒。
+    // 経過秒が巻き戻ったら新しい SwordAttack の開始と判定し、
+    // 同じ段階の連続攻撃（3段目ループ等）でクリップを replay する。
+    mut last_attack_elapsed: Local<HashMap<Entity, f32>>,
     // プレイヤーEntity → AnimationPlayer を持つ子孫Entityのキャッシュ。
     // ボーン数十個の子孫ツリーを毎フレーム舐めるのを避けるため、
     // 一度見つけたホストを使い回す。リグ未ロードの間は空のまま
@@ -463,6 +552,8 @@ pub(in crate::gameplay) fn player_animation(
             Option<&AnimationGraphHandle>,
         ),
     >,
+    // アニメーション攻撃のコンボ段階を引くための近接攻撃クエリ。
+    melee_attacks: Query<(&SwordAttack, &HeldSword)>,
 ) {
     if pause_menu.open {
         return;
@@ -547,20 +638,55 @@ pub(in crate::gameplay) fn player_animation(
 
             let horizontal_speed = planar_velocity.length();
 
-            let kind = if animation_test.enabled {
+            // 攻撃中は進行中の SwordAttack の段階に対応する
+            // スラッシュクリップで全身を上書きする。
+            let attack_info = (GREAT_SWORD_ATTACK_ANIMS
+                && character.combat_state == CombatState::Attacking)
+            .then(|| {
+                melee_attacks
+                    .iter()
+                    .find(|(_, held)| held.player == player_entity)
+                    .map(|(attack, _)| {
+                        (
+                            attack_clip_kind(attack.clip),
+                            attack.timer.elapsed_secs(),
+                        )
+                    })
+            })
+            .flatten();
+
+            // F6 テストモードの enabled はゲームをまたいで残るため、
+            // 攻撃中はテスト選択より実際の攻撃クリップを優先する。
+            // （残ったまま左クリックすると攻撃アニメが出ない不具合の対策）
+            let test_active = animation_test.enabled
+                && character.combat_state != CombatState::Attacking;
+
+            let kind = if test_active {
                 animation_test.selected
             } else {
                 select_player_animation(character.combat_state, horizontal_speed, grounded)
             };
 
-            let weights = if animation_test.enabled {
+            let mut replay_node = None;
+            let weights = if test_active {
                 target_weights(kind, &animations)
             } else {
+                let attack_kind = attack_info.map(|(kind, _)| kind);
+                // タイマー経過秒が減った＝新しい振り。前の攻撃と同じ段階
+                // （3段目の連打など）だとノードが再生中のまま残り、
+                // クリップが終端ポーズで止まるので巻き戻して再生し直す。
+                replay_node = attack_info.and_then(|(kind, elapsed)| {
+                    last_attack_elapsed
+                        .insert(player_entity, elapsed)
+                        .is_some_and(|prev| elapsed < prev)
+                        .then(|| animation_node(kind, &animations))
+                });
                 layered_weights(
                     &animations,
                     horizontal_speed,
                     grounded,
                     character.combat_state,
+                    attack_kind,
                 )
             };
 
@@ -581,6 +707,7 @@ pub(in crate::gameplay) fn player_animation(
                 &animations,
                 dt,
                 horizontal_speed,
+                replay_node,
             );
         }
     }
@@ -608,6 +735,95 @@ pub(crate) fn collect_descendants(
 mod tests {
     use super::*;
     use crate::gameplay::constants::{DASH_SPEED, MOVE_SPEED};
+    use bevy::animation::graph::AnimationGraphHandle;
+    use bevy::asset::Handle;
+
+    /// layered_weights / animation_node 検証用のダミー PlayerAnimations。
+    /// ノード index は 0..18 の連番で、全て異なる値になる。
+    fn test_animations() -> PlayerAnimations {
+        let node = |i: usize| AnimationNodeIndex::new(i);
+        PlayerAnimations {
+            graph: AnimationGraphHandle(Handle::default()),
+            idle_node: node(0),
+            walk_node: node(1),
+            sprint_node: node(2),
+            sprint_left_node: node(3),
+            jog_diagonal_node: node(4),
+            side_step_node: node(5),
+            jump_node: node(6),
+            roll_node: node(7),
+            guard_node: node(8),
+            cast_node: node(9),
+            attack_slash1_node: node(10),
+            attack_slash3_node: node(11),
+            attack_slash4_node: node(12),
+            attack_slash5_node: node(13),
+            attack_heavy_node: node(14),
+            attack_impact_node: node(15),
+            attack_spin_node: node(16),
+            attack_slide_node: node(17),
+            attack_jump_node: node(18),
+        }
+    }
+
+    #[test]
+    fn attack_override_weights_select_only_the_attack_node() {
+        let animations = test_animations();
+        let attack_kinds = [
+            PlayerAnimationKind::AttackSlash1,
+            PlayerAnimationKind::AttackSlash3,
+            PlayerAnimationKind::AttackSlash4,
+            PlayerAnimationKind::AttackSlash5,
+            PlayerAnimationKind::AttackHeavy,
+            PlayerAnimationKind::AttackImpact,
+            PlayerAnimationKind::AttackSpin,
+            PlayerAnimationKind::AttackSlide,
+            PlayerAnimationKind::AttackJump,
+        ];
+        for kind in attack_kinds {
+            let expected = animation_node(kind, &animations);
+            let weights = layered_weights(
+                &animations,
+                0.0,
+                true,
+                CombatState::Attacking,
+                Some(kind),
+            );
+            assert_eq!(weights.len(), 19);
+            for (node, w) in &weights {
+                assert_eq!(
+                    *w,
+                    if *node == expected { 1.0 } else { 0.0 },
+                    "{kind:?} should be a full-body override"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_attack_clip_maps_to_a_distinct_animation_kind() {
+        use crate::gameplay::player::attack::AttackClip;
+        let animations = test_animations();
+        let clips = [
+            AttackClip::Slash1,
+            AttackClip::Slash3,
+            AttackClip::Slash4,
+            AttackClip::Slash5,
+            AttackClip::Heavy,
+            AttackClip::Impact,
+            AttackClip::Spin,
+            AttackClip::Slide,
+            AttackClip::Jump,
+        ];
+        let mut nodes = Vec::new();
+        for clip in clips {
+            let kind = attack_clip_kind(clip);
+            nodes.push(animation_node(kind, &animations));
+        }
+        nodes.sort();
+        nodes.dedup();
+        assert_eq!(nodes.len(), clips.len(), "attack clips must map to distinct nodes");
+    }
 
     #[test]
     fn movement_chooses_idle_walk_or_sprint_regardless_of_direction() {

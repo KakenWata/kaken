@@ -12,8 +12,10 @@ use bevy::mesh::Indices;
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 
-use crate::gameplay::constants::SWORD_SLASH_ARC_FX;
-use crate::gameplay::player::attack::{sword_attack_offset, SwordAttack};
+use crate::gameplay::constants::{GREAT_SWORD_ATTACK_ANIMS, SWORD_SLASH_ARC_FX};
+use crate::gameplay::player::attack::{
+    SwordAttack, sword_attack_offset, sword_attack_zone,
+};
 use crate::gameplay::player::weapon::HeldSword;
 use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
 
@@ -90,7 +92,7 @@ pub fn sync_slash_arcs(
     mut slash_assets: ResMut<SlashArcAssets>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    attacks: Query<(Entity, &SwordAttack, &HeldSword)>,
+    attacks: Query<(Entity, &SwordAttack, &HeldSword, &GlobalTransform)>,
     players: Query<
         &Transform,
         (
@@ -129,15 +131,28 @@ pub fn sync_slash_arcs(
     let cam_rot = camera.rotation();
 
     // 攻撃ごとのゾーン中心を計算（update_sword_attacks と同じ式）。
+    // 第3要素は見た目の進行度：アニメーション攻撃ではヒットウィンドウ内の
+    // 0..1 に正規化し、円弧が溜め・戻りで出ないようにする。
     let mut zone_centers: Vec<(Entity, Vec3, f32)> = Vec::new();
-    for (entity, attack, held) in &attacks {
+    for (entity, attack, held, sword_global) in &attacks {
         let Ok(player_transform) = players.get(held.player) else {
             continue;
         };
         let progress = attack.timer.fraction();
-        let local_offset = sword_attack_offset(progress);
-        let center = player_transform.translation + player_transform.rotation * local_offset;
-        zone_centers.push((entity, center, progress));
+        if GREAT_SWORD_ATTACK_ANIMS {
+            let Some((center, _)) =
+                sword_attack_zone(attack, sword_global.translation(), player_transform)
+            else {
+                continue;
+            };
+            let (start, end) = attack.clip.hit_window();
+            let window_t = ((progress - start) / (end - start)).clamp(0.0, 1.0);
+            zone_centers.push((entity, center, window_t));
+        } else {
+            let local_offset = sword_attack_offset(progress);
+            let center = player_transform.translation + player_transform.rotation * local_offset;
+            zone_centers.push((entity, center, progress));
+        }
     }
 
     // 既存アークを更新。攻撃が終わった剣のアークは消す。

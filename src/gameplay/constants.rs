@@ -53,6 +53,22 @@ pub const BATTLE_BGM: bool = true;
 /// Blender 側が Filmic 等の旧 View Transform の場合は `false` にするか、
 /// `Tonemapping::BlenderFilmic` への変更を検討する。
 pub const BLENDER_AGX_TONEMAPPING: bool = true;
+
+/// 通常攻撃（左クリック）を GreatSwordPack のスラッシュアニメーションで
+/// 再生するか。`true` で3段コンボ（slash1→slash5→heavy）の実クリップを使い、
+/// ヒット判定は剣の実位置＋アニメの速度プロファイル実測ウィンドウに同期する。
+/// `false` にすると従来のプロシージャル剣振り
+/// （剣の追従オフセット＋腕ボーン補正）に戻る。
+pub const GREAT_SWORD_ATTACK_ANIMS: bool = true;
+/// 攻撃アニメーションを状況（空中/移動速度/コンボ段階）と
+/// 振るたびのランダムで切り替えるか。`false` なら常に
+/// コンボ段階固定の3クリップ（slash1→slash5→heavy）を使う。
+pub const ATTACK_ANIM_VARIETY: bool = true;
+/// アニメーション攻撃中、剣の刃先を手のスイング方向へ合わせる
+/// プロシージャル補正を掛けるか。実測では速度推定のブレで
+/// 刃がふらつくため既定は false（Hand_R のアニメーション
+/// そのままの剣の向き）。見た目を詰める時だけ true にする。
+pub const SWORD_ATTACK_BLADE_ALIGN: bool = false;
 pub const PITCH_MIN: f32 = -0.9;
 pub const PITCH_MAX: f32 = 0.9;
 
@@ -130,7 +146,20 @@ pub const PLAYER_JUMP_ANIMATION_GLB: &str = "3d/player/animations/converted/jump
 pub const PLAYER_ROLL_ANIMATION_GLB: &str = "3d/player/animations/converted/roll.glb";
 pub const PLAYER_GUARD_ANIMATION_GLB: &str = "3d/player/animations/converted/guard.glb";
 pub const PLAYER_CAST_ANIMATION_GLB: &str = "3d/player/animations/converted/cast.glb";
-pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
+/// 通常攻撃クリップ（GreatSwordPack 由来）。状況に応じて
+/// `player::attack::select_attack_clip` が選ぶ。
+/// slash1=水平斬撃、slash3/4=別斬撃、slash5=回転斬り、heavy=溜め叩きつけ、
+/// impact=短い打突、spin=回転突進、slide=滑り込み斬り、jump=跳躍叩きつけ。
+pub const PLAYER_ATTACK_SLASH1_GLB: &str = "3d/player/animations/converted/attack_slash1.glb";
+pub const PLAYER_ATTACK_SLASH3_GLB: &str = "3d/player/animations/converted/attack_slash3.glb";
+pub const PLAYER_ATTACK_SLASH4_GLB: &str = "3d/player/animations/converted/attack_slash4.glb";
+pub const PLAYER_ATTACK_SLASH5_GLB: &str = "3d/player/animations/converted/attack_slash5.glb";
+pub const PLAYER_ATTACK_HEAVY_GLB: &str = "3d/player/animations/converted/attack_heavy.glb";
+pub const PLAYER_ATTACK_IMPACT_GLB: &str = "3d/player/animations/converted/attack_impact.glb";
+pub const PLAYER_ATTACK_SPIN_GLB: &str = "3d/player/animations/converted/attack_spin.glb";
+pub const PLAYER_ATTACK_SLIDE_GLB: &str = "3d/player/animations/converted/attack_slide.glb";
+pub const PLAYER_ATTACK_JUMP_GLB: &str = "3d/player/animations/converted/attack_jump.glb";
+pub const PLAYER_ANIMATION_GLBS: [&str; 19] = [
     PLAYER_IDLE_ANIMATION_GLB,
     PLAYER_WALK_ANIMATION_GLB,
     PLAYER_SPRINT_ANIMATION_GLB,
@@ -141,6 +170,15 @@ pub const PLAYER_ANIMATION_GLBS: [&str; 10] = [
     PLAYER_ROLL_ANIMATION_GLB,
     PLAYER_GUARD_ANIMATION_GLB,
     PLAYER_CAST_ANIMATION_GLB,
+    PLAYER_ATTACK_SLASH1_GLB,
+    PLAYER_ATTACK_SLASH3_GLB,
+    PLAYER_ATTACK_SLASH4_GLB,
+    PLAYER_ATTACK_SLASH5_GLB,
+    PLAYER_ATTACK_HEAVY_GLB,
+    PLAYER_ATTACK_IMPACT_GLB,
+    PLAYER_ATTACK_SPIN_GLB,
+    PLAYER_ATTACK_SLIDE_GLB,
+    PLAYER_ATTACK_JUMP_GLB,
 ];
 pub const SWORD_GLB: &str = "3d/sword.glb";
 /// 近接攻撃の円弧スラッシュに使うテクスチャ（assets/ 直下）。

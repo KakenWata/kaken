@@ -16,6 +16,16 @@ MAP = {
     "roll": "Sprinting Forward Roll.fbx",
     "guard": "Great Sword Blocking.fbx",
     "cast": "Great Sword Casting.fbx",
+    "attack_slash1": "great sword slash.fbx",
+    "attack_slash2": "great sword slash (2).fbx",
+    "attack_slash3": "great sword slash (3).fbx",
+    "attack_slash4": "great sword slash (4).fbx",
+    "attack_slash5": "great sword slash (5).fbx",
+    "attack_heavy": "great sword attack.fbx",
+    "attack_impact": "great sword impact.fbx",
+    "attack_spin": "great sword high spin attack.fbx",
+    "attack_slide": "great sword slide attack.fbx",
+    "attack_jump": "great sword jump attack.fbx",
 }
 
 only = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else list(MAP)
