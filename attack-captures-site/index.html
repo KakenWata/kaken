@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaken — Attack Animation Captures</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #0d1117; color: #e6edf3;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #8b949e; font-size: 13px; margin-bottom: 20px; }
+  .clips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .clip-btn {
+    background: #21262d; color: #e6edf3; border: 1px solid #30363d;
+    border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 14px;
+  }
+  .clip-btn.active { background: #1f6feb; border-color: #1f6feb; }
+  .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
+  .stage img { display: block; width: 100%; height: auto; }
+  .bar { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  button {
+    background: #21262d; color: #e6edf3; border: 1px solid #30363d;
+    border-radius: 6px; padding: 8px 18px; cursor: pointer; font-size: 14px;
+  }
+  button:hover { background: #30363d; }
+  input[type=range] { flex: 1; }
+  .info { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Attack Animation Captures</h1>
+<div class="sub">kaken dev build — all 9 GreatSwordPack attack clips, captured during real SwordAttack swings (960px JPEG, ~15fps capture).</div>
+<div class="clips" id="clips"></div>
+<div class="stage"><img id="frame" alt="capture frame"></div>
+<div class="bar">
+  <button id="play">Pause</button>
+  <input type="range" id="seek" min="0" max="0" value="0">
+  <span class="info" id="info"></span>
+</div>
+<script>
+const CLIPS = ["slash1","slash3","slash4","slash5","heavy","impact","spin","slide","jump"];
+const FPS = 15;
+const frames = {};
+let current = CLIPS[0], idx = 0, playing = true, timer = null;
+
+const img = document.getElementById("frame");
+const seek = document.getElementById("seek");
+const info = document.getElementById("info");
+const playBtn = document.getElementById("play");
+const clipsEl = document.getElementById("clips");
+
+function count(dir, done) {
+  // Probe frame numbers until a miss.
+  let i = 0;
+  const probe = () => {
+    const im = new Image();
+    im.onload = () => { frames[dir].push(i); i++; probe(); };
+    im.onerror = () => done();
+    im.src = dir + "/frame_" + String(i).padStart(4,"0") + ".jpg";
+  };
+  probe();
+}
+
+function name(i){ return current + "/frame_" + String(i).padStart(4,"0") + ".jpg"; }
+function show(){ img.src = name(frames[current][idx]); seek.max = frames[current].length - 1; seek.value = idx; info.textContent = frames[current][idx] + " / " + (frames[current].length - 1); }
+function tick(){ idx++; if (idx >= frames[current].length) idx = 0; show(); }
+
+CLIPS.forEach(c => {
+  frames[c] = [];
+  const b = document.createElement("button");
+  b.className = "clip-btn" + (c === current ? " active" : "");
+  b.textContent = c;
+  b.onclick = () => {
+    document.querySelectorAll(".clip-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    current = c; idx = 0; show();
+  };
+  clipsEl.appendChild(b);
+});
+
+playBtn.onclick = () => {
+  playing = !playing;
+  playBtn.textContent = playing ? "Pause" : "Play";
+  schedule();
+};
+seek.oninput = () => { idx = +seek.value; show(); };
+function schedule(){ clearTimeout(timer); if (playing) timer = setTimeout(() => { tick(); schedule(); }, 1000 / FPS); }
+
+let pending = CLIPS.length;
+CLIPS.forEach(c => count(c, () => { if (--pending === 0) { show(); schedule(); } }));
+</script>
+</body>
+</html>

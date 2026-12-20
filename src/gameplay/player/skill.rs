@@ -358,7 +358,8 @@ fn skill_origin_transform(position: &Position, transform: &Transform) -> Transfo
 pub fn decrease_cooltimes(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    mut query: Query<&mut Character, With<Player>>,
+    mut query: Query<(Entity, &mut Character), With<Player>>,
+    attacks: Query<(&attack::SwordAttack, &super::weapon::HeldSword)>,
 ) {
     // クールダウンはゲームワールド時間：ポーズ中は止まる（[B3]）。
     if pause_menu.open {
@@ -367,22 +368,36 @@ pub fn decrease_cooltimes(
 
     let delta_time = time.delta_secs_f64() as f32;
 
-    for mut character_data in &mut query {
-        tick_character_cooldowns(&mut character_data, delta_time);
+    for (player_entity, mut character_data) in &mut query {
+        // 進行中の近接攻撃（SwordAttack）がある間は Attacking を維持する。
+        // combo_timer は「命中時のコンボ継続時間」で空振りでは 0 のまま
+        // なので、これを根拠に Attacking を潰すと攻撃アニメーションが
+        // 1フレームで切れてしまう（剣がビクッとするだけの不具合）。
+        let attack_active = attacks
+            .iter()
+            .any(|(_, held)| held.player == player_entity);
+        tick_character_cooldowns(&mut character_data, delta_time, attack_active);
     }
 }
 
-fn tick_character_cooldowns(character: &mut Character, delta_time: f32) {
+fn tick_character_cooldowns(
+    character: &mut Character,
+    delta_time: f32,
+    attack_active: bool,
+) {
     for cooldown in &mut character.skill_cooltimes_sec {
         *cooldown = (*cooldown - delta_time).max(0.0);
     }
 
     character.attack_cooldown = (character.attack_cooldown - delta_time).max(0.0);
-    // コンボ時間切れはその段数と攻撃状態の両方をリセットする。
+    // コンボ時間切れはその段数をリセットする。
+    // Attacking → Idle の復帰は update_sword_attacks が
+    // SwordAttack 終了時に行う。ここでは攻撃が残っていない
+    // （スタックした場合の保険）ときだけ戻す。
     character.combo_timer = (character.combo_timer - delta_time).max(0.0);
     if character.combo_timer <= 0.0 {
         character.combo_step = 0;
-        if character.combat_state == CombatState::Attacking {
+        if !attack_active && character.combat_state == CombatState::Attacking {
             character.combat_state = CombatState::Idle;
         }
     }
@@ -621,7 +636,7 @@ mod tests {
         character.sprint_cooldown = 0.5;
         character.dodge_cooldown = 0.75;
 
-        tick_character_cooldowns(&mut character, 0.5);
+        tick_character_cooldowns(&mut character, 0.5, false);
 
         assert_eq!(character.skill_cooltimes_sec, vec![0.0, 0.5]);
         assert_eq!(character.attack_cooldown, 0.0);
@@ -633,6 +648,20 @@ mod tests {
         assert_eq!(character.guard_cooldown, 0.0);
         assert_eq!(character.sprint_cooldown, 0.0);
         assert_eq!(character.dodge_cooldown, 0.25);
+    }
+
+    /// 進行中の SwordAttack がある間は combo_timer=0 でも
+    /// Attacking を維持する（攻撃アニメが1フレームで切れる不具合の回帰防止）。
+    #[test]
+    fn combo_expiry_preserves_attacking_while_a_sword_attack_is_active() {
+        let mut character = Character::new(100, 100, 0, 0, 2, Vec3::ONE, Team::Player);
+        character.combo_timer = 0.0;
+        character.combat_state = CombatState::Attacking;
+
+        tick_character_cooldowns(&mut character, 0.5, true);
+
+        assert_eq!(character.combo_step, 0);
+        assert_eq!(character.combat_state, CombatState::Attacking);
     }
 
     #[test]

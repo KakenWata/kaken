@@ -66,6 +66,20 @@ pub enum AttackClip {
 }
 
 impl AttackClip {
+    /// 全バリエーション。攻撃キャプチャ（attack_capture）で
+    /// 1クリップずつ強制再生するために使う。
+    pub const ALL: [Self; 9] = [
+        Self::Slash1,
+        Self::Slash3,
+        Self::Slash4,
+        Self::Slash5,
+        Self::Heavy,
+        Self::Impact,
+        Self::Spin,
+        Self::Slide,
+        Self::Jump,
+    ];
+
     /// コンボ段階だけで決まる基本クリップ（バリエーション無しの既定）。
     pub fn for_step(step: u8) -> Self {
         match step {
@@ -147,6 +161,12 @@ impl AttackClip {
         }
     }
 }
+
+/// 検証用：次の通常攻撃に強制するクリップ。
+/// `attack_capture`（KAKEN_ATTACK_CAPTURE）が全パターンを
+/// 順に再生するために設定する。None なら状況別のランダム選択。
+#[derive(Resource, Default)]
+pub struct ForcedAttackClip(pub Option<AttackClip>);
 
 /// 攻撃アニメーションの状況別選択で使う移動速度の閾値（m/s）。
 /// MOVE_SPEED=8.0 / DASH_SPEED=12.0 基準：
@@ -625,6 +645,7 @@ pub fn handle_normal_attack(
     >,
     mut commands: Commands,
     held_swords: Query<(Entity, &super::weapon::HeldSword)>,
+    forced_clip: Option<Res<ForcedAttackClip>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -633,6 +654,9 @@ pub fn handle_normal_attack(
     if pause_menu.open || capture_lock.is_locked() {
         return;
     }
+
+    // 検証用の強制クリップ指定（attack_capture が全パターンを順に再生）。
+    let forced_clip = forced_clip.and_then(|forced| forced.0);
 
     for (player, mut character, velocity, ik_state) in &mut query {
         // アイドル状態かつクールダウン完了時のみ攻撃を許可
@@ -660,11 +684,14 @@ pub fn handle_normal_attack(
             // ヒットウィンドウとアニメの速度プロファイルを同期させる。
             // クリップは空中/移動速度/コンボ段階で状況別に選ぶ。
             let horizontal_speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
-            let clip = if GREAT_SWORD_ATTACK_ANIMS {
-                select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
-            } else {
-                AttackClip::for_step(next_step)
-            };
+            // 検証用の強制指定があればそちらを優先する。
+            let clip = forced_clip.unwrap_or_else(|| {
+                    if GREAT_SWORD_ATTACK_ANIMS {
+                        select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
+                    } else {
+                        AttackClip::for_step(next_step)
+                    }
+                });
             let duration = if GREAT_SWORD_ATTACK_ANIMS {
                 clip.duration()
             } else {

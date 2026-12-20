@@ -17,15 +17,15 @@ use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 use crate::AppState;
 use crate::gameplay::character::CombatState;
 use crate::gameplay::player::animation::animation_node;
-use crate::gameplay::player::attack::SwordAttack;
+use crate::gameplay::player::attack::{AttackClip, ForcedAttackClip, SwordAttack};
 use crate::gameplay::player::weapon::HeldSword;
 use crate::gameplay::{Character, PauseMenuState, Player, PlayerAnimations};
 
 const CAPTURE_ROOT: &str = "captures/attack";
 /// InGame 到達後、シーンとアニメーショングラフの安定を待つフレーム数。
 const SETTLE_FRAMES: u32 = 90;
-/// 撮影する攻撃の回数。
-const ATTACK_COUNT: u32 = 3;
+/// 撮影する攻撃パターン数（AttackClip::ALL の全バリエーション）。
+const ATTACK_COUNT: u32 = AttackClip::ALL.len() as u32;
 /// スクリーンショットを撮る間隔（フレーム）。60fps想定で約30枚/秒。
 const FRAME_STRIDE: u32 = 2;
 /// 1回の攻撃で連写する最大フレーム数（約2.8秒 @60fps）。
@@ -91,6 +91,7 @@ pub struct AttackCapturePlugin;
 impl Plugin for AttackCapturePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AttackCapture>()
+            .init_resource::<ForcedAttackClip>()
             // タイトルを飛ばして InGame へ直行する（アニメテストと同じ経路）。
             .add_systems(Startup, enter_game_for_attack_capture)
             .add_systems(
@@ -116,8 +117,16 @@ fn enter_game_for_attack_capture(
     }
 }
 
+/// attack_index に対応するクリップのフォルダ名（slash1, heavy 等）。
+fn clip_folder_name(attack_index: u32) -> String {
+    AttackClip::ALL
+        .get(attack_index as usize)
+        .map(|clip| format!("{:?}", clip).to_lowercase())
+        .unwrap_or_else(|| format!("attack_{attack_index:02}"))
+}
+
 fn attack_dir(attack_index: u32) -> std::path::PathBuf {
-    std::path::Path::new(CAPTURE_ROOT).join(format!("attack_{attack_index:02}"))
+    std::path::Path::new(CAPTURE_ROOT).join(clip_folder_name(attack_index))
 }
 
 fn queue_attack_shot(commands: &mut Commands, attack_index: u32, shot_index: u32) {
@@ -130,6 +139,7 @@ fn queue_attack_shot(commands: &mut Commands, attack_index: u32, shot_index: u32
 fn attack_capture_director(
     mut commands: Commands,
     mut capture: ResMut<AttackCapture>,
+    mut forced_clip: ResMut<ForcedAttackClip>,
     pause_menu: Res<PauseMenuState>,
     character_query: Query<&Character, With<Player>>,
 ) {
@@ -155,6 +165,7 @@ fn attack_capture_director(
         }
         Phase::Settle => {
             if capture.frames >= SETTLE_FRAMES {
+                forced_clip.0 = AttackClip::ALL.get(capture.attack_index as usize).copied();
                 let _ = std::fs::create_dir_all(attack_dir(capture.attack_index));
                 capture.phase = Phase::PressAttack;
                 capture.frames = 0;
@@ -168,9 +179,11 @@ fn attack_capture_director(
             {
                 if capture.attack_index + 1 >= ATTACK_COUNT {
                     capture.phase = Phase::Done;
+                    forced_clip.0 = None;
                     info!("[AttackCapture] finished: {}", CAPTURE_ROOT);
                 } else {
                     capture.attack_index += 1;
+                    forced_clip.0 = AttackClip::ALL.get(capture.attack_index as usize).copied();
                     capture.phase = Phase::PressAttack;
                     capture.frames = 0;
                     capture.shot_index = 0;
