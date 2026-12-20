@@ -18,6 +18,7 @@ Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアク�
 | ファイル | 内容 |
 |---|---|
 | [color-research.md](color-research.md) | 画面の色味と Blender 上の色味の違いの考察（AgXトーンマッピング、炎・空の色調整の記録） |
+| [fire-vfx-research.md](fire-vfx-research.md) | ドラゴン ブレス炎の再構築調査。炎.blend実測・現行実装との差分・代替案比較・実装計画 |
 
 ## メンテナンス（`maintenance/`）
 
