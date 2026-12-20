@@ -77,6 +77,11 @@ Blender の見た目に近づける過程で判明した、Blender と Bevy 0.19
   出力し、PIL+NumPy で「暖色ピクセル数」「輝度分布」「ブロック平均色」を
   フレーム毎に計測。炎の発色が暗赤〜深紅（avg rgb ~ (100,30,30) 系）に
   収まっていることを確認。
+- **方式別ブレス動画の撮影**: Dev設定で炎表現方式を選び、
+  `KAKEN_DRAGON_TEST=1`、`KAKEN_DRAGON_CAPTURE=1`、
+  `KAKEN_DRAGON_CAPTURE_BREATH_ONLY=1` を指定して起動する。
+  出力先は `captures/dragon_breath.mp4` で共通のため、次の方式を撮る前に
+  方式名を付けて退避する。
 - **レンダリングエラーの切り分け**: `bevy_render` のログに
   naga/WGSL のコンパイルエラーが出ないこと、`[Flame] materials ready`
   ログでアセットロード完了を確認。

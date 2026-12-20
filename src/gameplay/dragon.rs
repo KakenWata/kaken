@@ -206,6 +206,54 @@ impl AttackPattern {
 /// プレイヤーが反撃する隙になる。0 にすると着地時間は従来通り最小。
 pub const DRAGON_GROUNDED_DWELL: f32 = 2.5;
 
+/// このドラゴン固有の立ち回り調整値。スポーン時に個体ごとに変更できる。
+#[derive(Clone, Debug)]
+pub struct DragonBehaviorProfile {
+    pub preferred_min_distance: f32,
+    pub preferred_max_distance: f32,
+    pub approach_speed: f32,
+    pub orbit_speed: f32,
+    pub retreat_speed: f32,
+    pub orbit_turn_period: f32,
+    pub orbit_inward_bias: f32,
+    pub orbit_inward_variation: f32,
+    pub preferred_flight_height: f32,
+    pub flight_height_bob: f32,
+    pub grounded_dwell: f32,
+    pub ground_attack_bias: f32,
+    pub aerial_attack_bias: f32,
+    pub moving_player_speed_threshold: f32,
+    pub obstacle_probe_distance: f32,
+    pub obstacle_probe_half_angle: f32,
+    pub arena_edge_lookahead: f32,
+    pub phase_aggression: [f32; 3],
+}
+
+impl Default for DragonBehaviorProfile {
+    fn default() -> Self {
+        Self {
+            preferred_min_distance: 4.0,
+            preferred_max_distance: 7.5,
+            approach_speed: 10.0,
+            orbit_speed: 3.5,
+            retreat_speed: 4.0,
+            orbit_turn_period: 6.0,
+            orbit_inward_bias: 0.25,
+            orbit_inward_variation: 0.2,
+            preferred_flight_height: 5.0,
+            flight_height_bob: 0.8,
+            grounded_dwell: DRAGON_GROUNDED_DWELL,
+            ground_attack_bias: 1.0,
+            aerial_attack_bias: 1.0,
+            moving_player_speed_threshold: 5.6,
+            obstacle_probe_distance: 3.0,
+            obstacle_probe_half_angle: 0.7,
+            arena_edge_lookahead: 6.0,
+            phase_aggression: [1.0, 1.15, 1.3],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DragonBehaviorState {
     #[default]
@@ -223,6 +271,10 @@ pub struct DragonBehavior {
     pub cooldown_timer: f32,
     pub phase: u32, // 1: 通常, 2: HP50%以下, 3: HP25%以下
     pub attack_patterns: Vec<AttackPattern>,
+    /// 最近使った技（最新順）。連続同技を避ける選択重みに使う。
+    pub recent_acts: [Option<DragonAct>; 2],
+    /// 個体ごとに調整可能な距離・飛行・攻撃性プロファイル。
+    pub profile: DragonBehaviorProfile,
     /// 直前フレームのHP。減少を検出して怯み（Stagger）を発生させる。
     pub last_hp: i32,
     /// 怯みの再発動クールダウン[秒]。
@@ -281,6 +333,8 @@ impl Default for DragonBehavior {
                 AttackPattern::bite(),
                 AttackPattern::swoop(),
             ],
+            recent_acts: [None, None],
+            profile: DragonBehaviorProfile::default(),
             last_hp: 0,
             stagger_cooldown: STAGGER_WARMUP,
             grounded_timer: 0.0,

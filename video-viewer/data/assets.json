@@ -15,23 +15,126 @@
                                     "攻撃",
                                     "近接"
                                 ],
-                       "captured_at":  "2026-12-19 21:32"
+                       "captured_at":  "2026-12-20 12:13"
                    },
                    {
                        "id":  "dragon-breath",
-                       "name":  "ドラゴン：ブレス",
+                       "name":  "ブレス比較：パックドテクスチャ",
                        "category":  "gameplay",
                        "type":  "video",
                        "path":  "captures/dragon_breath.mp4",
                        "thumbnail":  "thumbnails/dragon_breath.jpg",
-                       "description":  "ボス戦：テレグラフから復帰までのドラゴンの火炎ブレス攻撃。",
+                       "description":  "炎表現方式の比較用。パックドテクスチャ方式で撮影したドラゴンのブレス。",
                        "tags":  [
                                     "ドラゴン",
-                                    "ボス",
                                     "ブレス",
-                                    "攻撃"
+                                    "炎",
+                                    "比較",
+                                    "パックドテクスチャ"
                                 ],
-                       "captured_at":  "2026-12-19 21:28"
+                       "captured_at":  "2026-12-20 12:17"
+                   },
+                   {
+                       "id":  "dragon-breath-baked-glb",
+                       "name":  "ブレス比較：ベイク済みGLB",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_baked_glb.mp4",
+                       "description":  "炎表現方式の比較用。ベイク済みGLB方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "ベイク済みGLB"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-baked-glb.jpg",
+                       "captured_at":  "2026-12-20 12:16"
+                   },
+                   {
+                       "id":  "dragon-breath-flipbook",
+                       "name":  "ブレス比較：Blenderフリップブック",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_flipbook.mp4",
+                       "description":  "炎表現方式の比較用。Blenderフリップブック方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "Blenderフリップブック"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-flipbook.jpg",
+                       "captured_at":  "2026-12-20 12:17"
+                   },
+                   {
+                       "id":  "dragon-breath-hanabi-particles",
+                       "name":  "ブレス比較：Hanabiパーティクル",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_hanabi_particles.mp4",
+                       "description":  "炎表現方式の比較用。Hanabiパーティクル方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "Hanabiパーティクル"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-hanabi-particles.jpg",
+                       "captured_at":  "2026-12-20 12:15"
+                   },
+                   {
+                       "id":  "dragon-breath-hybrid-cards",
+                       "name":  "ブレス比較：ハイブリッド・カード",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_hybrid_cards.mp4",
+                       "description":  "炎表現方式の比較用。ハイブリッド・カード方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "ハイブリッド・カード"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-hybrid-cards.jpg",
+                       "captured_at":  "2026-12-20 12:16"
+                   },
+                   {
+                       "id":  "dragon-breath-layered-shader",
+                       "name":  "ブレス比較：レイヤーシェーダー",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_layered_shader.mp4",
+                       "description":  "炎表現方式の比較用。レイヤーシェーダー方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "レイヤーシェーダー"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-layered-shader.jpg",
+                       "captured_at":  "2026-12-20 12:14"
+                   },
+                   {
+                       "id":  "dragon-breath-volume-raymarch",
+                       "name":  "ブレス比較：ボリュームレイマーチ",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_breath_volume_raymarch.mp4",
+                       "description":  "炎表現方式の比較用。ボリュームレイマーチ方式で撮影したドラゴンのブレス。",
+                       "tags":  [
+                                   "ドラゴン",
+                                   "ブレス",
+                                   "炎",
+                                   "比較",
+                                   "ボリュームレイマーチ"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-breath-volume-raymarch.jpg",
+                       "captured_at":  "2026-12-20 12:17"
                    },
                    {
                        "id":  "dragon-charge",
@@ -47,7 +150,7 @@
                                     "チャージ",
                                     "攻撃"
                                 ],
-                       "captured_at":  "2026-12-19 21:28"
+                       "captured_at":  "2026-12-20 12:12"
                    },
                    {
                        "id":  "dragon-swoop",
@@ -64,7 +167,7 @@
                                     "攻撃",
                                     "飛行"
                                 ],
-                       "captured_at":  "2026-12-19 21:32"
+                       "captured_at":  "2026-12-20 12:13"
                    },
                    {
                        "id":  "dragon-tail-sweep",
@@ -81,7 +184,7 @@
                                     "攻撃",
                                     "範囲"
                                 ],
-                       "captured_at":  "2026-12-19 21:32"
+                       "captured_at":  "2026-12-20 12:13"
                    },
                    {
                        "id":  "captures-guide-check",
@@ -149,7 +252,7 @@
                                     "追尾",
                                     "剣"
                                 ],
-                       "captured_at":  "2026-12-19 16:03"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "skill-b",
@@ -165,7 +268,7 @@
                                     "氷",
                                     "波動"
                                 ],
-                       "captured_at":  "2026-12-19 16:03"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-breath",
@@ -181,7 +284,7 @@
                                     "ボス"
                                 ],
                        "thumbnail":  "thumbnails/fx-breath.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-debris",
@@ -196,7 +299,7 @@
                                     "物理"
                                 ],
                        "thumbnail":  "thumbnails/fx-debris.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-dust",
@@ -211,7 +314,7 @@
                                     "移動"
                                 ],
                        "thumbnail":  "thumbnails/fx-dust.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-guard",
@@ -226,7 +329,7 @@
                                     "盾"
                                 ],
                        "thumbnail":  "thumbnails/fx-guard.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-guide-motes",
@@ -242,7 +345,7 @@
                                     "案内"
                                 ],
                        "thumbnail":  "thumbnails/fx-guide-motes.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-hit-ice",
@@ -257,7 +360,7 @@
                                     "衝撃"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-ice.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-hit-player",
@@ -272,7 +375,7 @@
                                     "ダメージ"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-player.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-landing-ring",
@@ -287,7 +390,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-landing-ring.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-parry-ring",
@@ -302,7 +405,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-parry-ring.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "fx-skill",
@@ -317,7 +420,7 @@
                                     "魔法"
                                 ],
                        "thumbnail":  "thumbnails/fx-skill.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "scene-title",
@@ -332,7 +435,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-title.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "scene-battle",
@@ -348,7 +451,7 @@
                                     "ゲームプレイ"
                                 ],
                        "thumbnail":  "thumbnails/scene-battle.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "scene-pause",
@@ -363,7 +466,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-pause.jpg",
-                       "captured_at":  "2026-12-19 16:02"
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "scene-settings",
@@ -378,20 +481,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-settings.jpg",
-                       "captured_at":  "2026-12-19 16:02"
-                   },
-                   {
-                       "id":  "hud-hand",
-                       "name":  "手アイコン",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/hud/HAND.png",
-                       "thumbnail":  "thumbnails/hud-hand.jpg",
-                       "description":  "HUDテクスチャ：手・インタラクションアイコン。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
+                       "captured_at":  "2026-12-20 12:18"
                    },
                    {
                        "id":  "hud-dragon-hp-border",
@@ -498,19 +588,6 @@
                                 ]
                    },
                    {
-                       "id":  "pause-select-game",
-                       "name":  "ポーズ再開ボタン",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/pause/select_game.png",
-                       "thumbnail":  "thumbnails/pause-select-game.jpg",
-                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
                        "id":  "pause-esc-back",
                        "name":  "ポーズ戻るボタン",
                        "category":  "other",
@@ -524,13 +601,13 @@
                                 ]
                    },
                    {
-                       "id":  "hud-character-hp",
-                       "name":  "キャラクターHPバー",
+                       "id":  "pause-select-game",
+                       "name":  "ポーズ再開ボタン",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/hud/Character_HP.png",
-                       "thumbnail":  "thumbnails/hud-character-hp.jpg",
-                       "description":  "HUDテクスチャ：プレイヤーHPバーの塗り部分。",
+                       "path":  "assets/pause/select_game.png",
+                       "thumbnail":  "thumbnails/pause-select-game.jpg",
+                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"

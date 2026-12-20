@@ -1,16 +1,20 @@
 use super::{
-    AttackPattern, BITE_SELECT_RANGE, DRAGON_GROUNDED_DWELL, DragonAct, DragonActCues,
+    AttackPattern, BITE_SELECT_RANGE, DragonAct, DragonActCues,
     DragonBehavior, DragonBehaviorState, DragonSpawnIntro, STAGGER_CHANCE, STAGGER_COOLDOWN,
     STAGGER_DURATION,
 };
 use crate::gameplay::{Character, Dragon, PauseMenuState, Player};
+use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
 use rand::Rng;
 
 pub fn update_dragon_behavior(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
+    player_query: Query<
+        (&GlobalTransform, &LinearVelocity),
+        (With<Player>, Without<Dragon>),
+    >,
     mut dragon_query: Query<
         (&Transform, &mut DragonBehavior, &Character, &mut super::DragonActCues),
         (With<Dragon>, Without<DragonSpawnIntro>),
@@ -20,7 +24,12 @@ pub fn update_dragon_behavior(
         return;
     }
 
-    let player_position = player_query.single().ok().map(|t| t.translation());
+    let player_state = player_query.single().ok().map(|(transform, velocity)| {
+        (
+            transform.translation(),
+            Vec2::new(velocity.x, velocity.z).length(),
+        )
+    });
 
     for (transform, mut behavior, character, mut cues) in dragon_query.iter_mut() {
         let dt = time.delta_secs();
@@ -47,13 +56,18 @@ pub fn update_dragon_behavior(
                     // 高さを含めるとドラゴン原点（足元より約9.5m上）との
                     // 3D距離が常に Bite の選択範囲を超えてしまうため、
                     // 足元同士の水平距離で判定する。
-                    let distance_to_player = player_position.map(|player| {
+                    let distance_to_player = player_state.map(|(player, _)| {
                         let delta = transform.translation - player;
                         Vec2::new(delta.x, delta.z).length()
                     });
+                    let height_delta = player_state
+                        .map(|(player, _)| player.y - transform.translation.y);
+                    let player_speed = player_state.map(|(_, speed)| speed).unwrap_or(0.0);
                     if let Some((pattern, act)) = select_attack_pattern(
                         &behavior,
                         distance_to_player,
+                        height_delta,
+                        player_speed,
                     )
                     .map(|(pattern, act)| (pattern.clone(), act))
                     {
@@ -67,6 +81,8 @@ pub fn update_dragon_behavior(
                         }
                         behavior.state = super::DragonBehaviorState::Telegraph(act);
                         behavior.state_timer = pattern.telegraph_duration;
+                        behavior.recent_acts[1] = behavior.recent_acts[0];
+                        behavior.recent_acts[0] = Some(act);
                         // 地上に留まる時間を確保する。ブレスは飛行し続ける
                         // ため 0、その他の技は「テレグラフ〜回復の全工程＋
                         // 余韻」の時間だけ接地タイマーを積む。
@@ -78,7 +94,7 @@ pub fn update_dragon_behavior(
                             pattern.telegraph_duration
                                 + pattern.attack_duration
                                 + pattern.recover_duration
-                                + DRAGON_GROUNDED_DWELL
+                                + behavior.profile.grounded_dwell
                         };
                         cues.telegraph_done = false;
                         cues.attack_done = false;
@@ -104,7 +120,11 @@ pub fn update_dragon_behavior(
                         .map(|pattern| (pattern.recover_duration, pattern.cooldown))
                     {
                         behavior.state_timer = recover_duration;
-                        behavior.cooldown_timer = cooldown * cooldown_scale(behavior.phase);
+                        let aggression = behavior.profile.phase_aggression
+                            [behavior.phase.saturating_sub(1).min(2) as usize]
+                            .max(0.1);
+                        behavior.cooldown_timer = cooldown * cooldown_scale(behavior.phase)
+                            / aggression;
                     } else {
                         behavior.state_timer = 1.0;
                         behavior.cooldown_timer = 5.0;
@@ -209,9 +229,16 @@ pub(crate) fn cooldown_scale(phase: u32) -> f32 {
 /// 選ばれるようにする（距離が取れない場合は補正なし）：
 /// - 密着時（`BITE_SELECT_RANGE` 以内）: 足元を薙ぐ TailSweep と
 ///   噛みつく Bite を厚くし、距離を詰める Charge/Swoop は控えめに。
-/// - 離れている時: 距離を詰める Charge/Swoop を厚くし、
+/// - 離れている時: Breath を抑え、距離を詰める Charge/Swoop を優先し、
 ///   足元を薙ぐ TailSweep はほぼ出さない。
-fn attack_weights(phase: u32, distance_to_player: Option<f32>) -> [f32; 5] {
+fn attack_weights(
+    phase: u32,
+    distance_to_player: Option<f32>,
+    player_height_delta: Option<f32>,
+    player_speed: f32,
+    recent_acts: [Option<DragonAct>; 2],
+    profile: &super::DragonBehaviorProfile,
+) -> [f32; 5] {
     let close = distance_to_player
         .map(|distance| distance <= BITE_SELECT_RANGE)
         .unwrap_or(false);
@@ -245,13 +272,53 @@ fn attack_weights(phase: u32, distance_to_player: Option<f32>) -> [f32; 5] {
         breath *= 0.85;
         swoop *= 0.8;
     } else if far {
-        charge *= 1.5;
-        tail *= 0.7;
-        breath *= 1.1;
-        swoop *= 1.1;
+        charge *= 2.2;
+        tail *= 0.35;
+        breath *= 0.55;
+        swoop *= 1.8;
     }
 
-    [breath, charge, tail, bite, swoop]
+    // 空中の相手には追尾が弱い地上突進を減らし、ブレスを選びやすくする。
+    // 逆にドラゴンが高所なら、着地して距離を詰める急降下を選びやすくする。
+    if let Some(height_delta) = player_height_delta {
+        if height_delta > 2.5 {
+            breath *= 1.4;
+            charge *= 0.65;
+            swoop *= 0.75;
+        } else if height_delta < -2.5 {
+            swoop *= 1.5;
+        }
+    }
+
+    // 走って距離を作る相手には、予測不能な先読みではなく接近技の比率で応答。
+    if player_speed >= profile.moving_player_speed_threshold {
+        breath *= 0.75;
+        charge *= 1.35;
+        swoop *= 1.25;
+    }
+
+    let mut weights = [
+        breath * profile.aerial_attack_bias.max(0.0),
+        charge * profile.ground_attack_bias.max(0.0),
+        tail * profile.ground_attack_bias.max(0.0),
+        bite * profile.ground_attack_bias.max(0.0),
+        swoop * profile.aerial_attack_bias.max(0.0),
+    ];
+    for (index, recent_act) in recent_acts.into_iter().enumerate() {
+        let Some(act) = recent_act else {
+            continue;
+        };
+        let act_index = match act {
+            DragonAct::Breath => 0,
+            DragonAct::Charge => 1,
+            DragonAct::TailSweep => 2,
+            DragonAct::Bite => 3,
+            DragonAct::Swoop => 4,
+            _ => continue,
+        };
+        weights[act_index] *= if index == 0 { 0.35 } else { 0.65 };
+    }
+    weights
 }
 
 fn act_of(pattern: &AttackPattern) -> DragonAct {
@@ -267,12 +334,21 @@ fn act_of(pattern: &AttackPattern) -> DragonAct {
 pub(crate) fn select_attack_pattern(
     behavior: &DragonBehavior,
     distance_to_player: Option<f32>,
+    player_height_delta: Option<f32>,
+    player_speed: f32,
 ) -> Option<(&AttackPattern, DragonAct)> {
     if behavior.attack_patterns.is_empty() {
         return None;
     }
 
-    let weights = attack_weights(behavior.phase, distance_to_player);
+    let weights = attack_weights(
+        behavior.phase,
+        distance_to_player,
+        player_height_delta,
+        player_speed,
+        behavior.recent_acts,
+        &behavior.profile,
+    );
     let total: f32 = weights.iter().sum();
     let mut roll = rand::thread_rng().gen_range(0.0..total.max(f32::EPSILON));
 
@@ -358,14 +434,90 @@ mod tests {
     /// 状態だったため、分布を直接検証する。
     #[test]
     fn distance_aware_weights_make_ground_attacks_selectable() {
+        let profile = crate::gameplay::dragon::DragonBehaviorProfile::default();
         // 密着時：TailSweep の重みが Charge を上回る。
-        let close = attack_weights(1, Some(BITE_SELECT_RANGE));
+        let close = attack_weights(
+            1,
+            Some(BITE_SELECT_RANGE),
+            Some(0.0),
+            0.0,
+            [None; 2],
+            &profile,
+        );
         assert!(close[2] > close[1], "close: tail={:?} charge={:?}", close[2], close[1]);
         // 遠距離時：Charge の重みが TailSweep を上回る。
-        let far = attack_weights(1, Some(BITE_SELECT_RANGE + 10.0));
+        let far = attack_weights(
+            1,
+            Some(BITE_SELECT_RANGE + 10.0),
+            Some(0.0),
+            0.0,
+            [None; 2],
+            &profile,
+        );
         assert!(far[1] > far[2], "far: charge={:?} tail={:?}", far[1], far[2]);
+        for phase in 1..=3 {
+            let far = attack_weights(
+                phase,
+                Some(BITE_SELECT_RANGE + 10.0),
+                Some(0.0),
+                0.0,
+                [None; 2],
+                &profile,
+            );
+            assert!(
+                far[1] + far[4] > far[0],
+                "phase {phase}: closing attacks should outweigh breath at range"
+            );
+        }
         // プレイヤーが取れない場合は Bite を出さない。
-        assert_eq!(attack_weights(1, None)[3], 0.0);
+        assert_eq!(
+            attack_weights(1, None, None, 0.0, [None; 2], &profile)[3],
+            0.0
+        );
+
+        let recent_breath = attack_weights(
+            1,
+            Some(20.0),
+            Some(0.0),
+            0.0,
+            [Some(DragonAct::Breath), None],
+            &profile,
+        );
+        assert!(recent_breath[0] < far[0]);
+
+        let moving_player = attack_weights(
+            1,
+            Some(20.0),
+            Some(0.0),
+            profile.moving_player_speed_threshold + 1.0,
+            [None; 2],
+            &profile,
+        );
+        assert!(moving_player[1] > far[1]);
+        assert!(moving_player[0] < far[0]);
+
+        let airborne_player =
+            attack_weights(1, Some(20.0), Some(4.0), 0.0, [None; 2], &profile);
+        assert!(airborne_player[0] > far[0]);
+
+        let ground_focused_profile = crate::gameplay::dragon::DragonBehaviorProfile {
+            ground_attack_bias: 2.0,
+            ..crate::gameplay::dragon::DragonBehaviorProfile::default()
+        };
+        let ground_focused =
+            attack_weights(1, Some(20.0), Some(0.0), 0.0, [None; 2], &ground_focused_profile);
+        assert_eq!(ground_focused[0], far[0]);
+        assert_eq!(ground_focused[4], far[4]);
+        assert!(ground_focused[1] > far[1]);
+
+        let aerial_focused_profile = crate::gameplay::dragon::DragonBehaviorProfile {
+            aerial_attack_bias: 2.0,
+            ..crate::gameplay::dragon::DragonBehaviorProfile::default()
+        };
+        let aerial_focused =
+            attack_weights(1, Some(20.0), Some(0.0), 0.0, [None; 2], &aerial_focused_profile);
+        assert!(aerial_focused[0] > far[0]);
+        assert_eq!(aerial_focused[1], far[1]);
 
         // 実際の選択で両技が出ること（遠距離で Charge、密着で TailSweep）。
         let behavior = DragonBehavior::default();
@@ -373,13 +525,15 @@ mod tests {
         let mut tail_count = 0usize;
         for _ in 0..5000 {
             if let Some((pattern, _)) =
-                select_attack_pattern(&behavior, Some(BITE_SELECT_RANGE + 10.0))
+                select_attack_pattern(&behavior, Some(BITE_SELECT_RANGE + 10.0), Some(0.0), 0.0)
             {
                 if pattern.name == "Charge" {
                     charge_count += 1;
                 }
             }
-            if let Some((pattern, _)) = select_attack_pattern(&behavior, Some(3.0)) {
+            if let Some((pattern, _)) =
+                select_attack_pattern(&behavior, Some(3.0), Some(0.0), 0.0)
+            {
                 if pattern.name == "TailSweep" {
                     tail_count += 1;
                 }

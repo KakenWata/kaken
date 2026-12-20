@@ -1,6 +1,7 @@
 //! ドラゴンの各行動パターンを動画撮影する自動キャプチャ（開発/テスト専用）。
 //!
 //! `KAKEN_DRAGON_CAPTURE` 環境変数または実行中の `3` キーで開始する。
+//! `KAKEN_DRAGON_CAPTURE_BREATH_ONLY=1` を併用するとブレスだけを撮影する。
 //! ドラゴン戦テスト（`KAKEN_DRAGON_TEST`）を自動で有効化するため、
 //! 通常は `KAKEN_DRAGON_CAPTURE=1 cargo run` だけでよい。
 //!
@@ -129,6 +130,11 @@ impl Default for DragonCaptureDirector {
 #[derive(Resource, Default)]
 struct DragonCaptureAutostart(bool);
 
+#[derive(Resource)]
+struct DragonCaptureConfig {
+    act_count: usize,
+}
+
 pub struct DragonCapturePlugin;
 
 impl Plugin for DragonCapturePlugin {
@@ -137,7 +143,14 @@ impl Plugin for DragonCapturePlugin {
             let s = v.to_string_lossy().trim().to_ascii_lowercase();
             !(s.is_empty() || s == "0" || s == "false" || s == "off" || s == "disable")
         });
+        let breath_only = std::env::var_os("KAKEN_DRAGON_CAPTURE_BREATH_ONLY").is_some_and(|v| {
+            let s = v.to_string_lossy().trim().to_ascii_lowercase();
+            !(s.is_empty() || s == "0" || s == "false" || s == "off" || s == "disable")
+        });
         app.insert_resource(DragonCaptureAutostart(autostart))
+            .insert_resource(DragonCaptureConfig {
+                act_count: if breath_only { 1 } else { ACT_COUNT },
+            })
             .init_resource::<DragonCaptureDirector>()
             .add_systems(Update, dragon_capture_trigger)
             .add_systems(
@@ -322,6 +335,7 @@ fn dragon_capture_environment(
 fn dragon_capture_director(
     mut commands: Commands,
     mut director: ResMut<DragonCaptureDirector>,
+    capture_config: Res<DragonCaptureConfig>,
     pause_menu: Res<PauseMenuState>,
     // ドラゴン（出現シーケンス中は行動システムと同じく除外する）。
     mut dragon_query: Query<
@@ -460,7 +474,7 @@ fn dragon_capture_director(
                 DragonBehaviorState::Idle if director.seen_attack => {
                     director.recorded[act] = director.frames;
                     let next = act + 1;
-                    director.phase = if next < ACT_COUNT {
+                    director.phase = if next < capture_config.act_count {
                         DragonCapturePhase::Gap { next }
                     } else {
                         DragonCapturePhase::Done
@@ -485,7 +499,7 @@ fn dragon_capture_director(
                 );
                 director.recorded[act] = director.frames;
                 let next = act + 1;
-                director.phase = if next < ACT_COUNT {
+                director.phase = if next < capture_config.act_count {
                     DragonCapturePhase::Gap { next }
                 } else {
                     DragonCapturePhase::Done

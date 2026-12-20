@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ドラゴンAIの戦闘判断、距離別行動、個体プロファイルをまとめた図解">
+  <title>ドラゴンAI設計図</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #101318;
+      --surface: #191e25;
+      --surface-2: #202731;
+      --line: #343d49;
+      --text: #edf1f5;
+      --muted: #aab4c0;
+      --accent: #f0a45b;
+      --accent-soft: #39291d;
+      --blue: #8ebcda;
+      --green: #91c5a5;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font: 16px/1.6 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+    }
+
+    main {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; font-size: clamp(28px, 4vw, 40px); line-height: 1.2; }
+    h2 { margin-bottom: 16px; font-size: 22px; }
+    h3 { margin-bottom: 6px; font-size: 16px; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    .lede { max-width: 760px; margin-bottom: 24px; color: var(--muted); font-size: 18px; }
+    .eyebrow { margin-bottom: 10px; color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: .12em; }
+
+    .thesis {
+      padding: 18px 22px;
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 8px 8px 0;
+    }
+    .thesis strong { display: block; margin-bottom: 4px; }
+    .thesis p { margin: 0; color: #e7d8ca; }
+
+    section { margin-top: 38px; }
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr 30px 1fr 30px 1fr 30px 1fr;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .node, .band, .response, .profile, .source-group {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface);
+    }
+    .node { min-height: 164px; padding: 18px; }
+    .step {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 24px;
+      margin-bottom: 12px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .node p, .band p, .response p, .profile p { margin: 0; color: var(--muted); }
+    .node p + p { margin-top: 6px; }
+    .arrow { display: grid; place-items: center; color: var(--accent); font-size: 25px; }
+
+    .range-grid, .response-grid, .profile-grid, .source-grid {
+      display: grid;
+      gap: 12px;
+    }
+    .range-grid { grid-template-columns: repeat(3, 1fr); }
+    .band { overflow: hidden; }
+    .band-title { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+    .band-title span { color: var(--muted); font-size: 13px; }
+    .band-body { padding: 14px 16px 16px; }
+    .band-body p + p { margin-top: 8px; }
+    .band-distance { color: var(--accent); font-size: 13px; font-weight: 700; }
+    .band.middle { border-color: #785638; }
+    .band.middle .band-title { background: #282219; }
+
+    .response-grid { grid-template-columns: repeat(2, 1fr); }
+    .response { padding: 16px 18px; }
+    .response h3 { color: var(--blue); }
+
+    .profile-grid { grid-template-columns: 1.15fr .85fr; align-items: start; }
+    .profile { padding: 18px; }
+    .profile ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); }
+    .profile li + li { margin-top: 5px; }
+    .note {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .fairness {
+      padding: 18px 20px;
+      border: 1px solid #3e5947;
+      border-radius: 9px;
+      background: #19231d;
+    }
+    .fairness h3 { color: var(--green); }
+    .fairness p { margin: 0; color: #c9d8cd; }
+
+    .source-grid { grid-template-columns: repeat(2, 1fr); }
+    .source-group { padding: 16px 18px; }
+    .source-group h3 { margin-bottom: 10px; }
+    .source-group ul { margin: 0; padding-left: 18px; color: var(--muted); }
+    .source-group li + li { margin-top: 6px; }
+
+    .footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: center;
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .badge {
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 850px) {
+      main { width: min(100% - 28px, 680px); padding-top: 32px; }
+      .flow { grid-template-columns: 1fr; }
+      .node { min-height: 0; }
+      .arrow { height: 26px; transform: rotate(90deg); }
+      .range-grid, .profile-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .response-grid, .source-grid { grid-template-columns: 1fr; }
+      .lede { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">BOSS AI · DESIGN MAP</p>
+      <h1>ドラゴンAI設計図</h1>
+      <p class="lede">状況を読んで攻め方を変える。それでも、予兆と反撃の隙はプレイヤーに残す。</p>
+      <div class="thesis">
+        <strong>設計の核</strong>
+        <p>遠くに留まれば接近される。近づきすぎれば近接技が増える。攻撃後には立て直す時間がある。</p>
+      </div>
+    </header>
+
+    <section aria-labelledby="loop-title">
+      <h2 id="loop-title">戦闘判断のループ</h2>
+      <div class="flow">
+        <article class="node">
+          <span class="step">01</span>
+          <h3>戦況を読む</h3>
+          <p>水平距離・相対高度</p>
+          <p>プレイヤーの水平速度</p>
+          <p>直近2技・HPフェーズ</p>
+        </article>
+        <div class="arrow" aria-hidden="true">→</div>
+        <article class="node">
+          <span class="step">02</span>
+          <h3>技と移動を選ぶ</h3>
+          <p>距離・高さで技の重みを調整</p>
+          <p>同じ技の連続を抑制</p>
+          <p>個体プロファイルを反映</p>
+        </article>
+        <div class="arrow" aria-hidden="true">→</div>
+        <article class="node">
+          <span class="step">03</span>
+          <h3>予兆を見せる</h3>
+          <p>予兆開始時に狙いを固定</p>
+          <p>回避先へ攻撃中に追尾しない</p>
+        </article>
+        <div class="arrow" aria-hidden="true">→</div>
+        <article class="node">
+          <span class="step">04</span>
+          <h3>攻撃・回復</h3>
+          <p>攻撃の後に回復時間</p>
+          <p>地上技後は接地して隙を作る</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="range-title">
+      <h2 id="range-title">距離別の立ち回り</h2>
+      <div class="range-grid">
+        <article class="band">
+          <div class="band-title">
+            <div class="band-distance">遠距離</div>
+            <span>7.5 m 超</span>
+          </div>
+          <div class="band-body">
+            <p><strong>移動</strong>　10 m/s で接近</p>
+            <p><strong>技</strong>　Charge／Swoop ↑</p>
+            <p>Breathの比率を下げ、距離を詰める。</p>
+          </div>
+        </article>
+        <article class="band middle">
+          <div class="band-title">
+            <div class="band-distance">間合い</div>
+            <span>4–7.5 m</span>
+          </div>
+          <div class="band-body">
+            <p><strong>移動</strong>　3.5 m/s で周回</p>
+            <p><strong>圧力</strong>　少しずつ内側へ寄る</p>
+            <p>6秒ごとに旋回方向を反転する。</p>
+          </div>
+        </article>
+        <article class="band">
+          <div class="band-title">
+            <div class="band-distance">近距離</div>
+            <span>4 m 未満</span>
+          </div>
+          <div class="band-body">
+            <p><strong>移動</strong>　4 m/s で距離を調整</p>
+            <p><strong>技</strong>　TailSweep／Bite ↑</p>
+            <p>近接圏に張り付き続けない。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="profile-grid" aria-label="状況応答と個体設定">
+      <div>
+        <h2>状況に応じた応答</h2>
+        <div class="response-grid">
+          <article class="response">
+            <h3>相手が走る</h3>
+            <p>速度 5.6 m/s 以上でCharge／Swoopを増やし、Breathを抑える。</p>
+          </article>
+          <article class="response">
+            <h3>相手が高所</h3>
+            <p>相対高度が +2.5 m を超えるとBreathを増やし、地上Chargeを抑える。</p>
+          </article>
+          <article class="response">
+            <h3>同じ技が続く</h3>
+            <p>直近の技の重みを0.35倍、ひとつ前を0.65倍にする。</p>
+          </article>
+          <article class="response">
+            <h3>HPフェーズが進む</h3>
+            <p>HP 50%／25%以下で攻撃間隔を短縮する。</p>
+          </article>
+        </div>
+      </div>
+      <div>
+        <h2>個体別プロファイル</h2>
+        <article class="profile">
+          <h3>変えられる性格</h3>
+          <ul>
+            <li>好む距離、接近・周回・離脱の速度</li>
+            <li>飛行高度、上下動、地上に残る時間</li>
+            <li>地上技／空中技の選好</li>
+            <li>障害物・アリーナ縁のプローブ</li>
+            <li>フェーズごとの攻撃性</li>
+          </ul>
+          <div class="note">現状はコード上で個体ごとに設定できます。開発者設定画面のUIと保存機能は未実装です。</div>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>守る公平性</h2>
+      <div class="fairness">
+        <h3>強さを上げても、回避と反撃を消さない</h3>
+        <p>予兆中に対象を固定し、攻撃中のホーミングは行わない。地上技後の接地時間と回復時間を残し、観察・回避・反撃のリズムを保つ。</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>設計の参照元</h2>
+      <div class="source-grid">
+        <article class="source-group">
+          <h3>Monster Hunter — 開発者資料</h3>
+          <ul>
+            <li><a href="https://dengekionline.com/elem/000/001/707/1707613/">電撃PS：モンスターAI／アクションの制作</a></li>
+            <li><a href="https://www.4gamer.net/games/384/G038421/20171028004/">4Gamer：生態系と環境の設計</a></li>
+            <li><a href="https://www.famitsu.com/news/201803/23154202.html">ファミ通：GDCプロトタイプ検証</a></li>
+            <li><a href="https://www.gamedeveloper.com/design/how-capcom-designed-i-monster-hunter-world-i-to-feel-approachable-and-alive">Game Developer：移動、行動モチーフ、テンポ</a></li>
+          </ul>
+        </article>
+        <article class="source-group">
+          <h3>Elden Ring — 開発者資料</h3>
+          <ul>
+            <li><a href="https://news.xbox.com/ja-jp/2022/05/26/elden-ring-interview/">Xbox Wire：ボスとマップの相互設計</a></li>
+            <li><a href="https://blog.playstation.com/2022/01/28/an-interview-with-fromsoftwares-hidetaka-miyazki">PlayStation Blog：プレイテスト、公平さ、ペーシング</a></li>
+          </ul>
+          <div class="note">発言・観察・本作向けの解釈は、調査資料で区別しています。</div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span class="badge">ドラゴン関連テスト 34件成功</span>
+      <span class="badge">cargo check --all-targets 成功</span>
+      <span>長時間の手動A/B統計は未実施</span>
+    </footer>
+  </main>
+</body>
+</html>
