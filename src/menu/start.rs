@@ -18,18 +18,19 @@ use crate::gameplay::sound::{
     SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
 };
 use crate::gameplay::Difficulty;
+use crate::menu::leaderboard::{self, LeaderboardPanel};
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
 use bevy::prelude::*;
 
 const CLOCK_GLB: &str = "3d/clock.glb";
-const MENU_ITEM_COUNT: usize = 3;
+const MENU_ITEM_COUNT: usize = 4;
 // 時計は+Xを向いている。このヨー角で+Z方向のカメラへ向ける。
 const CLOCK_FACE_YAW_RADIANS: f32 = -std::f32::consts::FRAC_PI_2;
 const CLOCK_POSITION: Vec3 = Vec3::new(-4.4, -3.0, 0.0);
 const CLOCK_SCALE: f32 = 3.0;
 const HAND_ROTATION_OFFSET_DEGREES: f32 = 0.0;
-const HAND_SELECTION_ANGLES_DEGREES: [f32; MENU_ITEM_COUNT] = [31.5, 59.0, 88.0];
+const HAND_SELECTION_ANGLES_DEGREES: [f32; MENU_ITEM_COUNT] = [31.5, 59.0, 88.0, 117.0];
 const HAND_ROTATION_EXTRA_TURNS: f32 = 0.0;
 const HAND_ROTATION_DURATION_SECONDS: f32 = 0.3;
 // 歯車メッシュはローカルY軸を中心に回転する。-1.0で回転を逆転する。
@@ -108,6 +109,22 @@ impl Plugin for StartMenuPlugin {
                     settings_reset_button,
                     settings_save_button,
                     sync_settings_ui_labels,
+                )
+                    .run_if(in_state(AppState::StartMenu)),
+            )
+            .add_systems(
+                Update,
+                leaderboard::handle_buttons
+                    .before(menu_input)
+                    .run_if(in_state(AppState::StartMenu)),
+            )
+            .add_systems(
+                Update,
+                (
+                    leaderboard::request_online_on_open,
+                    leaderboard::online::poll_online_leaderboard,
+                    leaderboard::refresh_leaderboard_lists,
+                    crate::menu::name_entry::update_name_entry,
                 )
                     .run_if(in_state(AppState::StartMenu)),
             )
@@ -342,7 +359,9 @@ fn setup_start_menu(
                         ..default()
                     })
                     .with_children(|buttons| {
-                        for (index, label) in ["START", "CONFIG", "QUIT"].into_iter().enumerate() {
+                        for (index, label) in
+                            ["START", "CONFIG", "RANKING", "QUIT"].into_iter().enumerate()
+                        {
                             buttons
                                 .spawn((
                                     MainMenuButton { index },
@@ -486,7 +505,10 @@ fn setup_start_menu(
                 ..default()
             },
         ))
-        .with_children(|parent| create_settings_panel(parent, &ui_font));
+        .with_children(|parent| {
+            create_settings_panel(parent, &ui_font);
+            leaderboard::spawn_panel(parent, &ui_font, &leaderboard::load(), true);
+        });
 }
 
 fn menu_input(
@@ -499,11 +521,23 @@ fn menu_input(
     mut visibility_queries: ParamSet<(
         Query<&mut Visibility, With<SettingsPanel>>,
         Query<&mut Visibility, With<MainMenuPanel>>,
+        Query<&mut Visibility, With<LeaderboardPanel>>,
     )>,
     sound_assets: Option<Res<SoundAssets>>,
     sound_settings: Option<Res<SoundSettings>>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
+    let leaderboard_open = visibility_queries
+        .p2()
+        .iter_mut()
+        .any(|visibility| *visibility != Visibility::Hidden);
+    if leaderboard_open {
+        if keyboard.just_pressed(KeyCode::Escape) {
+            leaderboard::close(&mut visibility_queries.p2());
+        }
+        return;
+    }
+
     let mut clicked_index = None;
     for (interaction, button) in &mut menu_buttons {
         match *interaction {
@@ -570,6 +604,11 @@ fn menu_input(
                 }
             }
             2 => {
+                for mut visibility in &mut visibility_queries.p2() {
+                    *visibility = Visibility::Inherited;
+                }
+            }
+            3 => {
                 app_exit.write(AppExit::Success);
             }
             _ => unreachable!("menu selection is always a valid index"),
@@ -804,5 +843,32 @@ mod tests {
             app.world().resource::<NextState<AppState>>(),
             NextState::Pending(AppState::Loading)
         ));
+    }
+
+    #[test]
+    fn ranking_menu_item_opens_the_leaderboard() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<NextState<AppState>>()
+            .init_resource::<MenuSelection>()
+            .init_resource::<Difficulty>()
+            .add_message::<AppExit>()
+            .add_systems(Update, menu_input);
+        app.world_mut().resource_mut::<MenuSelection>().index = 2;
+        let panel = app
+            .world_mut()
+            .spawn((LeaderboardPanel, Visibility::Hidden))
+            .id();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Visibility>(panel),
+            Some(&Visibility::Inherited)
+        );
     }
 }

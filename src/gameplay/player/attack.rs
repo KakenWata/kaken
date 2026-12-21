@@ -27,9 +27,6 @@ pub const SWORD_ATTACK_DAMAGE: i32 = 15;
 pub const COMBO_WINDOW: f32 = 3.6;
 /// コンボの最大段数。これを超えても 20 で頭打ちになる。
 pub const COMBO_MAX_STEP: u8 = 20;
-/// 連撃チェインの最大回数。バッファされた攻撃入力で
-/// 自動的に繋がる攻撃はこの回数まで（新規クリックでリセット）。
-pub const ATTACK_CHAIN_MAX: u8 = 5;
 /// コンボのキャンセル余裕（クリップ進行度）。ヒットウィンドウ終了後に
 /// この分だけ回復モーションを残してから、バッファ入力があれば
 /// 攻撃を早期終了して次の振りへ繋ぐ。アニメーションが
@@ -695,11 +692,12 @@ pub fn handle_normal_attack(
 
     for (player, mut character, velocity, ik_state) in &mut query {
         let attack_pressed = mouse_buttons.just_pressed(MouseButton::Left);
+        let attack_held = mouse_buttons.pressed(MouseButton::Left);
 
         if character.combat_state == CombatState::Attacking {
-            // 攻撃中の追加入力はバッファし、スイング終了後に
-            // 次の攻撃へ自然に繋げる（連撃コンボ）。
-            if attack_pressed {
+            // 攻撃中の追加入力、または押しっぱなしをバッファして、
+            // 回復の構えで止まらず次の攻撃へ繋げる。
+            if attack_held {
                 character.attack_input_buffered = true;
             }
             continue;
@@ -710,16 +708,12 @@ pub fn handle_normal_attack(
             continue;
         }
 
-        // バッファ済み入力の消化＝連撃の継続。上限を超えたら捨てる。
-        // 通常攻撃にクールタイムは無いので、入力があれば即座に次へ進む。
+        // バッファ済み入力の消化＝連撃の継続。
+        // 通常攻撃にクールタイムや連撃回数の上限は設けない。
         let chained = character.attack_input_buffered;
         if chained {
             character.attack_input_buffered = false;
-            if character.attack_chain_count >= ATTACK_CHAIN_MAX {
-                character.attack_chain_count = 0;
-                continue;
-            }
-            character.attack_chain_count += 1;
+            character.attack_chain_count = character.attack_chain_count.saturating_add(1);
         } else if attack_pressed {
             // 新規の攻撃開始で連撃カウントをリセット。
             character.attack_chain_count = 1;
@@ -891,10 +885,7 @@ pub fn update_sword_attacks(
         // 通常通り最後まで再生する。
         let chain_ready = characters
             .get(held_sword.player)
-            .map(|(_, character, _)| {
-                character.attack_input_buffered
-                    && character.attack_chain_count < ATTACK_CHAIN_MAX
-            })
+            .map(|(_, character, _)| character.attack_input_buffered)
             .unwrap_or(false);
         let cancel_early = GREAT_SWORD_ATTACK_ANIMS
             && chain_ready
@@ -1369,10 +1360,10 @@ mod sword_attack_tests {
         assert_eq!(sword_transform.scale, Vec3::ONE);
     }
 
-    /// 連撃コンボ：攻撃中のクリックはバッファされ、スイング終了後に
-    /// クールタイム無しで次の攻撃へ繋がる。連鎖は ATTACK_CHAIN_MAX 回まで。
+    /// 連撃コンボ：攻撃中のクリックや押しっぱなしはバッファされ、
+    /// クールタイムや回数上限なしで次の攻撃へ繋がる。
     #[test]
-    fn normal_attack_chains_buffered_input_up_to_the_limit() {
+    fn normal_attack_chains_buffered_input_without_a_chain_limit() {
         let mut app = App::new();
         app.init_resource::<Time<()>>()
             .init_resource::<ButtonInput<MouseButton>>()
@@ -1413,9 +1404,11 @@ mod sword_attack_tests {
             buttons.press(MouseButton::Left);
         };
         let neutral_frame = |app: &mut App| {
-            app.world_mut()
-                .resource_mut::<ButtonInput<MouseButton>>()
-                .clear();
+            let mut buttons = app
+                .world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>();
+            buttons.clear();
+            buttons.release(MouseButton::Left);
         };
         let finish_attack = |app: &mut App| {
             app.world_mut().entity_mut(sword).remove::<SwordAttack>();
@@ -1463,21 +1456,22 @@ mod sword_attack_tests {
         assert!(!buffered(&app));
         assert_eq!(chain_count(&app), 2);
 
-        // --- 上限：ATTACK_CHAIN_MAX に達したらバッファは消化しない ---
+        // --- 連鎖回数が大きくてもバッファを消化する ---
         finish_attack(&mut app);
         {
             let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
             character.attack_input_buffered = true;
-            character.attack_chain_count = ATTACK_CHAIN_MAX;
+            character.attack_chain_count = u8::MAX;
         }
         neutral_frame(&mut app);
         app.update();
-        assert!(!has_sword_attack(&app));
+        assert!(has_sword_attack(&app));
         assert!(!buffered(&app));
-        assert_eq!(chain_count(&app), 0);
+        assert_eq!(chain_count(&app), u8::MAX);
 
         // --- 新規クリックはクールタイムを無視して即座に攻撃を始め、
         //     連撃カウントを1にリセットする ---
+        finish_attack(&mut app);
         {
             let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
             character.attack_cooldown = 999.0;
@@ -1488,6 +1482,16 @@ mod sword_attack_tests {
         app.update();
         assert!(has_sword_attack(&app));
         assert_eq!(chain_count(&app), 1);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
+        app.update();
+        assert!(buffered(&app), "holding the attack button should queue a follow-up");
+        finish_attack(&mut app);
+        neutral_frame(&mut app);
+        app.update();
+        assert!(has_sword_attack(&app));
+        assert_eq!(chain_count(&app), 2);
     }
 
     /// コンボのキャンセル：バッファ入力がありヒットウィンドウを

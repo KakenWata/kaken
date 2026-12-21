@@ -32,6 +32,11 @@ Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアク�
 | [maintenance/feature-roadmap.md](maintenance/feature-roadmap.md) | 今後の機能計画 |
 | [maintenance/resume-progress.md](maintenance/resume-progress.md) | 作業再開メモ（中断時の再開地点） |
 | [maintenance/codebase-build-analysis.md](maintenance/codebase-build-analysis.md) | コードベース/ビルド構成の分析 |
+| [maintenance/code-signing.md](maintenance/code-signing.md) | コード署名・Defender/SmartScreen対策（manifest・signtool・証明書の用意方） |
+| [maintenance/online-leaderboard.md](maintenance/online-leaderboard.md) | オンラインランキング（Firebase Cloud Functions + Firestore）のセットアップ |
+| [maintenance/security-audit.md](maintenance/security-audit.md) | セキュリティ監査・Windowsリリース品質レポート（2026-12） |
+
+ルート直下: [THIRDPARTYNOTICES.md](../THIRDPARTYNOTICES.md)（依存・アセットのライセンス一覧）、[PRIVACY.md](../PRIVACY.md)（プライバシーポリシー）
 
 ## 運用メモ
 

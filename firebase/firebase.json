@@ -1,0 +1,13 @@
+# Firebase プロジェクト設定（kaken オンラインランキング用）
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": ["node_modules", "*.log"]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

@@ -11,19 +11,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf_measure as pm
 
 ROOT = Path(__file__).resolve().parent
-SHOTS = ROOT / "perf_shots2"
+OUTPUT = ROOT / "logs" / "performance"
+SHOTS = OUTPUT / "shots-02"
 SAMPLE_SECONDS = 90
 SHOT_INTERVAL = 6.0
 
 
 def main() -> int:
-    SHOTS.mkdir(exist_ok=True)
+    SHOTS.mkdir(parents=True, exist_ok=True)
     for old in SHOTS.glob("*.png"):
         old.unlink()
 
     env = dict(os.environ, KAKEN_ANIMATION_TEST="1")
     print("[*] kaken.exe をアニメーションテストモードで起動します...")
-    log_file = open(ROOT / "perf_run2.log", "w", encoding="utf-8", errors="replace")
+    log_file = open(OUTPUT / "perf_run2.log", "w", encoding="utf-8", errors="replace")
     proc = subprocess.Popen(
         [str(pm.EXE)],
         cwd=ROOT,

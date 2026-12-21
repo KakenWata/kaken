@@ -54,6 +54,9 @@ fn main() {
     });
     app.add_plugins(DefaultPlugins)
         .init_resource::<UiFont>()
+        .init_resource::<menu::leaderboard::online::OnlineLeaderboard>()
+        .init_resource::<menu::leaderboard::online::OnlineLeaderboardChannel>()
+        .init_resource::<menu::leaderboard::LeaderboardRefresh>()
         .insert_resource(CullingTimer(Timer::new(
             Duration::from_millis(200),
             TimerMode::Repeating,

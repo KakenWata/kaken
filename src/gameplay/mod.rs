@@ -330,7 +330,7 @@ impl Plugin for GameplayPlugin {
                 Update,
                 // 誘導モートの流れ → 残像ゴーストの順で更新する。
                 (
-                    elevator::animate_guide_motes,
+                    elevator::animate_guide_motes.after(elevator::update_elevator_guide),
                     elevator::animate_guide_mote_trails,
                     quest_guide::animate_quest_guide_motes,
                     quest_guide::animate_quest_guide_mote_trails,
@@ -379,7 +379,8 @@ impl Plugin for GameplayPlugin {
                         .before(player::player_animation),
                     player::player_animation
                         .run_if(in_state(AppState::InGame))
-                        .after(player::player_move),
+                        .after(player::player_move)
+                        .after(player::attack::handle_normal_attack),
                     player::animation_test::report_player_animation_test
                         .run_if(in_state(AppState::InGame))
                         .after(player::player_animation),
@@ -387,22 +388,7 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 Update,
-                // 頭の地中めり込み補正は移動・飛行・着地の適用後に行う。
-                // 計測（SpatialQuery）と適用（Transform/Position 書き込み）は
-                // B0001 回避のため2システムに分けている。
-                (
-                    dragon::update_dragon_head_clearance_probe
-                        .run_if(in_state(AppState::InGame))
-                        .after(dragon::apply_dragon_steering)
-                        .after(dragon::attack::update_dragon_swoop)
-                        .after(dragon::attack::update_dragon_lunge),
-                    dragon::apply_dragon_head_lift
-                        .run_if(in_state(AppState::InGame))
-                        .after(dragon::update_dragon_head_clearance_probe)
-                        .after(dragon::apply_dragon_steering)
-                        .after(dragon::attack::update_dragon_swoop)
-                        .after(dragon::attack::update_dragon_lunge),
-                ),
+                dragon::ensure_dragon_skinned_mesh_bounds.run_if(in_state(AppState::InGame)),
             )
             // 設定UI：ゲーム中だけでなくスタートメニューでも有効
             .add_systems(
@@ -471,7 +457,8 @@ impl Plugin for GameplayPlugin {
                 (
                     player::attack::update_homing_swords,
                     player::attack::update_sword_attacks,
-                    player::attack::handle_normal_attack,
+                    player::attack::handle_normal_attack
+                        .after(player::attack::update_sword_attacks),
                     player::attack::handle_guard,
                     player::attack::update_guard_fx
                         .after(player::attack::handle_guard),
@@ -605,6 +592,17 @@ impl Plugin for GameplayPlugin {
                     .after(bevy::app::AnimationSystems)
                     .before(TransformSystems::Propagate),
             );
+        app.add_systems(
+            PostUpdate,
+            (
+                dragon::probe_dragon_skinned_mesh_clearance,
+                dragon::apply_dragon_skinned_mesh_clearance,
+            )
+                .chain()
+                .run_if(in_state(AppState::InGame))
+                .after(bevy::app::AnimationSystems)
+                .before(TransformSystems::Propagate),
+        );
         // 任意の自動戦闘検証。
         if combat_selftest::selftest_enabled() {
             let selftest = combat_selftest::CombatSelfTest::from_env();

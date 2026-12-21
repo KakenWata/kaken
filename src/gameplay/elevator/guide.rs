@@ -559,18 +559,20 @@ pub(crate) fn guide_path_points(player_position: Vec3, elevator_position: Vec3) 
         .collect()
 }
 
-/// 経路の水平投影とプレイヤーの距離[m]。
-/// 経路上を進んでいるだけなら、起点を追いかけて経路を作り直さない。
-fn horizontal_distance_to_guide_path(position: Vec3, points: &[Vec3]) -> f32 {
-    let position = Vec2::new(position.x, position.z);
-    if points.len() == 1 {
-        let point = Vec2::new(points[0].x, points[0].z);
-        return position.distance(point);
+/// 経路上への水平投影を返す（経路距離, 水平距離）。
+pub(super) fn project_onto_guide_path(
+    position: Vec3,
+    path: &ElevatorGuidePath,
+) -> Option<(f32, f32)> {
+    if path.points.len() < 2 {
+        return None;
     }
 
-    points
+    let position = Vec2::new(position.x, position.z);
+    path.points
         .windows(2)
-        .map(|pair| {
+        .enumerate()
+        .map(|(index, pair)| {
             let start = Vec2::new(pair[0].x, pair[0].z);
             let end = Vec2::new(pair[1].x, pair[1].z);
             let segment = end - start;
@@ -580,9 +582,26 @@ fn horizontal_distance_to_guide_path(position: Vec3, points: &[Vec3]) -> f32 {
             } else {
                 0.0
             };
-            position.distance(start + segment * progress)
+            let distance = path.cumulative[index]
+                + (path.cumulative[index + 1] - path.cumulative[index]) * progress;
+            (distance, position.distance(start + segment * progress))
         })
-        .fold(f32::INFINITY, f32::min)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+pub(super) fn trim_guide_path_before(path: &mut ElevatorGuidePath, distance: f32) {
+    let Some((start, _)) = path.sample(distance) else {
+        return;
+    };
+    let mut remaining = vec![start];
+    remaining.extend(
+        path.points
+            .iter()
+            .zip(&path.cumulative)
+            .filter(|(_, point_distance)| **point_distance > distance + 1e-3)
+            .map(|(point, _)| *point),
+    );
+    path.build(&remaining);
 }
 
 /// プレイヤーからエレベーターまでの誘導モート（光の粒）を表示する。
@@ -607,7 +626,8 @@ pub(crate) fn update_elevator_guide(
         Entity,
         Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
     >,
-    mut motes: Query<&mut ElevatorGuideParticle>,
+    mut motes: Query<(Entity, &mut ElevatorGuideParticle)>,
+    ghosts: Query<(Entity, &ElevatorGuideMoteGhost)>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -656,6 +676,11 @@ pub(crate) fn update_elevator_guide(
     let (Ok((player_entity, player_transform)), Some(elevator_start)) =
         (players.single(), elevator.start)
     else {
+        for entity in particles.iter() {
+            commands.entity(entity).despawn();
+        }
+        guide.path.clear();
+        *last_repath = None;
         return;
     };
 
@@ -671,10 +696,35 @@ pub(crate) fn update_elevator_guide(
         return;
     }
 
+    // 経路上を進んだ分だけ起点を前へ移し、通り過ぎたモートと残像を片付ける。
+    if let Some((progress, distance_from_path)) =
+        project_onto_guide_path(player_position, &guide.path)
+    {
+        if distance_from_path <= GUIDE_REPATH_DISTANCE
+            && progress > GUIDE_PATH_TRIM_DISTANCE
+        {
+            let trim = progress.min((guide.path.length - 0.1).max(0.0));
+            trim_guide_path_before(&mut guide.path, trim);
+            for (entity, mut mote) in &mut motes {
+                if mote.distance <= trim {
+                    commands.entity(entity).despawn();
+                    for (ghost_entity, ghost) in &ghosts {
+                        if ghost.mote == entity {
+                            commands.entity(ghost_entity).despawn();
+                        }
+                    }
+                } else {
+                    mote.distance -= trim;
+                }
+            }
+        }
+    }
+
     if guide.dismissed {
         for entity in particles.iter() {
             commands.entity(entity).despawn();
         }
+        guide.path.clear();
         return;
     }
 
@@ -691,11 +741,12 @@ pub(crate) fn update_elevator_guide(
         return;
     }
     *last_repath = Some(player_position);
-    if guide.path.length > 0.0
-        && horizontal_distance_to_guide_path(player_position, &guide.path.points)
-            <= GUIDE_REPATH_DISTANCE
-    {
-        return;
+    if guide.path.length > 0.0 {
+        if let Some((_, distance_from_path)) = project_onto_guide_path(player_position, &guide.path) {
+            if distance_from_path <= GUIDE_REPATH_DISTANCE {
+                return;
+            }
+        }
     }
 
     let filter = SpatialQueryFilter::from_excluded_entities([player_entity]);
@@ -761,7 +812,7 @@ pub(crate) fn update_elevator_guide(
     // 再経路探索では既存モートを新しい経路へ引き継ぎ、全消去・再生成を避ける。
     let has_motes = motes.iter().next().is_some();
     if has_motes {
-        for mut mote in &mut motes {
+        for (_, mut mote) in &mut motes {
             let progress = if previous_length > f32::EPSILON {
                 (mote.distance / previous_length).clamp(0.0, 1.0)
             } else {
@@ -890,9 +941,15 @@ pub(crate) fn animate_guide_motes(
     }
     let length = guide.path.length;
     if length <= 0.0 {
+        for (_, mut transform) in &mut motes {
+            transform.scale = Vec3::ZERO;
+        }
         return;
     }
     let Some(camera) = cameras.iter().next() else {
+        for (_, mut transform) in &mut motes {
+            transform.scale = Vec3::ZERO;
+        }
         return;
     };
     let cam_rot = camera.rotation();
@@ -951,9 +1008,15 @@ pub(crate) fn animate_guide_mote_trails(
     }
     let length = guide.path.length;
     if length <= 0.0 {
+        for (entity, _, _) in &mut ghosts {
+            commands.entity(entity).despawn();
+        }
         return;
     }
     let Some(camera) = cameras.iter().next() else {
+        for (_, _, mut transform) in &mut ghosts {
+            transform.scale = Vec3::ZERO;
+        }
         return;
     };
     let cam_rot = camera.rotation();

@@ -1,5 +1,6 @@
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::time_attack::{self, RunTimer};
+use crate::menu::leaderboard::{self, LeaderboardPanel};
 use crate::menu::result;
 use crate::menu::video;
 use crate::{AppState, UiFont};
@@ -17,6 +18,11 @@ impl Plugin for GameOverPlugin {
                     handle_game_over_buttons,
                     video::update_result_video,
                     result::update_result_reveal,
+                    leaderboard::handle_buttons,
+                    crate::menu::name_entry::update_name_entry,
+                    leaderboard::request_online_on_open,
+                    leaderboard::online::poll_online_leaderboard,
+                    leaderboard::refresh_leaderboard_lists,
                 )
                     .chain()
                     .run_if(in_state(AppState::GameOver)),
@@ -66,6 +72,7 @@ fn setup_game_over_screen(
     // ffmpeg が無い環境では None になり、従来の暗転UIのみになる。
     let end_video =
         video::spawn_result_video(&mut commands, &mut images, END_VIDEO_BYTES, END_VIDEO_TEMP_NAME);
+    let leaderboard_entries = leaderboard::load();
 
     commands
         .spawn((
@@ -177,6 +184,14 @@ fn setup_game_over_screen(
                     ));
 
                     result::spawn_run_stats(panel, &ui_font, &stats);
+                    // 名前入力（次回クリア時の記録名として保存される）。
+                    crate::menu::name_entry::spawn_name_entry(
+                        panel,
+                        &ui_font,
+                        &crate::menu::name_entry::load_player_name(),
+                        None,
+                    );
+                    leaderboard::spawn_open_button(panel, &ui_font);
 
                     // リトライ / タイトルボタン（[B8]）。リトライは
                     // Loadingステートを経由し、`setup_game` がアリーナ
@@ -264,14 +279,23 @@ fn setup_game_over_screen(
                 BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0)),
                 Visibility::Hidden,
             ));
+            leaderboard::spawn_panel(parent, &ui_font, &leaderboard_entries, false);
         });
 }
 
 fn handle_game_over_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut next_state: ResMut<NextState<AppState>>,
+    mut leaderboard_panels: Query<&mut Visibility, With<LeaderboardPanel>>,
 ) {
     if keyboard.just_pressed(KeyCode::Escape) {
+        if leaderboard_panels
+            .iter_mut()
+            .any(|visibility| *visibility != Visibility::Hidden)
+        {
+            leaderboard::close(&mut leaderboard_panels);
+            return;
+        }
         next_state.set(AppState::StartMenu);
     }
 }

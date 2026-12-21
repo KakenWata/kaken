@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # 現状コードベースは rustfmt 未適用のため、いったん警告扱い
+      # （continue-on-error）。`cargo fmt` を一括適用したら外すこと。
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+        continue-on-error: true
+
+      # clippy は警告を残したまま実行（既存警告が多数あるため -D warnings は
+      # まだ付けない）。deny 相当の lint（eq_op 等）があれば失敗する。
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked
+
+      - name: cargo test
+        run: cargo test --locked
+
+      # Cargo.lock の既知脆弱性を検査。アドバイザリ検出のみでブロックはしない
+      # （依存更新は互換性評価が必要なため、人間の判断に委ねる）。
+      - name: cargo audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -70,6 +70,9 @@ if ($Dev) {
     $profile = 'dev'
 }
 
+# Cargo.lock を唯一の依存バージョンとして固定する（再現性のため）。
+$cargoArgs += '--locked'
+
 # プロファイル → 成果物ディレクトリ（dev は target\debug に出力される）
 $exeDir = if ($profile -eq 'dev') { 'debug' } else { $profile }
 $exePath = "target\$exeDir\kaken.exe"

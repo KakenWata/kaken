@@ -86,12 +86,18 @@ if (-not $SkipBuild) {
     # 日常の cargo build --release は thin LTO で高速なまま。
     # --no-default-features で inspector と embed-assets を切り、
     # assets 埋め込みのコンパイルコストを省く（成果物は CI が別途ビルドする）。
-    cargo build --profile maxperf --no-default-features
+    cargo build --profile maxperf --no-default-features --locked
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 
 $exe = 'target\maxperf\kaken.exe'
 if (-not (Test-Path $exe)) { throw "$exe が見つかりません" }
+
+# --- 2.5 コード署名（任意）-------------------------------------------------
+# KAKEN_SIGN_PFX / KAKEN_SIGN_THUMBPRINT 等が設定されている時だけ
+# tools/sign-exe.ps1 で Authenticode 署名する。未設定ならスキップ。
+& "$PSScriptRoot\tools\sign-exe.ps1" -ExePath $exe
+if ($LASTEXITCODE -ne 0) { throw "sign-exe.ps1 failed" }
 
 # --- 3. git コミット + タグ + push ---------------------------------------
 if (-not $SkipCommit) {

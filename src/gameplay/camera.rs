@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::gameplay::Player;
+use crate::gameplay::{Dragon, Player};
 use crate::menu::settings::GameSettings;
 
 use avian3d::spatial_query::*;
@@ -124,11 +124,17 @@ pub struct TpsCamera {
     pub cursor_lock_active: bool,
 }
 
+const CAMERA_BASE_RADIUS: f32 = 7.0;
+const DRAGON_CAMERA_MAX_EXTRA_RADIUS: f32 = 5.0;
+const DRAGON_CAMERA_START_DISTANCE: f32 = 6.0;
+const DRAGON_CAMERA_END_DISTANCE: f32 = 18.0;
+const DRAGON_CAMERA_ZOOM_SMOOTHNESS: f32 = 2.0;
+
 impl Default for TpsCamera {
     fn default() -> Self {
         Self {
             focus: Vec3::ZERO,
-            radius: 7.0,
+            radius: CAMERA_BASE_RADIUS,
             pitch: 0.0,
             yaw: 0.0,
             follow_smoothness: 7.0,
@@ -213,10 +219,17 @@ fn camera_orbit_and_follow(
 pub(super) fn camera_orbit_and_follow(
     time: Res<Time>,
     mut mouse_motion_events: MessageReader<MouseMotion>,
-    player_query: Query<(&Transform, Entity), (With<Player>, Without<TpsCamera>)>,
+    player_query: Query<
+        (&Transform, Entity),
+        (With<Player>, Without<TpsCamera>, Without<Dragon>),
+    >,
+    dragon_query: Query<&Transform, (With<Dragon>, Without<TpsCamera>, Without<Player>)>,
     settings: Res<GameSettings>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
-    mut camera_query: Query<(&mut Transform, &mut TpsCamera), With<Camera3d>>,
+    mut camera_query: Query<
+        (&mut Transform, &mut TpsCamera),
+        (With<Camera3d>, Without<Player>, Without<Dragon>),
+    >,
     spatial_query: SpatialQuery,
 ) {
     let Ok((player_transform, player_entity)) = player_query.single() else {
@@ -250,8 +263,38 @@ pub(super) fn camera_orbit_and_follow(
         tps_camera.pitch = tps_camera.pitch.clamp(-max_pitch, max_pitch);
     }
 
-    let target_position = player_transform.translation + Vec3::Y * 1.5;
     let dt = time.delta_secs();
+    let player_focus = player_transform.translation + Vec3::Y * 1.5;
+    let dragon = dragon_query.iter().min_by(|a, b| {
+        let distance = |transform: &&Transform| {
+            Vec2::new(
+                transform.translation.x - player_transform.translation.x,
+                transform.translation.z - player_transform.translation.z,
+            )
+            .length_squared()
+        };
+        distance(a).total_cmp(&distance(b))
+    });
+    let dragon_weight = dragon
+        .map(|dragon| {
+            let horizontal_distance = Vec2::new(
+                dragon.translation.x - player_transform.translation.x,
+                dragon.translation.z - player_transform.translation.z,
+            )
+            .length();
+            dragon_camera_weight(horizontal_distance)
+        })
+        .unwrap_or(0.0);
+    let target_radius = CAMERA_BASE_RADIUS + dragon_weight * DRAGON_CAMERA_MAX_EXTRA_RADIUS;
+    let zoom_lerp = 1.0 - (-DRAGON_CAMERA_ZOOM_SMOOTHNESS * dt).exp();
+    tps_camera.radius += (target_radius - tps_camera.radius) * zoom_lerp;
+
+    let target_position = dragon.map_or(player_focus, |dragon| {
+        player_focus.lerp(
+            dragon.translation + Vec3::Y * 3.5,
+            dragon_weight * 0.4,
+        )
+    });
     let focus_delta = target_position - tps_camera.focus;
     let horizontal_offset = Vec2::new(focus_delta.x, focus_delta.z).length();
     let horizontal_follow_speed = horizontal_follow_speed(
@@ -297,6 +340,13 @@ fn horizontal_follow_speed(offset: f32, radius: f32, follow_smoothness: f32) -> 
     follow_smoothness * (0.3 + eased_progress * 2.7)
 }
 
+fn dragon_camera_weight(distance: f32) -> f32 {
+    let progress = ((DRAGON_CAMERA_END_DISTANCE - distance)
+        / (DRAGON_CAMERA_END_DISTANCE - DRAGON_CAMERA_START_DISTANCE))
+        .clamp(0.0, 1.0);
+    progress * progress * (3.0 - 2.0 * progress)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,5 +361,17 @@ mod tests {
         assert!(just_before <= at_boundary);
         assert!(at_boundary <= just_after);
         assert!((just_after - at_boundary) < 0.001);
+    }
+
+    #[test]
+    fn dragon_camera_zoom_and_focus_blend_smoothly_with_distance() {
+        assert_eq!(dragon_camera_weight(DRAGON_CAMERA_END_DISTANCE), 0.0);
+        assert_eq!(dragon_camera_weight(DRAGON_CAMERA_START_DISTANCE), 1.0);
+        assert!(dragon_camera_weight(10.0) > dragon_camera_weight(14.0));
+
+        let before_start = dragon_camera_weight(DRAGON_CAMERA_START_DISTANCE + 0.001);
+        assert!((1.0 - before_start) < 0.001);
+        let before_end = dragon_camera_weight(DRAGON_CAMERA_END_DISTANCE - 0.001);
+        assert!(before_end < 0.001);
     }
 }

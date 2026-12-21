@@ -53,7 +53,7 @@ const FLAME_ALPHA_CUTOFF: f32 = 0.38;
 fn normalized_ramp_stops() -> (LinearRgba, LinearRgba, LinearRgba) {
     (
         LinearRgba::new(0.0201 / 0.0363, 0.0028 / 0.0363, 0.0030 / 0.0363, 1.0),
-        LinearRgba::new(0.0363 / 0.0363, 0.0062 / 0.0363, 0.0064 / 0.0363, 1.0),
+        LinearRgba::new(1.0, 0.0062 / 0.0363, 0.0064 / 0.0363, 1.0),
         LinearRgba::new(0.0118 / 0.0363, 0.0003 / 0.0363, 0.0047 / 0.0363, 1.0),
     )
 }

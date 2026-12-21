@@ -15,8 +15,12 @@ pub(crate) use steering::{
 };
 pub use animation::{build_dragon_animations, dragon_animation};
 pub use presentation::{
-    DragonAmbience, PlaceholderAnimator, apply_dragon_head_lift, update_dragon_facing,
-    update_dragon_head_clearance_probe, update_dragon_idle_roars, update_placeholder_animator,
+    DragonAmbience, PlaceholderAnimator, update_dragon_facing, update_dragon_idle_roars,
+    update_placeholder_animator,
+};
+pub(crate) use presentation::{
+    apply_dragon_skinned_mesh_clearance, ensure_dragon_skinned_mesh_bounds,
+    probe_dragon_skinned_mesh_clearance,
 };
 pub use procedural_animation::ensure_dragon_procedural_rig;
 

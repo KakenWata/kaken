@@ -36,8 +36,8 @@ BLOCK "000004b0"
 {{
 VALUE "FileVersion", "{version}"
 VALUE "ProductVersion", "{version}"
-VALUE "FileDescription", "kaken"
-VALUE "ProductName", "kaken"
+VALUE "FileDescription", "COLD COLOSSEUM"
+VALUE "ProductName", "COLD COLOSSEUM"
 }}
 }}
 BLOCK "VarFileInfo" {{
@@ -45,8 +45,12 @@ VALUE "Translation", 0x0, 0x04b0
 }}
 }}
 1 ICON "{}"
+// RT_MANIFEST (type 24, ID 1): asInvoker 実行レベル・DPI awareness・
+// 対応OS宣言を exe に埋め込む。SmartScreen/互換性の見た目を整える。
+1 24 "{}"
 "#,
-        icon_path.display()
+        icon_path.display(),
+        manifest_dir.join("kaken.exe.manifest").display()
     );
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -54,5 +58,6 @@ VALUE "Translation", 0x0, 0x04b0
     fs::write(&rc_path, rc).expect("failed to write generated version resource");
 
     println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-changed=kaken.exe.manifest");
     let _ = embed_resource::compile(&rc_path, embed_resource::NONE);
 }

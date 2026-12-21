@@ -191,7 +191,7 @@ const WEIGHT_SMOOTH_SPEED: f32 = 12.0;
 /// 攻撃中の重みブレンド速度。ロコモーションより緩くして、
 /// コンボでクリップが切り替わる時のポーズの飛びを
 /// クロスフェードで滑らかに繋ぐ（約0.17秒の時定数）。
-const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 6.0;
+const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 10.0;
 /// この重み以下のクリップは停止する。
 const MIN_ACTIVE_WEIGHT: f32 = 0.01;
 /// idle が抜ける速度の目安。

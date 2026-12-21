@@ -1,7 +1,9 @@
 pub mod game_clear;
 pub mod game_over;
 pub mod hud;
+pub mod leaderboard;
 pub mod loading;
+pub mod name_entry;
 mod result;
 pub mod settings;
 pub mod start;

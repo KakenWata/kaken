@@ -37,6 +37,20 @@ pub const SHOW_CONTROLS_TUTORIAL: bool = true;
 /// `false` にすると従来のTIME/BEST表示だけに戻る。
 pub const SHOW_RUN_STATS_ON_RESULTS: bool = true;
 
+/// アニメーションで足が床から浮いて見える時、両足の共有ズレ分だけ
+/// プレイヤーの視覚ルートを上下に補正するか（ik.rs）。
+/// `false` にすると補正せず、アニメーションの見たままになる。
+pub const PLAYER_VISUAL_FOOT_GROUNDING: bool = true;
+
+/// オンラインランキング（Firebase Cloud Functions）を使うか。
+/// `LEADERBOARD_API_URL` が空、またはこれが false の場合は
+/// ローカルTOP10（leaderboard.ron）のみが使われる。
+pub const ONLINE_LEADERBOARD: bool = true;
+/// Cloud Functions のエンドポイントURL。
+/// 例: "https://asia-northeast1-<project>.cloudfunctions.net/leaderboard"
+/// セットアップ手順は docs/maintenance/online-leaderboard.md を参照。
+pub const LEADERBOARD_API_URL: &str = "";
+
 /// 近接攻撃時に swordEffect.png の円弧スラッシュを表示するか。
 /// `false` にすると剣振りの見た目エフェクトだけを無効化する
 /// （ダメージ・当たり判定には影響しない）。

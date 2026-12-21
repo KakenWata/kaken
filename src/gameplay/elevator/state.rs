@@ -74,6 +74,8 @@ pub(crate) const GUIDE_GOAL_RADIUS: f32 = 3.5;
 pub(crate) const GUIDE_GOAL_HEIGHT_TOLERANCE: f32 = 2.0;
 /// 経路を再計算するプレイヤーの移動量[m]。これ未満なら粒子は据え置き。
 pub(crate) const GUIDE_REPATH_DISTANCE: f32 = 1.5;
+/// 歩いて通過した区間のモートを経路から取り除く距離[m]。
+pub(crate) const GUIDE_PATH_TRIM_DISTANCE: f32 = 0.6;
 /// A* の展開回数上限（安全弁。超えたら経路なし扱い）。
 pub(crate) const GUIDE_MAX_EXPANSIONS: usize = 6000;
 // GLBエレベーターコライダーの最上部頂点はローカルY=1.0で、Yスケールは

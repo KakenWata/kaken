@@ -1,11 +1,14 @@
-use super::attack::{DragonLunge, DragonSwoop, dragon_head_position, probe_ground_y};
+use super::attack::{DragonLunge, DragonSwoop, probe_ground_y};
 use super::{
     DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, DragonSteerPlan,
 };
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_dragon_roar};
 use crate::gameplay::{Dragon, PauseMenuState, Player};
 use avian3d::prelude::{Position, SpatialQuery};
+use bevy::math::Affine3A;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
+use bevy::transform::helper::TransformHelper;
 use rand::Rng;
 
 /// アイドル時の咆哮（ambient roar）の間隔タイマー。
@@ -131,108 +134,202 @@ pub fn update_dragon_idle_roars(
     }
 }
 
-/// 頭が地面から最低でもこの高さ[m]を保つための余白。
-/// 頭ボーンは頭蓋骨のほぼ中心にあるため、顎・牙・トサカ等の
-/// メッシュがボーンより下に張り出す分を見込んで大きめに取る。
-const HEAD_GROUND_MARGIN: f32 = 0.8;
-/// 1フレームで持ち上げる量の上限[m]（異常時の吹き飛び防止）。
-const HEAD_LIFT_MAX: f32 = 4.0;
+/// スキン変形後の全メッシュ境界が地面より上にあるための余白。
+const DRAGON_GROUND_MARGIN: f32 = 0.05;
 
-/// `update_dragon_head_clearance_probe` が算出した持ち上げ量。
-/// SpatialQuery（Position の読み取り）と Transform/Position の
-/// 書き込みを同じシステムに入れると B0001 になるため、
-/// 計測と適用を2システムに分けてこのコンポーネントで受け渡す。
+fn required_dragon_ground_lift(
+    bounds_min_y: f32,
+    ground_y: f32,
+    applied: f32,
+    previous_target: f32,
+) -> f32 {
+    let unlifted_min_y = bounds_min_y - applied;
+    previous_target.max((ground_y + DRAGON_GROUND_MARGIN - unlifted_min_y).max(0.0))
+}
+
 #[derive(Component, Default)]
-pub struct DragonHeadLift(pub f32);
+pub struct DragonGroundLift {
+    applied: f32,
+    target: f32,
+}
 
-/// ドラゴンの頭ボーン直下の地面を計測し、頭が地面+余白を
-/// 下回る分の持ち上げ量を `DragonHeadLift` に書き込む。
-///
-/// 地上技（噛みつき/尻尾払い/突進）ではドラゴン原点が地面すれすれ
-/// （`dragon_feet_offset` ≈ 0.05m）まで降りるため、ボーンアニメの
-/// 首・頭の前傾が大きいと頭メッシュが地面の下へ潜り込んでしまう。
-/// 頭のワールド座標の真下へレイを飛ばして地面高を取り、
-/// 不足分を `apply_dragon_head_lift` へ渡す。
-pub fn update_dragon_head_clearance_probe(
-    pause_menu: Res<PauseMenuState>,
-    spatial_query: SpatialQuery,
-    // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
-    anchors: Query<Entity, Or<(With<Dragon>, With<Player>)>>,
-    children_query: Query<&Children>,
-    named_query: Query<(&Name, &GlobalTransform)>,
-    mut dragon_query: Query<
-        (Entity, Option<&mut DragonHeadLift>),
-        (With<Dragon>, Without<DragonSpawnIntro>),
-    >,
-    origin_query: Query<&GlobalTransform>,
+#[derive(Component)]
+pub(crate) struct DragonSkinnedBoundsReady;
+
+/// GLTF既定のbind-pose boundsを、アニメーション中の全頂点を囲むboundsへ変換する。
+pub(crate) fn ensure_dragon_skinned_mesh_bounds(
     mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    dragons: Query<(Entity, &Children, Option<&DragonGroundLift>), With<Dragon>>,
+    children_query: Query<&Children>,
+    skinned_meshes: Query<(Entity, &Mesh3d), (With<SkinnedMesh>, Without<DragonSkinnedBoundsReady>)>,
 ) {
-    if pause_menu.open {
-        return;
-    }
-
-    let excluded: Vec<Entity> = anchors.iter().collect();
-
-
-    for (entity, lift) in dragon_query.iter_mut() {
-        // 頭ボーンのワールド座標。ボーン未展開の間はスキップ。
-        let Some(head) = dragon_head_position(entity, &children_query, &named_query) else {
-            continue;
-        };
-        // ドラゴンのヒットボックス等の子コライダーも除外対象に加える
-        // （自分の胴体を「地面」と誤認しないため）。
-        let mut excluded = excluded.clone();
-        if let Ok(children) = children_query.get(entity) {
-            let mut stack: Vec<Entity> = children.iter().collect();
-            while let Some(child) = stack.pop() {
-                excluded.push(child);
-                if let Ok(grandchildren) = children_query.get(child) {
-                    stack.extend(grandchildren.iter());
-                }
-            }
+    for (dragon, children, lift) in &dragons {
+        if lift.is_none() {
+            commands.entity(dragon).insert(DragonGroundLift::default());
         }
-        // 頭の真下の地面を探す。
-        let Some(ground_y) =
-            probe_ground_y(&spatial_query, &excluded, head.x, head.z, head.y)
-        else {
-            continue;
-        };
-        let deficit = ((ground_y + HEAD_GROUND_MARGIN) - head.y).max(0.0);
-        let lift_amount = deficit.min(HEAD_LIFT_MAX);
-        if lift_amount > 0.0 {
-            debug!(
-                "[DragonHeadClearance] lift={lift_amount:.2} head={head:?} origin={:?} ground_y={ground_y:.2}",
-                origin_query.get(entity).map(|g| g.translation()).unwrap_or(Vec3::ZERO)
-            );
-        }
-        match lift {
-            Some(mut lift) => lift.0 = lift_amount,
-            None => {
-                commands.entity(entity).insert(DragonHeadLift(lift_amount));
+
+        let mut stack: Vec<Entity> = children.iter().collect();
+        while let Some(entity) = stack.pop() {
+            if let Ok(children) = children_query.get(entity) {
+                stack.extend(children.iter());
             }
+            let Ok((mesh_entity, mesh_handle)) = skinned_meshes.get(entity) else {
+                continue;
+            };
+            let Some(mut mesh) = meshes.get_mut(&mesh_handle.0) else {
+                continue;
+            };
+            if let Err(error) = mesh.generate_skinned_mesh_bounds() {
+                warn!("[DragonGroundClearance] Failed to create skinned bounds: {error}");
+            }
+            commands
+                .entity(mesh_entity)
+                .insert(DragonSkinnedBoundsReady);
         }
     }
 }
 
-/// `DragonHeadLift` の量だけドラゴンを持ち上げる。
-/// 移動・飛行システムの後に実行すること（毎フレーム再計測される）。
-pub fn apply_dragon_head_lift(
+/// アニメーション評価後のスキンメッシュ全体を囲うboundsから、必要な持ち上げ量を求める。
+pub(crate) fn probe_dragon_skinned_mesh_clearance(
     pause_menu: Res<PauseMenuState>,
-    mut dragon_query: Query<
-        (&DragonHeadLift, &mut Transform, &mut Position),
+    spatial_query: SpatialQuery,
+    inverse_bindposes_assets: Res<Assets<SkinnedMeshInverseBindposes>>,
+    meshes: Res<Assets<Mesh>>,
+    transforms: TransformHelper,
+    anchors: Query<Entity, Or<(With<Dragon>, With<Player>)>>,
+    children_query: Query<&Children>,
+    skinned_meshes: Query<(&Mesh3d, &SkinnedMesh), With<DragonSkinnedBoundsReady>>,
+    mut dragons: Query<
+        (&Children, &mut DragonGroundLift),
         (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
     if pause_menu.open {
         return;
     }
-    for (lift, mut transform, mut position) in dragon_query.iter_mut() {
-        if lift.0 <= 0.0 {
+
+    let excluded_anchors: Vec<Entity> = anchors.iter().collect();
+    for (children, mut lift) in &mut dragons {
+        let mut excluded = excluded_anchors.clone();
+        let mut stack: Vec<Entity> = children.iter().collect();
+        let mut mesh_entities = Vec::new();
+        while let Some(entity) = stack.pop() {
+            excluded.push(entity);
+            if let Ok(children) = children_query.get(entity) {
+                stack.extend(children.iter());
+            }
+            if skinned_meshes.contains(entity) {
+                mesh_entities.push(entity);
+            }
+        }
+
+        let mut bounds_min = Vec3::splat(f32::INFINITY);
+        let mut bounds_max = Vec3::splat(f32::NEG_INFINITY);
+        for entity in mesh_entities {
+            let Ok((mesh_handle, skin)) = skinned_meshes.get(entity) else {
+                continue;
+            };
+            let Some(mesh) = meshes.get(&mesh_handle.0) else {
+                continue;
+            };
+            let Some(bounds) = mesh.skinned_mesh_bounds() else {
+                continue;
+            };
+            let Some(inverse_bindposes) = inverse_bindposes_assets.get(&skin.inverse_bindposes)
+            else {
+                continue;
+            };
+
+            for (&joint_index, joint_bounds) in bounds.iter() {
+                let index = joint_index.0 as usize;
+                let (Some(&joint), Some(&inverse_bindpose)) =
+                    (skin.joints.get(index), inverse_bindposes.get(index))
+                else {
+                    continue;
+                };
+                let Ok(joint_transform) = transforms.compute_global_transform(joint) else {
+                    continue;
+                };
+                let world_from_model =
+                    joint_transform.affine() * Affine3A::from_mat4(inverse_bindpose);
+                for x in [-1.0, 1.0] {
+                    for y in [-1.0, 1.0] {
+                        for z in [-1.0, 1.0] {
+                            let corner = joint_bounds.center
+                                + joint_bounds.half_size * Vec3::new(x, y, z);
+                            let world = world_from_model.transform_point3(corner);
+                            bounds_min = bounds_min.min(world);
+                            bounds_max = bounds_max.max(world);
+                        }
+                    }
+                }
+            }
+        }
+        if !bounds_min.is_finite() || !bounds_max.is_finite() {
             continue;
         }
-        let new_y = transform.translation.y + lift.0;
-        transform.translation.y = new_y;
-        position.0.y = new_y;
+
+        // AABBの四隅と中心の地面高を調べ、斜面や段差にも対応する。
+        let center = (bounds_min + bounds_max) * 0.5;
+        let ground_samples = [
+            Vec2::new(bounds_min.x, bounds_min.z),
+            Vec2::new(bounds_min.x, bounds_max.z),
+            Vec2::new(bounds_max.x, bounds_min.z),
+            Vec2::new(bounds_max.x, bounds_max.z),
+            Vec2::new(center.x, bounds_min.z),
+            Vec2::new(center.x, bounds_max.z),
+            Vec2::new(bounds_min.x, center.z),
+            Vec2::new(bounds_max.x, center.z),
+            Vec2::new(center.x, center.z),
+        ];
+        let ground_y = ground_samples
+            .into_iter()
+            .filter_map(|point| {
+                probe_ground_y(
+                    &spatial_query,
+                    &excluded,
+                    point.x,
+                    point.y,
+                    bounds_min.y,
+                )
+            })
+            .reduce(f32::max);
+        let Some(ground_y) = ground_y else {
+            continue;
+        };
+
+        // 持ち上げは一方向にのみ適用し、後続フレームで姿勢が変わっても
+        // いったん確保した地面クリアランスを失わないようにする。
+        lift.target = required_dragon_ground_lift(
+            bounds_min.y,
+            ground_y,
+            lift.applied,
+            lift.target,
+        );
+    }
+
+}
+
+/// 求めたクリアランスをTransformとAvianのPositionへ反映し、描画前に階層へ伝播させる。
+pub(crate) fn apply_dragon_skinned_mesh_clearance(
+    pause_menu: Res<PauseMenuState>,
+    mut dragons: Query<
+        (&mut DragonGroundLift, &mut Transform, &mut Position),
+        (With<Dragon>, Without<DragonSpawnIntro>),
+    >,
+) {
+    if pause_menu.open {
+        return;
+    }
+    for (mut lift, mut transform, mut position) in &mut dragons {
+        let delta = lift.target - lift.applied;
+        if delta <= 0.0 {
+            continue;
+        }
+        transform.translation.y += delta;
+        position.0.y += delta;
+        lift.applied = lift.target;
     }
 }
 
@@ -317,5 +414,20 @@ pub fn update_dragon_facing(
         let t = ((dt * DRAGON_FACING_TURN_SPEED) / transform.rotation.angle_between(target_rotation))
             .clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target_rotation, t);
+    }
+}
+
+#[cfg(test)]
+mod ground_clearance_tests {
+    use super::*;
+
+    #[test]
+    fn animated_mesh_bounds_are_lifted_above_the_floor_and_never_lowered() {
+        let first_target = required_dragon_ground_lift(-0.2, 0.0, 0.0, 0.0);
+        assert!((-0.2 + first_target - DRAGON_GROUND_MARGIN).abs() < 1e-5);
+
+        let recovered_target =
+            required_dragon_ground_lift(DRAGON_GROUND_MARGIN, 0.0, first_target, first_target);
+        assert_eq!(recovered_target, first_target);
     }
 }

@@ -104,6 +104,13 @@ if (-not $SkipCommit) {
     Write-Host "[dev-release] skip commit/tag/push" -ForegroundColor DarkGray
 }
 
+# --- 2.5 コード署名（任意）-------------------------------------------------
+# KAKEN_SIGN_* 環境変数が設定されている時だけ tools/sign-exe.ps1 で署名する。
+if (Test-Path $ExePath) {
+    & "$PSScriptRoot\tools\sign-exe.ps1" -ExePath $ExePath
+    if ($LASTEXITCODE -ne 0) { throw "sign-exe.ps1 failed" }
+}
+
 # --- 3. GitHub Release（gh CLI でローカル成果物を添付）---------------------
 # dev-v* タグは release.yml の対象外（v* のみ）なので、ここで gh を使って
 # ローカルビルド成果物を直接リリースに添付する。

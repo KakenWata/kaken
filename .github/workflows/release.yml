@@ -10,7 +10,6 @@ permissions:
 
 env:
   binary: kaken
-  add_binaries_to_github_release: true
   use_git_lfs: false
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -29,29 +28,65 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      # タグ名 (vX.Y.Z) と Cargo.toml の version が一致することを確認する。
+      # release.ps1 のタグ運用とズレたリリースを防ぐ。
+      - name: Verify tag matches Cargo.toml version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}" -replace '^v', ''
+          $tomlVersion = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($tag -ne $tomlVersion) {
+            throw "tag ($tag) != Cargo.toml version ($tomlVersion)"
+          }
+          Write-Host "version OK: $tomlVersion"
+
+      # maxperf = fat LTO + codegen-units=1。release.ps1 のローカルリリースと
+      # 同じ最高性能プロファイルでビルドし、成果物の一貫性を保つ。
+      # --no-default-features で assets 埋め込みを切り、exe+assets の zip にする
+      # （release.ps1 / dev.ps1 -NoEmbedAssets と同じ配布形態）。
+      # --locked で Cargo.lock のバージョンを厳密に再現する。
       - name: Build
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --profile maxperf --no-default-features --locked --target x86_64-pc-windows-msvc
         env:
           RUSTFLAGS: -C link-arg=-fuse-ld=lld
+
+      # 任意: secrets KAKEN_SIGN_PFX_B64 / KAKEN_SIGN_PASSWORD が設定されていれば
+      # Authenticode 署名する。未設定ならスクリプト側でスキップされる。
+      - name: Sign exe (optional)
+        shell: pwsh
+        env:
+          KAKEN_SIGN_PFX_B64: ${{ secrets.KAKEN_SIGN_PFX_B64 }}
+          KAKEN_SIGN_PASSWORD: ${{ secrets.KAKEN_SIGN_PASSWORD }}
+        run: ./tools/sign-exe.ps1 -ExePath target/x86_64-pc-windows-msvc/maxperf/${{ env.binary }}.exe
 
       - name: Prepare package
         shell: pwsh
         run: |
           mkdir -p dist
-          cp target/x86_64-pc-windows-msvc/release/${{ env.binary }}.exe dist/
+          cp target/x86_64-pc-windows-msvc/maxperf/${{ env.binary }}.exe dist/
           if (Test-Path assets) { cp -r assets dist/ }
 
-      - name: Package as a zip
+      - name: Package as a zip with SHA256 checksums
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/* -DestinationPath ${{ env.binary }}.zip
+          $zipName = "${{ env.binary }}-windows-${{ github.ref_name }}.zip"
+          Compress-Archive -Path dist/* -DestinationPath $zipName
+          # 配布物の完全性検証用に SHA256 を併記する。
+          $hash = (Get-FileHash -Algorithm SHA256 $zipName).Hash.ToLower()
+          "$hash  $zipName" | Out-File -Encoding ascii "$zipName.sha256"
+          Get-Content "$zipName.sha256"
 
-      - name: Upload to GitHub Release
-        if: ${{ env.add_binaries_to_github_release == 'true' }}
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ${{ env.binary }}.zip
-          asset_name: ${{ env.binary }}-windows-${{ github.ref_name }}.zip
-          tag: ${{ github.ref }}
-          overwrite: true
+      # gh CLI で Release を作成し zip とチェックサムを添付する。
+      # タグは push 済みなので --verify-tag で対象リビジョンを明示する。
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            --title "kaken ${{ github.ref_name }}" `
+            --generate-notes `
+            --verify-tag `
+            "${{ env.binary }}-windows-${{ github.ref_name }}.zip" `
+            "${{ env.binary }}-windows-${{ github.ref_name }}.zip.sha256"

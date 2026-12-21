@@ -1096,6 +1096,7 @@ pub fn setup_game(
     commands.entity(player_entity).with_child((
         GameplayEntity,
         super::ik::PlayerVisualRoot,
+        super::ik::FootContactOffset::default(),
         WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(PLAYER_GLB))),
         player_graph_handle,
         super::ik::upright_player_visual_transform(),

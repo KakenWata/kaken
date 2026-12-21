@@ -14,10 +14,13 @@ use super::{
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
 const FOOT_CONTACT_TARGET_DEPTH: f32 = 0.01;
-#[cfg(test)]
 const FLOATING_FEET_TOLERANCE: f32 = 0.05;
-#[cfg(test)]
 const VISUAL_ROOT_CORRECTION_DEADZONE: f32 = 0.005;
+/// 視覚ルートの足接地補正の追従速度（1/秒）。
+const FOOT_GROUNDING_DAMP_SPEED: f32 = 10.0;
+/// 足レイから求めた補正量の上限。これを超えるズレはアニメーションや
+/// マップ側の問題とみなし、視覚ルートでは追わない。
+const FOOT_GROUNDING_MAX_CORRECTION: f32 = 0.25;
 const PLAYER_VISUAL_CENTER_OFFSET_Y: f32 = 0.484;
 const PLAYER_ARMATURE_BIND_ROTATION: Quat =
     Quat::from_xyzw(0.16216345, -0.11740413, -0.019830104, 0.979554);
@@ -171,6 +174,17 @@ fn stabilize_player_armature_vertical_motion(
         }
         if transform.translation.z != bind.z {
             transform.translation.z = bind.z;
+        }
+        // 回転・スケールもバインド値に固定する。attack/spin/run_treadmill 等の
+        // クリップは Armature の rotation/scale トラックを持ち、ソースリグの
+        // バインド姿勢が panime.glb と異なるため、そのまま再生すると
+        // モデルが傾いたり微妙に拡縮したまま残る（idle 中も前のクリップの
+        // 姿勢が残り続ける）。キャラの向き・傾きはエンティティ側が担当する。
+        if transform.rotation != PLAYER_ARMATURE_BIND_ROTATION {
+            transform.rotation = PLAYER_ARMATURE_BIND_ROTATION;
+        }
+        if transform.scale != Vec3::ONE {
+            transform.scale = Vec3::ONE;
         }
         // Y は通常バインド高に固定するが、攻撃アニメーション中はクリップが
         // 構え・踏み込みの高さを制御するため追従させる。固定したままだと
@@ -377,9 +391,105 @@ pub fn update_foot_grounding(
     // 足のレイは診断専用。視覚ルート全体を平行移動してはいけない：
     // ごく小さなフレームごとの補正を積み重ねると、レイがアニメーションした
     // つま先位置を追従するため、モデルのドリフトと目に見える上下動が発生する。
+    // そのため実際の補正は `apply_shared_foot_grounding` が両足一致の
+    // 共有成分だけを平滑化して適用し、歩行中の交互接地では発動しない。
 }
 
-#[cfg(test)]
+/// 両足が同じ量だけ床から浮いている時だけ、視覚ルートを平行移動して
+/// つま先を床へ合わせる。`PLAYER_VISUAL_FOOT_GROUNDING` でON/OFF可能。
+///
+/// * `IkState.grounded` で接地中のみ、攻撃中はクリップの構え高さを
+///   優先するため補正しない（オフセットは0へ減衰する）。
+/// * 補正量は指数減衰で追従し、ドリフトを防ぐ。
+pub fn apply_shared_foot_grounding(
+    pause_menu: Res<super::PauseMenuState>,
+    time: Res<Time>,
+    player_query: Query<
+        (Entity, &IkState, Option<&crate::gameplay::character::Character>),
+        With<Player>,
+    >,
+    foot_query: Query<&FootBone>,
+    mut visual_query: ParamSet<(
+        Query<
+            (&ChildOf, &mut Transform, &mut FootContactOffset),
+            With<PlayerVisualRoot>,
+        >,
+        TransformHelper,
+    )>,
+    spatial_query: SpatialQuery,
+) {
+    if pause_menu.open || !super::PLAYER_VISUAL_FOOT_GROUNDING {
+        return;
+    }
+
+    // プレイヤー → 補正目標量。ParamSet の借用競合を避けるため、
+    // レイキャスト計算を先に済ませてから視覚ルートへ適用する2パス構成。
+    let transform_helper = visual_query.p1();
+    let mut targets: Vec<(Entity, f32)> = Vec::new();
+    for (entity, ik_state, character) in &player_query {
+        let attacking = character.is_some_and(|character| {
+            character.combat_state == crate::gameplay::combat::CombatState::Attacking
+        });
+        let mut target = 0.0;
+        if ik_state.grounded && !attacking {
+            let corrections: Vec<f32> = foot_query
+                .iter()
+                .filter(|foot| foot.player == entity)
+                .filter_map(|foot| {
+                    let toe_world = transform_helper.compute_global_transform(foot.toe).ok()?;
+                    let toe_position = toe_world.translation();
+                    let ray_origin = toe_position + Vec3::Y * FOOT_RAY_START;
+                    let filter = SpatialQueryFilter::from_excluded_entities([entity]);
+                    let hit = ray_debug::cast_ray(
+                        &spatial_query,
+                        ray_origin,
+                        Dir3::NEG_Y,
+                        FOOT_RAY_DISTANCE,
+                        true,
+                        &filter,
+                    )
+                    .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)?;
+                    Some(ray_origin.y - hit.distance - toe_position.y)
+                })
+                .collect();
+            if let Some(correction) = shared_floating_offset(&corrections) {
+                target = correction.clamp(
+                    -FOOT_GROUNDING_MAX_CORRECTION,
+                    FOOT_GROUNDING_MAX_CORRECTION,
+                );
+            }
+        }
+        targets.push((entity, target));
+    }
+    if targets.is_empty() {
+        return;
+    }
+
+    let delta_secs = time.delta_secs();
+    let damp = 1.0 - (-FOOT_GROUNDING_DAMP_SPEED * delta_secs).exp();
+
+    for (child_of, mut transform, mut offset) in &mut visual_query.p0() {
+        let player = child_of.parent();
+        let Some(&(_, target)) = targets.iter().find(|(entity, _)| *entity == player) else {
+            continue;
+        };
+
+        let new_offset = offset.0 + (target - offset.0) * damp;
+        let applied = new_offset - offset.0;
+        if applied != 0.0 {
+            transform.translation.y += applied;
+            offset.0 = new_offset;
+        }
+    }
+}
+
+/// 足レイの共有補正を視覚ルートへ適用した量。アニメーションの骨格変形で
+/// 足が床から浮いて見えるのを、両足が同じ量だけ浮いている時だけ補正する。
+/// 歩行中は左右の足が交互に接地するため共有成分がほぼ0になり、
+/// ガード/構え等の静止ポーズでのみ効く。
+#[derive(Component, Default)]
+pub struct FootContactOffset(pub f32);
+
 fn shared_floating_offset(corrections: &[f32]) -> Option<f32> {
     if corrections.len() != 2 || corrections.iter().any(|offset| !offset.is_finite()) {
         return None;
@@ -410,6 +520,7 @@ impl Plugin for IkPlugin {
             (
                 stabilize_player_armature_vertical_motion,
                 update_foot_grounding,
+                apply_shared_foot_grounding,
                 super::player::walking_bob_test::measure_walking_bob,
             )
                 .chain()

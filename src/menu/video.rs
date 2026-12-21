@@ -30,6 +30,10 @@ impl Drop for VideoStream {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        // ffmpeg の終了を待ってから一時ファイルを消す。
+        // 予測可能な固定名だと %TEMP% での事前作成・リンク攻撃の
+        // 余地があるため、書き込み側もプロセスID入りの一意名にしている。
+        let _ = std::fs::remove_file(&self.video_path);
     }
 }
 
@@ -176,7 +180,23 @@ impl VideoStream {
 }
 
 fn write_temp_video(name: &str, bytes: &[u8]) -> Option<PathBuf> {
-    let path = std::env::temp_dir().join(name);
+    // %TEMP% はユーザー共有ディレクトリのため、固定名だと別プロセスが
+    // 事前に同名ファイル/リンクを置ける。PID を挟んで一意化する。
+    let unique = match Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .map(str::to_string)
+    {
+        Some(stem) => {
+            let ext = Path::new(name)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("mp4");
+            format!("{stem}_{}.{}", std::process::id(), ext)
+        }
+        None => format!("kaken_video_{}", std::process::id()),
+    };
+    let path = std::env::temp_dir().join(unique);
     std::fs::write(&path, bytes).ok()?;
     Some(path)
 }

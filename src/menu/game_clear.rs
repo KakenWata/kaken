@@ -1,5 +1,6 @@
 use crate::gameplay::run_stats::{self, RunStats};
 use crate::gameplay::time_attack::{self, RunTimer};
+use crate::menu::leaderboard::{self, LeaderboardPanel};
 use crate::menu::result;
 use crate::menu::video;
 use crate::{AppState, UiFont};
@@ -17,6 +18,11 @@ impl Plugin for GameClearPlugin {
                     handle_game_clear_buttons,
                     video::update_result_video,
                     result::update_result_reveal,
+                    leaderboard::handle_buttons,
+                    crate::menu::name_entry::update_name_entry,
+                    leaderboard::request_online_on_open,
+                    leaderboard::online::poll_online_leaderboard,
+                    leaderboard::refresh_leaderboard_lists,
                 )
                     .chain()
                     .run_if(in_state(AppState::GameClear)),
@@ -82,6 +88,9 @@ fn setup_game_clear_screen(
     let best_time = Some(clear_time.min(previous_best.unwrap_or(clear_time)));
     let score = run_stats::calculate_run_score(&stats, clear_time);
     let rank = run_stats::rank_for_score(score);
+    let player_name = crate::menu::name_entry::load_player_name();
+    let leaderboard_entries =
+        leaderboard::record_clear(score, &player_name, clear_time);
 
     commands
         .spawn((
@@ -201,6 +210,14 @@ fn setup_game_clear_screen(
 
                     result::spawn_run_stats(panel, &ui_font, &stats);
                     result::spawn_run_score(panel, &ui_font, score, rank);
+                    // 名前入力：変更すると記録済みエントリの名前も更新される。
+                    crate::menu::name_entry::spawn_name_entry(
+                        panel,
+                        &ui_font,
+                        &player_name,
+                        Some((score, clear_time)),
+                    );
+                    leaderboard::spawn_open_button(panel, &ui_font);
 
                     // リトライ / タイトルボタン（GameOverと同じ構成）。
                     panel.spawn((
@@ -286,14 +303,23 @@ fn setup_game_clear_screen(
                 BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.0)),
                 Visibility::Hidden,
             ));
+            leaderboard::spawn_panel(parent, &ui_font, &leaderboard_entries, false);
         });
 }
 
 fn handle_game_clear_input(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut next_state: ResMut<NextState<AppState>>,
+    mut leaderboard_panels: Query<&mut Visibility, With<LeaderboardPanel>>,
 ) {
     if keyboard.just_pressed(KeyCode::Escape) {
+        if leaderboard_panels
+            .iter_mut()
+            .any(|visibility| *visibility != Visibility::Hidden)
+        {
+            leaderboard::close(&mut leaderboard_panels);
+            return;
+        }
         next_state.set(AppState::StartMenu);
     }
 }

@@ -9,7 +9,7 @@
   - StartMenu で Enter を送って InGame へ
   - stdout ログの "[Scene] Player model spawned" 等をマーカーに InGame 判定
   - 60秒間、5秒ごとに画面キャプチャ＋nvidia-smi/psutil をサンプリング
-  - キャプチャ画像は perf_shots/ に保存（あとでFPS値を目視確認する）
+  - キャプチャ画像は logs/performance/shots-01/ に保存（あとでFPS値を目視確認する）
 """
 import ctypes
 import subprocess
@@ -33,8 +33,9 @@ except Exception:
 
 ROOT = Path(__file__).resolve().parent
 EXE = ROOT / "target" / "release" / "kaken.exe"
-SHOTS = ROOT / "perf_shots"
-LOG = ROOT / "perf_run.log"
+OUTPUT = ROOT / "logs" / "performance"
+SHOTS = OUTPUT / "shots-01"
+LOG = OUTPUT / "perf_run.log"
 SAMPLE_SECONDS = 60
 SHOT_INTERVAL = 5.0
 
@@ -198,7 +199,7 @@ def main() -> int:
         print(f"[ERROR] {EXE} がありません。先に cargo build --release を実行してください。")
         return 1
 
-    SHOTS.mkdir(exist_ok=True)
+    SHOTS.mkdir(parents=True, exist_ok=True)
     for old in SHOTS.glob("*.png"):
         old.unlink()
 

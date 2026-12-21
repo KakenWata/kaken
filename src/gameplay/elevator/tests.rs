@@ -126,6 +126,25 @@ fn elevator_guide_motes_stay_close_to_a_straight_path() {
 }
 
 #[test]
+fn elevator_guide_path_trims_the_walked_section() {
+    let mut path = ElevatorGuidePath::default();
+    path.build(&[
+        Vec3::ZERO,
+        Vec3::new(4.0, 0.0, 0.0),
+        Vec3::new(8.0, 0.0, 0.0),
+    ]);
+
+    let (progress, off_path) =
+        super::guide::project_onto_guide_path(Vec3::new(3.0, 0.0, 0.4), &path).unwrap();
+    assert!((progress - 3.0).abs() < 0.01);
+    assert!((off_path - 0.4).abs() < 0.01);
+
+    super::guide::trim_guide_path_before(&mut path, progress);
+    assert!((path.points[0].x - 3.0).abs() < 0.01);
+    assert!((path.length - 5.0).abs() < 0.01);
+}
+
+#[test]
 fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
     let mut app = App::new();
     app.add_plugins((
@@ -163,7 +182,10 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
     app.update();
     assert_eq!(particles.iter(app.world()).count(), count);
 
-    // 経路に沿って進む間は、A*もパーティクルプールの再生成も行わない。
+    // 経路に沿って進む間は、通過済みモートだけが消え、
+    // A*やパーティクルプールの再生成は行わない。
+    let mut previous_count = count;
+    let mut trimmed_motes = false;
     for x in [2.0, 4.0, 6.0] {
         app.world_mut()
             .get_mut::<Transform>(player)
@@ -171,9 +193,16 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
             .translation
             .x = x;
         app.update();
-        assert_eq!(particles.iter(app.world()).count(), count);
+        let current_count = particles.iter(app.world()).count();
+        assert!(
+            current_count <= previous_count,
+            "walking should not regenerate already-trimmed motes"
+        );
+        trimmed_motes |= current_count < previous_count;
+        previous_count = current_count;
         assert_eq!(app.world().resource::<ElevatorGuideState>().spawn_serial, 1);
     }
+    assert!(trimmed_motes, "walked past motes should be removed");
 
     // 経路から外れたら引き直すが、既存のモートは新経路へ引き継ぐ。
     app.world_mut()
@@ -182,7 +211,7 @@ fn elevator_guide_spawns_once_and_disappears_when_the_ride_starts() {
         .translation
         .z = 4.0;
     app.update();
-    assert_eq!(particles.iter(app.world()).count(), count);
+    assert!(particles.iter(app.world()).count() <= previous_count);
     assert_eq!(app.world().resource::<ElevatorGuideState>().spawn_serial, 1);
     let path_has_reanchored = app
         .world()
