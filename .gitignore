@@ -14,7 +14,6 @@ dxcompiler.dll
 dxil.dll
 
 # Cargo
-Cargo.lock
 .cargo/config
 .cargo/config.toml
 
@@ -48,6 +47,7 @@ settings.dat
 settings.ron
 settings.json
 best_time.txt
+leaderboard.ron
 
 # Stray / scratch files
 spawn.rs
@@ -57,7 +57,7 @@ memo_combined.txt
 
 # Python / perf measurement artifacts
 __pycache__/
-perf_shots*/
+logs/performance/shots-*/
 TermShare/*
 /assets/3d/map/*
 vhacd/*
