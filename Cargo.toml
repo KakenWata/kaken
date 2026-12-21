@@ -1,16 +1,23 @@
 [package]
 name = "kaken"
-version = "1.3.24"
+version = "1.3.25"
 edition = "2024"
 
 [features]
-# inspector 縺ｯ dev 繝薙Ν繝画凾髢鍋洒邵ｮ縺ｮ縺溘ａ繝・ヵ繧ｩ繝ｫ繝育┌蜉ｹ縲・# 菴ｿ縺・→縺阪・ `cargo build --features inspector` 縺ｧ譛牙柑蛹悶☆繧九・# embed-assets 縺ｯ assets/ 繧・exe 縺ｫ蝓九ａ霎ｼ繧・・evy_embedded_assets・峨・# 蛻・ｊ縺溘＞縺ｨ縺阪・ `--no-default-features`・・ev.ps1 縺ｮ -NoEmbedAssets・峨・default = ["embed-assets"]
+# inspector 縺ｯ dev 繝薙Ν繝画凾髢鍋洒邵ｮ縺ｮ縺溘ａ繝・ヵ繧ｩ繝ｫ繝育┌蜉ｹ縲・
+# 菴ｿ縺・◆縺・→縺阪・ `cargo build --features inspector` 縺ｧ譛牙柑蛹悶☆繧九・
+# embed-assets 縺ｯ assets/ 繧・exe 縺ｫ蝓九ａ霎ｼ繧・・evy_embedded_assets・峨・
+# 蛻・ｊ縺溘＞縺ｨ縺阪・ `--no-default-features`・・ev.ps1 縺ｮ -NoEmbedAssets・峨・
+default = ["embed-assets"]
 embed-assets = ["dep:bevy_embedded_assets"]
 inspector = ["dep:bevy-inspector-egui"]
 
 [dependencies]
 avian3d = { version = "0.7.0", features = ["debug-plugin"] }
-# default-features=false 縺ｧ bevy_audio/vorbis 遲峨ｒ蛻・ｊ縲・浹螢ｰ縺ｯ bevy_kira_audio 縺ｫ荳譛ｬ蛹悶・# 2d/3d/ui 縺ｯ default_app/default_platform(髱槫酔譛溘・winit繝ｻ繝輔か繝ｳ繝育ｭ・繧貞性繧縺溘ａ譏守､ｺ縲・bevy = { version = "0.19", default-features = false, features = ["2d", "3d", "ui", "exr", "hdr", "bevy_scene", "jpeg"] }
+# default-features=false 縺ｧ bevy_audio/vorbis 遲峨ｒ蛻・ｊ縲・浹螢ｰ縺ｯ
+# bevy_kira_audio 縺ｫ荳譛ｬ蛹悶・d/3d/ui 縺ｯ default_app/default_platform
+# ・磯撼蜷梧悄繝ｻwinit繝ｻ繝輔か繝ｳ繝育ｭ峨ｒ蜷ｫ繧・峨◆繧∵・遉ｺ縲・
+bevy = { version = "0.19", default-features = false, features = ["2d", "3d", "ui", "exr", "hdr", "bevy_scene", "jpeg"] }
 bevy-inspector-egui = { version = "0.37.0", optional = true }
 bevy_embedded_assets = { version = "0.16.0", optional = true }
 bevy_kira_audio = { version = "0.26", features = ["wav", "mp3"] }
@@ -22,6 +29,7 @@ ron = "0.12"
 winres = "0.1.12"
 bevy_hanabi = { version = "0.19.0", default-features = false, features = ["3d"] }
 time = { version = "0.3.55", features = ["local-offset"] }
+
 [build-dependencies]
 embed-resource = "3.0.11"
 
@@ -33,20 +41,27 @@ opt-level = 1
 opt-level = 3
 
 [profile.release]
-# 髢狗匱繝ｻ蜍穂ｽ懃｢ｺ隱咲畑: 繝薙Ν繝画凾髢灘━蜈医Ｕhin LTO + 隍・焚codegen-units + incremental縲・# 螳溯｡梧ｧ閭ｽ縺ｯ fat LTO/codegen-units=1 豈斐〒謨ｰ%菴惹ｸ九☆繧句庄閭ｽ諤ｧ縺ゅｊ・井ｽ捺─蟾ｮ縺ｯ蟆上＆縺・Φ螳夲ｼ峨・# 繝ｪ繝ｪ繝ｼ繧ｹ謌先棡迚ｩ縺ｯ [profile.maxperf]・・elease.ps1 縺御ｽｿ逕ｨ・峨〒譛鬮倩ｨｭ螳壹↓縺吶ｋ縲・lto = "thin"
+# 髢狗匱繝ｻ蜍穂ｽ懃｢ｺ隱咲畑: 繝薙Ν繝画凾髢灘━蜈医Ｕhin LTO + 隍・焚 codegen-units + incremental縲・
+# 螳溯｡梧ｧ閭ｽ縺ｯ fat LTO/codegen-units=1 豈斐〒謨ｰ%菴惹ｸ九☆繧句庄閭ｽ諤ｧ縺ゅｊ・井ｽ捺─蟾ｮ縺ｯ蟆上＆縺・Φ螳夲ｼ峨・
+# 繝ｪ繝ｪ繝ｼ繧ｹ謌先棡迚ｩ縺ｯ [profile.maxperf]・・elease.ps1 縺御ｽｿ逕ｨ・峨〒譛鬮倩ｨｭ螳壹↓縺吶ｋ縲・
+lto = "thin"
 codegen-units = 16
 incremental = true
 panic = "abort"
 
-# 繝・ヰ繝・げ逕ｨ縺ｮ鬮倬溘Μ繝ｪ繝ｼ繧ｹ・・ev.ps1 縺御ｽｿ逕ｨ・峨・# release 邯呎価縺縺・LTO 辟｡縺励・codegen-units 譛螟ｧ繝ｻopt-level=2 縺ｧ
-# 繧ｳ繝ｳ繝代う繝ｫ繧貞､ｧ蟷・↓騾溘￥縺吶ｋ縲ょｮ溯｡梧ｧ閭ｽ縺ｯ release 縺ｨ縺ｻ縺ｼ蜷檎ｭ峨・[profile.dev-release]
+# 繝√ぉ繝・け逕ｨ縺ｮ鬮倬溘Μ繝ｪ繝ｼ繧ｹ・・ev.ps1 縺御ｽｿ逕ｨ・峨・
+# release 邯呎価縺縺・LTO 辟｡縺励・codegen-units 譛螟ｧ繝ｻopt-level=2 縺ｧ
+# 繧ｳ繝ｳ繝代う繝ｫ繧貞､ｧ蟷・↓騾溘￥縺吶ｋ縲ょｮ溯｡梧ｧ閭ｽ縺ｯ release 縺ｨ縺ｻ縺ｼ蜷檎ｭ峨・
+[profile.dev-release]
 inherits = "release"
 opt-level = 2
 lto = false
 codegen-units = 256
 incremental = true
 
-# GitHub繝ｪ繝ｪ繝ｼ繧ｹ逕ｨ縺ｮ譛鬮俶ｧ閭ｽ繝励Ο繝輔ぃ繧､繝ｫ・・elease.ps1 縺九ｉ --profile maxperf 縺ｧ菴ｿ逕ｨ・峨・# fat LTO + codegen-units=1 縺ｮ縺溘ａ繝薙Ν繝峨・邏・9蛻・°縺九ｋ縺後∝ｮ溯｡梧ｧ閭ｽ縺ｯ譛螟ｧ縲・[profile.maxperf]
+# GitHub繝ｪ繝ｪ繝ｼ繧ｹ逕ｨ縺ｮ譛鬮俶ｧ閭ｽ繝励Ο繝輔ぃ繧､繝ｫ・・elease.ps1 縺九ｉ --profile maxperf 縺ｧ菴ｿ逕ｨ・峨・
+# fat LTO + codegen-units=1 縺ｮ縺溘ａ繝薙Ν繝峨・邏・蛻・°縺九ｋ縺後∝ｮ溯｡梧ｧ閭ｽ縺ｯ譛螟ｧ縲・
+[profile.maxperf]
 inherits = "release"
 lto = "fat"
 codegen-units = 1

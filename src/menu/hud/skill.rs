@@ -753,7 +753,16 @@ pub(crate) fn update_skill_cooldown_display(
             charge_fraction
         };
         let base_sweep_color = skill_charge_color(skill_button.skill_type);
-        let sweep_color = base_sweep_color;
+        // ガードがパリィ可能（Level3）に達したら金色に変え、
+        // 「今ならパリィできる」瞬間を一目で分かるようにする。
+        let sweep_color = if skill_button.skill_type == SkillType::Guard
+            && character.guard_level
+                == crate::gameplay::character::GuardLevel::Level3
+        {
+            Color::srgba(1.0, 0.85, 0.3, 0.85)
+        } else {
+            base_sweep_color
+        };
 
         for child in children.iter() {
             let Ok((mut image, mut vis)) = charge_sweeps.get_mut(child) else {

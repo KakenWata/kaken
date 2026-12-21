@@ -24,7 +24,7 @@ use bevy::prelude::*;
 const ALTITUDE_RAY_DEPTH: f32 = 80.0;
 /// 高度を目標高さへ合わせる最大速度（m/s）。
 /// 地上技のテレグラフ時間（最短でBiteの0.55秒）内に着地しきれる程度の速さ。
-const ALTITUDE_SPEED: f32 = 7.0;
+const ALTITUDE_SPEED: f32 = 5.0;
 /// ドラゴンの飛行高度の絶対上限（ワールドY座標）。
 /// `spawn_dragon` が着地位置+`DRAGON_MAX_FLIGHT_HEIGHT` を設定する。
 /// デフォルトは実質無制限（セルフテスト等で未設定の場合）。
@@ -280,6 +280,15 @@ pub fn plan_dragon_steering(
             continue;
         }
 
+        // 接地中（地上技の着地〜余韻タイマーが残っている間）は
+        // 水平移動しない。プロシージャル脚アニメには歩行サイクルが
+        // 無いため、地上を滑って見えるのを防ぐ意味もある。
+        // 高度合わせ（vertical_step）は上で計算済みなので接地は維持される。
+        if behavior.grounded_timer > 0.0 {
+            plan.step = Vec3::ZERO;
+            continue;
+        }
+
         let (mut dir, speed) =
             desired_move_direction(origin, player_pos, orbit_time, &behavior.profile);
         if dir.length_squared() < 0.001 {
@@ -490,7 +499,7 @@ mod tests {
         // 遠い → プレイヤー方向へ接近速度。
         let (dir, speed) =
             desired_move_direction(dragon, Vec3::new(20.0, 0.0, 0.0), 0.0, &profile);
-        assert!(dir.x > 0.9 && speed > crate::gameplay::constants::MOVE_SPEED);
+        assert!(dir.x > 0.9 && (speed - profile.approach_speed).abs() < 0.001);
 
         // 近い → 逆方向へ離脱。
         let (dir, speed) =

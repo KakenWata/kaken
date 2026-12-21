@@ -348,18 +348,11 @@ impl Plugin for GameplayPlugin {
                     dragon::dragon_animation.run_if(in_state(AppState::InGame)),
                     dragon::update_placeholder_animator.run_if(in_state(AppState::InGame)),
                     player::player_look.run_if(in_state(AppState::InGame)),
+                    // 詠唱中（PlayerSkillBind::Binding）も player_move を
+                    // 動かし、移動しながらスキル発動できるようにする。
+                    // 移動速度は combat_state に応じた倍率で調整される。
                     player::player_move
-                        .run_if(
-                            |app_state: Option<Res<State<AppState>>>,
-                             player_skill_bind: Option<
-                                Res<State<player::skill::PlayerSkillBind>>,
-                            >| {
-                                app_state.map_or(false, |s| *s.get() == AppState::InGame)
-                                    && player_skill_bind.map_or(false, |s| {
-                                        *s.get() == player::skill::PlayerSkillBind::NotBinding
-                                    })
-                            },
-                        )
+                        .run_if(in_state(AppState::InGame))
                         .after(player::player_look),
                     player::apply_root_motion
                         .run_if(in_state(AppState::InGame))

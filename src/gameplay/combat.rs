@@ -19,6 +19,11 @@ pub const GUARD_MOVE_SPEED_MULTIPLIER: f32 = 0.55;
 /// 0.0 で完全に静止、微小なドリフトを許すなら 0.1〜0.3 程度。
 pub const ATTACK_MOVE_SPEED_MULTIPLIER: f32 = 0.0;
 
+/// スキル詠唱中の移動速度倍率。
+/// 移動しながらスキルを発動できるようにするため、詠唱ポーズを
+/// 崩さない程度に通常より少し遅い速度で動ける。
+pub const CAST_MOVE_SPEED_MULTIPLIER: f32 = 0.6;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
     Idle,

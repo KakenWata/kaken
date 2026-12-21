@@ -2,7 +2,8 @@ use super::super::*;
 
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::{
-    ATTACK_MOVE_SPEED_MULTIPLIER, CombatState, GUARD_MOVE_SPEED_MULTIPLIER,
+    ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState,
+    GUARD_MOVE_SPEED_MULTIPLIER,
 };
 use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
@@ -405,6 +406,14 @@ fn apply_network_input_with_delta(
         }
         * if combat_state == CombatState::Attacking {
             ATTACK_MOVE_SPEED_MULTIPLIER
+        } else {
+            1.0
+        }
+        * if matches!(
+            combat_state,
+            CombatState::CastingSkillA | CombatState::CastingSkillB
+        ) {
+            CAST_MOVE_SPEED_MULTIPLIER
         } else {
             1.0
         };

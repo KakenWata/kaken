@@ -24,6 +24,14 @@ const PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
 
+/// 浮島（闘技場）の最下面Y座標。
+/// アリーナboundsから `scene::spawn_dragon_after_elevator_arrival` が設定する。
+/// `Some(y)` のとき、プレイヤーがこのYを下回ったら落下とみなし即リカバリする
+/// （島の端から落ちた場合に島の下まで落下するのを防ぐkill plane）。
+/// 未設定（テストアリーナ・フォールバック地点・未スポーン）では None。
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub(crate) struct IslandKillPlane(pub(crate) Option<f32>);
+
 #[derive(Component)]
 pub(crate) struct PlayerRecoveryCheckpoint {
     pub(crate) position: Vec3,
@@ -198,6 +206,7 @@ pub(in crate::gameplay) fn stabilize_grounded_vertical_motion(
 
 pub(in crate::gameplay) fn recover_players_from_falls(
     pause_menu: Res<PauseMenuState>,
+    island_kill_plane: Option<Res<IslandKillPlane>>,
     mut players: ParamSet<(
         Query<
             (
@@ -233,8 +242,9 @@ pub(in crate::gameplay) fn recover_players_from_falls(
     let mut recoveries = Vec::new();
     let mut checkpoint_updates = Vec::new();
 
+    let island_bottom_y = island_kill_plane.as_ref().and_then(|plane| plane.0);
     for (entity, current_position, checkpoint, collider_half_height) in player_states {
-        if should_recover_player_from_fall(current_position, checkpoint) {
+        if should_recover_player_from_fall(current_position, checkpoint, island_bottom_y) {
             recoveries.push((entity, checkpoint));
             continue;
         }
@@ -277,9 +287,19 @@ pub(in crate::gameplay) fn recover_players_from_falls(
     }
 }
 
-fn should_recover_player_from_fall(current_position: Vec3, checkpoint: Vec3) -> bool {
-    !current_position.is_finite()
-        || current_position.y < checkpoint.y - PLAYER_FALL_RECOVERY_DISTANCE
+fn should_recover_player_from_fall(
+    current_position: Vec3,
+    checkpoint: Vec3,
+    island_bottom_y: Option<f32>,
+) -> bool {
+    if !current_position.is_finite() {
+        return true;
+    }
+    // 浮島の最下面より下に出たら落下確定（島の裏側へ落ちる前に復帰する）。
+    if island_bottom_y.is_some_and(|bottom| current_position.y < bottom) {
+        return true;
+    }
+    current_position.y < checkpoint.y - PLAYER_FALL_RECOVERY_DISTANCE
 }
 
 #[cfg(test)]
@@ -341,14 +361,44 @@ mod tests {
         assert!(!should_recover_player_from_fall(
             Vec3::new(4.0, 6.1, 7.0),
             checkpoint,
+            None,
         ));
         assert!(should_recover_player_from_fall(
             Vec3::new(4.0, 5.9, 7.0),
             checkpoint,
+            None,
         ));
         assert!(should_recover_player_from_fall(
             Vec3::new(f32::NAN, 0.0, 0.0),
             checkpoint,
+            None,
+        ));
+    }
+
+    #[test]
+    fn island_kill_plane_recovers_once_below_the_island_bottom() {
+        // チェックポイントが島の上面にある薄い島を想定:
+        // 距離判定の閾値(12-6=6)より高い最下面Y=10をkill planeにする。
+        let checkpoint = Vec3::new(4.0, 12.0, 7.0);
+        let bottom = Some(10.0);
+
+        // 島の最下面より上では従来の距離判定が効く（10.5 は閾値6より上）。
+        assert!(!should_recover_player_from_fall(
+            Vec3::new(4.0, 10.5, 7.0),
+            checkpoint,
+            bottom,
+        ));
+        // 最下面をわずかに下回った時点で即リカバリ（距離判定より先に効く）。
+        assert!(should_recover_player_from_fall(
+            Vec3::new(4.0, 9.9, 7.0),
+            checkpoint,
+            bottom,
+        ));
+        // kill plane 未設定なら島の高さに関係なく従来判定のみ。
+        assert!(!should_recover_player_from_fall(
+            Vec3::new(4.0, 9.9, 7.0),
+            checkpoint,
+            None,
         ));
     }
 

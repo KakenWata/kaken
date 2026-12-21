@@ -34,10 +34,12 @@ fn dragon_test_dragon_position() -> Vec3 {
 }
 
 /// ドラゴン出現シーケンス：着地位置からの出現オフセット。
-/// 真上より少し水平にずらし、闘技場へ向かって滑空してくる見た目にする。
-const DRAGON_SPAWN_INTRO_OFFSET: Vec3 = Vec3::new(0.0, 30.0, -20.0);
+/// 闘技場の外れから中心へ向かって滑空してくるよう、
+/// 水平方向へも十分な距離を取る。
+const DRAGON_SPAWN_INTRO_OFFSET: Vec3 = Vec3::new(0.0, 34.0, -28.0);
 /// 出現シーケンスの所要時間[秒]。
-const DRAGON_SPAWN_INTRO_DURATION: f32 = 3.0;
+/// 距離を伸ばした分だけ時間も伸ばし、登場の速度を落とす。
+const DRAGON_SPAWN_INTRO_DURATION: f32 = 4.5;
 /// 出現時の黒い霧エフェクトのON/OFF（`DOUBLE_SIDED_MAP_MATERIALS` と同じ
 /// const bool トグル文化）。
 const DRAGON_SPAWN_FOG_ENABLED: bool = true;
@@ -259,14 +261,16 @@ fn spawn_dragon(
 }
 
 /// `stone_arena31` を含む名前のメッシュ群の bounds から
-/// ドラゴンのスポーン位置（アリーナ上面の中央・足元が接地する高さ）を求める。
+/// ドラゴンのスポーン位置（アリーナ上面の中央・足元が接地する高さ）と
+/// アリーナの最下面Y座標（落下判定のkill plane）を求める。
 /// 見つからなければ None。
+/// 戻り値は `(スポーン位置, bounds最小Y)`。
 fn arena_spawn_origin(
     named_query: &Query<(Entity, &Name)>,
     children_query: &Query<&Children>,
     mesh_query: &Query<(&Mesh3d, &GlobalTransform)>,
     meshes: &Assets<Mesh>,
-) -> Option<Vec3> {
+) -> Option<(Vec3, f32)> {
     let mut min = Vec3::splat(f32::MAX);
     let mut max = Vec3::splat(f32::MIN);
     let mut found = false;
@@ -310,10 +314,13 @@ fn arena_spawn_origin(
 
     // bounds 上面の中央に足を置く。ドラゴンの原点は足元より
     // DRAGON_FEET_OFFSET だけ上にある（attack.rs の説明を参照）。
-    Some(Vec3::new(
-        (min.x + max.x) * 0.5,
-        max.y + super::dragon::attack::dragon_feet_offset(),
-        (min.z + max.z) * 0.5,
+    Some((
+        Vec3::new(
+            (min.x + max.x) * 0.5,
+            max.y + super::dragon::attack::dragon_feet_offset(),
+            (min.z + max.z) * 0.5,
+        ),
+        min.y,
     ))
 }
 
@@ -341,14 +348,21 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         return;
     }
 
+    // アリーナboundsの最下面Y（浮島の落下判定kill plane）。
+    // テストアリーナやフォールバック地点では取れないので None。
+    let mut island_bottom_y = None;
     let position = if arena_test.is_some() {
         // テストモード：マップのアリーナを探さず、専用アリーナへ即出す。
         Some(dragon_test_dragon_position())
     } else {
-        let arena_position =
+        let arena =
             arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
 
-        arena_position.or_else(|| {
+        arena.map(|(pos, min_y)| {
+            island_bottom_y = Some(min_y);
+            pos
+        })
+        .or_else(|| {
             // マップ未読込などでアリーナが見つからない場合は少し待ち、
             // それでも駄目なら従来のエレベータ地点へフォールバックする。
             encounter.wait_elapsed += time.delta_secs();
@@ -364,6 +378,9 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     let Some(position) = position else {
         return;
     };
+
+    // 浮島の最下面Yを落下判定へ引き渡す（未取得時は None＝従来判定のみ）。
+    commands.insert_resource(player::ground_stick::IslandKillPlane(island_bottom_y));
 
     // ドラゴン戦テストではアリーナへ即出すため出現シーケンスは省略する
     // （プレイヤー配置がドラゴンの現在位置を使うため）。

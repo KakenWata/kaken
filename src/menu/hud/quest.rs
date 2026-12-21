@@ -86,7 +86,7 @@ fn quest_step_done(state: &QuestState, index: usize) -> bool {
         _ => match index {
             2 => state.reached_dragon,
             3 => state.fight_started,
-            _ => state.crystal_destroyed,
+            _ => state.crystal_cleared,
         },
     }
 }
@@ -104,7 +104,17 @@ fn quest_step_text(state: &QuestState, index: usize) -> String {
         ),
         2 => "ドラゴンのもとへ向かう".to_string(),
         3 => "ドラゴンと戦う".to_string(),
-        _ => "紫のクリスタルを壊す".to_string(),
+        // クリスタル未出現の間は数値を出さず、出現後は破壊数/出現数を表示する。
+        _ => {
+            if state.crystals_spawned > 0 {
+                format!(
+                    "紫のクリスタルを壊す　{}/{}個",
+                    state.crystals_destroyed, state.crystals_spawned
+                )
+            } else {
+                "紫のクリスタルを壊す".to_string()
+            }
+        }
     }
 }
 
@@ -125,6 +135,14 @@ fn quest_step_progress(state: &QuestState, index: usize) -> f32 {
     match index {
         0 => (state.walk_distance_m / QUEST_WALK_GOAL_METERS).clamp(0.0, 1.0),
         1 => (state.barrels_broken as f32 / QUEST_BARREL_GOAL as f32).clamp(0.0, 1.0),
+        4 => {
+            if state.crystals_spawned > 0 {
+                (state.crystals_destroyed as f32 / state.crystals_spawned as f32)
+                    .clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        }
         _ => {
             if quest_step_done(state, index) {
                 1.0
@@ -495,7 +513,14 @@ mod tests {
         assert!(quest_step_done(&state, 2));
         state.fight_started = true;
         assert!(quest_step_done(&state, 3));
-        state.crystal_destroyed = true;
+
+        // クリスタルは1個壊しただけでは完了しない。
+        state.crystals_spawned = 6;
+        state.crystals_destroyed = 1;
+        assert!(!quest_step_done(&state, 4));
+        // 出現済みを全て壊し切ると完了する。
+        state.crystals_destroyed = 6;
+        state.crystal_cleared = true;
         assert!(quest_step_done(&state, 4));
     }
 
@@ -519,7 +544,7 @@ mod tests {
         state.barrels_broken = QUEST_BARREL_GOAL;
         state.reached_dragon = true;
         state.fight_started = true;
-        state.crystal_destroyed = true;
+        state.crystal_cleared = true;
         assert_eq!(current_quest_step(&state), None);
     }
 }

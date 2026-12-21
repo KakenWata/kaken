@@ -32,12 +32,13 @@ const SHIELD_RIM_SCALE: f32 = 1.08;
 
 /// ガードレベルに対応するシールド色。
 /// None: 淡いシアン → Level1: 青 → Level2: 水色に発光 → Level3: 金色。
+/// Level3（パリィ可能）は一段明るく太くして「今ならパリィできる」を強調する。
 fn shield_color(level: GuardLevel) -> Color {
     match level {
         GuardLevel::None => Color::srgba(0.55, 0.85, 1.0, SHIELD_ALPHA),
         GuardLevel::Level1 => Color::srgba(0.25, 0.55, 1.0, SHIELD_ALPHA),
         GuardLevel::Level2 => Color::srgba(0.35, 0.9, 1.0, SHIELD_ALPHA),
-        GuardLevel::Level3 => Color::srgba(1.0, 0.85, 0.35, SHIELD_ALPHA),
+        GuardLevel::Level3 => Color::srgba(1.0, 0.85, 0.35, SHIELD_ALPHA + 0.17),
     }
 }
 
@@ -126,6 +127,7 @@ fn shield_mesh() -> Mesh {
 /// ポーズ中はゲームワールド時間が止まるので見た目も凍結する（[B3]）。
 pub fn update_guard_shield(
     mut commands: Commands,
+    time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -189,6 +191,14 @@ pub fn update_guard_shield(
                     material.base_color = shield_color(character.guard_level);
                     material.emissive = shield_color(character.guard_level).to_linear();
                 }
+            }
+            // パリィ可能（Level3）の間は発光を脈動させ、
+            // 「今ならパリィできる」瞬間を視覚的に強調する。
+            if character.guard_level == GuardLevel::Level3
+                && let Some(material) = materials.get_mut_untracked(&shield.material)
+            {
+                let pulse = 0.7 + 0.3 * (time.elapsed_secs() * 6.0).sin();
+                material.emissive = shield_color(GuardLevel::Level3).to_linear() * pulse;
             }
             // 万一複数残っていたら2個目以降は消す。
             for (entity, _, _) in shield_iter {

@@ -37,8 +37,15 @@ pub struct QuestState {
     pub reached_dragon: bool,
     /// ドラゴンにダメージを与えた（HPが最大値を下回った）か。
     pub fight_started: bool,
-    /// 紫クリスタルを1つ以上破壊したか。
-    pub crystal_destroyed: bool,
+    /// これまでに出現した紫クリスタルの総数。
+    /// `dragon/crystal.rs` のウェーブ出現時に加算される。
+    pub crystals_spawned: u32,
+    /// 破壊した紫クリスタルの数。
+    pub crystals_destroyed: u32,
+    /// 出現済みのクリスタルを全て壊し切ったか。
+    /// 1個壊しただけでは立たず、出現数に達した時点でラッチする
+    /// （後のウェーブ追加で未達成へ戻らない）。
+    pub crystal_cleared: bool,
     /// 歩行距離計測用の前フレーム位置。
     last_player_position: Option<Vec3>,
     /// 破壊数にカウント済みの木箱エンティティ。
@@ -120,12 +127,16 @@ mod tests {
         quest.barrels_broken = 3;
         quest.reached_dragon = true;
         quest.fight_started = true;
-        quest.crystal_destroyed = true;
+        quest.crystals_spawned = 6;
+        quest.crystals_destroyed = 6;
+        quest.crystal_cleared = true;
         reset_quest_state(&mut quest);
         assert_eq!(quest.walk_distance_m, 0.0);
         assert_eq!(quest.barrels_broken, 0);
         assert!(!quest.reached_dragon);
         assert!(!quest.fight_started);
-        assert!(!quest.crystal_destroyed);
+        assert_eq!(quest.crystals_spawned, 0);
+        assert_eq!(quest.crystals_destroyed, 0);
+        assert!(!quest.crystal_cleared);
     }
 }

@@ -234,9 +234,9 @@ impl Default for DragonBehaviorProfile {
         Self {
             preferred_min_distance: 4.0,
             preferred_max_distance: 7.5,
-            approach_speed: 10.0,
-            orbit_speed: 3.5,
-            retreat_speed: 4.0,
+            approach_speed: 7.0,
+            orbit_speed: 2.6,
+            retreat_speed: 3.2,
             orbit_turn_period: 6.0,
             orbit_inward_bias: 0.25,
             orbit_inward_variation: 0.2,
@@ -340,4 +340,29 @@ impl Default for DragonBehavior {
             grounded_timer: 0.0,
         }
     }
+}
+
+// ============================================================================
+// 地面スナップ用レイのドラゴン除外
+// ============================================================================
+
+/// ドラゴン（ルート＋全子孫のコライダー）を除外する `SpatialQueryFilter` を作る。
+///
+/// 氷・クリスタルの地面スナップは真上からの下向きレイで地面を探すが、
+/// 空を飛ぶドラゴンの当たり判定に当たるとドラゴンの背中を「地面」と
+/// 誤認し、オブジェクトがドラゴンの上に出現してしまう。
+/// ドラゴンのルートとその全子孫を除外対象に含めて防ぐ。
+pub(crate) fn ground_filter_excluding_dragons(
+    dragon_roots: impl IntoIterator<Item = Entity>,
+    children: &Query<&Children>,
+) -> SpatialQueryFilter {
+    let mut excluded = Vec::new();
+    let mut stack: Vec<Entity> = dragon_roots.into_iter().collect();
+    while let Some(entity) = stack.pop() {
+        excluded.push(entity);
+        if let Ok(child_list) = children.get(entity) {
+            stack.extend(child_list.iter());
+        }
+    }
+    SpatialQueryFilter::from_excluded_entities(excluded)
 }

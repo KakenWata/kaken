@@ -487,52 +487,6 @@ fn setup_start_menu(
             },
         ))
         .with_children(|parent| create_settings_panel(parent, &ui_font));
-
-    // 画面上端へ右へ伸びる白いギザギザ装飾。
-    // 上端に沿って高さの異なる白い歯を並べ、ギザギザの稜線を作る。
-    commands
-        .spawn((
-            StartMenuRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(0.0),
-                left: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Px(JAGGED_MAX_HEIGHT),
-                flex_direction: FlexDirection::Row,
-                ..default()
-            },
-        ))
-        .with_children(|bar| {
-            for i in 0..JAGGED_TEETH {
-                bar.spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        height: Val::Px(jagged_tooth_height(i)),
-                        ..default()
-                    },
-                    BackgroundColor(JAGGED_COLOR),
-                ));
-            }
-        });
-}
-
-/// ギザギザ装飾の最大高さ[px]。
-const JAGGED_MAX_HEIGHT: f32 = 14.0;
-/// 歯の本数。画面幅いっぱいに等分して並べる。
-const JAGGED_TEETH: usize = 48;
-const JAGGED_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.92);
-
-/// 歯ごとの高さ[px]を決定的な疑似乱数でばらつかせる。
-/// 全て同じ高さだとただの帯に見えるため、ギザギザ感を出す。
-fn jagged_tooth_height(index: usize) -> f32 {
-    // 整数ハッシュで 0.0..1.0 の散らばりを作る。
-    let mut h = (index as u32).wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x7FEB_352D);
-    h ^= h >> 15;
-    let unit = (h % 1000) as f32 / 1000.0;
-    3.0 + unit * (JAGGED_MAX_HEIGHT - 3.0)
 }
 
 fn menu_input(

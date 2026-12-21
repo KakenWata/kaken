@@ -5,7 +5,8 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_combat_wind_cut, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
-use avian3d::prelude::{LinearVelocity, Position, SpatialQuery, SpatialQueryFilter};
+use bevy::ecs::system::SystemParam;
+use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 
 // ============================================================================
 // スキル定数
@@ -51,6 +52,34 @@ pub enum PlayerSkillBind {
     NotBinding,
 }
 
+/// スキル発動時に参照するワールド側クエリ群。
+/// Bevy のシステム引数上限（16）を超えないよう1つの SystemParam にまとめる。
+#[derive(SystemParam)]
+pub struct SkillWorldQueries<'w, 's> {
+    dragon: Query<
+        'w,
+        's,
+        (Entity, &'static GlobalTransform),
+        With<crate::gameplay::Dragon>,
+    >,
+    crystal: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static GlobalTransform,
+            &'static crate::gameplay::dragon::crystal::BreakableCrystal,
+        ),
+    >,
+    camera: Query<
+        'w,
+        's,
+        &'static GlobalTransform,
+        (With<Camera3d>, Without<Player>),
+    >,
+    children: Query<'w, 's, &'static Children>,
+}
+
 /// 使用可能なプレイヤースキルを開始し、アクション状態を進める。
 pub fn act_player_skill(
     keys: Res<ButtonInput<KeyCode>>,
@@ -59,14 +88,10 @@ pub fn act_player_skill(
     pause_menu: Res<PauseMenuState>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
     mut query: Query<
-        (Entity, &Position, &Transform, &mut Character, &mut LinearVelocity),
+        (Entity, &Position, &Transform, &mut Character),
         With<Player>,
     >,
-    dragon_query: Query<(Entity, &GlobalTransform), With<crate::gameplay::Dragon>>,
-    crystal_query: Query<
-        (Entity, &GlobalTransform, &crate::gameplay::dragon::crystal::BreakableCrystal),
-    >,
-    camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
+    targets: SkillWorldQueries,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
@@ -82,7 +107,15 @@ pub fn act_player_skill(
 
     let bindings = &settings.key_bindings;
 
-    for (player_entity, position, transform, mut character_data, mut velocity) in &mut query {
+    // 氷の地面スナップ用レイからドラゴン（＋子コライダー）を除外する。
+    // 空を飛ぶドラゴンの当たり判定を地面と誤認して氷がドラゴンの上に
+    // 出るのを防ぐ。
+    let ice_ground_filter = crate::gameplay::dragon::ground_filter_excluding_dragons(
+        targets.dragon.iter().map(|(entity, _)| entity),
+        &targets.children,
+    );
+
+    for (player_entity, position, transform, mut character_data) in &mut query {
         let skill_transform = skill_origin_transform(position, transform);
         // ============================================================
         // スキルA：追尾する氷の剣
@@ -93,10 +126,6 @@ pub fn act_player_skill(
         {
             character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillA;
-            // 詠唱中は player_move が止まるため、残存速度で
-            // 勝手に滑り続けないよう水平速度を止める（垂直はジャンプ用に残す）。
-            velocity.x = 0.0;
-            velocity.z = 0.0;
 
             // 剣召喚音を再生
             play_sword_summon(&sound_assets, &sound_settings, &audio);
@@ -105,11 +134,13 @@ pub fn act_player_skill(
             // カメラの正面コーン内にいる時だけ狙う（背後や真横の
             // ドラゴンへはホーミングしない）。コーン外・未出現なら
             // プレイヤーをフォールバックに使う。
-            let dragon_target = dragon_query
+            let dragon_target = targets
+                .dragon
                 .single()
                 .ok()
                 .map(|(entity, global)| (entity, global.translation()));
-            let aim_forward = camera_query
+            let aim_forward = targets
+                .camera
                 .single()
                 .ok()
                 .map(|camera| {
@@ -119,7 +150,8 @@ pub fn act_player_skill(
                 .filter(|forward| forward.length_squared() > 1e-4)
                 .unwrap_or_else(|| transform.rotation * Vec3::NEG_Z);
             // 未破壊の闘技場クリスタルもホーミング対象にする。
-            let crystal_targets: Vec<(Entity, Vec3)> = crystal_query
+            let crystal_targets: Vec<(Entity, Vec3)> = targets
+                .crystal
                 .iter()
                 .filter(|(_, _, crystal)| !crystal.broken)
                 .map(|(entity, global, _)| (entity, global.translation()))
@@ -179,9 +211,6 @@ pub fn act_player_skill(
         {
             character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
             character_data.combat_state = CombatState::CastingSkillB;
-            // スキルAと同様、詠唱中の惰性移動を止める。
-            velocity.x = 0.0;
-            velocity.z = 0.0;
 
             // 氷の音を再生
             play_combat_ice(&sound_assets, &sound_settings, &audio);
@@ -195,7 +224,8 @@ pub fn act_player_skill(
             // 実際の出現は IceWaveVolley が手前から順に
             // ICE_WAVE_SPAWN_INTERVAL 間隔で1つずつ行う。
             // カメラが取れない場合はプレイヤー正面にフォールバック。
-            let aim_forward = camera_query
+            let aim_forward = targets
+                .camera
                 .single()
                 .ok()
                 .map(|camera| {
@@ -231,8 +261,13 @@ pub fn act_player_skill(
             let (big_distance, _) = ice_wave_slots()[ICE_WAVE_COUNT];
             let big_x = wave_origin.x + aim_dir.x * big_distance;
             let big_z = wave_origin.z + aim_dir.z * big_distance;
-            let big_y =
-                ice_ground_height(&spatial_query, big_x, big_z, wave_origin.y) + ICE_GROUND_LIFT;
+            let big_y = ice_ground_height(
+                &spatial_query,
+                &ice_ground_filter,
+                big_x,
+                big_z,
+                wave_origin.y,
+            ) + ICE_GROUND_LIFT;
             let ice_anchor = Vec3::new(big_x, big_y, big_z);
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
@@ -252,12 +287,8 @@ pub fn act_player_skill(
         // ============================================================
         // スキル状態を処理
         // ============================================================
-        // 詠唱中は水平速度を毎フレーム止める。
-        // player_move は Binding 中に停止するため、発動フレームで
-        // player_move が act_player_skill より後に走ると速度が
-        // 再加算され、その残存速度が詠唱中ずっと残ってしまう
-        // （キーを離しても旧移動方向へ滑り続けるバグ）。
-        hold_skill_cast_velocity(&mut velocity, character_data.skill_condition.skill_index);
+        // 詠唱中も player_move は動き続ける（移動しながら発動可能）。
+        // 移動速度は combat_state に応じた倍率で player_move 側が調整する。
         match character_data.skill_condition.skill_index {
             Some(1) => {
                 // スキルA：追尾する氷の剣
@@ -337,15 +368,6 @@ pub(crate) fn homing_sword_target(
         }
     }
     best.map(|(_, entity)| entity).unwrap_or(player_entity)
-}
-
-/// 詠唱中（スキル再生中）は水平速度をゼロに保つ。
-/// 垂直速度はジャンプ用に残す。`skill_index` が `None` の間は何もしない。
-fn hold_skill_cast_velocity(velocity: &mut LinearVelocity, skill_index: Option<usize>) {
-    if skill_index.is_some() {
-        velocity.x = 0.0;
-        velocity.z = 0.0;
-    }
 }
 
 fn skill_origin_transform(position: &Position, transform: &Transform) -> Transform {
@@ -463,8 +485,10 @@ fn ice_wave_slots() -> [(f32, f32); ICE_WAVE_COUNT + 1] {
 
 /// 指定XZの地面高さを真下へのレイで求める。
 /// 地面が見つからない（マップ未生成など）場合は fallback_y を返す。
+/// `filter` にはドラゴン除外フィルタを渡す（ドラゴンの上に出ないように）。
 fn ice_ground_height(
     spatial_query: &SpatialQuery,
+    filter: &SpatialQueryFilter,
     x: f32,
     z: f32,
     fallback_y: f32,
@@ -476,7 +500,7 @@ fn ice_ground_height(
         Dir3::NEG_Y,
         ICE_GROUND_RAY_DISTANCE,
         true,
-        &SpatialQueryFilter::default(),
+        filter,
     )
     .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
     .map(|hit| origin.y - hit.distance)
@@ -528,12 +552,21 @@ pub fn update_ice_wave_volley(
     mut commands: Commands,
     spatial_query: SpatialQuery,
     asset_server: Res<AssetServer>,
+    dragons: Query<Entity, With<crate::gameplay::Dragon>>,
+    children_query: Query<&Children>,
     mut query: Query<(Entity, &mut IceWaveVolley)>,
 ) {
     // ポーズ中は出現を止める（[B3]）。
     if pause_menu.open {
         return;
     }
+
+    // ドラゴン（＋子コライダー）を地面スナップのレイから除外する。
+    // 空を飛ぶドラゴンの上に氷が出るのを防ぐ。
+    let ground_filter = crate::gameplay::dragon::ground_filter_excluding_dragons(
+        dragons.iter(),
+        &children_query,
+    );
 
     let dt = time.delta_secs();
     let slots = ice_wave_slots();
@@ -558,8 +591,13 @@ pub fn update_ice_wave_volley(
             let lateral = volley.right_dir * (side * ICE_WAVE_LATERAL_OFFSET);
             let x = volley.origin.x + volley.aim_dir.x * distance + lateral.x;
             let z = volley.origin.z + volley.aim_dir.z * distance + lateral.z;
-            let y =
-                ice_ground_height(&spatial_query, x, z, volley.origin.y) + ICE_GROUND_LIFT;
+            let y = ice_ground_height(
+                &spatial_query,
+                &ground_filter,
+                x,
+                z,
+                volley.origin.y,
+            ) + ICE_GROUND_LIFT;
             spawn_ice_pillar(
                 &mut commands,
                 &asset_server,
@@ -725,29 +763,6 @@ mod tests {
             homing_sword_target(None, &back_crystal, aim, player_pos, player),
             player
         );
-    }
-
-    #[test]
-    fn skill_cast_holds_horizontal_velocity_at_zero() {
-        // 詠唱中は水平速度を毎フレーム止め、キーを離しても
-        // 旧移動方向へ滑り続けないことを確認する。
-        let mut velocity = LinearVelocity(Vec3::new(4.0, -2.0, -3.0));
-        hold_skill_cast_velocity(&mut velocity, Some(1));
-        assert_eq!(velocity.x, 0.0);
-        assert_eq!(velocity.z, 0.0);
-        // 垂直速度（ジャンプ・落下）は残す。
-        assert_eq!(velocity.y, -2.0);
-
-        hold_skill_cast_velocity(&mut velocity, Some(2));
-        assert_eq!(velocity.x, 0.0);
-        assert_eq!(velocity.z, 0.0);
-
-        // スキル未発動・終了後は速度に触れない。
-        velocity.0.x = 5.0;
-        velocity.0.z = -5.0;
-        hold_skill_cast_velocity(&mut velocity, None);
-        assert_eq!(velocity.x, 5.0);
-        assert_eq!(velocity.z, -5.0);
     }
 
     #[test]

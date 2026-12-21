@@ -128,6 +128,7 @@ pub struct CrystalLinkBeam {
 // ============================================================================
 
 /// 指定位置にクリスタルを1つ出す。`position` は底面中央のワールド座標。
+/// 出現数はクエスト進行（`QuestState::crystals_spawned`）へ加算する。
 fn spawn_crystal(
     commands: &mut Commands,
     asset_server: &Res<AssetServer>,
@@ -174,6 +175,7 @@ fn spawn_crystal_wave(
     commands: &mut Commands,
     asset_server: &Res<AssetServer>,
     spatial_query: &SpatialQuery,
+    ground_filter: &SpatialQueryFilter,
     dragon: Entity,
     center: Vec3,
     count: usize,
@@ -195,7 +197,8 @@ fn spawn_crystal_wave(
         let angle = ring_angle(index, count, angle_offset);
         let x = center.x + angle.cos() * CRYSTAL_WAVE_RADIUS;
         let z = center.z + angle.sin() * CRYSTAL_WAVE_RADIUS;
-        let y = crystal_ground_height(spatial_query, x, z, center.y) + CRYSTAL_GROUND_LIFT;
+        let y = crystal_ground_height(spatial_query, ground_filter, x, z, center.y)
+            + CRYSTAL_GROUND_LIFT;
         spawn_crystal(commands, asset_server, Vec3::new(x, y, z), wave);
     }
 
@@ -210,8 +213,10 @@ fn ring_angle(index: usize, count: usize, offset: f32) -> f32 {
 
 /// 指定XZの地面高さを真下へのレイで求める。
 /// 地面が見つからない場合は fallback_y を返す。
+/// `filter` にはドラゴン除外フィルタを渡す（ドラゴンの上に出ないように）。
 fn crystal_ground_height(
     spatial_query: &SpatialQuery,
+    filter: &SpatialQueryFilter,
     x: f32,
     z: f32,
     fallback_y: f32,
@@ -223,7 +228,7 @@ fn crystal_ground_height(
         Dir3::NEG_Y,
         CRYSTAL_SNAP_RAY_DISTANCE,
         true,
-        &SpatialQueryFilter::default(),
+        filter,
     )
     .filter(|hit| hit.normal.y >= crate::gameplay::MIN_GROUND_NORMAL_Y)
     .map(|hit| origin.y - hit.distance)
@@ -245,10 +250,21 @@ pub fn update_crystal_waves(
     mut tracker: ResMut<CrystalWaveTracker>,
     arena_center: Option<Res<ArenaCenter>>,
     dragon_query: Query<(Entity, &Character, &GlobalTransform), (With<Dragon>, Without<DragonSpawnIntro>)>,
+    children_query: Query<&Children>,
+    // クエスト「紫クリスタルを壊す」の出現数カウント。
+    mut quest: Option<ResMut<crate::gameplay::quest::QuestState>>,
 ) {
     if pause_menu.open || !CRYSTAL_WAVES_ENABLED {
         return;
     }
+
+    // 地面スナップのレイからドラゴン（＋子コライダー）を除外する。
+    // 空を飛ぶドラゴンの当たり判定を地面と誤認して、クリスタルが
+    // 高い位置（ドラゴンの上）に出るのを防ぐ。
+    let ground_filter = super::ground_filter_excluding_dragons(
+        dragon_query.iter().map(|(entity, _, _)| entity),
+        &children_query,
+    );
 
     // --- 出現トリガー（HP割合で判定。フェーズ境界とは独立） ---
     if let Ok((dragon_entity, character, dragon_transform)) = dragon_query.single() {
@@ -260,10 +276,14 @@ pub fn update_crystal_waves(
         let hp_ratio = character.hp as f32 / character.max_hp.max(1) as f32;
         if hp_ratio <= CRYSTAL_WAVE_HP_THRESHOLD_1 && !tracker.spawned[2] {
             tracker.spawned[2] = true;
+            if let Some(quest) = quest.as_deref_mut() {
+                quest.crystals_spawned += CRYSTAL_WAVE_PHASE2_COUNT as u32;
+            }
             spawn_crystal_wave(
                 &mut commands,
                 &asset_server,
                 &spatial_query,
+                &ground_filter,
                 dragon_entity,
                 center,
                 CRYSTAL_WAVE_PHASE2_COUNT,
@@ -272,10 +292,14 @@ pub fn update_crystal_waves(
         }
         if hp_ratio <= CRYSTAL_WAVE_HP_THRESHOLD_2 && !tracker.spawned[3] {
             tracker.spawned[3] = true;
+            if let Some(quest) = quest.as_deref_mut() {
+                quest.crystals_spawned += CRYSTAL_WAVE_PHASE3_COUNT as u32;
+            }
             spawn_crystal_wave(
                 &mut commands,
                 &asset_server,
                 &spatial_query,
+                &ground_filter,
                 dragon_entity,
                 center,
                 CRYSTAL_WAVE_PHASE3_COUNT,
@@ -525,7 +549,14 @@ pub fn detect_crystal_hits(
         crystal.broken = true;
         broke_any = true;
         if let Some(quest) = quest.as_deref_mut() {
-            quest.crystal_destroyed = true;
+            quest.crystals_destroyed += 1;
+            // 出現済みのクリスタルを全て壊し切ったらクエスト達成。
+            // 一度立ったら戻らない（後のウェーブ追加で未達成に戻らない）。
+            if quest.crystals_spawned > 0
+                && quest.crystals_destroyed >= quest.crystals_spawned
+            {
+                quest.crystal_cleared = true;
+            }
         }
 
         // 砕けるエフェクトを出してエンティティごと消す。
