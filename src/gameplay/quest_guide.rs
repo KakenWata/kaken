@@ -310,7 +310,7 @@ fn ribbon_strand_params(strand: usize, strands: usize) -> (f32, f32, f32, f32, f
         + (i - center) * QUEST_GUIDE_RIBBON_HEIGHT_STEP;
     // 位相は黄金比で散らし、ストランド間でうねりが重なりにくくする。
     let lateral_phase = i * 2.399_963;
-    let vert_phase = i * 1.618_034 + 0.7;
+    let vert_phase = i * std::f32::consts::GOLDEN_RATIO + 0.7;
     let lateral_freq = QUEST_GUIDE_RIBBON_LATERAL_FREQ + i * 0.35;
     let vert_freq = QUEST_GUIDE_RIBBON_VERT_FREQ + i * 0.5;
     (height, lateral_phase, lateral_freq, vert_phase, vert_freq, QUEST_GUIDE_RIBBON_HALF_WIDTH)
