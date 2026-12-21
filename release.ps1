@@ -23,9 +23,20 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+# Windows PowerShell 5.1 の Get-Content/Set-Content は BOM 無し UTF-8 を
+# システムANSI(日本語環境ではCP932)として読み書きするため、日本語コメントを
+# 含む Cargo.toml/Cargo.lock が文字化けする。明示的に UTF-8 で読み書きする。
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+function Read-Utf8File([string]$Path) {
+    return [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+}
+function Write-Utf8File([string]$Path, [string]$Content) {
+    [System.IO.File]::WriteAllText($Path, $Content, $script:Utf8NoBom)
+}
+
 # --- 1. Cargo.toml の version を更新 -------------------------------------
 $tomlPath = 'Cargo.toml'
-$toml = Get-Content $tomlPath -Raw
+$toml = Read-Utf8File $tomlPath
 if ($toml -notmatch '(?m)^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"') {
     throw "Cargo.toml に version = ""x.y.z"" が見つかりません"
 }
@@ -47,7 +58,7 @@ if ($Bump -ne 'none') {
         '(?m)^version\s*=\s*"\d+\.\d+\.\d+"',
         "version = `"$newVersion`""
     )
-    Set-Content $tomlPath $toml -NoNewline
+    Write-Utf8File $tomlPath $toml
     Write-Host "[release] version -> $newVersion" -ForegroundColor Cyan
 } else {
     $newVersion = "$major.$minor.$patch"
@@ -56,13 +67,13 @@ if ($Bump -ne 'none') {
 # Cargo.lock 側の自パッケージ version も同期（cargo build が更新するが念のため）
 $lockPath = 'Cargo.lock'
 if (Test-Path $lockPath) {
-    $lock = Get-Content $lockPath -Raw
+    $lock = Read-Utf8File $lockPath
     $lock = [regex]::Replace(
         $lock,
         '(name = "kaken"\s*\r?\nversion = ")\d+\.\d+\.\d+(")',
         "`${1}$newVersion`${2}"
     )
-    Set-Content $lockPath $lock -NoNewline
+    Write-Utf8File $lockPath $lock
 }
 
 $tag = "v$newVersion"

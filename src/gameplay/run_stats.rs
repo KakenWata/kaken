@@ -91,6 +91,17 @@ const SCORE_TIME_PENALTY_MAX: i64 = 4_000;
 const SCORE_DAMAGE_PENALTY_PER_POINT: i64 = 20;
 const SCORE_DAMAGE_PENALTY_MAX: i64 = 3_000;
 const SCORE_MAX_COMBO_POINTS: [i64; 4] = [0, 400, 800, 1_200];
+/// 4段目以降は1段ごとに加算するコンボスコア。
+const SCORE_COMBO_STEP_BONUS: i64 = 150;
+
+/// 最大コンボ段数をスコアポイントに変換する。
+/// 3段まではテーブル、それ以降は1段ごとの加点（コンボ上限で頭打ち）。
+fn combo_score_points(max_combo: u8) -> i64 {
+    let combo = usize::from(max_combo.min(crate::gameplay::player::attack::COMBO_MAX_STEP));
+    SCORE_MAX_COMBO_POINTS[combo.min(3)]
+        + combo.saturating_sub(3) as i64 * SCORE_COMBO_STEP_BONUS
+}
+
 const SCORE_DODGE_POINTS: i64 = 40;
 const SCORE_DODGE_MAX_COUNT: u32 = 20;
 const SCORE_PARRY_POINTS: i64 = 120;
@@ -135,13 +146,12 @@ pub fn calculate_run_score(stats: &RunStats, clear_time_secs: f32) -> u32 {
     let damage_penalty = (stats.damage_taken.max(0) as i64)
         .saturating_mul(SCORE_DAMAGE_PENALTY_PER_POINT)
         .min(SCORE_DAMAGE_PENALTY_MAX);
-    let combo_index = usize::from(stats.max_combo.min(3));
     let dodge_bonus = i64::from(stats.dodge_count.min(SCORE_DODGE_MAX_COUNT)) * SCORE_DODGE_POINTS;
     let parry_bonus = i64::from(stats.parry_count.min(SCORE_PARRY_MAX_COUNT)) * SCORE_PARRY_POINTS;
 
     let score = SCORE_BASE_POINTS
         + time_component
-        + SCORE_MAX_COMBO_POINTS[combo_index]
+        + combo_score_points(stats.max_combo)
         + dodge_bonus
         + parry_bonus
         - damage_penalty;

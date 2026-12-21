@@ -4,8 +4,10 @@ use crate::UiFont;
 use crate::gameplay::Character;
 
 const HP_BAR_SCALE: f32 = 0.6;
-const DRAGON_HP_BAR_WIDTH: f32 = 552.0 * HP_BAR_SCALE;
-const DRAGON_HP_BAR_HEIGHT: f32 = 82.0 * HP_BAR_SCALE;
+/// ドラゴンHPバーはプレイヤーの1.5倍サイズ。
+const DRAGON_HP_BAR_SCALE: f32 = HP_BAR_SCALE * 1.5;
+const DRAGON_HP_BAR_WIDTH: f32 = 552.0 * DRAGON_HP_BAR_SCALE;
+const DRAGON_HP_BAR_HEIGHT: f32 = 82.0 * DRAGON_HP_BAR_SCALE;
 const PLAYER_HP_BAR_WIDTH: f32 = 600.0 * HP_BAR_SCALE;
 const PLAYER_HP_BAR_HEIGHT: f32 = 40.0 * HP_BAR_SCALE;
 
@@ -87,15 +89,15 @@ pub(crate) fn setup_hp_bars(
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: Val::Px(20.0 * HP_BAR_SCALE),
+                    top: Val::Px(20.0 * DRAGON_HP_BAR_SCALE),
                     left: Val::Auto,
                     right: Val::Auto,
                     width: Val::Px(DRAGON_HP_BAR_WIDTH),
-                    height: Val::Px(150.0 * HP_BAR_SCALE),
+                    height: Val::Px(150.0 * DRAGON_HP_BAR_SCALE),
                     margin: UiRect::horizontal(Val::Auto),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(15.0 * HP_BAR_SCALE),
+                    row_gap: Val::Px(15.0 * DRAGON_HP_BAR_SCALE),
                     ..default()
                 },
                 DragonHpBar,
@@ -166,7 +168,7 @@ pub(crate) fn setup_hp_bars(
                     Text::new(""),
                     TextFont {
                         font: FontSource::Handle(ui_font.0.clone()),
-                        font_size: FontSize::Px(18.0 * HP_BAR_SCALE),
+                        font_size: FontSize::Px(18.0 * DRAGON_HP_BAR_SCALE),
                         ..default()
                     },
                     TextColor(Color::srgb(0.9, 0.85, 0.7)),
@@ -176,7 +178,7 @@ pub(crate) fn setup_hp_bars(
                     Text::new(""),
                     TextFont {
                         font: FontSource::Handle(ui_font.0.clone()),
-                        font_size: FontSize::Px(16.0 * HP_BAR_SCALE),
+                        font_size: FontSize::Px(16.0 * DRAGON_HP_BAR_SCALE),
                         ..default()
                     },
                     TextColor(Color::srgb(1.0, 0.9, 0.6)),

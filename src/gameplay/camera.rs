@@ -128,7 +128,7 @@ impl Default for TpsCamera {
     fn default() -> Self {
         Self {
             focus: Vec3::ZERO,
-            radius: 5.0,
+            radius: 7.0,
             pitch: 0.0,
             yaw: 0.0,
             follow_smoothness: 7.0,

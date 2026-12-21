@@ -24,14 +24,19 @@ pub const HOMING_SWORD_DAMAGE: i32 = 25;
 pub const SWORD_ATTACK_DAMAGE: i32 = 15;
 /// スイングを4倍に遅くした分、コンボ入力の猶予も伸ばす。
 pub const COMBO_WINDOW: f32 = 3.6;
+/// コンボの最大段数。これを超えても 20 で頭打ちになる。
+pub const COMBO_MAX_STEP: u8 = 20;
+/// 高段コンボのダメージ上限。
+const COMBO_DAMAGE_CAP: i32 = 50;
 
-/// コンボ段階(1〜3)に対応する攻撃ダメージ。
+/// コンボ段階(1〜COMBO_MAX_STEP)に対応する攻撃ダメージ。
 /// HUDのコンボ表示でも同じ値を使うため共有化している。
+/// 3段目以降は1段ごとに+2ずつ上昇し、COMBO_DAMAGE_CAP で頭打ち。
 pub(crate) fn combo_attack_damage(combo_step: u8) -> i32 {
     match combo_step {
         1 => SWORD_ATTACK_DAMAGE,
         2 => 18,
-        _ => 22,
+        _ => (22 + (combo_step.saturating_sub(3) as i32) * 2).min(COMBO_DAMAGE_CAP),
     }
 }
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
@@ -673,7 +678,7 @@ pub fn handle_normal_attack(
 
             // コンボは「実際に敵へ当たった時」に update_sword_attacks が
             // 進める。ここでは次段階のダメージだけを先に決めておく。
-            let next_step = (character.combo_step + 1).min(3).max(1);
+            let next_step = (character.combo_step + 1).min(COMBO_MAX_STEP).max(1);
             character.combat_state = CombatState::Attacking;
             character.attack_cooldown = character.attack_max_cooldown;
 
@@ -808,7 +813,7 @@ pub fn update_sword_attacks(
             if !attack.combo_registered && attack.hit.targets.len() > hits_before {
                 attack.combo_registered = true;
                 if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
-                    character.combo_step = (character.combo_step + 1).min(3);
+                    character.combo_step = (character.combo_step + 1).min(COMBO_MAX_STEP);
                     character.combo_timer = COMBO_WINDOW;
                     if let Some(stats) = run_stats.as_deref_mut() {
                         stats.record_max_combo(character.combo_step);
