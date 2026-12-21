@@ -30,6 +30,12 @@ pub const COMBO_MAX_STEP: u8 = 20;
 /// 連撃チェインの最大回数。バッファされた攻撃入力で
 /// 自動的に繋がる攻撃はこの回数まで（新規クリックでリセット）。
 pub const ATTACK_CHAIN_MAX: u8 = 5;
+/// コンボのキャンセル余裕（クリップ進行度）。ヒットウィンドウ終了後に
+/// この分だけ回復モーションを残してから、バッファ入力があれば
+/// 攻撃を早期終了して次の振りへ繋ぐ。アニメーションが
+/// 止まったポーズで滞留せず、動いたまま次のクリップへ
+/// クロスフェードできるようにするための値。
+const ATTACK_CANCEL_MARGIN: f32 = 0.12;
 /// 高段コンボのダメージ上限。
 const COMBO_DAMAGE_CAP: i32 = 50;
 
@@ -876,7 +882,26 @@ pub fn update_sword_attacks(
             }
         }
 
-        if attack.timer.is_finished() {
+        // バッファされたコンボ入力があり、ヒットウィンドウを抜けた
+        // 回復フェーズに入っていれば攻撃を早期終了する。
+        // 次の攻撃が直後に始まるため、アニメーションクリップが
+        // 動いたまま次のクリップへクロスフェードし、
+        // 攻撃と攻撃の間が止まって見えない。
+        // チェイン上限に達している場合は次の攻撃が始まらないので
+        // 通常通り最後まで再生する。
+        let chain_ready = characters
+            .get(held_sword.player)
+            .map(|(_, character, _)| {
+                character.attack_input_buffered
+                    && character.attack_chain_count < ATTACK_CHAIN_MAX
+            })
+            .unwrap_or(false);
+        let cancel_early = GREAT_SWORD_ATTACK_ANIMS
+            && chain_ready
+            && attack.timer.fraction()
+                > attack.clip.hit_window().1 + ATTACK_CANCEL_MARGIN;
+
+        if attack.timer.is_finished() || cancel_early {
             // スイング用の追加回転（プロシージャル／刃方向合わせ）を
             // 手元のキャリブレーション姿勢へ戻す。
             sword_transform.rotation = Quat::IDENTITY;
@@ -1463,6 +1488,104 @@ mod sword_attack_tests {
         app.update();
         assert!(has_sword_attack(&app));
         assert_eq!(chain_count(&app), 1);
+    }
+
+    /// コンボのキャンセル：バッファ入力がありヒットウィンドウを
+    /// 抜けた回復フェーズなら、タイマー終了を待たずに攻撃を
+    /// 早期終了して次の振りへ繋ぐ。バッファが無ければ
+    /// 最後まで再生される。
+    #[test]
+    fn buffered_combo_cancels_attack_after_the_hit_window() {
+        let mut app = App::new();
+        app.init_resource::<Time<()>>()
+            .insert_resource(PauseMenuState::default())
+            .insert_resource(crate::gameplay::CaptureInputLock::default())
+            .init_resource::<Difficulty>()
+            .add_systems(Update, update_sword_attacks);
+
+        let player = app
+            .world_mut()
+            .spawn((
+                crate::gameplay::Player,
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player),
+                GlobalTransform::from_xyz(0.0, 0.0, 0.0),
+            ))
+            .id();
+        {
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.combat_state = CombatState::Attacking;
+            character.attack_input_buffered = true;
+            character.attack_chain_count = 1;
+        }
+
+        // Slash1 のヒットウィンドウ終了(0.66) + 余裕 を越えた進行度。
+        // クリップ尺1.30s に対し 1.10s 進めると fraction≈0.846。
+        let mut timer = Timer::from_seconds(AttackClip::Slash1.duration(), TimerMode::Once);
+        timer.tick(std::time::Duration::from_secs_f32(
+            AttackClip::Slash1.duration() * 0.85,
+        ));
+        let sword = app
+            .world_mut()
+            .spawn((
+                SwordAttack {
+                    timer,
+                    damage: 10,
+                    clip: AttackClip::Slash1,
+                    sword_prev_pos: None,
+                    hit: AttackHits {
+                        targets: Vec::new(),
+                    },
+                    combo_registered: false,
+                },
+                super::super::weapon::HeldSword { player },
+                Transform::default(),
+                GlobalTransform::default(),
+            ))
+            .id();
+
+        app.update();
+
+        // 早期終了：SwordAttack が外れて Idle に戻る。
+        assert!(app.world().get::<SwordAttack>(sword).is_none());
+        let character = app.world().get::<Character>(player).unwrap();
+        assert_eq!(character.combat_state, CombatState::Idle);
+        // バッファは次の攻撃へ引き継ぐため残る。
+        assert!(character.attack_input_buffered);
+
+        // --- バッファが無ければ同じ進行度でも最後まで再生される ---
+        {
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.combat_state = CombatState::Attacking;
+            character.attack_input_buffered = false;
+        }
+        let mut timer = Timer::from_seconds(AttackClip::Slash1.duration(), TimerMode::Once);
+        timer.tick(std::time::Duration::from_secs_f32(
+            AttackClip::Slash1.duration() * 0.85,
+        ));
+        let sword2 = app
+            .world_mut()
+            .spawn((
+                SwordAttack {
+                    timer,
+                    damage: 10,
+                    clip: AttackClip::Slash1,
+                    sword_prev_pos: None,
+                    hit: AttackHits {
+                        targets: Vec::new(),
+                    },
+                    combo_registered: false,
+                },
+                super::super::weapon::HeldSword { player },
+                Transform::default(),
+                GlobalTransform::default(),
+            ))
+            .id();
+
+        app.update();
+
+        assert!(app.world().get::<SwordAttack>(sword2).is_some());
+        let character = app.world().get::<Character>(player).unwrap();
+        assert_eq!(character.combat_state, CombatState::Attacking);
     }
 }
 
