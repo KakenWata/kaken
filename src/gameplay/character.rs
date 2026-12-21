@@ -31,6 +31,10 @@ pub struct Character {
     pub attack_max_cooldown: f32,
     pub combo_step: u8,
     pub combo_timer: f32,
+    /// 攻撃中に通常攻撃ボタンが押されたか（次の振りへ繋げるバッファ）。
+    pub attack_input_buffered: bool,
+    /// 現在の連撃チェインで繰り出した攻撃の回数（新規クリックで1に戻る）。
+    pub attack_chain_count: u8,
     pub magic_a_cooldown: f32,
     pub magic_a_max_cooldown: f32,
     pub magic_b_cooldown: f32,
@@ -74,6 +78,8 @@ impl Character {
             attack_max_cooldown: ATTACK_MAX_COOLDOWN,
             combo_step: 0,
             combo_timer: 0.0,
+            attack_input_buffered: false,
+            attack_chain_count: 0,
             magic_a_cooldown: 0.0,
             magic_a_max_cooldown: MAGIC_A_MAX_COOLDOWN,
             magic_b_cooldown: 0.0,

@@ -26,6 +26,9 @@ pub const SWORD_ATTACK_DAMAGE: i32 = 15;
 pub const COMBO_WINDOW: f32 = 3.6;
 /// コンボの最大段数。これを超えても 20 で頭打ちになる。
 pub const COMBO_MAX_STEP: u8 = 20;
+/// 連撃チェインの最大回数。バッファされた攻撃入力で
+/// 自動的に繋がる攻撃はこの回数まで（新規クリックでリセット）。
+pub const ATTACK_CHAIN_MAX: u8 = 5;
 /// 高段コンボのダメージ上限。
 const COMBO_DAMAGE_CAP: i32 = 50;
 
@@ -653,7 +656,7 @@ pub fn handle_normal_attack(
     forced_clip: Option<Res<ForcedAttackClip>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
-    audio: Res<bevy_kira_audio::Audio>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     // ポーズメニュー中・キャプチャ中は攻撃しない（[B3]）。
     if pause_menu.open || capture_lock.is_locked() {
@@ -664,56 +667,84 @@ pub fn handle_normal_attack(
     let forced_clip = forced_clip.and_then(|forced| forced.0);
 
     for (player, mut character, velocity, ik_state) in &mut query {
-        // アイドル状態かつクールダウン完了時のみ攻撃を許可
-        if character.combat_state != CombatState::Idle || character.attack_cooldown > 0.0 {
+        let attack_pressed = mouse_buttons.just_pressed(MouseButton::Left);
+
+        if character.combat_state == CombatState::Attacking {
+            // 攻撃中の追加入力はバッファし、スイング終了後に
+            // 次の攻撃へ自然に繋げる（連撃コンボ）。
+            if attack_pressed {
+                character.attack_input_buffered = true;
+            }
+            continue;
+        }
+        if character.combat_state != CombatState::Idle {
+            // ガード・回避・詠唱中はバッファを破棄し、意図しない追撃を防ぐ。
+            character.attack_input_buffered = false;
             continue;
         }
 
-        if mouse_buttons.just_pressed(MouseButton::Left) {
-            let Some((sword, _)) = held_swords.iter().find(|(_, held)| held.player == player)
-            else {
-                warn!("[Attack] Cannot attack before the right-hand sword is attached");
+        // バッファ済み入力の消化＝連撃の継続。上限を超えたら捨てる。
+        // 通常攻撃にクールタイムは無いので、入力があれば即座に次へ進む。
+        let chained = character.attack_input_buffered;
+        if chained {
+            character.attack_input_buffered = false;
+            if character.attack_chain_count >= ATTACK_CHAIN_MAX {
+                character.attack_chain_count = 0;
                 continue;
-            };
-
-            // コンボは「実際に敵へ当たった時」に update_sword_attacks が
-            // 進める。ここでは次段階のダメージだけを先に決めておく。
-            let next_step = (character.combo_step + 1).min(COMBO_MAX_STEP).max(1);
-            character.combat_state = CombatState::Attacking;
-            character.attack_cooldown = character.attack_max_cooldown;
-
-            // 剣を振る音を再生
-            play_sword_swing(&sound_assets, &sound_settings, &audio);
-
-            // アニメーション攻撃はクリップ実尺に合わせ、
-            // ヒットウィンドウとアニメの速度プロファイルを同期させる。
-            // クリップは空中/移動速度/コンボ段階で状況別に選ぶ。
-            let horizontal_speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
-            // 検証用の強制指定があればそちらを優先する。
-            let clip = forced_clip.unwrap_or_else(|| {
-                    if GREAT_SWORD_ATTACK_ANIMS {
-                        select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
-                    } else {
-                        AttackClip::for_step(next_step)
-                    }
-                });
-            let duration = if GREAT_SWORD_ATTACK_ANIMS {
-                clip.duration()
-            } else {
-                SWORD_ATTACK_DURATION
-            };
-
-            commands.entity(sword).insert(SwordAttack {
-                timer: Timer::from_seconds(duration, TimerMode::Once),
-                damage: combo_attack_damage(next_step),
-                clip,
-                sword_prev_pos: None,
-                hit: AttackHits {
-                    targets: Vec::new(),
-                },
-                combo_registered: false,
-            });
+            }
+            character.attack_chain_count += 1;
+        } else if attack_pressed {
+            // 新規の攻撃開始で連撃カウントをリセット。
+            character.attack_chain_count = 1;
+        } else {
+            continue;
         }
+
+        let Some((sword, _)) = held_swords.iter().find(|(_, held)| held.player == player)
+        else {
+            warn!("[Attack] Cannot attack before the right-hand sword is attached");
+            continue;
+        };
+
+        // コンボは「実際に敵へ当たった時」に update_sword_attacks が
+        // 進める。ここでは次段階のダメージだけを先に決めておく。
+        let next_step = (character.combo_step + 1).min(COMBO_MAX_STEP).max(1);
+        character.combat_state = CombatState::Attacking;
+        character.attack_cooldown = character.attack_max_cooldown;
+
+        // 剣を振る音を再生
+        if let Some(audio) = audio.as_ref() {
+            play_sword_swing(&sound_assets, &sound_settings, audio);
+        }
+
+        // アニメーション攻撃はクリップ実尺に合わせ、
+        // ヒットウィンドウとアニメの速度プロファイルを同期させる。
+        // クリップは空中/移動速度/コンボ段階で状況別に選ぶ。
+        let horizontal_speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
+        // 検証用の強制指定があればそちらを優先する。
+        let clip = forced_clip.unwrap_or_else(|| {
+            if GREAT_SWORD_ATTACK_ANIMS {
+                select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
+            } else {
+                AttackClip::for_step(next_step)
+            }
+        });
+        let duration = if GREAT_SWORD_ATTACK_ANIMS {
+            clip.duration()
+        } else {
+            SWORD_ATTACK_DURATION
+        };
+
+        commands.entity(sword).insert(SwordAttack {
+            timer: Timer::from_seconds(duration, TimerMode::Once),
+            damage: combo_attack_damage(next_step),
+            clip,
+            sword_prev_pos: None,
+            hit: AttackHits {
+                targets: Vec::new(),
+            },
+            combo_registered: false,
+        });
     }
 }
 
@@ -1288,6 +1319,127 @@ mod sword_attack_tests {
         // アニメーション攻撃では剣へプロシージャル回転を掛けない。
         assert_eq!(sword_transform.rotation, Quat::IDENTITY);
         assert_eq!(sword_transform.scale, Vec3::ONE);
+    }
+
+    /// 連撃コンボ：攻撃中のクリックはバッファされ、スイング終了後に
+    /// クールタイム無しで次の攻撃へ繋がる。連鎖は ATTACK_CHAIN_MAX 回まで。
+    #[test]
+    fn normal_attack_chains_buffered_input_up_to_the_limit() {
+        let mut app = App::new();
+        app.init_resource::<Time<()>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(PauseMenuState::default())
+            .insert_resource(crate::gameplay::CaptureInputLock::default())
+            .insert_resource(crate::gameplay::sound::SoundAssets::default())
+            .insert_resource(crate::gameplay::sound::SoundSettings::from_game_settings(
+                &GameSettings::default(),
+            ))
+            .add_systems(Update, handle_normal_attack);
+
+        let player = app
+            .world_mut()
+            .spawn((
+                crate::gameplay::Player,
+                Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player),
+                avian3d::prelude::LinearVelocity(Vec3::ZERO),
+                crate::gameplay::ik::IkState {
+                    grounded: true,
+                    ..default()
+                },
+            ))
+            .id();
+        let sword = app
+            .world_mut()
+            .spawn(super::super::weapon::HeldSword { player })
+            .id();
+
+        // ボタンのエッジ状態を手動で進めるヘルパー。
+        // `clear` は押下状態を保ったまま just_pressed だけを消すので、
+        // 「このフレームだけクリック」を正確に再現できる。
+        let click_frame = |app: &mut App| {
+            let mut buttons = app
+                .world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>();
+            buttons.clear();
+            buttons.release(MouseButton::Left);
+            buttons.press(MouseButton::Left);
+        };
+        let neutral_frame = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>()
+                .clear();
+        };
+        let finish_attack = |app: &mut App| {
+            app.world_mut().entity_mut(sword).remove::<SwordAttack>();
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.combat_state = CombatState::Idle;
+        };
+
+        let has_sword_attack = |app: &App| app.world().get::<SwordAttack>(sword).is_some();
+        let chain_count = |app: &App| app.world().get::<Character>(player).unwrap().attack_chain_count;
+        let buffered = |app: &App| {
+            app.world()
+                .get::<Character>(player)
+                .unwrap()
+                .attack_input_buffered
+        };
+
+        // --- 1回目：普通にクリックすると攻撃が始まる ---
+        neutral_frame(&mut app);
+        app.update();
+        click_frame(&mut app);
+        app.update();
+        assert!(has_sword_attack(&app));
+        assert_eq!(chain_count(&app), 1);
+
+        // --- 攻撃中にもう一度クリック → バッファされるだけで連鎖はまだ ---
+        neutral_frame(&mut app);
+        app.update();
+        click_frame(&mut app);
+        app.update();
+        assert!(buffered(&app));
+        assert_eq!(chain_count(&app), 1);
+
+        // --- スイング終了を模擬すると、バッファが消化されて
+        //     クールタイムに関係なく次の攻撃へ繋がる ---
+        finish_attack(&mut app);
+        {
+            // クールタイムが残っていても連鎖を妨げないことを確認するため
+            // わざと大きな値を残す。
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.attack_cooldown = 999.0;
+        }
+        neutral_frame(&mut app);
+        app.update();
+        assert!(has_sword_attack(&app));
+        assert!(!buffered(&app));
+        assert_eq!(chain_count(&app), 2);
+
+        // --- 上限：ATTACK_CHAIN_MAX に達したらバッファは消化しない ---
+        finish_attack(&mut app);
+        {
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.attack_input_buffered = true;
+            character.attack_chain_count = ATTACK_CHAIN_MAX;
+        }
+        neutral_frame(&mut app);
+        app.update();
+        assert!(!has_sword_attack(&app));
+        assert!(!buffered(&app));
+        assert_eq!(chain_count(&app), 0);
+
+        // --- 新規クリックはクールタイムを無視して即座に攻撃を始め、
+        //     連撃カウントを1にリセットする ---
+        {
+            let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
+            character.attack_cooldown = 999.0;
+        }
+        neutral_frame(&mut app);
+        app.update();
+        click_frame(&mut app);
+        app.update();
+        assert!(has_sword_attack(&app));
+        assert_eq!(chain_count(&app), 1);
     }
 }
 

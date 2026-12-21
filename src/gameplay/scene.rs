@@ -50,6 +50,13 @@ const DRAGON_SPAWN_FOG_LIFETIME: f32 = 4.0;
 /// ドラゴンのスポーン先となる闘技場メッシュの名前（部分一致）。
 const ARENA_SPAWN_NAME: &str = "stone_arena31";
 
+/// アリーナbounds最下面を落下判定キルプレーンにする際に引く余裕[m]。
+/// stone_arena31 は厚みの無い歩行面メッシュで、bounds最下面＝歩行面そのもの。
+/// エレベーター到着地点はアリーナ面より約2m下にあり、キルプレーンを
+/// 面の高さそのままにすると到着直後から毎フレーム落下リカバリが
+/// 発動して移動・ジャンプができなくなる。島の厚み分だけ下へ下げる。
+const ARENA_KILL_PLANE_MARGIN: f32 = 3.0;
+
 /// アリーナが見つからない場合にエレベータ地点へフォールバックするまでの秒数。
 const DRAGON_SPAWN_FALLBACK_DELAY: f32 = 5.0;
 
@@ -383,7 +390,9 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     // 上書きし、取れない場合はマップ床メッシュから集計済みの値を残す
     // （ proximity::manage_map_proximity_colliders が設定）。
     if let Some(bottom) = island_bottom_y {
-        commands.insert_resource(player::ground_stick::IslandKillPlane(Some(bottom)));
+        commands.insert_resource(player::ground_stick::IslandKillPlane(Some(
+            bottom - ARENA_KILL_PLANE_MARGIN,
+        )));
     }
 
     // ドラゴン戦テストではアリーナへ即出すため出現シーケンスは省略する
