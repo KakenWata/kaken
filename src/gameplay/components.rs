@@ -67,6 +67,25 @@ impl CaptureInputLock {
     }
 }
 
+/// キャプチャシーケンス中の移動入力ドライブ。
+/// `CaptureInputLock` で通常のキー入力が無効化されている間、
+/// auto_capture が歩行/走行/ジャンプの検証用入力を `player_move` へ
+/// 直接供給するために使う。`active` が false の間は何も影響しない。
+#[derive(Resource, Default)]
+pub struct CaptureMoveDrive {
+    pub active: bool,
+    pub forward: bool,
+    pub backward: bool,
+    pub left: bool,
+    pub right: bool,
+    pub dash: bool,
+    /// 1フレームだけ立つジャンプ入力（just_pressed 相当）。
+    /// `inject_move_drive` が毎フレーム pending フラグから再構成する。
+    pub jump: bool,
+    /// 移動速度の上書き（None なら通常の MOVE_SPEED）。
+    pub speed: Option<f32>,
+}
+
 /// ポーズ時のブラー背景に使うスクリーンショットテクスチャ。
 #[derive(Resource, Default)]
 pub struct PauseBlurState {

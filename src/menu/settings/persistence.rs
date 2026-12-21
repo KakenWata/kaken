@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 22;
+const FORMAT_VERSION: u32 = 23;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -240,6 +240,8 @@ pub struct GameSettings {
     pub fx_mesh_particles_enabled: bool,
     /// ポーズメニュー表示中にBGMをミュートする。
     pub bgm_pause_enabled: bool,
+    /// コンバット状態・アニメーション・入力バッファの診断HUDを右上に表示。
+    pub show_combat_debug: bool,
 }
 
 impl Default for GameSettings {
@@ -288,6 +290,7 @@ impl Default for GameSettings {
             fx_landing_enabled: true,
             fx_mesh_particles_enabled: true,
             bgm_pause_enabled: true,
+            show_combat_debug: false,
         }
     }
 }
@@ -453,6 +456,7 @@ struct SettingsFileRepr {
     fx_landing_enabled: bool,
     fx_mesh_particles_enabled: bool,
     bgm_pause_enabled: bool,
+    show_combat_debug: bool,
 }
 
 impl Default for SettingsFileRepr {
@@ -502,6 +506,7 @@ impl Default for SettingsFileRepr {
             fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
             show_hp_numbers: settings.show_hp_numbers,
+            show_combat_debug: settings.show_combat_debug,
         }
     }
 }
@@ -614,6 +619,7 @@ impl From<SettingsFileRepr> for GameSettings {
             fx_landing_enabled: repr.fx_landing_enabled,
             fx_mesh_particles_enabled: repr.fx_mesh_particles_enabled,
             bgm_pause_enabled: repr.bgm_pause_enabled,
+            show_combat_debug: repr.show_combat_debug,
         }
     }
 }
@@ -664,6 +670,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             fx_mesh_particles_enabled: settings.fx_mesh_particles_enabled,
             bgm_pause_enabled: settings.bgm_pause_enabled,
             show_hp_numbers: settings.show_hp_numbers,
+            show_combat_debug: settings.show_combat_debug,
         }
     }
 }
@@ -751,6 +758,8 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
         DragonFlameMethod::PackedTexture => 5,
         DragonFlameMethod::VolumeRaymarch => 6,
     });
+    // v23: コンバットデバッグHUD。末尾に追加して旧版との互換を保つ。
+    bytes.push(u8::from(settings.show_combat_debug));
     bytes
 }
 
@@ -961,6 +970,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.dragon_flame_method
     };
+    let show_combat_debug = if version >= 23 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.show_combat_debug)
+    } else {
+        defaults.show_combat_debug
+    };
 
     Some(GameSettings {
         show_fps,
@@ -1006,6 +1022,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         fx_landing_enabled,
         fx_mesh_particles_enabled,
         bgm_pause_enabled,
+        show_combat_debug,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {

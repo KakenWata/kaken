@@ -59,6 +59,7 @@ pub(in crate::gameplay) fn player_move(
     difficulty: Res<Difficulty>,
     pause_menu: Res<PauseMenuState>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
+    capture_move: Res<crate::gameplay::CaptureMoveDrive>,
     walking_bob_test: Option<Res<WalkingBobTest>>,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
@@ -103,8 +104,23 @@ pub(in crate::gameplay) fn player_move(
             .and_then(WalkingBobTest::movement_input);
         // キャプチャ中はユーザー入力を無視し、物理だけを回す
         // （自動化されたテレポート配置などの制御を優先する）。
+        // ただし CaptureMoveDrive が有効なフェーズ（足元動画の撮影など）
+        // では、キャプチャ側が注入した移動・ジャンプ入力を使う。
         let input = if capture_lock.is_locked() {
-            PlayerNetworkInput::default()
+            if capture_move.active {
+                PlayerNetworkInput {
+                    forward: capture_move.forward,
+                    backward: capture_move.backward,
+                    left: capture_move.left,
+                    right: capture_move.right,
+                    dash: capture_move.dash,
+                    jump: capture_move.jump,
+                    look_yaw_delta: 0.0,
+                    look_pitch_delta: 0.0,
+                }
+            } else {
+                PlayerNetworkInput::default()
+            }
         } else {
             PlayerNetworkInput {
                 forward: keys.pressed(bindings.forward)
@@ -220,6 +236,12 @@ pub(in crate::gameplay) fn player_move(
             .as_deref()
             .and_then(WalkingBobTest::movement_speed)
             .unwrap_or(MOVE_SPEED);
+        // キャプチャの移動ドライブが速度を指定している場合はそちらを優先する
+        // （歩行/走行の見た目を速度差で撮り分けるため）。
+        let movement_speed = capture_move
+            .speed
+            .filter(|_| capture_move.active)
+            .unwrap_or(movement_speed);
 
         let desired_velocity = apply_network_input_with_delta(
             player_entity,

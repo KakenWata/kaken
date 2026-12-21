@@ -128,6 +128,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<PauseMenuState>()
             .init_resource::<PauseBlurState>()
             .init_resource::<CaptureInputLock>()
+            .init_resource::<CaptureMoveDrive>()
             .init_resource::<player::animation_test::PlayerAnimationTest>()
             .init_resource::<player::walking_bob_test::WalkingBobTest>()
             .init_state::<player::skill::PlayerSkillBind>()

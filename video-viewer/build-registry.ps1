@@ -46,6 +46,7 @@ function Get-Category([string]$rel) {
     $r = $rel -replace '\\', '/'
     if ($r -match '^captures/particles/') { return 'particles' }
     if ($r -match '^captures/screens/')    { return 'scenes' }
+    if ($r -match '^captures/movement/')   { return 'player-movement' }
     if ($r -match '^captures/dragon_')    { return 'gameplay' }
     if ($r -match '^captures/skill')      { return 'player-skills' }
     return 'other'
@@ -84,6 +85,10 @@ function Pretty-Name([string]$stem) {
         'settings'             { return '設定パネル' }
         'skill[_-]a'           { return 'スキルA：追尾する氷の剣' }
         'skill[_-]b'           { return 'スキルB：氷の波動' }
+        '^walk$'               { return '歩行（足の接地確認）' }
+        '^run$'                { return '走行（足の接地確認）' }
+        '^jump$'               { return 'ジャンプ全体（離陸〜着地）' }
+        '^land$'               { return '着地（接地瞬間の拡大確認）' }
     }
     return (($s -split '[_\- ]+' | ForEach-Object {
         if ($_.Length -eq 0) { return '' }

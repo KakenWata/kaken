@@ -4210,7 +4210,7 @@ dependencies = [
 
 [[package]]
 name = "kaken"
-version = "1.3.31"
+version = "1.3.32"
 dependencies = [
  "avian3d",
  "bevy",

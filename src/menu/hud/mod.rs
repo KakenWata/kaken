@@ -1,3 +1,4 @@
+pub mod combat_debug;
 pub mod datetime;
 pub mod debug_column;
 pub mod dragon_debug;
@@ -29,6 +30,7 @@ impl Plugin for HudPlugin {
                 perf::setup_perf_overlay,
                 dragon_debug::setup_dragon_debug_overlay,
                 datetime::setup_datetime_overlay,
+                combat_debug::setup_combat_debug_overlay,
             )
                 .chain(),
         )
@@ -47,6 +49,8 @@ impl Plugin for HudPlugin {
                 dragon_debug::sync_dragon_debug_visibility,
                 datetime::update_datetime_overlay,
                 datetime::sync_datetime_overlay_visibility,
+                combat_debug::update_combat_debug,
+                combat_debug::sync_combat_debug_visibility,
             ),
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)

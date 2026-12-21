@@ -190,8 +190,12 @@ const CAST_LAYER_WEIGHT: f32 = 2.5;
 const WEIGHT_SMOOTH_SPEED: f32 = 12.0;
 /// 攻撃中の重みブレンド速度。ロコモーションより緩くして、
 /// コンボでクリップが切り替わる時のポーズの飛びを
-/// クロスフェードで滑らかに繋ぐ（約0.17秒の時定数）。
-const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 10.0;
+/// クロスフェードで滑らかに繋ぐ。
+/// Mixamoの各攻撃クリップは開始・終了ともほぼ中立姿勢のため、
+/// 遷移が遅いと「構えへ戻ってから次を振る」ように見える。
+/// 16（約0.06秒の時定数）にして、動きのあるポーズ同士を
+/// 短時間で繋ぎ、コンボの切れ目に中立姿勢が滞留しないようにする。
+const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 16.0;
 /// この重み以下のクリップは停止する。
 const MIN_ACTIVE_WEIGHT: f32 = 0.01;
 /// idle が抜ける速度の目安。
@@ -511,7 +515,8 @@ fn apply_layer_weights(
 }
 
 /// ノードインデックスから PlayerAnimationKind を逆引きする。
-fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimations) -> PlayerAnimationKind {
+/// コンバットデバッグHUDが再生中ノードの種別を表示するために使う。
+pub(crate) fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimations) -> PlayerAnimationKind {
     [
         (animations.idle_node, PlayerAnimationKind::Idle),
         (animations.walk_node, PlayerAnimationKind::Walk),

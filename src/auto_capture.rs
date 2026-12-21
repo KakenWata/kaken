@@ -7,6 +7,9 @@
 //! - `particles/`   : 各種パーティクルエフェクト発生中の PNG と mp4
 //!                   （誘導モート `guide_motes.mp4` を含む）
 //! - `skill_frames/`: スキル使用の連続フレーム PNG（動画化用）
+//! - `movement/`    : 歩行・走行・ジャンプ・着地のロコモーション mp4
+//!                   （足の接地・浮遊確認用。`walk.mp4`/`run.mp4`/
+//!                   `jump.mp4`/`land.mp4`）
 //!
 //! 通常プレイには一切影響しない。トリガーされるまで全システムは
 //! 早期 return し、スクリーンショットも生成されない。
@@ -71,6 +74,24 @@ const SHOT_FLUSH_FRAMES: u32 = 10;
 /// 連写フレームから動画を生成する際のfps（スクリーンショット読み戻しで
 /// 実測約18fpsになるため。それに合わせると実時間と同じ速度になる）。
 const SKILL_VIDEO_FPS: &str = "18";
+/// ロコモーション動画の1クリップあたりの連写フレーム数（60fps想定で約2.5秒。
+/// 歩行周期を複数回含む長さ）。
+const MOVE_CLIP_FRAMES: u32 = 150;
+/// ジャンプ撮影で離陸キーを押すフレーム（静止安定化の後）。
+const JUMP_PRESS_FRAME: u32 = 15;
+/// 歩行撮影の移動速度。walk アニメ側に重みが乗る低速域。
+const MOVE_WALK_SPEED: f32 = 1.5;
+/// ロコモーション動画の出力先（`captures/movement/<name>.mp4`）。
+const MOVE_VIDEO_SUBDIR: &str = "movement";
+/// ロコモーション連写フレームの保存先（`captures/movement_frames/<name>/`）。
+const MOVE_FRAMES_SUBDIR: &str = "movement_frames";
+/// 足元確認用にカメラピッチを通常より低く保つ値
+/// （キャラと接地面が同時に画角へ入る高さ）。
+const MOVE_CAM_PITCH: f32 = -0.05;
+/// land.mp4 の開始を着地フレームの何フレーム前にするか（下降局面を含める）。
+const LAND_LEAD_FRAMES: u32 = 20;
+/// land.mp4 の終了を着地フレームの何フレーム後にするか（着地直後の復帰を含める）。
+const LAND_TAIL_FRAMES: u32 = 25;
 
 /// 起動時に一度だけ評価する自動開始フラグ。
 #[derive(Resource, Default)]
@@ -107,8 +128,40 @@ enum CapturePhase {
     SkillWindup,
     /// スキル連写中（index=取得済みフレーム数）。
     SkillFrames { index: u32 },
+    /// ロコモーション動画撮影（歩行/走行/ジャンプ＋着地）。
+    /// index=取得済みフレーム数。足の接地・浮遊の目視確認用。
+    MoveClip { kind: MoveClipKind, index: u32 },
     /// 完了。
     Done,
+}
+
+/// ロコモーション動画の撮影対象。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MoveClipKind {
+    /// 低速歩行（walk アニメが主役になる速度）。
+    Walk,
+    /// 通常速度の走行（sprint/run 系ブレンドが主役）。
+    Run,
+    /// その場ジャンプ＋着地（jump.mp4 と land.mp4 の2本を生成）。
+    Jump,
+}
+
+impl MoveClipKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Walk => "walk",
+            Self::Run => "run",
+            Self::Jump => "jump",
+        }
+    }
+
+    fn next(self) -> Option<Self> {
+        match self {
+            Self::Walk => Some(Self::Run),
+            Self::Run => Some(Self::Jump),
+            Self::Jump => None,
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -143,6 +196,17 @@ struct CaptureDirector {
     /// GuideMotes で CaptureFxTarget を付けた誘導モート/ゴースト。
     /// フェーズ終了時に印を外すため記録しておく。
     guide_targets: Vec<Entity>,
+    /// MoveClip::Jump で離陸キーを1フレームだけ立てる予約
+    /// （inject_move_drive が消費する）。
+    pending_move_jump: bool,
+    /// MoveClip::Jump で空中フェーズを検出済みか
+    /// （接地→空中→接地の遷移を着地として拾うため）。
+    move_airborne_seen: bool,
+    /// MoveClip::Jump で着地を検出したフレーム番号
+    /// （land.mp4 の切り出し開始位置の基準）。
+    move_landed_frame: Option<u32>,
+    /// 移動撮影用に下げたカメラピッチの復元用（None=未保存）。
+    saved_move_cam_pitch: Option<f32>,
 }
 
 impl Default for CaptureDirector {
@@ -162,6 +226,10 @@ impl Default for CaptureDirector {
             finished: false,
             particle_focus: None,
             guide_targets: Vec::new(),
+            pending_move_jump: false,
+            move_airborne_seen: false,
+            move_landed_frame: None,
+            saved_move_cam_pitch: None,
         }
     }
 }
@@ -189,6 +257,11 @@ impl Plugin for AutoCapturePlugin {
             .add_systems(
                 PreUpdate,
                 inject_skill_input.after(bevy::input::InputSystems),
+            )
+            // 移動ドライブのジャンプ入力も同じタイミングで注入する。
+            .add_systems(
+                PreUpdate,
+                inject_move_drive.after(bevy::input::InputSystems),
             )
             // キャプチャ中はプレイヤー操作をロックする（毎フレーム同期）。
             .add_systems(Update, sync_capture_input_lock);
@@ -240,6 +313,8 @@ fn auto_capture_trigger(
     autostart: Res<CaptureAutostart>,
     app_state: Res<State<AppState>>,
     mut director: ResMut<CaptureDirector>,
+    mut move_drive: ResMut<crate::gameplay::CaptureMoveDrive>,
+    mut camera_query: Query<&mut TpsCamera, With<Camera3d>>,
     mut pause_menu: ResMut<PauseMenuState>,
     // ポーズメニュー/設定パネル/HUDルートの Visibility を1クエリで
     // まとめて扱う（&mut Visibility を取るクエリは disjoint 証明の
@@ -282,6 +357,16 @@ fn auto_capture_trigger(
             director.shot_taken = false;
             director.post_shot_wait = 0;
             director.finished = false;
+            director.pending_move_jump = false;
+            director.move_airborne_seen = false;
+            director.move_landed_frame = None;
+            *move_drive = crate::gameplay::CaptureMoveDrive::default();
+            // 移動撮影で下げたカメラピッチを復元する。
+            if let Some(pitch) = director.saved_move_cam_pitch.take() {
+                if let Ok(mut cam) = camera_query.single_mut() {
+                    cam.pitch = pitch;
+                }
+            }
             if let Some(previous) = director.particle_focus.take() {
                 if let Ok(mut ec) = commands.get_entity(previous) {
                     ec.remove::<CaptureFxTarget>();
@@ -312,6 +397,10 @@ fn auto_capture_trigger(
         "particles",
         "skill_frames/a",
         "skill_frames/b",
+        "movement",
+        "movement_frames/walk",
+        "movement_frames/run",
+        "movement_frames/jump",
     ] {
         let _ = std::fs::create_dir_all(std::path::Path::new(CAPTURE_ROOT).join(dir));
     }
@@ -377,6 +466,9 @@ fn capture_director(
     mut camera_query: Query<&mut TpsCamera, With<Camera3d>>,
     // 診断用：モートの可視性と実際のワールド座標。
     mote_state: Query<(&GlobalTransform, &InheritedVisibility), With<ElevatorGuideParticle>>,
+    // ロコモーション撮影：注入する移動入力と接地状態（着地検出用）。
+    mut move_drive: ResMut<crate::gameplay::CaptureMoveDrive>,
+    ik_states: Query<&crate::gameplay::ik::IkState, With<Player>>,
 ) {
     if matches!(
         director.phase,
@@ -591,7 +683,7 @@ fn capture_director(
                 if director.guide_targets.is_empty() {
                     if director.frames >= GUIDE_WAIT_FRAMES {
                         info!("[AutoCapture] guide motes not present; skipping");
-                        begin_skill_capture(&mut director);
+                        begin_move_capture(&mut director);
                     }
                     return;
                 }
@@ -643,7 +735,7 @@ fn capture_director(
                 queue_screenshot(&mut commands, &format!("{PARTICLE_FRAMES_SUBDIR}/{GUIDE_VIDEO_NAME}/frame_{:04}.png", index + 1));
                 director.phase = CapturePhase::GuideMotes { index: index + 1 };
             } else {
-                // 連写を動画へエンコードし、印を外してスキル連写へ進む。
+                // 連写を動画へエンコードし、印を外してロコモーション撮影へ進む。
                 spawn_particle_encode(GUIDE_VIDEO_NAME, GUIDE_VIDEO_FRAMES);
                 for &target in &director.guide_targets {
                     if let Ok(mut ec) = commands.get_entity(target) {
@@ -651,8 +743,100 @@ fn capture_director(
                     }
                 }
                 director.guide_targets.clear();
-                begin_skill_capture(&mut director);
+                begin_move_capture(&mut director);
             }
+        }
+
+        // --- ロコモーション動画撮影 ---
+        // 歩行/走行/ジャンプを CaptureMoveDrive 経由で実際に動かしながら
+        // 連写し、足の接地・浮遊を後から動画で確認できるようにする。
+        // パーティクル系と違い環境は通常のまま（地面が見えることが目的）。
+        CapturePhase::MoveClip { kind, index } => {
+            // フェーズ突入直後に入力とカメラを設定する。
+            if director.frames == 1 {
+                move_drive.active = true;
+                move_drive.forward = matches!(kind, MoveClipKind::Walk | MoveClipKind::Run);
+                move_drive.backward = false;
+                move_drive.left = false;
+                move_drive.right = false;
+                move_drive.dash = false;
+                move_drive.jump = false;
+                // 歩行は低速（walk アニメ優位）、走行は通常速度
+                // （sprint/run 系ブレンド優位）、ジャンプは静止。
+                move_drive.speed = match kind {
+                    MoveClipKind::Walk => Some(MOVE_WALK_SPEED),
+                    _ => None,
+                };
+                // 足元が見えるようカメラを一度だけ水平近くへ下げる
+                // （スキル連写突入時に begin_skill_capture が復元する）。
+                if director.saved_move_cam_pitch.is_none() {
+                    if let Ok(mut cam) = camera_query.single_mut() {
+                        director.saved_move_cam_pitch = Some(cam.pitch);
+                        cam.pitch = MOVE_CAM_PITCH;
+                    }
+                }
+            }
+            if kind == MoveClipKind::Jump {
+                // 安定化後に1フレームだけ離陸入力を立てる。
+                if director.frames == JUMP_PRESS_FRAME {
+                    director.pending_move_jump = true;
+                }
+                // 空中→接地の遷移を着地フレームとして記録する
+                // （land.mp4 を着地前後に切り出すため）。
+                let grounded = ik_states
+                    .iter()
+                    .next()
+                    .map(|ik| ik.grounded)
+                    .unwrap_or(true);
+                if !grounded {
+                    director.move_airborne_seen = true;
+                } else if director.move_airborne_seen && director.move_landed_frame.is_none() {
+                    director.move_landed_frame = Some(director.frames);
+                    info!(
+                        "[AutoCapture] jump landing detected at frame {}",
+                        director.frames
+                    );
+                }
+            }
+            if index >= MOVE_CLIP_FRAMES {
+                move_drive.active = false;
+                match kind.next() {
+                    Some(next) => {
+                        if next == MoveClipKind::Jump {
+                            // ジャンプ用の検出状態を初期化する。
+                            director.move_airborne_seen = false;
+                            director.move_landed_frame = None;
+                        }
+                        director.phase = CapturePhase::MoveClip { kind: next, index: 0 };
+                        director.frames = 0;
+                        spawn_move_encode(kind.name(), MOVE_CLIP_FRAMES);
+                    }
+                    None => {
+                        // 全ロコモーション撮影完了 → スキル連写へ。
+                        // カメラピッチを元に戻してから既存フローへ合流する。
+                        if let Some(pitch) = director.saved_move_cam_pitch.take() {
+                            if let Ok(mut cam) = camera_query.single_mut() {
+                                cam.pitch = pitch;
+                            }
+                        }
+                        spawn_jump_encodes(MOVE_CLIP_FRAMES, director.move_landed_frame);
+                        begin_skill_capture(&mut director);
+                    }
+                }
+                return;
+            }
+            queue_screenshot(
+                &mut commands,
+                &format!(
+                    "{MOVE_FRAMES_SUBDIR}/{}/frame_{:04}.png",
+                    kind.name(),
+                    index + 1
+                ),
+            );
+            director.phase = CapturePhase::MoveClip {
+                kind,
+                index: index + 1,
+            };
         }
 
         // --- スキル連写 ---
@@ -760,7 +944,8 @@ fn capture_director(
     }
 }
 
-/// パーティクル/誘導モート撮影の完了後、スキルA連写フェーズへ進める。
+/// パーティクル/誘導モート/ロコモーション撮影の完了後、
+/// スキルA連写フェーズへ進める。
 fn begin_skill_capture(director: &mut CaptureDirector) {
     director.phase = CapturePhase::SkillWindup;
     director.skill_round = 0;
@@ -768,6 +953,152 @@ fn begin_skill_capture(director: &mut CaptureDirector) {
     director.skill_press_attempts = 1;
     director.skill_cast_seen = false;
     director.frames = 0;
+}
+
+/// 誘導モート撮影の完了後、ロコモーション動画（歩行）フェーズへ進める。
+fn begin_move_capture(director: &mut CaptureDirector) {
+    director.phase = CapturePhase::MoveClip {
+        kind: MoveClipKind::Walk,
+        index: 0,
+    };
+    director.frames = 0;
+}
+
+/// ロコモーション連写フレームが全てディスクへ書き出されるのを待つ。
+fn wait_for_capture_frames(dir: &std::path::Path, expected_frames: u32) {
+    // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
+    for _ in 0..100 {
+        let all_saved = (1..=expected_frames).all(|i| {
+            dir.join(format!("frame_{i:04}.png")).exists()
+        });
+        if all_saved {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// `captures/movement/<name>.mp4` を生成する（walk/run 用）。
+/// フレームは `captures/movement_frames/<name>/frame_%04d.png` の連番。
+fn spawn_move_encode(name: &str, frame_count: u32) {
+    spawn_encode_job(
+        format!("captures/{MOVE_FRAMES_SUBDIR}/{name}"),
+        format!("captures/{MOVE_VIDEO_SUBDIR}/{name}.mp4"),
+        SKILL_VIDEO_FPS,
+        frame_count,
+    );
+}
+
+/// ジャンプ連写から `jump.mp4`（全区間）と `land.mp4`
+/// （着地前後の切り出し）の2本を生成する。
+/// `landed_frame` は `director.frames` 基準のフレーム番号。
+/// 検出できなかった場合は末尾側の所定範囲を着地として切り出す。
+fn spawn_jump_encodes(total_frames: u32, landed_frame: Option<u32>) {
+    let frames_dir = format!("captures/{MOVE_FRAMES_SUBDIR}/jump");
+    let jump_out = format!("captures/{MOVE_VIDEO_SUBDIR}/jump.mp4");
+    let land_out = format!("captures/{MOVE_VIDEO_SUBDIR}/land.mp4");
+    std::thread::spawn(move || {
+        let dir = std::path::Path::new(&frames_dir);
+        wait_for_capture_frames(dir, total_frames);
+
+        let input_pattern = format!("{frames_dir}/frame_%04d.png");
+        // 着地フレームを基準に、下降局面を含む LAND_LEAD_FRAMES 前から
+        // 着地直後の復帰を含む LAND_TAIL_FRAMES 後までを切り出す。
+        let land_center = landed_frame.unwrap_or(total_frames.saturating_sub(30));
+        let land_start = land_center.saturating_sub(LAND_LEAD_FRAMES).max(1);
+        let land_count = LAND_LEAD_FRAMES + LAND_TAIL_FRAMES + 1;
+
+        // land.mp4: -start_number で着地付近の連番だけを読む。
+        let land_result = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-framerate",
+                SKILL_VIDEO_FPS,
+                "-start_number",
+                &land_start.to_string(),
+                "-i",
+                &input_pattern,
+                "-frames:v",
+                &land_count.to_string(),
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "18",
+                "-movflags",
+                "+faststart",
+            ])
+            .arg(&land_out)
+            .output();
+        match land_result {
+            Ok(out) if out.status.success() => {
+                info!("[AutoCapture] encoded {}", land_out);
+            }
+            Ok(out) => {
+                warn!(
+                    "[AutoCapture] ffmpeg (land) failed ({}): {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            Err(e) => {
+                warn!("[AutoCapture] ffmpeg not found: {e}");
+            }
+        }
+
+        // jump.mp4: 全フレーム（離陸→頂点→下降→着地→復帰）。
+        let jump_result = std::process::Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-framerate",
+                SKILL_VIDEO_FPS,
+                "-i",
+                &input_pattern,
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "18",
+                "-movflags",
+                "+faststart",
+            ])
+            .arg(&jump_out)
+            .output();
+        match jump_result {
+            Ok(out) if out.status.success() => {
+                info!("[AutoCapture] encoded {}", jump_out);
+            }
+            Ok(out) => {
+                warn!(
+                    "[AutoCapture] ffmpeg (jump) failed ({}): {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            Err(e) => {
+                warn!("[AutoCapture] ffmpeg not found: {e}");
+            }
+        }
+
+        // mp4 ができたので連写フレームは削除する。
+        let _ = std::fs::remove_dir_all(dir);
+    });
+}
+
+/// MoveClip のジャンプ入力を1フレームだけ `CaptureMoveDrive` へ反映する。
+/// `player_move` は Update で走るため、PreUpdate で jump を立てれば
+/// 同フレームの just_pressed 相当として機能する。
+fn inject_move_drive(
+    mut drive: ResMut<crate::gameplay::CaptureMoveDrive>,
+    mut director: ResMut<CaptureDirector>,
+) {
+    if director.finished {
+        return;
+    }
+    drive.jump = director.pending_move_jump;
+    director.pending_move_jump = false;
 }
 
 /// 連番フレームが全てディスクに書き出されるのを待ってから、

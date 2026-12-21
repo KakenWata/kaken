@@ -33,6 +33,14 @@ pub const COMBO_MAX_STEP: u8 = 20;
 /// 止まったポーズで滞留せず、動いたまま次のクリップへ
 /// クロスフェードできるようにするための値。
 const ATTACK_CANCEL_MARGIN: f32 = 0.12;
+/// 早期キャンセルが可能になる最大のアニメーション進行度。
+/// ヒットウィンドウ終了 + ATTACK_CANCEL_MARGIN がこの値を超える
+/// クリップ（slash5=1.07, jump=1.02, slide=0.97 等）でも、
+/// タイマー終了まで待たずに回復末尾を残して次の振りへ繋げる
+/// よう上限で丸める。これが無いと slash5（コンボ2段目の基本）
+/// は構造上キャンセル不能で、毎回フルの回復モーションを
+/// 再生してから次の攻撃に入っていた。
+const ATTACK_CANCEL_MAX_PROGRESS: f32 = 0.97;
 /// 高段コンボのダメージ上限。
 const COMBO_DAMAGE_CAP: i32 = 50;
 
@@ -134,6 +142,14 @@ impl AttackClip {
             Self::Slide => (0.20, 0.85),
             Self::Jump => (0.35, 0.90),
         }
+    }
+
+    /// バッファ入力による早期キャンセルが可能になる進行度。
+    /// ヒットウィンドウ終了 + ATTACK_CANCEL_MARGIN を
+    /// ATTACK_CANCEL_MAX_PROGRESS で丸めた値。ヒット判定を
+    /// 削らずに回復モーションの末尾だけを省略できる地点。
+    pub fn cancel_progress(self) -> f32 {
+        (self.hit_window().1 + ATTACK_CANCEL_MARGIN).min(ATTACK_CANCEL_MAX_PROGRESS)
     }
 
     /// 踏み込み距離（メートル）。root_motion.rs が使う。
@@ -697,7 +713,11 @@ pub fn handle_normal_attack(
         if character.combat_state == CombatState::Attacking {
             // 攻撃中の追加入力、または押しっぱなしをバッファして、
             // 回復の構えで止まらず次の攻撃へ繋げる。
-            if attack_held {
+            // just_pressed も見る：押下と離上が同一フレームに収まる
+            // 高速タップでは pressed() が false になり、エッジだけの
+            // 入力がこぼれてコンボが切れていた（フレームタイミング依存の
+            // 入力ロスト）。
+            if attack_pressed || attack_held {
                 character.attack_input_buffered = true;
             }
             continue;
@@ -889,8 +909,7 @@ pub fn update_sword_attacks(
             .unwrap_or(false);
         let cancel_early = GREAT_SWORD_ATTACK_ANIMS
             && chain_ready
-            && attack.timer.fraction()
-                > attack.clip.hit_window().1 + ATTACK_CANCEL_MARGIN;
+            && attack.timer.fraction() > attack.clip.cancel_progress();
 
         if attack.timer.is_finished() || cancel_early {
             // スイング用の追加回転（プロシージャル／刃方向合わせ）を

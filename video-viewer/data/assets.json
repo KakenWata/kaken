@@ -1,6 +1,123 @@
 ﻿{
     "assets":  [
                    {
+                       "id":  "captures-attack-heavy",
+                       "name":  "Attack Heavy",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_heavy.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-impact",
+                       "name":  "Attack Impact",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_impact.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump",
+                       "name":  "Attack Jump",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_jump.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slash1",
+                       "name":  "Attack Slash1",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_slash1.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slash3",
+                       "name":  "Attack Slash3",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_slash3.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slash4",
+                       "name":  "Attack Slash4",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_slash4.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slash5",
+                       "name":  "Attack Slash5",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_slash5.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slide",
+                       "name":  "Attack Slide",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_slide.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-spin",
+                       "name":  "Attack Spin",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/attack_spin.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
                        "id":  "dragon-bite",
                        "name":  "ドラゴン：噛みつき",
                        "category":  "gameplay",
@@ -15,7 +132,7 @@
                                     "攻撃",
                                     "近接"
                                 ],
-                       "captured_at":  "2026-12-20 12:13"
+                       "captured_at":  "2026-12-21 09:47"
                    },
                    {
                        "id":  "dragon-breath",
@@ -32,7 +149,7 @@
                                     "比較",
                                     "パックドテクスチャ"
                                 ],
-                       "captured_at":  "2026-12-20 12:17"
+                       "captured_at":  "2026-12-21 09:45"
                    },
                    {
                        "id":  "dragon-breath-baked-glb",
@@ -42,11 +159,11 @@
                        "path":  "captures/dragon_breath_baked_glb.mp4",
                        "description":  "炎表現方式の比較用。ベイク済みGLB方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "ベイク済みGLB"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "ベイク済みGLB"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-baked-glb.jpg",
                        "captured_at":  "2026-12-20 12:16"
@@ -59,11 +176,11 @@
                        "path":  "captures/dragon_breath_flipbook.mp4",
                        "description":  "炎表現方式の比較用。Blenderフリップブック方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "Blenderフリップブック"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "Blenderフリップブック"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-flipbook.jpg",
                        "captured_at":  "2026-12-20 12:17"
@@ -76,11 +193,11 @@
                        "path":  "captures/dragon_breath_hanabi_particles.mp4",
                        "description":  "炎表現方式の比較用。Hanabiパーティクル方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "Hanabiパーティクル"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "Hanabiパーティクル"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-hanabi-particles.jpg",
                        "captured_at":  "2026-12-20 12:15"
@@ -93,11 +210,11 @@
                        "path":  "captures/dragon_breath_hybrid_cards.mp4",
                        "description":  "炎表現方式の比較用。ハイブリッド・カード方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "ハイブリッド・カード"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "ハイブリッド・カード"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-hybrid-cards.jpg",
                        "captured_at":  "2026-12-20 12:16"
@@ -110,11 +227,11 @@
                        "path":  "captures/dragon_breath_layered_shader.mp4",
                        "description":  "炎表現方式の比較用。レイヤーシェーダー方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "レイヤーシェーダー"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "レイヤーシェーダー"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-layered-shader.jpg",
                        "captured_at":  "2026-12-20 12:14"
@@ -127,11 +244,11 @@
                        "path":  "captures/dragon_breath_volume_raymarch.mp4",
                        "description":  "炎表現方式の比較用。ボリュームレイマーチ方式で撮影したドラゴンのブレス。",
                        "tags":  [
-                                   "ドラゴン",
-                                   "ブレス",
-                                   "炎",
-                                   "比較",
-                                   "ボリュームレイマーチ"
+                                    "ドラゴン",
+                                    "ブレス",
+                                    "炎",
+                                    "比較",
+                                    "ボリュームレイマーチ"
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-breath-volume-raymarch.jpg",
                        "captured_at":  "2026-12-20 12:17"
@@ -150,7 +267,7 @@
                                     "チャージ",
                                     "攻撃"
                                 ],
-                       "captured_at":  "2026-12-20 12:12"
+                       "captured_at":  "2026-12-21 09:46"
                    },
                    {
                        "id":  "dragon-swoop",
@@ -167,7 +284,7 @@
                                     "攻撃",
                                     "飛行"
                                 ],
-                       "captured_at":  "2026-12-20 12:13"
+                       "captured_at":  "2026-12-21 09:47"
                    },
                    {
                        "id":  "dragon-tail-sweep",
@@ -184,7 +301,7 @@
                                     "攻撃",
                                     "範囲"
                                 ],
-                       "captured_at":  "2026-12-20 12:13"
+                       "captured_at":  "2026-12-21 09:46"
                    },
                    {
                        "id":  "captures-guide-check",
@@ -252,7 +369,7 @@
                                     "追尾",
                                     "剣"
                                 ],
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:39"
                    },
                    {
                        "id":  "skill-b",
@@ -268,7 +385,2815 @@
                                     "氷",
                                     "波動"
                                 ],
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:39"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-heavy-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/heavy/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-heavy-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-impact-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/impact/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-impact-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0020",
+                       "name":  "Frame 0020",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0020.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0020.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0021",
+                       "name":  "Frame 0021",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0021.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0021.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0022",
+                       "name":  "Frame 0022",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0022.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0022.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0023",
+                       "name":  "Frame 0023",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0023.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0023.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0024",
+                       "name":  "Frame 0024",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0024.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0024.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0025",
+                       "name":  "Frame 0025",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0025.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0025.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0026",
+                       "name":  "Frame 0026",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0026.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0026.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0027",
+                       "name":  "Frame 0027",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0027.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0027.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0028",
+                       "name":  "Frame 0028",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0028.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0028.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-jump-frame-0029",
+                       "name":  "Frame 0029",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/jump/frame_0029.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-jump-frame-0029.jpg",
+                       "captured_at":  "2026-12-21 08:35"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash1-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash1/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash1-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0020",
+                       "name":  "Frame 0020",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0020.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0020.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0021",
+                       "name":  "Frame 0021",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0021.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0021.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0022",
+                       "name":  "Frame 0022",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0022.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0022.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0023",
+                       "name":  "Frame 0023",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0023.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0023.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0024",
+                       "name":  "Frame 0024",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0024.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0024.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash3-frame-0025",
+                       "name":  "Frame 0025",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash3/frame_0025.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash3-frame-0025.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0020",
+                       "name":  "Frame 0020",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0020.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0020.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0021",
+                       "name":  "Frame 0021",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0021.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0021.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0022",
+                       "name":  "Frame 0022",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0022.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0022.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0023",
+                       "name":  "Frame 0023",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0023.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0023.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0024",
+                       "name":  "Frame 0024",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0024.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0024.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash4-frame-0025",
+                       "name":  "Frame 0025",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash4/frame_0025.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash4-frame-0025.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slash5-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slash5/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slash5-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0020",
+                       "name":  "Frame 0020",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0020.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0020.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0021",
+                       "name":  "Frame 0021",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0021.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0021.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0022",
+                       "name":  "Frame 0022",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0022.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0022.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0023",
+                       "name":  "Frame 0023",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0023.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0023.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0024",
+                       "name":  "Frame 0024",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0024.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0024.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0025",
+                       "name":  "Frame 0025",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0025.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0025.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0026",
+                       "name":  "Frame 0026",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0026.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0026.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0027",
+                       "name":  "Frame 0027",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0027.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0027.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0028",
+                       "name":  "Frame 0028",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0028.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0028.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0029",
+                       "name":  "Frame 0029",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0029.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0029.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-slide-frame-0030",
+                       "name":  "Frame 0030",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/slide/frame_0030.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-slide-frame-0030.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0000",
+                       "name":  "Frame 0000",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0000.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0000.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0001",
+                       "name":  "Frame 0001",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0001.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0001.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0002",
+                       "name":  "Frame 0002",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0002.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0002.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0003",
+                       "name":  "Frame 0003",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0003.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0003.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0004",
+                       "name":  "Frame 0004",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0004.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0004.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0005",
+                       "name":  "Frame 0005",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0005.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0005.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0006",
+                       "name":  "Frame 0006",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0006.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0006.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0007",
+                       "name":  "Frame 0007",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0007.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0007.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0008",
+                       "name":  "Frame 0008",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0008.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0008.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0009",
+                       "name":  "Frame 0009",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0009.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0009.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0010",
+                       "name":  "Frame 0010",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0010.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0010.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0011",
+                       "name":  "Frame 0011",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0011.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0011.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0012",
+                       "name":  "Frame 0012",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0012.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0012.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0013",
+                       "name":  "Frame 0013",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0013.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0013.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0014",
+                       "name":  "Frame 0014",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0014.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0014.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0015",
+                       "name":  "Frame 0015",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0015.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0015.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0016",
+                       "name":  "Frame 0016",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0016.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0016.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0017",
+                       "name":  "Frame 0017",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0017.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0017.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0018",
+                       "name":  "Frame 0018",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0018.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0018.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0019",
+                       "name":  "Frame 0019",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0019.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0019.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0020",
+                       "name":  "Frame 0020",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0020.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0020.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0021",
+                       "name":  "Frame 0021",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0021.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0021.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0022",
+                       "name":  "Frame 0022",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0022.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0022.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0023",
+                       "name":  "Frame 0023",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0023.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0023.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0024",
+                       "name":  "Frame 0024",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0024.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0024.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0025",
+                       "name":  "Frame 0025",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0025.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0025.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-attack-spin-frame-0026",
+                       "name":  "Frame 0026",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "captures/attack/spin/frame_0026.png",
+                       "description":  "自動登録されたキャプチャアセット。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-attack-spin-frame-0026.jpg",
+                       "captured_at":  "2026-12-21 08:34"
+                   },
+                   {
+                       "id":  "captures-movement-jump",
+                       "name":  "ジャンプ全体（離陸〜着地）",
+                       "category":  "player-movement",
+                       "type":  "video",
+                       "path":  "captures/movement/jump.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-movement-jump.jpg",
+                       "captured_at":  "2026-12-21 16:39"
+                   },
+                   {
+                       "id":  "captures-movement-land",
+                       "name":  "着地（接地瞬間の拡大確認）",
+                       "category":  "player-movement",
+                       "type":  "video",
+                       "path":  "captures/movement/land.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-movement-land.jpg",
+                       "captured_at":  "2026-12-21 16:39"
+                   },
+                   {
+                       "id":  "captures-movement-run",
+                       "name":  "走行（足の接地確認）",
+                       "category":  "player-movement",
+                       "type":  "video",
+                       "path":  "captures/movement/run.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-movement-run.jpg",
+                       "captured_at":  "2026-12-21 16:39"
+                   },
+                   {
+                       "id":  "captures-movement-walk",
+                       "name":  "歩行（足の接地確認）",
+                       "category":  "player-movement",
+                       "type":  "video",
+                       "path":  "captures/movement/walk.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-movement-walk.jpg",
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-breath",
@@ -284,7 +3209,7 @@
                                     "ボス"
                                 ],
                        "thumbnail":  "thumbnails/fx-breath.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-debris",
@@ -299,7 +3224,7 @@
                                     "物理"
                                 ],
                        "thumbnail":  "thumbnails/fx-debris.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-dust",
@@ -314,7 +3239,7 @@
                                     "移動"
                                 ],
                        "thumbnail":  "thumbnails/fx-dust.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-guard",
@@ -329,7 +3254,7 @@
                                     "盾"
                                 ],
                        "thumbnail":  "thumbnails/fx-guard.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-guide-motes",
@@ -345,7 +3270,7 @@
                                     "案内"
                                 ],
                        "thumbnail":  "thumbnails/fx-guide-motes.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 08:51"
                    },
                    {
                        "id":  "fx-hit-ice",
@@ -360,7 +3285,7 @@
                                     "衝撃"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-ice.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-hit-player",
@@ -375,7 +3300,7 @@
                                     "ダメージ"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-player.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-landing-ring",
@@ -390,7 +3315,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-landing-ring.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-parry-ring",
@@ -405,7 +3330,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-parry-ring.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "fx-skill",
@@ -420,7 +3345,7 @@
                                     "魔法"
                                 ],
                        "thumbnail":  "thumbnails/fx-skill.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "scene-title",
@@ -435,7 +3360,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-title.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "scene-battle",
@@ -451,7 +3376,7 @@
                                     "ゲームプレイ"
                                 ],
                        "thumbnail":  "thumbnails/scene-battle.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "scene-pause",
@@ -466,7 +3391,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-pause.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "scene-settings",
@@ -481,7 +3406,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-settings.jpg",
-                       "captured_at":  "2026-12-20 12:18"
+                       "captured_at":  "2026-12-21 16:38"
                    },
                    {
                        "id":  "hud-dragon-hp-border",
@@ -491,19 +3416,6 @@
                        "path":  "assets/hud/DRAGON_HP_BAR_BOADER.png",
                        "thumbnail":  "thumbnails/hud-dragon-hp-border.jpg",
                        "description":  "HUDテクスチャ：ドラゴンHPバーの枠・ボーダー。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
-                       "id":  "pause-select-setting",
-                       "name":  "ポーズ設定ボタン",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/pause/select_setting.png",
-                       "thumbnail":  "thumbnails/pause-select-setting.jpg",
-                       "description":  "UIテクスチャ：設定メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -549,19 +3461,6 @@
                                 ]
                    },
                    {
-                       "id":  "hud-hp-border",
-                       "name":  "HPバー枠",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/hud/HP_BAR_BOADER.png",
-                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
-                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
                        "id":  "pause-select-quit",
                        "name":  "ポーズ終了ボタン",
                        "category":  "other",
@@ -588,6 +3487,19 @@
                                 ]
                    },
                    {
+                       "id":  "hud-hp-border",
+                       "name":  "HPバー枠",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
+                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
                        "id":  "pause-esc-back",
                        "name":  "ポーズ戻るボタン",
                        "category":  "other",
@@ -608,6 +3520,19 @@
                        "path":  "assets/pause/select_game.png",
                        "thumbnail":  "thumbnails/pause-select-game.jpg",
                        "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-select-setting",
+                       "name":  "ポーズ設定ボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/select_setting.png",
+                       "thumbnail":  "thumbnails/pause-select-setting.jpg",
+                       "description":  "UIテクスチャ：設定メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"

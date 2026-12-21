@@ -35,6 +35,8 @@ Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアク�
 | [maintenance/code-signing.md](maintenance/code-signing.md) | コード署名・Defender/SmartScreen対策（manifest・signtool・証明書の用意方） |
 | [maintenance/online-leaderboard.md](maintenance/online-leaderboard.md) | オンラインランキング（Firebase Cloud Functions + Firestore）のセットアップ |
 | [maintenance/security-audit.md](maintenance/security-audit.md) | セキュリティ監査・Windowsリリース品質レポート（2026-12） |
+| [maintenance/player-visual-root-cause.md](maintenance/player-visual-root-cause.md) | プレイヤー見た目不整合（傾き・浮遊・変位不一致）の根本原因分析と恒久対策 |
+| [maintenance/attack-combo-investigation.md](maintenance/attack-combo-investigation.md) | 通常攻撃コンボ接続問題の根本原因分析・恒久対策・コンバットデバッグHUD |
 
 ルート直下: [THIRDPARTYNOTICES.md](../THIRDPARTYNOTICES.md)（依存・アセットのライセンス一覧）、[PRIVACY.md](../PRIVACY.md)（プライバシーポリシー）
 

@@ -175,25 +175,26 @@ fn stabilize_player_armature_vertical_motion(
         if transform.translation.z != bind.z {
             transform.translation.z = bind.z;
         }
-        // 回転・スケールもバインド値に固定する。attack/spin/run_treadmill 等の
-        // クリップは Armature の rotation/scale トラックを持ち、ソースリグの
-        // バインド姿勢が panime.glb と異なるため、そのまま再生すると
-        // モデルが傾いたり微妙に拡縮したまま残る（idle 中も前のクリップの
-        // 姿勢が残り続ける）。キャラの向き・傾きはエンティティ側が担当する。
-        if transform.rotation != PLAYER_ARMATURE_BIND_ROTATION {
-            transform.rotation = PLAYER_ARMATURE_BIND_ROTATION;
-        }
+        // スケールは全クリップで 1.0 のため常に固定する。
         if transform.scale != Vec3::ONE {
             transform.scale = Vec3::ONE;
         }
         // Y は通常バインド高に固定するが、攻撃アニメーション中はクリップが
         // 構え・踏み込みの高さを制御するため追従させる。固定したままだと
         // クリップが意図した低い構えに対してメッシュが浮いて見える。
+        // rotation も同じ条件で解放する。normalized 済みクリップでは
+        // Armature rotation の入口姿勢は全てバインドに揃っており、
+        // 攻撃中の回転成分はスピン・回り込み等の意図したモーション。
+        // 非攻撃時に固定することで、トラックを持たないクリップ
+        // （idle/walk 等）への遷移時に前クリップの姿勢が残留するのを防ぐ。
         let attacking = characters.get(owner.0).is_ok_and(|character| {
             character.combat_state == crate::gameplay::combat::CombatState::Attacking
         });
         if !attacking {
             stabilize_armature_height(&mut transform);
+            if transform.rotation != PLAYER_ARMATURE_BIND_ROTATION {
+                transform.rotation = PLAYER_ARMATURE_BIND_ROTATION;
+            }
         }
     }
 }
