@@ -11,6 +11,7 @@ use crate::gameplay::constants::{
     ATTACK_ANIM_VARIETY, GREAT_SWORD_ATTACK_ANIMS, SWORD_ATTACK_BLADE_ALIGN,
 };
 use rand::Rng;
+use std::collections::HashMap;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
 use crate::menu::settings::GameSettings;
@@ -189,10 +190,17 @@ const ATTACK_RUSH_SPEED: f32 = 10.0;
 /// - ダッシュ級の高速移動中：回転突進/滑り込み斬り
 /// - 移動中：移動向け斬撃プールからランダム
 /// - 静止：コンボ段階ごとのプールからランダム（毎振り変化）
+///
+/// `exclude` に直前の攻撃クリップを渡すと、同じクリップの
+/// 連続選択を避ける。アニメーションノードは1本しかないため
+/// 同一クリップの連続再生は巻き戻し＝ポーズの瞬間移動になり、
+/// コンボの繋がりが不自然に見える。プールが1種しかない
+/// （空中など）場合は除外せずそのまま返す。
 pub(crate) fn select_attack_clip(
     step: u8,
     grounded: bool,
     horizontal_speed: f32,
+    exclude: Option<AttackClip>,
 ) -> AttackClip {
     if !ATTACK_ANIM_VARIETY {
         return AttackClip::for_step(step);
@@ -200,20 +208,29 @@ pub(crate) fn select_attack_clip(
     if !grounded {
         return AttackClip::Jump;
     }
+    let pool: &[AttackClip] = if horizontal_speed > ATTACK_RUSH_SPEED {
+        &[AttackClip::Spin, AttackClip::Slide]
+    } else if horizontal_speed > ATTACK_STILL_SPEED {
+        &[AttackClip::Slash3, AttackClip::Slash4, AttackClip::Slash5]
+    } else {
+        match step {
+            1 => &[AttackClip::Slash1, AttackClip::Impact],
+            2 => &[AttackClip::Slash5, AttackClip::Slash3],
+            // 3段目は heavy 主体＋時々回転突進の変化球。
+            _ => &[AttackClip::Heavy, AttackClip::Heavy, AttackClip::Spin],
+        }
+    };
     let mut rng = rand::thread_rng();
-    if horizontal_speed > ATTACK_RUSH_SPEED {
-        return [AttackClip::Spin, AttackClip::Slide][rng.gen_range(0..2)];
+    let filtered: Vec<AttackClip> = pool
+        .iter()
+        .copied()
+        .filter(|clip| Some(*clip) != exclude)
+        .collect();
+    // 除外で空になった場合（プール1種など）は pool 全体から選ぶ。
+    if filtered.is_empty() {
+        return pool[rng.gen_range(0..pool.len())];
     }
-    if horizontal_speed > ATTACK_STILL_SPEED {
-        return [AttackClip::Slash3, AttackClip::Slash4, AttackClip::Slash5]
-            [rng.gen_range(0..3)];
-    }
-    match step {
-        1 => [AttackClip::Slash1, AttackClip::Impact][rng.gen_range(0..2)],
-        2 => [AttackClip::Slash5, AttackClip::Slash3][rng.gen_range(0..2)],
-        // 3段目は heavy 主体＋時々回転突進の変化球。
-        _ => [AttackClip::Heavy, AttackClip::Heavy, AttackClip::Spin][rng.gen_range(0..3)],
-    }
+    filtered[rng.gen_range(0..filtered.len())]
 }
 
 const ATTACK_LUNGE_DISTANCE_STEP1: f32 = 0.45;
@@ -657,6 +674,10 @@ pub fn handle_normal_attack(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
+    // プレイヤーEntity → 直前に選んだ攻撃クリップ。
+    // 次の攻撃で同じクリップを避け、アニメーションの
+    // 巻き戻し（ポーズの瞬間移動）を防ぐために使う。
+    mut last_attack_clips: Local<HashMap<Entity, AttackClip>>,
 ) {
     // ポーズメニュー中・キャプチャ中は攻撃しない（[B3]）。
     if pause_menu.open || capture_lock.is_locked() {
@@ -722,13 +743,15 @@ pub fn handle_normal_attack(
         // クリップは空中/移動速度/コンボ段階で状況別に選ぶ。
         let horizontal_speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
         // 検証用の強制指定があればそちらを優先する。
+        let exclude = last_attack_clips.get(&player).copied();
         let clip = forced_clip.unwrap_or_else(|| {
             if GREAT_SWORD_ATTACK_ANIMS {
-                select_attack_clip(next_step, ik_state.grounded, horizontal_speed)
+                select_attack_clip(next_step, ik_state.grounded, horizontal_speed, exclude)
             } else {
                 AttackClip::for_step(next_step)
             }
         });
+        last_attack_clips.insert(player, clip);
         let duration = if GREAT_SWORD_ATTACK_ANIMS {
             clip.duration()
         } else {

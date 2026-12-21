@@ -188,6 +188,10 @@ const GUARD_LAYER_WEIGHT: f32 = 2.5;
 const CAST_LAYER_WEIGHT: f32 = 2.5;
 /// 重みの平滑化速度（大きいほど速く追従）。
 const WEIGHT_SMOOTH_SPEED: f32 = 12.0;
+/// 攻撃中の重みブレンド速度。ロコモーションより緩くして、
+/// コンボでクリップが切り替わる時のポーズの飛びを
+/// クロスフェードで滑らかに繋ぐ（約0.17秒の時定数）。
+const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 6.0;
 /// この重み以下のクリップは停止する。
 const MIN_ACTIVE_WEIGHT: f32 = 0.01;
 /// idle が抜ける速度の目安。
@@ -454,7 +458,13 @@ fn apply_layer_weights(
     for &(node, target) in weights {
         let current = *smoothed.get(&node).unwrap_or(&0.0);
         // 指数平滑で重みを追従させ、硬い切替を防ぐ。
-        let blend = (WEIGHT_SMOOTH_SPEED * dt).min(1.0);
+        // 攻撃中はさらに緩くしてコンボの繋がりを自然にする。
+        let smooth_speed = if combat_state == CombatState::Attacking {
+            ATTACK_WEIGHT_SMOOTH_SPEED
+        } else {
+            WEIGHT_SMOOTH_SPEED
+        };
+        let blend = (smooth_speed * dt).min(1.0);
         let w = current + (target - current) * blend;
         smoothed.insert(node, w);
 

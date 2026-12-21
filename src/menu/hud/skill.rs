@@ -502,8 +502,9 @@ pub(crate) fn skill_button_interaction(
         };
 
         // スキルがクールダウン中か確認
+        // 通常攻撃はクールタイム自体を廃止したので常に使用可能扱い。
         let is_on_cooldown = match skill_button.skill_type {
-            SkillType::Attack => character.attack_cooldown > 0.0,
+            SkillType::Attack => false,
             SkillType::Guard => character.guard_cooldown > 0.0,
             SkillType::MagicA => character.magic_a_cooldown > 0.0,
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
@@ -679,8 +680,9 @@ pub(crate) fn update_skill_cooldown_display(
     };
 
     for (skill_button, children) in &buttons {
+        // 通常攻撃はクールダウン表示を出さない（攻撃にクールタイムは無い）。
         let (cooldown_value, max_cooldown) = match skill_button.skill_type {
-            SkillType::Attack => (character.attack_cooldown, character.attack_max_cooldown),
+            SkillType::Attack => (0.0, character.attack_max_cooldown),
             SkillType::Guard => (character.guard_cooldown, GUARD_COOLDOWN_SECS),
             SkillType::MagicA => (character.magic_a_cooldown, character.magic_a_max_cooldown),
             SkillType::MagicB => (character.magic_b_cooldown, character.magic_b_max_cooldown),
