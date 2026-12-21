@@ -159,6 +159,15 @@ pub(crate) fn current_quest_step(state: &QuestState) -> Option<usize> {
     (0..QUEST_STEP_COUNT).find(|&index| !quest_step_done(state, index))
 }
 
+/// エレベーター（ドラゴン戦への関門）を使えるクエスト進行か。
+/// 「歩き回る」「木箱を壊す」の2ステップが両方完了していること。
+/// これを満たさないままエレベーターで先へ進むと、木箱ステップが
+/// 永遠に未完了のままクエストが進行しなくなるため、起動自体を
+/// ゲートする（`gameplay/elevator` から参照）。
+pub(crate) fn quest_allows_elevator(state: &QuestState) -> bool {
+    quest_step_done(state, 0) && quest_step_done(state, 1)
+}
+
 pub(crate) fn setup_quest_log(
     mut commands: Commands,
     asset_server: Res<AssetServer>,

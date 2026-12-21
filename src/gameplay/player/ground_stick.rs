@@ -24,11 +24,13 @@ const PLAYER_GROUND_STABILIZE_FAIL_COOLDOWN_SEC: f32 = 0.3;
 const PLAYER_FALL_RECOVERY_DISTANCE: f32 = 6.0;
 const PLAYER_CHECKPOINT_MAX_DROP: f32 = 2.0;
 
-/// 浮島（闘技場）の最下面Y座標。
-/// アリーナboundsから `scene::spawn_dragon_after_elevator_arrival` が設定する。
+/// 浮島（闘技場・マップの島々）の最下面Y座標。
+/// マップの床メッシュから `map::proximity` が集計し、
+/// ドラゴン出現時にアリーナboundsで上書きされる
+/// （`scene::spawn_dragon_after_elevator_arrival`）。
 /// `Some(y)` のとき、プレイヤーがこのYを下回ったら落下とみなし即リカバリする
 /// （島の端から落ちた場合に島の下まで落下するのを防ぐkill plane）。
-/// 未設定（テストアリーナ・フォールバック地点・未スポーン）では None。
+/// 未設定（テストアリーナ・フォールバック地点・マップ未読込）では None。
 #[derive(Resource, Debug, Default, Clone, Copy)]
 pub(crate) struct IslandKillPlane(pub(crate) Option<f32>);
 
@@ -287,6 +289,15 @@ pub(in crate::gameplay) fn recover_players_from_falls(
     }
 }
 
+/// ラン開始時にキルプレーンをリセットする。
+/// 前ランのアリーナbounds値が残ると、次ランのマップ床メッシュ集計
+/// （最小値を取る）で低い値に戻せず誤判定になるため。
+pub(in crate::gameplay) fn reset_island_kill_plane(
+    mut kill_plane: ResMut<IslandKillPlane>,
+) {
+    kill_plane.0 = None;
+}
+
 fn should_recover_player_from_fall(
     current_position: Vec3,
     checkpoint: Vec3,
@@ -296,9 +307,13 @@ fn should_recover_player_from_fall(
         return true;
     }
     // 浮島の最下面より下に出たら落下確定（島の裏側へ落ちる前に復帰する）。
-    if island_bottom_y.is_some_and(|bottom| current_position.y < bottom) {
-        return true;
+    // キルプレーンが分かっている場合は絶対Y座標だけで判定する。
+    // チェックポイントからの距離差で判定すると、高さの違う島へ
+    // 正当に降りただけで誤って復帰してしまうため使わない。
+    if let Some(bottom) = island_bottom_y {
+        return current_position.y < bottom;
     }
+    // キルプレーン未設定の環境（テストアリーナ等）では従来の距離判定。
     current_position.y < checkpoint.y - PLAYER_FALL_RECOVERY_DISTANCE
 }
 
@@ -393,6 +408,14 @@ mod tests {
             Vec3::new(4.0, 9.9, 7.0),
             checkpoint,
             bottom,
+        ));
+        // kill plane 設定時は距離判定を使わない：
+        // チェックポイントより6m以上低くてもキルプレーンより上なら復帰しない
+        // （高さの違う島への正当な移動を誤判定しない）。
+        assert!(!should_recover_player_from_fall(
+            Vec3::new(4.0, 5.0, 7.0),
+            Vec3::new(4.0, 12.0, 7.0),
+            Some(2.0),
         ));
         // kill plane 未設定なら島の高さに関係なく従来判定のみ。
         assert!(!should_recover_player_from_fall(

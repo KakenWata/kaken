@@ -58,6 +58,7 @@ pub struct PlayerAnimations {
     pub idle_node: AnimationNodeIndex,
     pub walk_node: AnimationNodeIndex,
     pub sprint_node: AnimationNodeIndex,
+    pub run_node: AnimationNodeIndex,
     pub sprint_left_node: AnimationNodeIndex,
     pub jog_diagonal_node: AnimationNodeIndex,
     pub side_step_node: AnimationNodeIndex,
@@ -144,6 +145,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<victory::PendingVictory>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .init_resource::<quest::QuestState>()
+            .init_resource::<player::ground_stick::IslandKillPlane>()
             .init_resource::<quest_guide::QuestGuideState>()
             .init_resource::<quest_guide::QuestGuideTarget>()
             .add_systems(
@@ -214,6 +216,10 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
             .add_systems(OnEnter(AppState::InGame), quest::reset_quest)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                player::ground_stick::reset_island_kill_plane,
+            )
             .add_systems(
                 OnExit(AppState::InGame),
                 player::animation_test::reset_player_animation_test,

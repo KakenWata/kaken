@@ -295,6 +295,7 @@ fn attack_capture_probe(
             (animations.idle_node, "idle"),
             (animations.walk_node, "walk"),
             (animations.sprint_node, "sprint"),
+            (animations.run_node, "run"),
             (animations.attack_slash1_node, "slash1"),
             (animations.attack_slash3_node, "slash3"),
             (animations.attack_slash4_node, "slash4"),

@@ -5,8 +5,10 @@ use bevy::prelude::*;
 
 use crate::gameplay::fx::particles::{FxAssets, guide_streak_image};
 use crate::gameplay::player::ground_stick::is_player_walkable_surface;
+use crate::gameplay::quest::QuestState;
 use crate::gameplay::ray_debug;
 use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState, Player};
+use crate::menu::hud::quest::quest_allows_elevator;
 
 use super::state::*;
 
@@ -596,6 +598,9 @@ pub(crate) fn update_elevator_guide(
     mut commands: Commands,
     pause_menu: Res<PauseMenuState>,
     elevator: Res<ElevatorState>,
+    // クエスト未完了時はエレベーターが起動しないため誘導もしない。
+    // テスト等で未挿入なら従来通り誘導する。
+    quest: Option<Res<QuestState>>,
     mut guide: ResMut<ElevatorGuideState>,
     players: Query<(Entity, &Transform), With<Player>>,
     particles: Query<
@@ -628,6 +633,21 @@ pub(crate) fn update_elevator_guide(
             commands.entity(entity).despawn();
         }
         guide.dismissed = true;
+        guide.path.clear();
+        *last_repath = None;
+        return;
+    }
+
+    // クエストの「歩き回る」「木箱を壊す」未完了の間はエレベーターが
+    // 起動しない（control.rs と同じ条件）。動かないエレベーターへ
+    // 誘導しないよう、誘導粒子を出さない。
+    let quest_unlocked = quest
+        .as_ref()
+        .is_none_or(|quest| quest_allows_elevator(quest));
+    if !quest_unlocked {
+        for entity in particles.iter() {
+            commands.entity(entity).despawn();
+        }
         guide.path.clear();
         *last_repath = None;
         return;

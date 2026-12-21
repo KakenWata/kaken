@@ -379,8 +379,12 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         return;
     };
 
-    // 浮島の最下面Yを落下判定へ引き渡す（未取得時は None＝従来判定のみ）。
-    commands.insert_resource(player::ground_stick::IslandKillPlane(island_bottom_y));
+    // 浮島の最下面Yを落下判定へ引き渡す。アリーナboundsが取れた時だけ
+    // 上書きし、取れない場合はマップ床メッシュから集計済みの値を残す
+    // （ proximity::manage_map_proximity_colliders が設定）。
+    if let Some(bottom) = island_bottom_y {
+        commands.insert_resource(player::ground_stick::IslandKillPlane(Some(bottom)));
+    }
 
     // ドラゴン戦テストではアリーナへ即出すため出現シーケンスは省略する
     // （プレイヤー配置がドラゴンの現在位置を使うため）。
@@ -876,6 +880,11 @@ pub fn setup_game(
         1.0,
         player_graph.root,
     );
+    let player_run_node = player_graph.add_clip(
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_RUN_ANIMATION_GLB)),
+        1.0,
+        player_graph.root,
+    );
     let player_sprint_left_node = player_graph.add_clip(
         asset_server
             .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_SPRINT_LEFT_ANIMATION_GLB)),
@@ -975,6 +984,7 @@ pub fn setup_game(
         idle_node: player_idle_node,
         walk_node: player_walk_node,
         sprint_node: player_sprint_node,
+        run_node: player_run_node,
         sprint_left_node: player_sprint_left_node,
         jog_diagonal_node: player_jog_diagonal_node,
         side_step_node: player_side_step_node,

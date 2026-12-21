@@ -9,7 +9,7 @@ use crate::gameplay::PauseMenuState;
 use crate::gameplay::scene::PlayerColliderInitialized;
 use crate::gameplay::constants::{
     MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_GROUND_PROBE_DISTANCE,
-    SYNC_ANIMATION_SPEED_TO_MOVEMENT,
+    SYNC_ANIMATION_SPEED_TO_MOVEMENT, USE_TREADMILL_RUN,
 };
 
 use super::animation_test::PlayerAnimationTest;
@@ -23,6 +23,7 @@ pub(crate) enum PlayerAnimationKind {
     Idle,
     Walk,
     Sprint,
+    Run,
     SprintLeft,
     JogDiagonal,
     SideStep,
@@ -93,6 +94,7 @@ pub(crate) fn animation_node(
         PlayerAnimationKind::Idle => animations.idle_node,
         PlayerAnimationKind::Walk => animations.walk_node,
         PlayerAnimationKind::Sprint => animations.sprint_node,
+        PlayerAnimationKind::Run => animations.run_node,
         PlayerAnimationKind::SprintLeft => animations.sprint_left_node,
         PlayerAnimationKind::JogDiagonal => animations.jog_diagonal_node,
         PlayerAnimationKind::SideStep => animations.side_step_node,
@@ -118,6 +120,7 @@ fn animation_repeats(kind: PlayerAnimationKind) -> bool {
         PlayerAnimationKind::Idle
             | PlayerAnimationKind::Walk
             | PlayerAnimationKind::Sprint
+            | PlayerAnimationKind::Run
             | PlayerAnimationKind::SprintLeft
             | PlayerAnimationKind::JogDiagonal
             | PlayerAnimationKind::SideStep
@@ -136,6 +139,7 @@ fn animation_speed(
     let clip_reference = match kind {
         PlayerAnimationKind::Walk => Some(WALK_CLIP_REFERENCE_SPEED),
         PlayerAnimationKind::Sprint => Some(SPRINT_CLIP_REFERENCE_SPEED),
+        PlayerAnimationKind::Run => Some(RUN_CLIP_REFERENCE_SPEED),
         PlayerAnimationKind::SprintLeft => Some(SPRINT_LEFT_CLIP_REFERENCE_SPEED),
         PlayerAnimationKind::JogDiagonal => Some(JOG_DIAGONAL_CLIP_REFERENCE_SPEED),
         PlayerAnimationKind::SideStep => Some(SIDE_STEP_CLIP_REFERENCE_SPEED),
@@ -200,6 +204,10 @@ pub(crate) const WALK_CLIP_REFERENCE_SPEED: f32 = 0.7;
 /// sprint 系クリップが基準とする移動速度。
 /// 実測のダッシュ歩行速度（約4.0m/s）。
 pub(crate) const SPRINT_CLIP_REFERENCE_SPEED: f32 = 4.0;
+/// run_treadmill クリップが基準とする移動速度。
+/// インプレース走行なので接地中の足の後退速度を実測した値（約3.7m/s）。
+/// この値で割った比率を再生速度に使うと足が地面に対して滑らない。
+pub(crate) const RUN_CLIP_REFERENCE_SPEED: f32 = 3.7;
 /// jog_diagonal / side_step / sprint_left の実測速度（現在の選択ロジックでは未使用）。
 const JOG_DIAGONAL_CLIP_REFERENCE_SPEED: f32 = 1.9;
 const SIDE_STEP_CLIP_REFERENCE_SPEED: f32 = 0.4;
@@ -309,7 +317,7 @@ fn locomotion_weights(horizontal_speed: f32) -> (f32, f32, f32) {
 /// 全ノードの目標重みを計算する。
 /// 戻り値は (ノード, 目標重み) のリスト。重み0のものは停止対象。
 fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> Vec<(AnimationNodeIndex, f32)> {
-    let mut weights: Vec<(AnimationNodeIndex, f32)> = Vec::with_capacity(13);
+    let mut weights: Vec<(AnimationNodeIndex, f32)> = Vec::with_capacity(14);
 
     // テストモードでは選択クリップだけを単独で再生する（従来通り）。
     let selected = animation_node(kind, animations);
@@ -317,6 +325,7 @@ fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> V
         animations.idle_node,
         animations.walk_node,
         animations.sprint_node,
+        animations.run_node,
         animations.sprint_left_node,
         animations.jog_diagonal_node,
         animations.side_step_node,
@@ -353,6 +362,7 @@ fn layered_weights(
         animations.idle_node,
         animations.walk_node,
         animations.sprint_node,
+        animations.run_node,
         animations.sprint_left_node,
         animations.jog_diagonal_node,
         animations.side_step_node,
@@ -402,8 +412,14 @@ fn layered_weights(
                 // ロコモーションを速度で連続ブレンド。
                 let (idle_w, walk_w, sprint_w) = locomotion_weights(horizontal_speed);
                 set(&mut weights, animations.idle_node, idle_w);
-                set(&mut weights, animations.walk_node, walk_w);
-                set(&mut weights, animations.sprint_node, sprint_w);
+                if USE_TREADMILL_RUN {
+                    // トレッドミル走行クリップは全速度域を1本でカバーする。
+                    // 再生速度は実移動速度に同期するので足は滑らない。
+                    set(&mut weights, animations.run_node, 1.0 - idle_w);
+                } else {
+                    set(&mut weights, animations.walk_node, walk_w);
+                    set(&mut weights, animations.sprint_node, sprint_w);
+                }
             }
 
             // 上半身オーバーレイ：脚はロコモーションのまま。
@@ -490,6 +506,7 @@ fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimations) -> Play
         (animations.idle_node, PlayerAnimationKind::Idle),
         (animations.walk_node, PlayerAnimationKind::Walk),
         (animations.sprint_node, PlayerAnimationKind::Sprint),
+        (animations.run_node, PlayerAnimationKind::Run),
         (animations.sprint_left_node, PlayerAnimationKind::SprintLeft),
         (animations.jog_diagonal_node, PlayerAnimationKind::JogDiagonal),
         (animations.side_step_node, PlayerAnimationKind::SideStep),
@@ -747,6 +764,7 @@ mod tests {
             idle_node: node(0),
             walk_node: node(1),
             sprint_node: node(2),
+            run_node: node(19),
             sprint_left_node: node(3),
             jog_diagonal_node: node(4),
             side_step_node: node(5),
@@ -789,7 +807,7 @@ mod tests {
                 CombatState::Attacking,
                 Some(kind),
             );
-            assert_eq!(weights.len(), 19);
+            assert_eq!(weights.len(), 20);
             for (node, w) in &weights {
                 assert_eq!(
                     *w,

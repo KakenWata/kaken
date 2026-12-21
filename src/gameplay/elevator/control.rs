@@ -1,7 +1,9 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
+use crate::gameplay::quest::QuestState;
 use crate::gameplay::{PauseMenuState, Player};
+use crate::menu::hud::quest::quest_allows_elevator;
 
 use super::state::*;
 
@@ -111,7 +113,10 @@ pub(crate) fn sync_elevator_rider(
 pub(crate) fn elevator_system(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
+    // クエスト未完了時の起動ゲート用。テスト等で未挿入なら従来通り動く。
+    quest: Option<Res<QuestState>>,
     mut state: ResMut<ElevatorState>,
+    mut blocked_log_timer: Local<f32>,
     mut platforms: Query<
         (&mut Transform, &mut Position, &mut LinearVelocity),
         With<ElevatorTransport>,
@@ -184,6 +189,22 @@ pub(crate) fn elevator_system(
         // 接触する前にエレベーターが動き始めることがあった。
         let is_standing_on_platform = horizontal_distance <= PLATFORM_RADIUS + PLAYER_HALF_EXTENT
             && (-0.25..=0.5).contains(&feet_gap);
+
+        // クエストの「歩き回る」「木箱を壊す」が未完了の間は起動しない。
+        // 先に進めてしまうと木箱ステップが永遠に未完了になり、
+        // クエストが進行しなくなるため。
+        let quest_unlocked = quest
+            .as_ref()
+            .is_none_or(|quest| quest_allows_elevator(quest));
+        if is_standing_on_platform && !quest_unlocked {
+            *blocked_log_timer += time.delta_secs();
+            if *blocked_log_timer >= 3.0 {
+                info!("[Elevator] quest steps incomplete; elevator stays idle");
+                *blocked_log_timer = 0.0;
+            }
+            *linear_velocity = LinearVelocity::ZERO;
+            return;
+        }
 
         if is_standing_on_platform {
             // プラットフォーム速度を設定する「前に」ライダーを確保する。

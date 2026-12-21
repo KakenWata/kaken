@@ -2,12 +2,13 @@
 //! trimesh/convex コライダーを自動バインドするシステム。
 
 use super::colliders::{
-    build_mesh_collider, collider_triangle_count, is_moving_platform_collider,
+    build_mesh_collider, collider_triangle_count, is_floor, is_moving_platform_collider,
     transform_vertices_to_root,
 };
 use super::*;
 use crate::CullingTimer;
 use crate::gameplay::mesh::mesh_to_trimesh;
+use crate::gameplay::player::ground_stick::IslandKillPlane;
 
 fn transform_to_ancestor(
     entity: Entity,
@@ -55,6 +56,8 @@ pub(in crate::gameplay) fn manage_map_proximity_colliders(
     >,
     parent_query: Query<(&Transform, &ChildOf)>,
     ancestor_names: Query<&Name>,
+    // 浮島（床メッシュ）の最下面Yを集計して落下判定のキルプレーンにする。
+    mut island_kill_plane: ResMut<IslandKillPlane>,
 ) {
     for (entity, mesh3d, transform, name) in untracked_mesh_query.iter_mut() {
         let mut current = entity;
@@ -167,7 +170,18 @@ pub(in crate::gameplay) fn manage_map_proximity_colliders(
             // 更新する。初期状態は全て非表示。
             DebugRender::none(),
         ));
-        if super::colliders::is_floor(name) {
+        let floor = is_floor(name);
+        if floor {
+            // 浮島の最下面Yを更新する（全床メッシュの最小値がキルプレーン）。
+            // メッシュの全頂点（下面を含む）の root 空間Yの最小値。
+            let bottom = bounds.0.y;
+            island_kill_plane.0 = Some(
+                island_kill_plane
+                    .0
+                    .map_or(bottom, |current| current.min(bottom)),
+            );
+        }
+        if floor {
             debug!(
                 "[Map collider] Ready floor={name} source_triangles={triangle_count} retained={} removed_internal_or_downward={removed_floor_triangles} local_y=[{:.3},{:.3}] winding_flipped={flipped_floor_winding}",
                 triangle_count - removed_floor_triangles,

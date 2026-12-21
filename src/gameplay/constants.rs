@@ -146,6 +146,14 @@ pub const PLAYER_JUMP_ANIMATION_GLB: &str = "3d/player/animations/converted/jump
 pub const PLAYER_ROLL_ANIMATION_GLB: &str = "3d/player/animations/converted/roll.glb";
 pub const PLAYER_GUARD_ANIMATION_GLB: &str = "3d/player/animations/converted/guard.glb";
 pub const PLAYER_CAST_ANIMATION_GLB: &str = "3d/player/animations/converted/cast.glb";
+/// 移動アニメーション（Mixamo "Treadmill Running" をプレイヤーリグへ
+/// リターゲットしたもの。tmp_anim/retarget_treadmill.py で生成）。
+/// クリップはインプレース（ルートモーションなし）なので、実移動速度に
+/// 対する再生速度で足の滑りを合わせる。
+pub const PLAYER_RUN_ANIMATION_GLB: &str = "3d/player/animations/converted/run_treadmill.glb";
+/// true のとき移動中は walk/sprint の代わりに run_treadmill を使う。
+/// false にすると従来の walk/sprint ブレンドに戻る。
+pub const USE_TREADMILL_RUN: bool = true;
 /// 通常攻撃クリップ（GreatSwordPack 由来）。状況に応じて
 /// `player::attack::select_attack_clip` が選ぶ。
 /// slash1=水平斬撃、slash3/4=別斬撃、slash5=回転斬り、heavy=溜め叩きつけ、
@@ -159,10 +167,11 @@ pub const PLAYER_ATTACK_IMPACT_GLB: &str = "3d/player/animations/converted/attac
 pub const PLAYER_ATTACK_SPIN_GLB: &str = "3d/player/animations/converted/attack_spin.glb";
 pub const PLAYER_ATTACK_SLIDE_GLB: &str = "3d/player/animations/converted/attack_slide.glb";
 pub const PLAYER_ATTACK_JUMP_GLB: &str = "3d/player/animations/converted/attack_jump.glb";
-pub const PLAYER_ANIMATION_GLBS: [&str; 19] = [
+pub const PLAYER_ANIMATION_GLBS: [&str; 20] = [
     PLAYER_IDLE_ANIMATION_GLB,
     PLAYER_WALK_ANIMATION_GLB,
     PLAYER_SPRINT_ANIMATION_GLB,
+    PLAYER_RUN_ANIMATION_GLB,
     PLAYER_SPRINT_LEFT_ANIMATION_GLB,
     PLAYER_JOG_DIAGONAL_ANIMATION_GLB,
     PLAYER_SIDE_STEP_ANIMATION_GLB,
