@@ -85,7 +85,11 @@ fn quest_step_done(state: &QuestState, index: usize) -> bool {
         1 => state.barrels_broken >= QUEST_BARREL_GOAL,
         _ => match index {
             2 => state.reached_dragon,
-            3 => state.fight_started,
+            // クリスタルはドラゴンHP50%/20%で初めて出現する。
+            // 戦闘開始直後から「紫のクリスタルを壊す」を現在の目標に
+            // すると、対象が存在しないクエストが表示されてしまうため、
+            // 出現するまでは「ドラゴンと戦う」を継続扱いにする。
+            3 => state.fight_started && state.crystals_spawned > 0,
             _ => state.crystal_cleared,
         },
     }
@@ -521,10 +525,13 @@ mod tests {
         state.reached_dragon = true;
         assert!(quest_step_done(&state, 2));
         state.fight_started = true;
+        // クリスタル未出現の間は「ドラゴンと戦う」が継続扱い。
+        assert!(!quest_step_done(&state, 3));
+        // クリスタルが出現して初めてステップ3が完了扱いになる。
+        state.crystals_spawned = 6;
         assert!(quest_step_done(&state, 3));
 
         // クリスタルは1個壊しただけでは完了しない。
-        state.crystals_spawned = 6;
         state.crystals_destroyed = 1;
         assert!(!quest_step_done(&state, 4));
         // 出現済みを全て壊し切ると完了する。
@@ -553,6 +560,7 @@ mod tests {
         state.barrels_broken = QUEST_BARREL_GOAL;
         state.reached_dragon = true;
         state.fight_started = true;
+        state.crystals_spawned = 6;
         state.crystal_cleared = true;
         assert_eq!(current_quest_step(&state), None);
     }
