@@ -5,7 +5,8 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Component)]
 pub enum SkillType {
     Attack,
-    Guard,
+    /// Right mouse button - edge-triggered parry only (no hold-guard).
+    Parry,
     MagicA,
     MagicB,
 }
@@ -20,7 +21,7 @@ impl SkillType {
     fn label_image_path(&self) -> &'static str {
         match self {
             SkillType::Attack => "hud/buttons/after/l_click.png",
-            SkillType::Guard => "hud/buttons/after/r_click.png",
+            SkillType::Parry => "hud/buttons/after/r_click.png",
             SkillType::MagicA => "hud/buttons/after/q_click.png",
             SkillType::MagicB => "hud/buttons/after/e_click.png",
         }
@@ -29,7 +30,7 @@ impl SkillType {
     fn navigation_image_path(&self) -> &'static str {
         match self {
             SkillType::Attack => "hud/buttons/after/navi/l_navi.png",
-            SkillType::Guard => "hud/buttons/after/navi/r_navi.png",
+            SkillType::Parry => "hud/buttons/after/navi/r_navi.png",
             SkillType::MagicA => "hud/buttons/after/navi/q_navi.png",
             SkillType::MagicB => "hud/buttons/after/navi/e_navi.png",
         }
@@ -90,12 +91,8 @@ pub(crate) struct SkillChargeSweep;
 #[derive(Component)]
 pub(crate) struct SkillCooldownShade;
 
-/// ガードのクールダウン時間 [s]（player/skill.rs の代入値と一致させる）。
-const GUARD_COOLDOWN_SECS: f32 = 0.25;
-
-/// ガードチャージが最大（Level3）に達する時間 [s]。
-/// combat::guard_level_for_charge の 2.0s 閾値と一致させる。
-const GUARD_CHARGE_FULL_SECS: f32 = 2.0;
+/// Parry re-input cooldown [s]（combat::PARRY_COOLDOWN_SECS と一致）。
+const PARRY_COOLDOWN_SECS: f32 = crate::gameplay::character::PARRY_COOLDOWN_SECS;
 
 /// 円形チャージの分割数（セル数）。
 /// 充填率0.0→1.0をこの数だけの段階で表現する。
@@ -104,10 +101,10 @@ const CHARGE_SWEEP_STEPS: u32 = 32;
 const CHARGE_SWEEP_CELL: u32 = 32;
 /// スキルごとのチャージ色。
 /// 参照画像（Gear of Ages）の配色に合わせ、
-/// Guard=青緑 / MagicA=緑 / MagicB=黄緑。基本攻撃は対象外。
+/// Parry=金 / MagicA=緑 / MagicB=黄緑。基本攻撃は対象外。
 fn skill_charge_color(skill_type: SkillType) -> Color {
     match skill_type {
-        SkillType::Guard => Color::srgba(0.19, 0.56, 0.56, 0.72),
+        SkillType::Parry => Color::srgba(1.0, 0.85, 0.3, 0.72),
         SkillType::MagicA => Color::srgba(0.38, 0.94, 0.56, 0.72),
         SkillType::MagicB => Color::srgba(0.85, 0.94, 0.38, 0.72),
         SkillType::Attack => Color::NONE,
@@ -115,12 +112,12 @@ fn skill_charge_color(skill_type: SkillType) -> Color {
 }
 
 /// スキルアイコンの一辺[px]。
-/// 基本攻撃は固定64px。ガード・魔法は「最大チャージ/クールタイム」が
-/// 長いほど大きく表示する（Guard=チャージ2.0s、MagicA=3.0s、MagicB=5.0s）。
+/// 基本攻撃は固定64px。パリィ・魔法は「クールタイム」が
+/// 長いほど大きく表示する（Parry=0.9s、MagicA=3.0s、MagicB=5.0s）。
 fn skill_icon_size(skill_type: SkillType) -> f32 {
     match skill_type {
         SkillType::Attack => 64.0,
-        SkillType::Guard => 72.0,
+        SkillType::Parry => 72.0,
         SkillType::MagicA => 84.0,
         SkillType::MagicB => 96.0,
     }
@@ -277,7 +274,7 @@ pub(crate) fn setup_skill_hud(
                 .with_children(|container| {
                     for skill_type in &[
                         SkillType::Attack,
-                        SkillType::Guard,
+                        SkillType::Parry,
                         SkillType::MagicA,
                         SkillType::MagicB,
                     ] {
@@ -496,7 +493,7 @@ pub(crate) fn skill_button_interaction(
     for (skill_button, children) in &buttons {
         let is_pressed = match skill_button.skill_type {
             SkillType::Attack => mouse.pressed(MouseButton::Left),
-            SkillType::Guard => mouse.pressed(MouseButton::Right),
+            SkillType::Parry => mouse.pressed(MouseButton::Right),
             SkillType::MagicA => keys.pressed(settings.key_bindings.skill_primary),
             SkillType::MagicB => keys.pressed(settings.key_bindings.skill_secondary),
         };
@@ -505,7 +502,7 @@ pub(crate) fn skill_button_interaction(
         // 通常攻撃はクールタイム自体を廃止したので常に使用可能扱い。
         let is_on_cooldown = match skill_button.skill_type {
             SkillType::Attack => false,
-            SkillType::Guard => character.guard_cooldown > 0.0,
+            SkillType::Parry => character.parry_cooldown > 0.0,
             SkillType::MagicA => character.magic_a_cooldown > 0.0,
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
         };
@@ -683,24 +680,21 @@ pub(crate) fn update_skill_cooldown_display(
         // 通常攻撃はクールダウン表示を出さない（攻撃にクールタイムは無い）。
         let (cooldown_value, max_cooldown) = match skill_button.skill_type {
             SkillType::Attack => (0.0, character.attack_max_cooldown),
-            SkillType::Guard => (character.guard_cooldown, GUARD_COOLDOWN_SECS),
+            SkillType::Parry => (character.parry_cooldown, PARRY_COOLDOWN_SECS),
             SkillType::MagicA => (character.magic_a_cooldown, character.magic_a_max_cooldown),
             SkillType::MagicB => (character.magic_b_cooldown, character.magic_b_max_cooldown),
         };
 
         // 円形チャージの充填率（0.0=空、1.0=満タン）。
         // クールダウン系は「回復が進むほど下から溜まる」表現にし、
-        // ガードは押しっぱなしのチャージ時間をそのまま充填率に使う。
+        // パリィは判定窓の間だけ満タン表示にする。
         let charge_fraction = match skill_button.skill_type {
             SkillType::Attack => None,
-            SkillType::Guard => {
-                if character.combat_state
-                    == crate::gameplay::character::CombatState::Guarding
-                {
-                    Some(
-                        (character.guard_charge_time / GUARD_CHARGE_FULL_SECS).clamp(0.0, 1.0),
-                    )
-                } else if cooldown_value > 0.0 {
+            SkillType::Parry => {
+                if character.parry_window > 0.0 {
+                    // Judgement window open: show a full gold charge.
+                    Some(1.0)
+                } else if cooldown_value > 0.0 && max_cooldown > 0.0 {
                     Some(1.0 - (cooldown_value / max_cooldown).clamp(0.0, 1.0))
                 } else {
                     None
@@ -740,27 +734,23 @@ pub(crate) fn update_skill_cooldown_display(
         }
 
         // 円形チャージ：充填率に対応するセルを表示する。
-        // ガードのチャージ中は guard_charge_time がそのまま伸び、
-        // クールダウン中は回復進行度が下から上へ溜まっていく。
-        // 使用可能時（クールダウン無し・ガード非チャージ中）は
-        // 使用可能時は固有色を薄く重ねて、控えめに点灯させる。
+        // パリィ窓の間は満タン、クールダウン中は回復進行度が
+        // 下から上へ溜まっていく。
+        // 使用可能時（クールダウン無し・パリィ窓なし）は
+        // 固有色を薄く重ねて、控えめに点灯させる。
         let usable = cooldown_value <= 0.0;
-        let guard_charging = skill_button.skill_type == SkillType::Guard
-            && character.combat_state
-                == crate::gameplay::character::CombatState::Guarding;
-        let ready_glow = usable && !guard_charging;
+        let parry_window_open = skill_button.skill_type == SkillType::Parry
+            && character.parry_window > 0.0;
+        let ready_glow = usable && !parry_window_open;
         let sweep_fraction = if ready_glow {
             Some(1.0)
         } else {
             charge_fraction
         };
         let base_sweep_color = skill_charge_color(skill_button.skill_type);
-        // ガードがパリィ可能（Level3）に達したら金色に変え、
-        // 「今ならパリィできる」瞬間を一目で分かるようにする。
-        let sweep_color = if skill_button.skill_type == SkillType::Guard
-            && character.guard_level
-                == crate::gameplay::character::GuardLevel::Level3
-        {
+        // パリィ窓が開いている間は金色に光らせ、
+        // 「今が判定タイミング」を一目で分かるようにする。
+        let sweep_color = if parry_window_open {
             Color::srgba(1.0, 0.85, 0.3, 0.85)
         } else {
             base_sweep_color
@@ -822,7 +812,7 @@ mod tests {
     fn skill_assets_follow_requested_hud_order() {
         let skills = [
             SkillType::Attack,
-            SkillType::Guard,
+            SkillType::Parry,
             SkillType::MagicA,
             SkillType::MagicB,
         ];

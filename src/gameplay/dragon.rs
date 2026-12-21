@@ -123,6 +123,43 @@ pub enum DragonAct {
     Recover,
 }
 
+/// Telegraph color classification (Silver Palace color language).
+///
+/// * `Parryable`      — yellow: clear windup + synced glint; R_Click parry works.
+/// * `Unparryable`    — red: heavy/grab attacks; only dodge/just-evade works.
+/// * `Interruptible`  — blue: taking a hit during the telegraph staggers
+///   the dragon before the attack is released.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TelegraphKind {
+    Parryable,
+    Unparryable,
+    Interruptible,
+}
+
+impl DragonAct {
+    /// Silver Palace attack attribute: parryable (yellow telegraph)?
+    /// Only the close-range swings (Bite/TailSweep) are parryable.
+    pub fn is_parryable(self) -> bool {
+        matches!(self, DragonAct::Bite | DragonAct::TailSweep)
+    }
+
+    /// Blue telegraph: the attack can be interrupted by a hit landed
+    /// during its telegraph phase.
+    pub fn is_interruptible(self) -> bool {
+        matches!(self, DragonAct::Breath | DragonAct::Charge)
+    }
+
+    /// Telegraph color classification for this act.
+    /// Non-attack states map to `Unparryable` (never displayed anyway).
+    pub fn telegraph_kind(self) -> TelegraphKind {
+        match self {
+            DragonAct::Bite | DragonAct::TailSweep => TelegraphKind::Parryable,
+            DragonAct::Breath | DragonAct::Charge => TelegraphKind::Interruptible,
+            _ => TelegraphKind::Unparryable,
+        }
+    }
+}
+
 // ============================================================================
 // 攻撃パターン
 // ============================================================================

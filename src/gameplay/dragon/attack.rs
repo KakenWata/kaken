@@ -28,7 +28,10 @@
 //! ダメージの適用は `character/damage.rs::damage_detection` の1箇所に集約されている。
 //! ここは `Character.damage_detection_total` に加算するだけ（[B5] の運用ルール 4）。
 
-use super::{DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+use super::{
+    DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro,
+    TelegraphKind,
+};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
 use crate::gameplay::player::animation::collect_descendants;
@@ -147,6 +150,23 @@ pub enum DragonAttackKind {
     Bite,
 }
 
+impl DragonAttackKind {
+    /// Silver Palace attack attribute: parryable (yellow telegraph)?
+    /// `DragonAct::is_parryable` と同じ対応関係を保つ。
+    pub fn is_parryable(self) -> bool {
+        matches!(self, DragonAttackKind::TailSweep | DragonAttackKind::Bite)
+    }
+
+    /// Telegraph color classification, kept in sync with
+    /// `DragonAct::telegraph_kind`.
+    pub fn telegraph_kind(self) -> TelegraphKind {
+        match self {
+            DragonAttackKind::TailSweep | DragonAttackKind::Bite => TelegraphKind::Parryable,
+            DragonAttackKind::Breath | DragonAttackKind::Charge => TelegraphKind::Interruptible,
+        }
+    }
+}
+
 /// ドラゴンの攻撃エンティティ。`AttackPattern` の数値をそのまま持つ。
 #[derive(Component)]
 pub struct DragonAttack {
@@ -173,6 +193,25 @@ pub struct TelegraphMarker {
     pub base_scale: f32,
     /// ローカルY方向への伸長率。1.0 で正円、>1 で帯状（Charge の経路表示用）。
     pub stretch: f32,
+    /// Telegraph color class: Parryable pulses + glints, Interruptible
+    /// shows blue, Unparryable stays static red.
+    pub kind: TelegraphKind,
+    /// Whether the impact-window glint has already been spawned.
+    pub glint_spawned: bool,
+}
+
+/// Lead time [seconds] before the attack release at which the parryable
+/// glint fires. Synced to the actual parryable impact window: the glint
+/// appears right as the attack becomes live.
+pub const PARRY_GLINT_LEAD_SECS: f32 = 0.35;
+
+/// Telegraph/zone tint per color class (alpha applied by caller).
+fn telegraph_color(kind: TelegraphKind) -> Color {
+    match kind {
+        TelegraphKind::Parryable => Color::srgba(1.0, 0.85, 0.25, 1.0),
+        TelegraphKind::Unparryable => Color::srgba(1.0, 0.18, 0.12, 1.0),
+        TelegraphKind::Interruptible => Color::srgba(0.35, 0.65, 1.0, 1.0),
+    }
 }
 
 /// 突進中のドラゴンの移動（Behavior 側）。
@@ -690,8 +729,18 @@ fn spawn_telegraph_marker(
 ) {
     let spec = telegraph_target(act, behavior, origin, player_position);
 
+    // Silver Palace color language: yellow = parryable, blue =
+    // interruptible, red = dodge/just-evade only. Players read the
+    // color alone to decide "time the R_Click parry or just evade".
+    let base_color = telegraph_color(act.telegraph_kind());
     let material = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.35, 0.1, 0.30),
+        base_color: base_color.with_alpha(if act.telegraph_kind()
+            == TelegraphKind::Unparryable
+        {
+            0.4
+        } else {
+            0.35
+        }),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
@@ -707,6 +756,8 @@ fn spawn_telegraph_marker(
             ),
             base_scale: spec.radius,
             stretch: spec.stretch,
+            kind: act.telegraph_kind(),
+            glint_spawned: false,
         },
         Mesh3d(meshes.add(Circle::new(1.0))),
         MeshMaterial3d(material),
@@ -901,8 +952,14 @@ fn spawn_attack_entity(
             let direction = lunge_direction(origin, player_position);
             let center = ground_center + direction * CHARGE_FOLLOW_OFFSET;
 
+            // ゾーン色もテレグラフと同じ意味分け：
+            // 黄＝パリィ可能、青＝割り込み可、赤系＝回避のみ。
+            let zone_color = telegraph_color(kind.telegraph_kind());
             let material = materials.add(StandardMaterial {
-                base_color: Color::srgba(1.0, 0.45, 0.1, 0.45),
+                base_color: zone_color.with_alpha(match kind.telegraph_kind() {
+                    TelegraphKind::Unparryable => 0.45,
+                    _ => 0.4,
+                }),
                 unlit: true,
                 alpha_mode: AlphaMode::Blend,
                 cull_mode: None,
@@ -941,12 +998,14 @@ fn spawn_attack_entity(
             };
             let center = ground_attack_center(origin, player_position, reach, kind == DragonAttackKind::Bite);
 
+            // ゾーン色もテレグラフと同じ意味分け
+            // （黄＝パリィ可、青＝割り込み可、赤＝回避のみ）。
+            let zone_color = telegraph_color(kind.telegraph_kind());
             let material = materials.add(StandardMaterial {
-                base_color: if kind == DragonAttackKind::Bite {
-                    Color::srgba(1.0, 0.25, 0.15, 0.35)
-                } else {
-                    Color::srgba(0.7, 0.9, 1.0, 0.28)
-                },
+                base_color: zone_color.with_alpha(match kind.telegraph_kind() {
+                    TelegraphKind::Unparryable => 0.35,
+                    _ => 0.38,
+                }),
                 unlit: true,
                 alpha_mode: AlphaMode::Blend,
                 cull_mode: None,
@@ -1005,6 +1064,8 @@ pub fn update_dragon_attacks(
     >,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     mut run_stats: Option<ResMut<RunStats>>,
+    mut hit_stop: Option<ResMut<crate::gameplay::fx::hit_stop::HitStop>>,
+    settings: Option<Res<crate::menu::settings::GameSettings>>,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -1074,6 +1135,7 @@ pub fn update_dragon_attacks(
         let center = transform.translation;
         // 1つの攻撃が敵1体に与えるヒットは1回だけ（AttackHits が管理）。
         let (hit_radius, damage) = (attack.hit_radius, attack.damage);
+        let parryable = attack.kind.is_parryable();
         let just_dodges = apply_zone_damage(
             &mut attack.hit,
             center,
@@ -1082,10 +1144,24 @@ pub fn update_dragon_attacks(
             Team::Enemy,
             None,
             None,
+            Some(parryable),
             &mut characters,
         );
         if let Some(stats) = run_stats.as_deref_mut() {
             stats.record_dodge_successes(just_dodges);
+        }
+        // JUST回避のスローモーション（白銀の城式）。
+        // fx_hitstop 設定が有効な時だけ発動する。
+        if just_dodges > 0
+            && settings
+                .as_deref()
+                .is_none_or(|s| s.fx_hitstop_enabled)
+            && let Some(hit_stop) = hit_stop.as_deref_mut()
+        {
+            crate::gameplay::fx::hit_stop::trigger_hit_stop(
+                hit_stop,
+                crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
+            );
         }
 
         let traveled = (center - attack.origin).length();
@@ -1165,6 +1241,8 @@ pub fn update_dragon_swoop(
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     mut run_stats: Option<ResMut<RunStats>>,
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    mut hit_stop: Option<ResMut<crate::gameplay::fx::hit_stop::HitStop>>,
+    settings: Option<Res<crate::menu::settings::GameSettings>>,
 ) {
     if pause_menu.open {
         return;
@@ -1268,10 +1346,24 @@ pub fn update_dragon_swoop(
                 Team::Enemy,
                 None,
                 None,
+                // 急降下の着地衝撃は範囲攻撃＝パリィ不可（赤）。
+                Some(false),
                 &mut characters,
             );
             if let Some(stats) = run_stats.as_deref_mut() {
                 stats.record_dodge_successes(just_dodges);
+            }
+            // JUST回避のスローモーション（update_dragon_attacks と同じ）。
+            if just_dodges > 0
+                && settings
+                    .as_deref()
+                    .is_none_or(|s| s.fx_hitstop_enabled)
+                && let Some(hit_stop) = hit_stop.as_deref_mut()
+            {
+                crate::gameplay::fx::hit_stop::trigger_hit_stop(
+                    hit_stop,
+                    crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
+                );
             }
             if let Some(fx) = &fx_assets {
                 crate::gameplay::fx::particles::spawn_effect(
@@ -1290,13 +1382,23 @@ pub fn update_dragon_swoop(
 }
 
 /// 予兆マーカーを進行に合わせて拡大し、予兆時間の経過で消す。
+/// パリィ可能（黄）は明滅＋終了直前に黄色グリントを同期発生させ、
+/// 割り込み可（青）は明滅のみ、回避のみ（赤）は静止のままにする。
 pub fn update_telegraph_markers(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
     anchors: Query<Entity, Or<(With<Dragon>, With<Player>)>>,
-    mut query: Query<(Entity, &mut TelegraphMarker, &mut Transform)>,
+    mut query: Query<(
+        Entity,
+        &mut TelegraphMarker,
+        &mut Transform,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    settings: Option<Res<crate::menu::settings::GameSettings>>,
 ) {
     if pause_menu.open {
         return;
@@ -1305,7 +1407,7 @@ pub fn update_telegraph_markers(
     // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
     let excluded: Vec<Entity> = anchors.iter().collect();
 
-    for (entity, mut marker, mut transform) in query.iter_mut() {
+    for (entity, mut marker, mut transform, mesh_material) in query.iter_mut() {
         marker.timer.tick(time.delta());
 
         // 予兆マーカーは地面に接するよう毎フレーム吸着させる。
@@ -1325,6 +1427,44 @@ pub fn update_telegraph_markers(
             marker.base_scale * marker.stretch * grow,
             1.0,
         );
+
+        // Color-class animation:
+        // - Parryable (yellow): alpha pulses AND a synced glint fires
+        //   PARRY_GLINT_LEAD_SECS before the attack goes live.
+        // - Interruptible (blue): gentle pulse so it reads as "hittable".
+        // - Unparryable (red): static — "evade only".
+        match marker.kind {
+            TelegraphKind::Parryable | TelegraphKind::Interruptible
+                if let Some(mut material) = materials.get_mut(&mesh_material.0) =>
+            {
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
+                let (min_a, span) = if marker.kind == TelegraphKind::Parryable {
+                    (0.20, 0.22)
+                } else {
+                    (0.22, 0.15)
+                };
+                material.base_color.set_alpha(min_a + span * pulse);
+            }
+            _ => {}
+        }
+
+        // Synced glint: fires once, right as the parryable impact window
+        // opens (telegraph end minus the lead time).
+        if marker.kind == TelegraphKind::Parryable
+            && !marker.glint_spawned
+            && marker.timer.remaining_secs() <= PARRY_GLINT_LEAD_SECS
+            && let (Some(fx), Some(settings)) =
+                (fx_assets.as_deref(), settings.as_deref())
+            && settings.fx_hit_particles_enabled
+        {
+            marker.glint_spawned = true;
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                fx,
+                crate::gameplay::fx::particles::FxKind::TelegraphGlint,
+                transform.translation + Vec3::Y * 0.4,
+            );
+        }
 
         if marker.timer.is_finished() {
             commands.entity(entity).despawn();

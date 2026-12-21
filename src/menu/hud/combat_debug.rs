@@ -99,7 +99,6 @@ fn combat_state_label(state: CombatState) -> &'static str {
     match state {
         CombatState::Idle => "待機",
         CombatState::Attacking => "攻撃中",
-        CombatState::Guarding => "ガード",
         CombatState::Dodging => "回避",
         CombatState::CastingSkillA => "詠唱A",
         CombatState::CastingSkillB => "詠唱B",
@@ -117,7 +116,7 @@ fn anim_kind_label(kind: PlayerAnimationKind) -> &'static str {
         PlayerAnimationKind::SideStep => "横移動",
         PlayerAnimationKind::Jump => "ジャンプ",
         PlayerAnimationKind::Roll => "回避",
-        PlayerAnimationKind::Guard => "ガード",
+        PlayerAnimationKind::Guard => "パリィ構え",
         PlayerAnimationKind::Cast => "詠唱",
         PlayerAnimationKind::AttackSlash1 => "攻撃Slash1",
         PlayerAnimationKind::AttackSlash3 => "攻撃Slash3",
@@ -240,6 +239,35 @@ pub(crate) fn update_combat_debug(
         combat_lines.push_str("\nアイドル復帰: 現在アイドル系");
     }
 
+    // ---- パリィ状態 ----
+    combat_lines.push_str(&format!(
+        "\nパリィ窓: {}  クールダウン: {:.2}s",
+        if character.parry_window > 0.0 {
+            format!("開放中 残{:.2}s", character.parry_window)
+        } else {
+            "なし".to_string()
+        },
+        character.parry_cooldown
+    ));
+    combat_lines.push_str(&format!(
+        "\nスタミナ: {:.0}/{:.0}  硬直: {:.2}s",
+        character.parry_stamina,
+        crate::gameplay::character::PARRY_STAMINA_MAX,
+        character.parry_recovery
+    ));
+    combat_lines.push_str(&format!(
+        "\n反撃窓: {}  リアクター: {:.0}",
+        if character.parry_counter_timer > 0.0 {
+            format!("残{:.2}s", character.parry_counter_timer)
+        } else {
+            "なし".to_string()
+        },
+        character.reactor_gauge
+    ));
+    if character.pending_unparryable {
+        combat_lines.push_str("\n保留ダメージ: パリィ不可を含む");
+    }
+
     // ---- アニメーションセクション ----
     let mut anim_lines = String::from("【アニメーション】");
     let mut descendants = Vec::new();
@@ -359,7 +387,6 @@ pub(crate) fn update_combat_debug(
             other => {
                 if attack_held || attack_edge {
                     match other {
-                        CombatState::Guarding => "破棄: ガード中は攻撃不可",
                         CombatState::Dodging => "破棄: 回避中は攻撃不可",
                         CombatState::CastingSkillA | CombatState::CastingSkillB => {
                             "破棄: 詠唱中は攻撃不可"

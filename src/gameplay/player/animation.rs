@@ -67,11 +67,10 @@ pub(crate) fn select_player_animation(
         CombatState::Dodging => {
             return PlayerAnimationKind::Roll;
         }
-        // Guard/Cast は上半身レイヤーとして別途重ねるため、
-        // ここでは下半身の移動アニメーションをそのまま選ぶ。
-        CombatState::Guarding
-        | CombatState::CastingSkillA
-        | CombatState::CastingSkillB => {}
+        // Cast is an upper-body layer applied separately, so locomotion
+        // keeps playing underneath. (Parry uses the same guard clip via
+        // the parry-window overlay in layered_weights.)
+        CombatState::CastingSkillA | CombatState::CastingSkillB => {}
         CombatState::Idle | CombatState::Attacking => {}
     }
 
@@ -365,6 +364,7 @@ fn layered_weights(
     grounded: bool,
     combat_state: CombatState,
     attack: Option<PlayerAnimationKind>,
+    parry_active: bool,
 ) -> Vec<(AnimationNodeIndex, f32)> {
     let mut weights: Vec<(AnimationNodeIndex, f32)> = [
         animations.idle_node,
@@ -432,13 +432,15 @@ fn layered_weights(
 
             // 上半身オーバーレイ：脚はロコモーションのまま。
             match combat_state {
-                CombatState::Guarding => {
-                    set(&mut weights, animations.guard_node, GUARD_LAYER_WEIGHT);
-                }
                 CombatState::CastingSkillA | CombatState::CastingSkillB => {
                     set(&mut weights, animations.cast_node, CAST_LAYER_WEIGHT);
                 }
                 _ => {}
+            }
+            // Parry stance: while the judgement window is open the guard
+            // clip plays on the upper body only (locomotion underneath).
+            if parry_active {
+                set(&mut weights, animations.guard_node, GUARD_LAYER_WEIGHT);
             }
         }
     }
@@ -719,6 +721,7 @@ pub(in crate::gameplay) fn player_animation(
                     grounded,
                     character.combat_state,
                     attack_kind,
+                    character.parry_window > 0.0,
                 )
             };
 
@@ -821,6 +824,7 @@ mod tests {
                 true,
                 CombatState::Attacking,
                 Some(kind),
+                false,
             );
             assert_eq!(weights.len(), 20);
             for (node, w) in &weights {
@@ -883,11 +887,7 @@ mod tests {
             PlayerAnimationKind::Roll
         );
 
-        // Guard/Cast は上半身レイヤーなので下半身はロコモーションを選ぶ。
-        assert_eq!(
-            select_player_animation(CombatState::Guarding, 0.0, true,),
-            PlayerAnimationKind::Idle
-        );
+        // Cast は上半身レイヤーなので下半身はロコモーションを選ぶ。
         assert_eq!(
             select_player_animation(CombatState::CastingSkillA, 1.5, true,),
             PlayerAnimationKind::Walk

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::UiFont;
-use crate::gameplay::{run_stats, time_attack};
+use crate::gameplay::time_attack;
 
 pub mod online;
 
@@ -120,13 +120,238 @@ pub struct LeaderboardCloseButton;
 #[derive(Component)]
 pub struct LeaderboardEntryList;
 
-/// オンライン（Firebase）TOP10の行を並べるコンテナ。
+/// オンライン（Supabase）TOP10の行を並べるコンテナ。
 #[derive(Component)]
 pub struct OnlineLeaderboardList;
 
-const PANEL_BG: Color = Color::srgba(0.025, 0.035, 0.06, 0.97);
+const PANEL_BG: Color = Color::srgba(0.02, 0.03, 0.06, 0.97);
+const PANEL_BORDER: Color = Color::srgba(0.85, 0.65, 0.25, 0.8);
 const ENTRY_COLOR: Color = Color::srgb(0.82, 0.85, 0.91);
 const ONLINE_COLOR: Color = Color::srgb(0.55, 0.75, 0.95);
+const HEADER_COLOR: Color = Color::srgb(0.55, 0.6, 0.72);
+const TITLE_COLOR: Color = Color::srgb(0.95, 0.8, 0.35);
+const DIVIDER_COLOR: Color = Color::srgba(0.85, 0.65, 0.25, 0.35);
+/// TOP3 の順位色（金・銀・銅）。4位以降は通常色。
+const RANK_COLORS: [Color; 3] = [
+    Color::srgb(1.0, 0.84, 0.3),
+    Color::srgb(0.85, 0.87, 0.92),
+    Color::srgb(0.85, 0.55, 0.3),
+];
+
+/// スコアを 3桁区切りで表示する（例: 12,345）。
+fn format_score(score: u32) -> String {
+    let digits = score.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// 順位テキスト。TOP3 は数字ではなく記号で格を表す
+/// （コロッセオの表彰台イメージ）。
+fn rank_label(index: usize) -> &'static str {
+    match index {
+        0 => "1ST",
+        1 => "2ND",
+        2 => "3RD",
+        _ => "",
+    }
+}
+
+/// ランキング1行分のコンテナ幅。
+const ENTRY_ROW_WIDTH: f32 = 460.0;
+const ENTRY_NAME_WIDTH: f32 = 190.0;
+const ENTRY_SCORE_WIDTH: f32 = 110.0;
+const ENTRY_TIME_WIDTH: f32 = 90.0;
+
+/// セクション見出し（ローカル/グローバル共通）。
+fn spawn_section_header(
+    parent: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    title: &str,
+    color: Color,
+) {
+    parent
+        .spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(10.0),
+            margin: UiRect::top(Val::Px(8.0)),
+            ..default()
+        })
+        .with_children(|header| {
+            header.spawn((
+                Text::new(title),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(18.0),
+                    ..default()
+                },
+                TextColor(color),
+            ));
+            // 見出し右側の細いライン。
+            header
+                .spawn(Node {
+                    flex_grow: 1.0,
+                    height: Val::Px(1.0),
+                    ..default()
+                })
+                .with_child((
+                    BackgroundColor(DIVIDER_COLOR),
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                ));
+        });
+}
+
+/// 列見出し行（RANK / NAME / SCORE / TIME）。
+fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
+    list.spawn(Node {
+        width: Val::Px(ENTRY_ROW_WIDTH),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        padding: UiRect::horizontal(Val::Px(8.0)),
+        ..default()
+    })
+    .with_children(|row| {
+        for (width, text, align_end) in [
+            (40.0, "RANK", false),
+            (ENTRY_NAME_WIDTH, "NAME", false),
+            (ENTRY_SCORE_WIDTH, "SCORE", true),
+            (ENTRY_TIME_WIDTH, "TIME", true),
+        ] {
+            row.spawn((
+                Text::new(text),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(11.0),
+                    ..default()
+                },
+                TextColor(HEADER_COLOR),
+                Node {
+                    width: Val::Px(width),
+                    justify_content: if align_end {
+                        JustifyContent::FlexEnd
+                    } else {
+                        JustifyContent::FlexStart
+                    },
+                    ..default()
+                },
+            ));
+        }
+    });
+}
+
+/// エントリ1行。順位色・等幅カラムで整列させ、TOP3 は背景を強調する。
+fn spawn_entry_row(
+    list: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    index: usize,
+    name: &str,
+    score: u32,
+    clear_time_secs: f32,
+    base_color: Color,
+) {
+    let is_top3 = index < 3;
+    let rank_color = RANK_COLORS.get(index).copied().unwrap_or(HEADER_COLOR);
+    let row_bg = if is_top3 {
+        BackgroundColor(rank_color.with_alpha(0.08))
+    } else {
+        BackgroundColor(Color::NONE)
+    };
+    let rank_text = if is_top3 {
+        rank_label(index).to_string()
+    } else {
+        format!("{:02}", index + 1)
+    };
+
+    list.spawn((
+        Node {
+            width: Val::Px(ENTRY_ROW_WIDTH),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+            ..default()
+        },
+        row_bg,
+    ))
+    .with_children(|row| {
+        // RANK
+        row.spawn((
+            Text::new(rank_text),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(15.0),
+                ..default()
+            },
+            TextColor(rank_color),
+            Node {
+                width: Val::Px(40.0),
+                ..default()
+            },
+        ));
+        // NAME（長い名前は末尾を省略）
+        let name = display_name(name);
+        let name = if name.chars().count() > 14 {
+            let mut shortened: String = name.chars().take(13).collect();
+            shortened.push('…');
+            shortened
+        } else {
+            name.to_string()
+        };
+        row.spawn((
+            Text::new(name),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(15.0),
+                ..default()
+            },
+            TextColor(if is_top3 { Color::WHITE } else { base_color }),
+            Node {
+                width: Val::Px(ENTRY_NAME_WIDTH),
+                ..default()
+            },
+        ));
+        // SCORE（3桁区切り・アクセント色）
+        row.spawn((
+            Text::new(format_score(score)),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(15.0),
+                ..default()
+            },
+            TextColor(if is_top3 { rank_color } else { base_color }),
+            Node {
+                width: Val::Px(ENTRY_SCORE_WIDTH),
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            },
+        ));
+        // TIME
+        row.spawn((
+            Text::new(time_attack::format_time(clear_time_secs)),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(HEADER_COLOR),
+            Node {
+                width: Val::Px(ENTRY_TIME_WIDTH),
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            },
+        ));
+    });
+}
 
 pub fn spawn_panel(
     parent: &mut ChildSpawnerCommands<'_>,
@@ -152,25 +377,39 @@ pub fn spawn_panel(
         ))
         .with_children(|panel| {
             panel
-                .spawn(Node {
-                    width: Val::Px(560.0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(12.0),
-                    padding: UiRect::all(Val::Px(28.0)),
-                    ..default()
-                })
+                .spawn((
+                    Node {
+                        width: Val::Px(560.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(10.0),
+                        padding: UiRect::all(Val::Px(26.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    BorderColor::all(PANEL_BORDER),
+                ))
                 .with_children(|content| {
                     content.spawn((
-                        Text::new("LOCAL TOP 10"),
+                        Text::new("RANKING"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(22.0),
+                            font_size: FontSize::Px(26.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.85, 0.76, 0.46)),
+                        TextColor(TITLE_COLOR),
+                    ));
+                    content.spawn((
+                        Text::new("COLISEUM RECORDS"),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(11.0),
+                            ..default()
+                        },
+                        TextColor(HEADER_COLOR),
                     ));
 
+                    spawn_section_header(content, ui_font, "LOCAL TOP 10", TITLE_COLOR);
                     // ローカル行のコンテナ（refresh で中身を作り直す）。
                     content
                         .spawn((
@@ -178,7 +417,7 @@ pub fn spawn_panel(
                             Node {
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
-                                row_gap: Val::Px(2.0),
+                                row_gap: Val::Px(1.0),
                                 ..default()
                             },
                         ))
@@ -186,26 +425,14 @@ pub fn spawn_panel(
                             spawn_local_entry_rows(list, ui_font, leaderboard);
                         });
 
-                    content.spawn((
-                        Text::new("GLOBAL TOP 10"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(22.0),
-                            ..default()
-                        },
-                        TextColor(ONLINE_COLOR),
-                        Node {
-                            margin: UiRect::top(Val::Px(10.0)),
-                            ..default()
-                        },
-                    ));
+                    spawn_section_header(content, ui_font, "GLOBAL TOP 10", ONLINE_COLOR);
                     content
                         .spawn((
                             OnlineLeaderboardList,
                             Node {
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
-                                row_gap: Val::Px(2.0),
+                                row_gap: Val::Px(1.0),
                                 ..default()
                             },
                         ))
@@ -228,7 +455,7 @@ pub fn spawn_panel(
                             Button,
                             Node {
                                 width: Val::Px(180.0),
-                                height: Val::Px(46.0),
+                                height: Val::Px(42.0),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 margin: UiRect::top(Val::Px(8.0)),
@@ -241,7 +468,7 @@ pub fn spawn_panel(
                                 Text::new("Back"),
                                 TextFont {
                                     font: FontSource::Handle(ui_font.0.clone()),
-                                    font_size: FontSize::Px(20.0),
+                                    font_size: FontSize::Px(18.0),
                                     ..default()
                                 },
                                 TextColor(Color::WHITE),
@@ -298,26 +525,22 @@ fn spawn_local_entry_rows(
     ui_font: &UiFont,
     leaderboard: &Leaderboard,
 ) {
+    spawn_column_header(list, ui_font);
     if leaderboard.entries.is_empty() {
         let (font, color) = entry_text_style(ui_font, 16.0, ENTRY_COLOR);
         list.spawn((Text::new("No clear records yet"), font, color));
         return;
     }
     for (index, entry) in leaderboard.entries.iter().enumerate() {
-        let rank = run_stats::rank_for_score(entry.score);
-        let (font, color) = entry_text_style(ui_font, 17.0, ENTRY_COLOR);
-        list.spawn((
-            Text::new(format!(
-                "{:02} {} {:<12} {:>5}  {}",
-                index + 1,
-                rank.as_str(),
-                display_name(&entry.name),
-                entry.score,
-                time_attack::format_time(entry.clear_time_secs)
-            )),
-            font,
-            color,
-        ));
+        spawn_entry_row(
+            list,
+            ui_font,
+            index,
+            display_name(&entry.name),
+            entry.score,
+            entry.clear_time_secs,
+            ENTRY_COLOR,
+        );
     }
 }
 
@@ -335,21 +558,17 @@ fn spawn_online_entry_rows(
     ui_font: &UiFont,
     entries: &[online::OnlineEntry],
 ) {
+    spawn_column_header(list, ui_font);
     for (index, entry) in entries.iter().enumerate() {
-        let rank = run_stats::rank_for_score(entry.score);
-        let (font, color) = entry_text_style(ui_font, 17.0, ONLINE_COLOR);
-        list.spawn((
-            Text::new(format!(
-                "{:02} {} {:<12} {:>5}  {}",
-                index + 1,
-                rank.as_str(),
-                display_name(&entry.name),
-                entry.score,
-                time_attack::format_time(entry.clear_time_secs)
-            )),
-            font,
-            color,
-        ));
+        spawn_entry_row(
+            list,
+            ui_font,
+            index,
+            display_name(&entry.name),
+            entry.score,
+            entry.clear_time_secs,
+            ONLINE_COLOR,
+        );
     }
 }
 

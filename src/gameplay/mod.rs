@@ -30,6 +30,7 @@ pub(crate) mod physics_debug;
 pub mod elevator;
 pub mod ik;
 mod pause;
+pub mod parry_capture;
 pub mod player;
 pub mod quest;
 pub mod quest_guide;
@@ -460,11 +461,9 @@ impl Plugin for GameplayPlugin {
                     player::attack::update_sword_attacks,
                     player::attack::handle_normal_attack
                         .after(player::attack::update_sword_attacks),
-                    player::attack::handle_guard,
-                    player::attack::update_guard_fx
-                        .after(player::attack::handle_guard),
+                    player::attack::handle_parry,
                     player::guard_shield::update_guard_shield
-                        .after(player::attack::handle_guard),
+                        .after(player::attack::handle_parry),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -477,6 +476,10 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 character::damage::damage_detection.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                character::damage::update_parry_popups.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,

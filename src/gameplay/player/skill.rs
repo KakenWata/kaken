@@ -122,9 +122,17 @@ pub fn act_player_skill(
         // ============================================================
         if keys.just_pressed(bindings.skill_primary)
             && character_data.magic_a_cooldown <= 0.0
+            && character_data.parry_recovery <= 0.0
             && character_data.combat_state == CombatState::Idle
         {
             character_data.magic_a_cooldown = character_data.magic_a_max_cooldown;
+            // Reactor gauge: a full charge empowers this cast by halving
+            // its cooldown (reward for successful parries).
+            if character_data.reactor_gauge >= super::super::combat::REACTOR_SKILL_COST {
+                character_data.reactor_gauge -= super::super::combat::REACTOR_SKILL_COST;
+                character_data.magic_a_cooldown *=
+                    super::super::combat::REACTOR_COOLDOWN_MULTIPLIER;
+            }
             character_data.combat_state = CombatState::CastingSkillA;
 
             // 剣召喚音を再生
@@ -207,9 +215,15 @@ pub fn act_player_skill(
         // ============================================================
         if keys.just_pressed(bindings.skill_secondary)
             && character_data.magic_b_cooldown <= 0.0
+            && character_data.parry_recovery <= 0.0
             && character_data.combat_state == CombatState::Idle
         {
             character_data.magic_b_cooldown = character_data.magic_b_max_cooldown;
+            if character_data.reactor_gauge >= super::super::combat::REACTOR_SKILL_COST {
+                character_data.reactor_gauge -= super::super::combat::REACTOR_SKILL_COST;
+                character_data.magic_b_cooldown *=
+                    super::super::combat::REACTOR_COOLDOWN_MULTIPLIER;
+            }
             character_data.combat_state = CombatState::CastingSkillB;
 
             // 氷の音を再生
@@ -425,7 +439,6 @@ fn tick_character_cooldowns(
     }
     character.magic_a_cooldown = (character.magic_a_cooldown - delta_time).max(0.0);
     character.magic_b_cooldown = (character.magic_b_cooldown - delta_time).max(0.0);
-    character.guard_cooldown = (character.guard_cooldown - delta_time).max(0.0);
     character.sprint_cooldown = (character.sprint_cooldown - delta_time).max(0.0);
     character.dodge_cooldown = (character.dodge_cooldown - delta_time).max(0.0);
 }
@@ -644,6 +657,7 @@ pub fn update_ice_cone_attacks(
             Team::Player,
             None,
             None,
+            None,
             &mut characters,
         );
 
@@ -670,7 +684,6 @@ mod tests {
         character.combat_state = CombatState::Attacking;
         character.magic_a_cooldown = 0.5;
         character.magic_b_cooldown = 1.5;
-        character.guard_cooldown = 0.25;
         character.sprint_cooldown = 0.5;
         character.dodge_cooldown = 0.75;
 
@@ -683,7 +696,6 @@ mod tests {
         assert_eq!(character.combat_state, CombatState::Idle);
         assert_eq!(character.magic_a_cooldown, 0.0);
         assert_eq!(character.magic_b_cooldown, 1.0);
-        assert_eq!(character.guard_cooldown, 0.0);
         assert_eq!(character.sprint_cooldown, 0.0);
         assert_eq!(character.dodge_cooldown, 0.25);
     }

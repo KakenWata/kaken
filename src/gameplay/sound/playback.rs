@@ -81,19 +81,6 @@ pub fn play_sword_summon(
     }
 }
 
-pub fn play_sword_guard(
-    sound_assets: &Res<SoundAssets>,
-    sound_settings: &Res<SoundSettings>,
-    audio: &Res<Audio>,
-) {
-    if !sound_settings.enabled {
-        return;
-    }
-    audio
-        .play(sound_assets.player_sword_guard.clone())
-        .with_volume(sound_settings.sfx_volume_decibels());
-}
-
 pub fn play_ice_sword_fly(
     sound_assets: &Res<SoundAssets>,
     sound_settings: &Res<SoundSettings>,
@@ -144,21 +131,6 @@ pub fn play_dragon_breath(
         return;
     }
     if let Some(sound) = sound_assets.dragon_breath.choose(&mut rand::thread_rng()) {
-        audio
-            .play(sound.clone())
-            .with_volume(sound_settings.sfx_volume_decibels());
-    }
-}
-
-pub fn play_combat_guard(
-    sound_assets: &Res<SoundAssets>,
-    sound_settings: &Res<SoundSettings>,
-    audio: &Res<Audio>,
-) {
-    if !sound_settings.enabled {
-        return;
-    }
-    if let Some(sound) = sound_assets.combat_guard.choose(&mut rand::thread_rng()) {
         audio
             .play(sound.clone())
             .with_volume(sound_settings.sfx_volume_decibels());

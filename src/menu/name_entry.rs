@@ -1,8 +1,10 @@
 //! プレイヤー名の入力・永続化。
 //!
 //! Bevy UI にテキスト入力は無いので、`KeyboardInput` メッセージの
-//! `text` を拾って1文字ずつ追記する簡易実装。名前は
-//! `player_name.txt` に保存し、ランキング記録時の既定名になる。
+//! `text` を拾って1文字ずつ追記する簡易実装。和文入力は OS の IME が
+//! `Ime::Commit` で確定文字列を届けるため、こちらも併せて拾う
+//! （`KeyboardInput.text` には IME 確定文字は乗らない）。
+//! 名前は `player_name.txt` に保存し、ランキング記録時の既定名になる。
 //! GameClear のリザルトとランキングパネルに入力欄を置ける。
 
 use bevy::camera::visibility::InheritedVisibility;
@@ -125,24 +127,38 @@ pub fn spawn_name_entry(
 }
 
 /// 入力欄が存在するステート（StartMenu/GameOver/GameClear）で登録する。
-/// キーボード入力を拾って名前を更新し、`player_name.txt` へ保存する。
+/// キーボード入力と IME 確定文字を拾って名前を更新し、
+/// `player_name.txt` へ保存する。末尾には点滅キャレットを表示して
+/// 「今入力できる」ことを分かりやすくする。
 pub fn update_name_entry(
     mut keyboard_events: MessageReader<bevy::input::keyboard::KeyboardInput>,
+    mut ime_events: MessageReader<bevy::window::Ime>,
     buttons: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
     mut fields: Query<(&mut NameEntryField, &Children, &InheritedVisibility)>,
     mut value_texts: Query<&mut Text, With<NameEntryValue>>,
 ) {
     let backspace = buttons.just_pressed(KeyCode::Backspace);
-    let typed: Vec<char> = keyboard_events
+    let mut typed: Vec<char> = keyboard_events
         .read()
         .filter(|event| event.state == ButtonState::Pressed)
         .filter_map(|event| event.text.as_deref())
         .flat_map(|text| text.chars())
         .filter(|c| is_name_char(*c))
         .collect();
-    if typed.is_empty() && !backspace {
-        return;
+    // IME の確定文字列（ひらがな→漢字変換の結果など）を追記する。
+    // Preedit（変換中の未確定文字）は表示しない：確定時だけ反映する
+    // 簡易仕様で、ゲーム中の名前入力には十分。
+    for event in ime_events.read() {
+        if let bevy::window::Ime::Commit { value, .. } = event {
+            typed.extend(value.chars().filter(|c| is_name_char(*c)));
+        }
     }
+
+    // キャレットの点滅（0.5秒周期）。名前が変わった時だけでなく
+    // 毎フレーム評価して、入力が無い間も点滅し続ける。
+    let caret_on = (time.elapsed_secs() * 2.0).floor() as i64 % 2 == 0;
+    let caret = if caret_on { "▌" } else { "" };
 
     for (mut field, children, inherited_visibility) in &mut fields {
         // パネル/リザルトが非表示の間は入力を受け付けない
@@ -150,6 +166,7 @@ pub fn update_name_entry(
         if !inherited_visibility.get() {
             continue;
         }
+
         let before = field.name.clone();
         for c in &typed {
             if field.name.chars().count() < MAX_PLAYER_NAME_LEN {
@@ -159,16 +176,19 @@ pub fn update_name_entry(
         if backspace {
             field.name.pop();
         }
-        if field.name == before {
-            continue;
+        if field.name != before {
+            save_player_name(&field.name);
+            if let Some((score, clear_time)) = field.record_target {
+                crate::menu::leaderboard::rename_recorded_entry(score, clear_time, &field.name);
+            }
         }
-        save_player_name(&field.name);
-        if let Some((score, clear_time)) = field.record_target {
-            crate::menu::leaderboard::rename_recorded_entry(score, clear_time, &field.name);
-        }
+        // 名前＋キャレットを毎フレーム同期する（点滅のため）。
         for child in children {
             if let Ok(mut text) = value_texts.get_mut(*child) {
-                **text = field.name.clone();
+                let display = format!("{}{}", field.name, caret);
+                if **text != display {
+                    **text = display;
+                }
             }
         }
     }

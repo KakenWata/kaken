@@ -47,6 +47,7 @@ function Get-Category([string]$rel) {
     if ($r -match '^captures/particles/') { return 'particles' }
     if ($r -match '^captures/screens/')    { return 'scenes' }
     if ($r -match '^captures/movement/')   { return 'player-movement' }
+    if ($r -match '^captures/(parry|dodge)_') { return 'parry' }
     if ($r -match '^captures/dragon_')    { return 'gameplay' }
     if ($r -match '^captures/skill')      { return 'player-skills' }
     return 'other'

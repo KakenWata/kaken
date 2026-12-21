@@ -1,10 +1,10 @@
-//! オンラインランキング（Firebase Cloud Functions）連携。
+//! オンラインランキング（Supabase Edge Functions）連携。
 //!
 //! エンドポイントは `constants::LEADERBOARD_API_URL`。未設定または
 //! `ONLINE_LEADERBOARD=false` の場合は一切通信せず、ローカル
 //! TOP10だけが使われる。
 //!
-//! API 契約（firebase/functions/index.js と対応）:
+//! API 契約（supabase/functions/leaderboard/index.ts と対応）:
 //!   POST {url}   body: {"name": "...", "score": 12345, "time_secs": 98.7}
 //!   GET  {url}   ->  {"entries": [{"name","score","time_secs"}, ...]}
 //!

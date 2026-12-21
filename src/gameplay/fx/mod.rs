@@ -3,6 +3,7 @@ pub mod flame;
 pub mod hit_stop;
 pub mod landing;
 pub mod particles;
+pub mod screen_pulse;
 pub mod slash_arc;
 pub mod trail;
 
@@ -16,8 +17,14 @@ pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<hit_stop::HitStop>()
+            .init_resource::<screen_pulse::ParryScreenPulse>()
             .init_resource::<slash_arc::SlashArcAssets>()
             .add_systems(Update, hit_stop::apply_hit_stop)
+            .add_systems(
+                Update,
+                screen_pulse::update_parry_screen_pulse
+                    .run_if(in_state(crate::AppState::InGame)),
+            )
             .add_systems(
                 OnExit(crate::AppState::InGame),
                 hit_stop::reset_hit_stop_on_exit,

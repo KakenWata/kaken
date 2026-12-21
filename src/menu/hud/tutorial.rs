@@ -22,7 +22,7 @@ const TUTORIAL_ROWS: &[TutorialRow] = &[
     TutorialRow { key: "Space", description: "ジャンプ" },
     TutorialRow { key: "Shift", description: "ダッシュ" },
     TutorialRow { key: "左クリック", description: "攻撃（連続でコンボ）" },
-    TutorialRow { key: "右クリック長押し", description: "ガード（溜めるとパリィ）" },
+    TutorialRow { key: "右クリック", description: "パリィ（被弾直前に押す・連打不可）" },
     TutorialRow { key: "Q", description: "スキルA：追尾する氷の剣" },
     TutorialRow { key: "E", description: "スキルB：氷の範囲攻撃" },
     TutorialRow { key: "Esc", description: "ポーズメニュー" },

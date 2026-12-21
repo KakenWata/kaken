@@ -1,0 +1,8 @@
+# Supabase CLI 設定（kaken オンラインランキング用）
+# `supabase link --project-ref <ref>` でプロジェクトに紐付ける。
+project_id = "pxzujrehgblbocmjnzcm"
+
+[functions.leaderboard]
+# クライアントは JWT を持たないため認証を無効化する。
+# DB側は RLS で保護され、関数は service role で接続する。
+verify_jwt = false

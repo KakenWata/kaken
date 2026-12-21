@@ -1,47 +1,60 @@
-# オンラインランキング（Firebase）セットアップ
+# オンラインランキング（Supabase）セットアップ
 
-ローカルTOP10（`leaderboard.ron`）に加えて、Firebase Cloud Functions +
-Firestore のグローバルTOP10を表示する機能。未設定でもローカルのみで動く。
+ローカルTOP10（`leaderboard.ron`）に加えて、Supabase Edge Functions +
+Postgres のグローバルTOP10を表示する機能。未設定でもローカルのみで動く。
 
 ## 構成
 
-- `firebase/functions/index.js` … Cloud Functions (v2, HTTPS)。
-  `POST` でスコア登録、`GET` で TOP10 返却。Firestore `scores`
-  コレクションに保存し、101件目以降は書き込み時に削る。
-- `firebase/firestore.rules` … クライアント直アクセス全拒否
-  （Admin SDK 経由のみ）。
+- `supabase/functions/leaderboard/index.ts` … Edge Function (Deno)。
+  `POST` でスコア登録、`GET` で TOP10 返却。Postgres `scores`
+  テーブルに保存し、`prune_scores()` で上位100件以外を削る。
+- `supabase/migrations/20251221000000_scores.sql` … `scores` テーブル
+  作成・ランキング用インデックス・RLS有効化（ポリシーなし＝クライアント
+  直アクセス全拒否）・`prune_scores()` 関数。
+- `supabase/config.toml` … `verify_jwt = false`（クライアントは JWT を
+  持たないため。DB は RLS で保護）。
 - クライアント側: `src/menu/leaderboard/online.rs`。
   `ureq` で別スレッドから HTTP 通信し、結果を mpsc → Bevy Resource
   経由でランキングパネルに反映する。
 
 ## セットアップ手順
 
-1. Firebase プロジェクトを作成（https://console.firebase.google.com）
-2. Blaze（従量課金）プランへアップグレード
-   ※ Cloud Functions のデプロイに必要。無料枠内でほぼ収まる。
-3. Firestore Database を作成（asia-northeast1 推奨）
-4. Firebase CLI をインストールしてログイン
+1. Supabase プロジェクトを作成（https://supabase.com）
+2. Supabase CLI をインストールしてログイン
 
    ```powershell
-   npm install -g firebase-tools
-   firebase login
+   npm install -g supabase
+   supabase login
    ```
 
-5. このリポジトリの `firebase/` で初期化＆デプロイ
+3. このリポジトリでプロジェクトにリンク＆マイグレーション適用
 
    ```powershell
-   cd firebase
-   firebase use --add        # プロジェクトを選択
-   cd functions; npm install; cd ..
-   firebase deploy --only functions,firestore
+   supabase link --project-ref <project-ref>
+   supabase db push
    ```
 
-6. デプロイ後に表示される Function URL を
-   `src/gameplay/constants.rs` の `LEADERBOARD_API_URL` に設定
+4. Edge Function をデプロイ
+
+   ```powershell
+   supabase functions deploy leaderboard
+   ```
+
+   関数は `SUPABASE_URL` を実行時環境変数として自動で受け取る。
+   DB接続キーは `DB_SECRET_KEY` シークレットに service role 相当の
+   キー（`sb_secret_...`）を設定する（`SUPABASE_` で始まる名前は
+   予約語のため設定不可）:
+
+   ```powershell
+   npx supabase secrets set DB_SECRET_KEY=<sb_secret_...>
+   ```
+
+5. エンドポイントURLを `src/gameplay/constants.rs` の
+   `LEADERBOARD_API_URL` に設定
 
    ```rust
    pub const LEADERBOARD_API_URL: &str =
-       "https://asia-northeast1-<project>.cloudfunctions.net/leaderboard";
+       "https://<project-ref>.supabase.co/functions/v1/leaderboard";
    ```
 
    `ONLINE_LEADERBOARD` は既定で `true`。止めたい場合は `false`。
@@ -60,5 +73,9 @@ Firestore のグローバルTOP10を表示する機能。未設定でもロー�
 
 - APIキーやシークレットはクライアントに埋め込まない。
   誰でも POST できるためスコアの改ざんは防げない
-  （ランキング用途としては許容。厳密にするなら App Check 導入）。
-- Firestore の読み取りは Function 経由のみ。ルールで直アクセス禁止。
+  （ランキング用途としては許容）。
+- DB の読み取りは Edge Function（service role）経由のみ。
+  `scores` テーブルは RLS 有効・ポリシーなしで anon キーからの
+  直アクセスを拒否している。
+- `sb_secret_...` 系のキーはサーバー側シークレットとしてのみ扱い、
+  リポジトリやクライアントにコミットしないこと。

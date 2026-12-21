@@ -19,7 +19,12 @@ pub const HIT_STOP_ON_HIT_SECS: f32 = 0.07;
 /// パリィ成功時は別途長めの値を使う。
 pub const HIT_STOP_ON_HURT_SECS: f32 = 0.045;
 /// パリィ成功時の停止時間。
-pub const HIT_STOP_ON_PARRY_SECS: f32 = 0.12;
+/// 参照仕様（40〜80ms のヒットストップ）に合わせ 60ms。
+pub const HIT_STOP_ON_PARRY_SECS: f32 = 0.06;
+/// JUST回避（無敵時間内の攻撃を躱した）成功時の停止時間。
+/// 白銀の城の「避けた瞬間のスローモーション」に相当し、
+/// 反撃の余裕を演出として与える。パリィより長め。
+pub const HIT_STOP_ON_DODGE_SECS: f32 = 0.18;
 
 /// ヒットストップを発動する。既に発動中なら長い方を採用する。
 pub fn trigger_hit_stop(hit_stop: &mut HitStop, duration_secs: f32) {

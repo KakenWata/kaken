@@ -19,7 +19,7 @@ pub struct RunStats {
     pub max_combo: u8,
     /// 敵攻撃をJUST回避で躱した回数。
     pub dodge_count: u32,
-    /// パリィ（GuardLevel::Level3）で攻撃を防いだ回数。
+    /// パリィ判定窓で黄色（パリィ可能）攻撃を防いだ回数。
     pub parry_count: u32,
 }
 

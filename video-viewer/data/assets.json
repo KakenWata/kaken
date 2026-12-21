@@ -118,6 +118,60 @@
                        "captured_at":  "2026-12-21 08:35"
                    },
                    {
+                       "id":  "captures-dodge-breath",
+                       "name":  "ジャスト回避：ブレス",
+                       "category":  "parry",
+                       "type":  "video",
+                       "path":  "captures/dodge_breath.mp4",
+                       "description":  "赤い予兆＝パリィ不可のブレス攻撃。被弾直前の回避で無効化し、スローモーションの反撃チャンスを獲得。",
+                       "tags":  [
+                                    "回避",
+                                    "ジャスト回避",
+                                    "ブレス",
+                                    "Breath",
+                                    "赤予兆",
+                                    "スローモーション"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dodge-breath.jpg",
+                       "captured_at":  "2026-12-22 08:35"
+                   },
+                   {
+                       "id":  "captures-dodge-charge",
+                       "name":  "ジャスト回避：突進",
+                       "category":  "parry",
+                       "type":  "video",
+                       "path":  "captures/dodge_charge.mp4",
+                       "description":  "赤い予兆の突進をギリギリで回避。ジャスト回避成立で攻撃が無効化されスロー演出に。",
+                       "tags":  [
+                                    "回避",
+                                    "ジャスト回避",
+                                    "突進",
+                                    "Charge",
+                                    "赤予兆",
+                                    "スローモーション"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dodge-charge.jpg",
+                       "captured_at":  "2026-12-22 08:36"
+                   },
+                   {
+                       "id":  "captures-dodge-swoop",
+                       "name":  "ジャスト回避：急降下",
+                       "category":  "parry",
+                       "type":  "video",
+                       "path":  "captures/dodge_swoop.mp4",
+                       "description":  "赤い予兆の急降下・着地衝撃を着地直前に回避。範囲攻撃をジャスト回避で躱す。",
+                       "tags":  [
+                                    "回避",
+                                    "ジャスト回避",
+                                    "急降下",
+                                    "Swoop",
+                                    "赤予兆",
+                                    "スローモーション"
+                                ],
+                       "thumbnail":  "thumbnails/captures-dodge-swoop.jpg",
+                       "captured_at":  "2026-12-22 08:36"
+                   },
+                   {
                        "id":  "dragon-bite",
                        "name":  "ドラゴン：噛みつき",
                        "category":  "gameplay",
@@ -315,6 +369,40 @@
                                 ],
                        "thumbnail":  "thumbnails/captures-guide-check.jpg",
                        "captured_at":  "2026-12-18 07:52"
+                   },
+                   {
+                       "id":  "captures-parry-bite",
+                       "name":  "パリィ：噛みつき",
+                       "category":  "parry",
+                       "type":  "video",
+                       "path":  "captures/parry_bite.mp4",
+                       "description":  "黄色い予兆＝パリィ可能な噛みつき。攻撃直前の右クリックタップで受け流し、0ダメージ・全反射・「PARRY!」ポップアップ・反撃窓を確認。",
+                       "tags":  [
+                                    "パリィ",
+                                    "噛みつき",
+                                    "Bite",
+                                    "黄予兆",
+                                    "パリィ成功"
+                                ],
+                       "thumbnail":  "thumbnails/captures-parry-bite.jpg",
+                       "captured_at":  "2026-12-22 08:36"
+                   },
+                   {
+                       "id":  "captures-parry-tail-sweep",
+                       "name":  "パリィ：尻尾薙ぎ",
+                       "category":  "parry",
+                       "type":  "video",
+                       "path":  "captures/parry_tail_sweep.mp4",
+                       "description":  "範囲の広い尻尾薙ぎ（金色・明滅する予兆）をタイミングよくパリィ。リングエフェクトと反射ダメージの様子。",
+                       "tags":  [
+                                    "パリィ",
+                                    "尻尾薙ぎ",
+                                    "TailSweep",
+                                    "黄予兆",
+                                    "パリィ成功"
+                                ],
+                       "thumbnail":  "thumbnails/captures-parry-tail-sweep.jpg",
+                       "captured_at":  "2026-12-22 08:36"
                    },
                    {
                        "id":  "captures-quality-high",
@@ -3409,65 +3497,13 @@
                        "captured_at":  "2026-12-21 16:38"
                    },
                    {
-                       "id":  "hud-dragon-hp-border",
-                       "name":  "ドラゴンHPバー枠",
+                       "id":  "hud-hp-border",
+                       "name":  "HPバー枠",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/hud/DRAGON_HP_BAR_BOADER.png",
-                       "thumbnail":  "thumbnails/hud-dragon-hp-border.jpg",
-                       "description":  "HUDテクスチャ：ドラゴンHPバーの枠・ボーダー。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
-                       "id":  "logo",
-                       "name":  "ゲームロゴ",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/logo.png",
-                       "description":  "COLD COLOSSEUM のロゴアートワーク。",
-                       "tags":  [
-                                    "ロゴ",
-                                    "ブランド"
-                                ],
-                       "thumbnail":  "thumbnails/logo.jpg"
-                   },
-                   {
-                       "id":  "hud-hp-bar",
-                       "name":  "HPバー",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/hud/HP_BAR.png",
-                       "thumbnail":  "thumbnails/hud-hp-bar.jpg",
-                       "description":  "HUDテクスチャ：HPバーの塗り部分。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
-                       "id":  "hud-dragon-hp-bar",
-                       "name":  "ドラゴンHPバー",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/hud/DRAGON_HP_BAR.png",
-                       "thumbnail":  "thumbnails/hud-dragon-hp-bar.jpg",
-                       "description":  "HUDテクスチャ：ドラゴンボスHPバーの塗り部分。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
-                   },
-                   {
-                       "id":  "pause-select-quit",
-                       "name":  "ポーズ終了ボタン",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/pause/select_quit.png",
-                       "thumbnail":  "thumbnails/pause-select-quit.jpg",
-                       "description":  "UIテクスチャ：終了メニューボタン。",
+                       "path":  "assets/hud/HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
+                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -3487,39 +3523,39 @@
                                 ]
                    },
                    {
-                       "id":  "hud-hp-border",
-                       "name":  "HPバー枠",
+                       "id":  "hud-hp-bar",
+                       "name":  "HPバー",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/hud/HP_BAR_BOADER.png",
-                       "thumbnail":  "thumbnails/hud-hp-border.jpg",
-                       "description":  "HUDテクスチャ：HPバーの枠・ボーダー。",
+                       "path":  "assets/hud/HP_BAR.png",
+                       "thumbnail":  "thumbnails/hud-hp-bar.jpg",
+                       "description":  "HUDテクスチャ：HPバーの塗り部分。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
                                 ]
                    },
                    {
-                       "id":  "pause-esc-back",
-                       "name":  "ポーズ戻るボタン",
+                       "id":  "logo",
+                       "name":  "ゲームロゴ",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/pause/esc_back.png",
-                       "thumbnail":  "thumbnails/pause-esc-back.jpg",
-                       "description":  "UIテクスチャ：メニュー用の戻る／Escボタン。",
+                       "path":  "assets/logo.png",
+                       "description":  "COLD COLOSSEUM のロゴアートワーク。",
                        "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
+                                    "ロゴ",
+                                    "ブランド"
+                                ],
+                       "thumbnail":  "thumbnails/logo.jpg"
                    },
                    {
-                       "id":  "pause-select-game",
-                       "name":  "ポーズ再開ボタン",
+                       "id":  "pause-select-quit",
+                       "name":  "ポーズ終了ボタン",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/pause/select_game.png",
-                       "thumbnail":  "thumbnails/pause-select-game.jpg",
-                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
+                       "path":  "assets/pause/select_quit.png",
+                       "thumbnail":  "thumbnails/pause-select-quit.jpg",
+                       "description":  "UIテクスチャ：終了メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -3539,6 +3575,19 @@
                                 ]
                    },
                    {
+                       "id":  "pause-select-game",
+                       "name":  "ポーズ再開ボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/select_game.png",
+                       "thumbnail":  "thumbnails/pause-select-game.jpg",
+                       "description":  "UIテクスチャ：再開／ゲーム選択メニューボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
                        "id":  "sword-effect",
                        "name":  "剣エフェクトテクスチャ",
                        "category":  "other",
@@ -3551,6 +3600,45 @@
                                     "近接"
                                 ],
                        "thumbnail":  "thumbnails/sword-effect.jpg"
+                   },
+                   {
+                       "id":  "hud-dragon-hp-bar",
+                       "name":  "ドラゴンHPバー",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/DRAGON_HP_BAR.png",
+                       "thumbnail":  "thumbnails/hud-dragon-hp-bar.jpg",
+                       "description":  "HUDテクスチャ：ドラゴンボスHPバーの塗り部分。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-esc-back",
+                       "name":  "ポーズ戻るボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/esc_back.png",
+                       "thumbnail":  "thumbnails/pause-esc-back.jpg",
+                       "description":  "UIテクスチャ：メニュー用の戻る／Escボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "hud-dragon-hp-border",
+                       "name":  "ドラゴンHPバー枠",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/hud/DRAGON_HP_BAR_BOADER.png",
+                       "thumbnail":  "thumbnails/hud-dragon-hp-border.jpg",
+                       "description":  "HUDテクスチャ：ドラゴンHPバーの枠・ボーダー。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
                    }
                ]
 }

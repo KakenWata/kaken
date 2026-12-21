@@ -30,8 +30,18 @@ pub struct FxAssets {
     pub skill: Handle<EffectAsset>,
     pub breath: Handle<EffectAsset>,
     pub dust: Handle<EffectAsset>,
-    /// パリィ成功時の専用リング（半径方向へ広がる同心円）。
+    /// パリィ成功時のリング（半径方向へ広がる同心円、暖色系）。
     pub parry_ring: Handle<EffectAsset>,
+    /// パリィの縦フレア（Cross Flare の主柱。背の高い暖色ビーム）。
+    pub parry_flare_v: Handle<EffectAsset>,
+    /// パリィの横フレア（細く速く減衰する水平ビーム）。
+    pub parry_flare_h: Handle<EffectAsset>,
+    /// パリィのさざ波状リボン波（Undulating Ribbon Wave）。
+    pub parry_ribbon: Handle<EffectAsset>,
+    /// パリィの方向性スパーク噴出（速度方向に伸びた火花＋残り火）。
+    pub parry_sparks: Handle<EffectAsset>,
+    /// パリィの縁取りリング（クールブルーの二次アクセント）。
+    pub parry_edge: Handle<EffectAsset>,
     /// ガード中の淡い粒子と被弾ブロックの火花（シアン系）。
     pub guard: Handle<EffectAsset>,
     /// 着地時のショックウェーブリング（砂煙）。
@@ -52,6 +62,8 @@ pub struct FxAssets {
     pub breath_smoke: Handle<EffectAsset>,
     /// ドラゴンブレスの火の粉（上昇気味の火花）。
     pub breath_ember: Handle<EffectAsset>,
+    /// Parryable telegraph impact glint (small synced sparkle).
+    pub telegraph_glint: Handle<EffectAsset>,
     /// ソフトな円形パーティクルテクスチャ（バースト系エフェクト共通）。
     pub soft_particle: Handle<Image>,
     /// 速度方向に伸ばす火花ストリーク。
@@ -92,8 +104,13 @@ pub enum FxKind {
     Breath,
     /// 着地・ダッシュ時の砂埃。
     Dust,
+    /// Parryable telegraph impact glint (small synced sparkle).
+    TelegraphGlint,
     /// パリィ成功時の専用リング（`fx_parry_effect_enabled` で制御）。
     ParryRing,
+    /// パリィ成功時の複合VFX（Cross Flare＋Ribbon Wave＋Spark Burst
+    /// ＋縁取りリング＋閃光。`fx_parry_effect_enabled` で制御）。
+    Parry,
     /// ガードチャージ中のオーラ粒子／ガードで受け止めた時の火花
     /// （`fx_hit_particles_enabled` で制御）。
     Guard,
@@ -980,7 +997,7 @@ pub fn build_fx_assets(
         0.2,
     ));
 
-    // パリィ: 外へ弾ける火花リング＋瞬間の閃光感。
+    // パリィ: 外へ弾ける火花リング＋瞬間の閃光感（暖色系に統一）。
     let parry_ring = effect_assets.add(ring_burst_effect(
         "parry_ring",
         512,
@@ -992,13 +1009,141 @@ pub fn build_fx_assets(
         Vec3::new(0.0, 0.8, 0.0),
         &[
             (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.2, Vec4::new(0.7, 0.95, 1.0, 0.95)),
-            (1.0, Vec4::new(0.25, 0.55, 1.0, 0.0)),
+            (0.2, Vec4::new(1.0, 0.9, 0.55, 0.95)),
+            (1.0, Vec4::new(1.0, 0.55, 0.15, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.38, 0.05, 1.0)),
             (0.5, Vec3::new(0.22, 0.04, 1.0)),
             (1.0, Vec3::new(0.05, 0.02, 1.0)),
+        ],
+        AlphaMode::Add,
+    ));
+
+    // パリィ Cross Flare（縦）: 接触点で立つ背の高い暖色ビーム。
+    // ビルボードの非一様スケールで「縦長の光の柱」を表現する。
+    let parry_flare_v = effect_assets.add(burst_effect(
+        "parry_flare_v",
+        64,
+        3,
+        (0.02, 0.15),
+        (0.16, 0.26),
+        0.0,
+        Vec3::ZERO,
+        &[
+            (0.0, Vec4::new(1.0, 0.98, 0.85, 0.0)),
+            (0.15, Vec4::new(1.0, 0.95, 0.6, 1.0)),
+            (0.55, Vec4::new(1.0, 0.75, 0.3, 0.85)),
+            (1.0, Vec4::new(0.9, 0.45, 0.1, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.10, 0.4, 1.0)),
+            (0.3, Vec3::new(0.16, 2.4, 1.0)),
+            (1.0, Vec3::new(0.05, 3.4, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.5,
+        ParticleLook::Soft,
+        OrientMode::FaceCameraPosition,
+        0.05,
+    ));
+
+    // パリィ Cross Flare（横）: 細く短命の水平ビーム。
+    // 縦より薄く・速く消えて主柱を引き立てる。
+    let parry_flare_h = effect_assets.add(burst_effect(
+        "parry_flare_h",
+        64,
+        3,
+        (0.02, 0.12),
+        (0.12, 0.2),
+        0.0,
+        Vec3::ZERO,
+        &[
+            (0.0, Vec4::new(1.0, 0.98, 0.85, 0.0)),
+            (0.2, Vec4::new(1.0, 0.9, 0.55, 0.9)),
+            (1.0, Vec4::new(0.9, 0.45, 0.1, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.4, 0.09, 1.0)),
+            (0.4, Vec3::new(2.6, 0.13, 1.0)),
+            (1.0, Vec3::new(3.6, 0.04, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.5,
+        ParticleLook::Soft,
+        OrientMode::FaceCameraPosition,
+        0.05,
+    ));
+
+    // パリィ Ribbon Wave: 接触点から水平へ走る暖色のさざ波状リボン。
+    // 完全な波状変位は表現できないため、速度方向ストリーク＋強い抗力で
+    // 「うねりながら伸びる帯」を近似する。
+    let parry_ribbon = effect_assets.add(ring_burst_effect(
+        "parry_ribbon",
+        256,
+        30,
+        0.14,
+        (4.0, 9.0),
+        (0.3, 0.55),
+        3.2,
+        Vec3::new(0.0, 0.9, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 0.95, 0.6, 0.0)),
+            (0.15, Vec4::new(1.0, 0.85, 0.35, 1.0)),
+            (0.6, Vec4::new(0.95, 0.55, 0.15, 0.6)),
+            (1.0, Vec4::new(0.7, 0.3, 0.05, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.7, 0.07, 1.0)),
+            (0.5, Vec3::new(0.4, 0.045, 1.0)),
+            (1.0, Vec3::new(0.08, 0.02, 1.0)),
+        ],
+        AlphaMode::Add,
+    ));
+
+    // パリィ Spark Burst: 反射法線方向へ高速に伸びる火花＋細かい残り火。
+    let parry_sparks = effect_assets.add(burst_effect(
+        "parry_sparks",
+        512,
+        42,
+        (9.0, 18.0),
+        (0.18, 0.42),
+        4.0,
+        Vec3::new(0.0, -5.0, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 1.0, 0.9, 1.0)),
+            (0.2, Vec4::new(1.0, 0.85, 0.35, 1.0)),
+            (0.6, Vec4::new(1.0, 0.5, 0.12, 0.7)),
+            (1.0, Vec4::new(0.6, 0.15, 0.02, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.55, 0.05, 1.0)),
+            (0.5, Vec3::new(0.3, 0.035, 1.0)),
+            (1.0, Vec3::new(0.05, 0.015, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.1,
+        ParticleLook::Spark,
+        OrientMode::AlongVelocity,
+        0.12,
+    ));
+
+    // パリィ Edge: 接触点を囲むクールブルーの二次縁取りリング。
+    // 暖色の主役を引き立てる寒色アクセント。
+    let parry_edge = effect_assets.add(expanding_ring_effect(
+        "parry_edge",
+        64,
+        1,
+        (0.26, 0.4),
+        &[
+            (0.0, Vec4::new(0.65, 0.85, 1.0, 0.0)),
+            (0.2, Vec4::new(0.6, 0.8, 1.0, 0.55)),
+            (1.0, Vec4::new(0.35, 0.55, 0.95, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.6)),
+            (0.6, Vec3::splat(2.2)),
+            (1.0, Vec3::splat(3.4)),
         ],
         AlphaMode::Add,
     ));
@@ -1230,6 +1375,34 @@ pub fn build_fx_assets(
         0.15,
     ));
 
+    // Telegraph glint: tiny warm-gold sparkle fired when a parryable
+    // telegraph enters its impact window. Small and short-lived so it
+    // never obscures the marker itself.
+    let telegraph_glint = effect_assets.add(burst_effect(
+        "telegraph_glint",
+        64,
+        6,
+        (0.4, 1.6),
+        (0.22, 0.4),
+        2.0,
+        Vec3::new(0.0, 0.8, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 0.98, 0.75, 0.0)),
+            (0.2, Vec4::new(1.0, 0.9, 0.4, 1.0)),
+            (1.0, Vec4::new(1.0, 0.6, 0.15, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.5, 0.08, 1.0)),
+            (0.5, Vec3::new(0.28, 0.05, 1.0)),
+            (1.0, Vec3::new(0.06, 0.02, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.15,
+        ParticleLook::Spark,
+        OrientMode::AlongVelocity,
+        0.08,
+    ));
+
     // ヒットの鋭い菱形シャード。丸い粒とは別質感の破片が弾ける。
     // 色は白〜淡シアンの無彩色寄りにして氷/火どちらのヒットにも使い回す。
     let shard = effect_assets.add(burst_effect(
@@ -1289,6 +1462,11 @@ pub fn build_fx_assets(
         breath,
         dust,
         parry_ring,
+        parry_flare_v,
+        parry_flare_h,
+        parry_ribbon,
+        parry_sparks,
+        parry_edge,
         guard,
         landing_ring,
         debris,
@@ -1299,6 +1477,7 @@ pub fn build_fx_assets(
         glint,
         breath_smoke,
         breath_ember,
+        telegraph_glint,
         shard,
         slash_streak,
         soft_particle,
@@ -1404,11 +1583,26 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.breath_ember, Spark),
         ],
         FxKind::Dust => vec![layer(&fx.dust, Smoke)],
+        FxKind::TelegraphGlint => vec![layer(&fx.telegraph_glint, Spark), layer(&fx.glint, Star)],
         FxKind::ParryRing => vec![
             layer(&fx.flash, Soft),
             layer(&fx.parry_ring, Spark),
             layer(&fx.impact_ring, Ring),
             layer(&fx.shard, Diamond),
+            layer(&fx.glint, Star),
+        ],
+        // Parry composite (reference-screenshot spec):
+        // cross flare beams + undulating ribbon + directional sparks
+        // + warm ring + cool edge accent + flash core + glint.
+        // The ground dust puff is spawned separately at floor height.
+        FxKind::Parry => vec![
+            layer(&fx.parry_flare_v, Soft),
+            layer(&fx.parry_flare_h, Soft),
+            layer(&fx.parry_ribbon, Spark),
+            layer(&fx.parry_sparks, Spark),
+            layer(&fx.flash, Soft),
+            layer(&fx.parry_ring, Spark),
+            layer(&fx.parry_edge, Ring),
             layer(&fx.glint, Star),
         ],
         FxKind::Guard => vec![layer(&fx.guard, Soft), layer(&fx.glint, Star)],
@@ -1537,6 +1731,11 @@ mod tests {
             &fx.breath,
             &fx.dust,
             &fx.parry_ring,
+            &fx.parry_flare_v,
+            &fx.parry_flare_h,
+            &fx.parry_ribbon,
+            &fx.parry_sparks,
+            &fx.parry_edge,
             &fx.guard,
             &fx.landing_ring,
             &fx.debris,
@@ -1547,6 +1746,7 @@ mod tests {
             &fx.glint,
             &fx.breath_smoke,
             &fx.breath_ember,
+            &fx.telegraph_glint,
             &fx.shard,
             &fx.slash_streak,
         ] {

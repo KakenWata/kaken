@@ -46,7 +46,7 @@
 ### 2.2 ネットワーク通信
 
 - **通信先は1系統のみ**: `LEADERBOARD_API_URL`（`constants.rs`、既定は空文字）
-  宛の HTTPS POST/GET。Firebase Cloud Functions 想定。**既定では一切通信しない**
+  宛の HTTPS POST/GET。Supabase Edge Functions 想定。**既定では一切通信しない**
   （`ONLINE_LEADERBOARD && !URL.is_empty()` の二重ゲート）。
 - ゲームにマルチプレイヤー機能は存在しない。オンライン要素はランキング
   送信/取得のみであり、クライアント/サーバー対戦アーキテクチャはない。

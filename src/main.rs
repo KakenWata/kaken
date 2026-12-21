@@ -96,6 +96,7 @@ fn main() {
             attack_capture::AttackCapturePlugin,
             auto_capture::AutoCapturePlugin,
             gameplay::dragon_capture::DragonCapturePlugin,
+            gameplay::parry_capture::ParryCapturePlugin,
             GameSettingsPlugin,
             HudPlugin,
             LoadingPlugin,
@@ -127,6 +128,9 @@ fn main() {
         .query_filtered::<&mut Window, With<bevy::window::PrimaryWindow>>();
     if let Ok(mut window) = window_query.single_mut(app.world_mut()) {
         window.visible = false;
+        // 名前入力で日本語 IME を使えるようにする。
+        // Ime::Commit メッセージが name_entry に届くようになる。
+        window.ime_enabled = true;
         // KAKEN_NO_VSYNC=1 で垂直同期を切り、実際のGPU性能限界を計測できる
         // （パフォーマンス計測用。通常プレイでは未設定のままにする）。
         if std::env::var_os("KAKEN_NO_VSYNC").is_some() {

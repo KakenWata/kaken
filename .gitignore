@@ -68,3 +68,7 @@ target/*
 # dev-only capture artifacts
 captures/attack/
 tmp_anim/GreatSwordPack/
+
+# supabase cli
+supabase/.temp/
+supabase/.branches/

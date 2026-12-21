@@ -59,11 +59,12 @@ pub struct PauseMenuState {
 pub struct CaptureInputLock {
     pub auto_capture: bool,
     pub dragon_capture: bool,
+    pub parry_capture: bool,
 }
 
 impl CaptureInputLock {
     pub fn is_locked(&self) -> bool {
-        self.auto_capture || self.dragon_capture
+        self.auto_capture || self.dragon_capture || self.parry_capture
     }
 }
 

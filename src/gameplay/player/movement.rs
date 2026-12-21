@@ -3,7 +3,6 @@ use super::super::*;
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::{
     ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState,
-    GUARD_MOVE_SPEED_MULTIPLIER,
 };
 use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
@@ -188,6 +187,7 @@ pub(in crate::gameplay) fn player_move(
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
+            && character.parry_recovery <= 0.0
             && grounded
             && velocity.y <= 0.0
         {
@@ -418,14 +418,10 @@ fn apply_network_input_with_delta(
     } else {
         movement_speed
     };
-    // 難易度による移動速度補正と、ガード中の速度低下を適用する。
+    // 難易度による移動速度補正と、攻撃/詠唱中の速度低下を適用する。
+    // （ガードは廃止済み — パリィは一瞬の判定窓なので速度ペナルティ無し）
     let speed = speed
         * speed_scale
-        * if combat_state == CombatState::Guarding {
-            GUARD_MOVE_SPEED_MULTIPLIER
-        } else {
-            1.0
-        }
         * if combat_state == CombatState::Attacking {
             ATTACK_MOVE_SPEED_MULTIPLIER
         } else {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
-    play_combat_guard, play_combat_parry, play_combat_sword_hit, play_dragon_roar, play_player_hurt,
+    play_combat_parry, play_combat_sword_hit, play_dragon_roar, play_player_hurt,
 };
 use avian3d::collision::*;
 
@@ -21,23 +21,24 @@ pub const INVINCIBILITY_DURATION: std::time::Duration = std::time::Duration::fro
 pub const MIN_HIT_HALF_SIZE: f32 = 0.2;
 
 // 1ヒット分のHPダメージと反射ダメージを返す。
-fn calculate_damage(
-    incoming_damage: i32,
-    damage_reduction: f32,
-    perfect_parry: bool,
-) -> (i32, i32) {
+// パリィ成功時は被弾0・全ダメージ反射、それ以外は素通し
+// （ガード軽減は廃止済み）。
+fn calculate_damage(incoming_damage: i32, perfect_parry: bool) -> (i32, i32) {
     if perfect_parry {
         (
             0,
             (incoming_damage as f32 * super::PARRY_DAMAGE_MULTIPLIER).round() as i32,
         )
     } else {
-        (
-            ((incoming_damage as f32) * (1.0 - damage_reduction)).floor() as i32,
-            0,
-        )
+        (incoming_damage, 0)
     }
 }
+
+/// Marker entity requesting a parry screen pulse. `damage_detection`
+/// spawns one on parry success; `update_parry_screen_pulse` consumes
+/// it, avoiding an extra system parameter on the hot damage path.
+#[derive(Component)]
+pub struct ParryPulseRequest;
 
 /// キャラクターのヒットボックス全体サイズを半幅に変換したもの。
 pub fn hit_half_size(character: &Character) -> Vec3 {
@@ -97,6 +98,9 @@ fn zone_facing_allows(facing: ZoneFacing, target_pos: Vec3) -> bool {
 /// （その対象は hits にも登録されないので、向きを変えれば後から当てられる）。
 /// `only_target` を渡すとそのエンティティ以外にはダメージを与えない
 /// （ホーミング武器が「狙った対象にだけ当たる」ための絞り込み）。
+/// `parryable` は敵→プレイヤーの攻撃にだけ意味を持ち、
+/// `Some(false)`（パリィ不可＝赤）で蓄積ダメージへ
+/// `pending_unparryable` を立てる。`None` はパリィ判定に影響しない。
 pub fn apply_zone_damage(
     hits: &mut AttackHits,
     center: Vec3,
@@ -105,6 +109,7 @@ pub fn apply_zone_damage(
     team: Team,
     facing: Option<ZoneFacing>,
     only_target: Option<Entity>,
+    parryable: Option<bool>,
     characters: &mut Query<(Entity, &mut Character, &GlobalTransform)>,
 ) -> u32 {
     let radius_sq = radius * radius;
@@ -162,6 +167,14 @@ pub fn apply_zone_damage(
             hits.targets.push(entity);
             character.damage_detection_total += damage;
             character.damage_detection_position = Some(transform.translation() + closest);
+            // 敵の「パリィ不可」攻撃がプレイヤーへ当たった記録。
+            // パリィ可能な攻撃と混在した場合も安全側（失敗）に倒す。
+            if team == Team::Enemy
+                && character.team == Team::Player
+                && parryable == Some(false)
+            {
+                character.pending_unparryable = true;
+            }
 
             info!(
                 "[ZONE HIT] target={:?}, accumulated_damage={}",
@@ -184,7 +197,7 @@ pub fn apply_zone_damage(
 pub struct DamageNumberLayer;
 
 /// ダメージ数値の種類。サイズと表示時間を差別化して
-/// 通常ヒット/被弾/ガード/パリィの手応えを視覚的に伝える。
+/// 通常ヒット/被弾/パリィの手応えを視覚的に伝える。
 /// 見た目は全種類とも氷グラデーションの数字スプライト
 /// （`assets/ui/damage/d0.png`〜`d9.png`）で統一する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,8 +206,6 @@ pub enum DamageNumberKind {
     Normal,
     /// プレイヤー被弾。
     PlayerHurt,
-    /// ガードで軽減されたヒット。
-    Guarded,
     /// パリィ反射ダメージ。
     Parry,
 }
@@ -207,10 +218,6 @@ impl DamageNumberKind {
             Self::PlayerHurt => (
                 DAMAGE_NUMBER_HEIGHT * 1.1,
                 DAMAGE_NUMBER_LIFETIME_SECS,
-            ),
-            Self::Guarded => (
-                DAMAGE_NUMBER_HEIGHT * 0.8,
-                DAMAGE_NUMBER_LIFETIME_SECS * 0.8,
             ),
             Self::Parry => (
                 DAMAGE_NUMBER_HEIGHT * 1.6,
@@ -309,6 +316,7 @@ pub fn damage_detection_collision_start(
 
 /// 累積ダメージを適用し、無敵処理と死亡遷移を行う。
 pub fn damage_detection(
+    time: Res<Time>,
     mut characters: Query<(
         Entity,
         &mut Character,
@@ -324,6 +332,7 @@ pub fn damage_detection(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    ui_font: Res<crate::UiFont>,
     settings: Res<crate::menu::settings::GameSettings>,
     mut hit_stop: ResMut<crate::gameplay::fx::hit_stop::HitStop>,
     damage_number_layers: Query<Entity, With<DamageNumberLayer>>,
@@ -335,8 +344,37 @@ pub fn damage_detection(
     }
 
     let mut reflected_damage = 0;
+    let dt = time.delta_secs();
 
     for (entity, mut character, transform, global_transform, is_dragon) in characters.iter_mut() {
+        // Parry-related timers tick on game world time (this system
+        // early-returns while the pause menu is open).
+        let parry_window_was_open = character.parry_window > 0.0;
+        character.parry_window = (character.parry_window - dt).max(0.0);
+        character.parry_cooldown = (character.parry_cooldown - dt).max(0.0);
+        character.parry_counter_timer = (character.parry_counter_timer - dt).max(0.0);
+        character.parry_recovery = (character.parry_recovery - dt).max(0.0);
+
+        // Parry stamina: regeneration resumes after a short delay once
+        // the bar has been spent.
+        if character.parry_stamina_delay > 0.0 {
+            character.parry_stamina_delay = (character.parry_stamina_delay - dt).max(0.0);
+        } else if character.parry_stamina < super::PARRY_STAMINA_MAX {
+            character.parry_stamina = (character.parry_stamina
+                + super::PARRY_STAMINA_REGEN_PER_SEC * dt)
+                .min(super::PARRY_STAMINA_MAX);
+        }
+
+        // Whiff: a parry window that expired unused grants brief
+        // recovery frames, which lock out attacks/dodges/skills/parries
+        // and prevent blind R_Click mashing.
+        if parry_window_was_open
+            && character.parry_window <= 0.0
+            && character.team == Team::Player
+        {
+            character.parry_recovery = super::PARRY_WHIFF_RECOVERY_SECS;
+        }
+
         let incoming_damage = character.damage_detection_total;
         let invincibility_remaining = character.invincibility_timer.remaining_secs();
 
@@ -363,33 +401,25 @@ pub fn damage_detection(
             continue;
         }
 
-        let damage_reduction = if character.team == Team::Player {
-            calculate_guard_damage_reduction(character.guard_level)
-        } else {
-            0.0
-        };
-
         play_combat_sword_hit(&sound_assets, &sound_settings, &audio);
 
-        let is_perfect_parry =
-            character.team == Team::Player && character.guard_level == super::GuardLevel::Level3;
+        // Silver Palace style parry: the judgement window opened by the
+        // R_Click edge only succeeds when a PARRYABLE attack lands
+        // before it closes. Unparryable (red) and interruptible (blue)
+        // attacks set `pending_unparryable` and always beat the parry.
+        let is_perfect_parry = character.team == Team::Player
+            && character.parry_window > 0.0
+            && !character.pending_unparryable;
 
-        if character.team == Team::Player && character.guard_level != super::GuardLevel::None {
-            if is_perfect_parry {
-                play_combat_parry(&sound_assets, &sound_settings, &audio);
-            } else {
-                play_combat_guard(&sound_assets, &sound_settings, &audio);
-            }
-            // ガードで受け止めた時の火花（パリィリングとは別に、
-            // 「防いだ」瞬間を粒子でも分かりやすくする）。
-            if settings.fx_hit_particles_enabled {
-                crate::gameplay::fx::particles::spawn_effect(
-                    &mut commands,
-                    &fx_assets,
-                    crate::gameplay::fx::particles::FxKind::Guard,
-                    transform.translation + Vec3::Y * 1.0,
-                );
-            }
+        // Parry success: consume the window and open the counter window.
+        if is_perfect_parry {
+            character.parry_window = 0.0;
+            character.parry_counter_timer = super::PARRY_COUNTER_WINDOW_SECS;
+            // Reactor gauge reward: successful parries charge the gauge
+            // used to empower the next skill cast.
+            character.reactor_gauge += super::PARRY_REACTOR_GAIN;
+            // Metallic deflection chime synced to the impact frame.
+            play_combat_parry(&sound_assets, &sound_settings, &audio);
         }
 
         // パリィ反射ダメージの予約フラグを消費する。
@@ -397,8 +427,7 @@ pub fn damage_detection(
         // 敵側のダメージ数値を「パリィ」スタイルにする目印になる。
         let was_parry_reflect = std::mem::take(&mut character.parry_reflect_pending);
 
-        let (applied_damage, parried_damage) =
-            calculate_damage(incoming_damage, damage_reduction, is_perfect_parry);
+        let (applied_damage, parried_damage) = calculate_damage(incoming_damage, is_perfect_parry);
         if parried_damage > 0 {
             reflected_damage = parried_damage;
         }
@@ -458,16 +487,11 @@ pub fn damage_detection(
                     .id()
             });
 
-            // ダメージ数値の種類：パリィ反射 > パリィ（0ダメージで出ない）>
-            // ガード軽減 > プレイヤー被弾 > 通常ヒットの順で判定する。
+            // ダメージ数値の種類：パリィ反射 > プレイヤー被弾 > 通常ヒット。
             let number_kind = if was_parry_reflect {
                 DamageNumberKind::Parry
             } else if character.team == Team::Player {
-                if character.guard_level != super::GuardLevel::None {
-                    DamageNumberKind::Guarded
-                } else {
-                    DamageNumberKind::PlayerHurt
-                }
+                DamageNumberKind::PlayerHurt
             } else {
                 DamageNumberKind::Normal
             };
@@ -501,14 +525,53 @@ pub fn damage_detection(
             );
         }
 
-        // パリィ成功時の専用演出：長めのヒットストップ＋リングパーティクル。
+        // Parry success VFX (screenshot spec): the composite effect is
+        // anchored at the actual contact point (damage_detection_position
+        // still holds it here — applied_damage is 0 so it was not taken),
+        // plus a low-saturation dust puff near the arena floor.
         if is_perfect_parry && settings.fx_parry_effect_enabled {
+            let contact = character
+                .damage_detection_position
+                .unwrap_or_else(|| transform.translation + Vec3::Y * 1.0);
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
                 &fx_assets,
-                crate::gameplay::fx::particles::FxKind::ParryRing,
-                transform.translation + Vec3::Y * 1.0,
+                crate::gameplay::fx::particles::FxKind::Parry,
+                contact,
             );
+            // Ground dust: low, soft, desaturated — grounds the impact.
+            let dust_pos = Vec3::new(
+                contact.x,
+                (contact.y - 1.1).max(0.12),
+                contact.z,
+            );
+            crate::gameplay::fx::particles::spawn_effect(
+                &mut commands,
+                &fx_assets,
+                crate::gameplay::fx::particles::FxKind::Dust,
+                dust_pos,
+            );
+            // Subtle desaturation/vignette pulse on the camera
+            // (consumed by update_parry_screen_pulse next frame).
+            commands.spawn(ParryPulseRequest);
+            commands.spawn((
+                ParryPopupText {
+                    timer: Timer::from_seconds(PARRY_POPUP_LIFETIME_SECS, TimerMode::Once),
+                },
+                bevy::sprite::Text2d::new("PARRY!"),
+                bevy::text::TextFont {
+                    font: ui_font.0.clone().into(),
+                    font_size: PARRY_POPUP_FONT_SIZE.into(),
+                    ..default()
+                },
+                bevy::text::TextColor(Color::srgb(1.0, 0.85, 0.25)),
+                Transform::from_translation(
+                    transform.translation + Vec3::Y * PARRY_POPUP_HEIGHT,
+                )
+                .with_scale(Vec3::splat(PARRY_POPUP_SCALE)),
+                GlobalTransform::default(),
+                Visibility::default(),
+            ));
         }
 
         if settings.fx_hitstop_enabled {
@@ -531,6 +594,7 @@ pub fn damage_detection(
         // このヒットを消費し、無敵期間後に再適用されないようにする。
         character.damage_detection_total = 0;
         character.damage_detection_position = None;
+        character.pending_unparryable = false;
 
         if character.hp <= 0 && character.team == Team::Enemy {
             info!(
@@ -585,7 +649,7 @@ pub fn damage_detection(
     }
 
     if reflected_damage > 0 {
-        for (entity, mut character, _, global_transform, _) in characters.iter_mut() {
+        for (entity, mut character, _, global_transform, is_dragon) in characters.iter_mut() {
             if character.team == Team::Enemy {
                 info!(
                     "[PARRY REFLECT] target={:?}, reflected_damage={}, \
@@ -594,6 +658,12 @@ pub fn damage_detection(
                 );
 
                 character.damage_detection_total += reflected_damage;
+                // Break gauge reward: each reflected parry hit fills the
+                // dragon's poise gauge; a full gauge forces Stagger.
+                if is_dragon {
+                    character.break_gauge =
+                        (character.break_gauge + super::PARRY_BREAK_GAIN).min(super::BREAK_GAUGE_MAX);
+                }
                 character.damage_detection_position = global_transform.map(|transform| {
                     transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT
                 });
@@ -601,6 +671,70 @@ pub fn damage_detection(
                 character.parry_reflect_pending = true;
                 break;
             }
+        }
+    }
+}
+
+/// パリィ成功時にキャラクター頭上へ浮かぶ演出テキスト。
+/// 白銀の城の「受け流し成功」を一目で分かるようにするための表示。
+#[derive(Component)]
+pub struct ParryPopupText {
+    pub timer: Timer,
+}
+
+/// ポップアップの寿命[秒]。
+pub const PARRY_POPUP_LIFETIME_SECS: f32 = 0.9;
+/// 出現位置の高さ（キャラクター原点からの相対）。
+pub const PARRY_POPUP_HEIGHT: f32 = 2.3;
+/// Text2d のフォントサイズ。
+pub const PARRY_POPUP_FONT_SIZE: f32 = 40.0;
+/// Text2d のワールドスケール（フォントサイズはワールド単位に効く）。
+pub const PARRY_POPUP_SCALE: f32 = 0.045;
+/// 上昇速度[m/s]。
+const PARRY_POPUP_RISE_SPEED: f32 = 1.4;
+/// 終了前のこの割合だけフェードアウトする。
+const PARRY_POPUP_FADE_FRACTION: f32 = 0.4;
+
+/// 「PARRY!」ポップアップを上昇させながらフェードアウトして消す。
+/// ポーズメニュー中は進行を止める（他のゲーム内演出と同じ扱い）。
+pub fn update_parry_popups(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    mut query: Query<(
+        Entity,
+        &mut ParryPopupText,
+        &mut Transform,
+        &mut bevy::text::TextColor,
+    )>,
+) {
+    if pause_menu.open {
+        return;
+    }
+
+    let dt = time.delta_secs();
+
+    for (entity, mut popup, mut transform, mut color) in query.iter_mut() {
+        popup.timer.tick(time.delta());
+        let t = popup.timer.fraction();
+
+        transform.translation.y += PARRY_POPUP_RISE_SPEED * dt;
+
+        // 出現直後に少し大きくはねてから定常サイズへ戻す。
+        let pop = 1.0 + 0.4 * (1.0 - (t * 6.0).min(1.0));
+        transform.scale = Vec3::splat(PARRY_POPUP_SCALE * pop);
+
+        // 末尾 PARRY_POPUP_FADE_FRACTION の間だけ透明度を下げる。
+        let fade_start = 1.0 - PARRY_POPUP_FADE_FRACTION;
+        let alpha = if t > fade_start {
+            ((1.0 - t) / PARRY_POPUP_FADE_FRACTION).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        color.0.set_alpha(alpha);
+
+        if popup.timer.is_finished() {
+            commands.entity(entity).despawn();
         }
     }
 }
@@ -832,15 +966,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn damage_is_reduced_and_floored() {
-        assert_eq!(calculate_damage(15, 0.2, false), (12, 0));
-        assert_eq!(calculate_damage(25, 0.5, false), (12, 0));
-        assert_eq!(calculate_damage(10, 1.0, false), (0, 0));
+    fn damage_passes_through_without_parry() {
+        // Guard damage reduction was removed: non-parried hits deal
+        // the full incoming damage.
+        assert_eq!(calculate_damage(15, false), (15, 0));
+        assert_eq!(calculate_damage(25, false), (25, 0));
     }
 
     #[test]
     fn perfect_parry_reflects_damage_without_hurting_the_player() {
-        assert_eq!(calculate_damage(15, 0.0, true), (0, 15));
+        assert_eq!(calculate_damage(15, true), (0, 15));
     }
 
     #[test]
@@ -888,6 +1023,7 @@ mod tests {
             Team::Player,
             probe.facing,
             probe.only_target,
+            None,
             &mut characters,
         );
     }

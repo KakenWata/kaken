@@ -561,7 +561,7 @@ fn frame_dragon_camera(
     camera_transform.look_at(dragon_pos + Vec3::Y * 5.0, Vec3::Y);
 }
 
-fn force_telegraph(
+pub(crate) fn force_telegraph(
     behavior: &mut DragonBehavior,
     cues: &mut DragonActCues,
     act: DragonAct,
@@ -592,7 +592,7 @@ fn force_telegraph(
 /// 技に応じた距離へプレイヤーをテレポートし、HPを全快にする。
 /// ドラゴン戦テストの `place_player_for_dragon_test` と同じ要領で、
 /// Position/Transform/LookAngles/チェックポイントを同期させる。
-fn place_player_for_act(
+pub(crate) fn place_player_for_act(
     dragon_query: &mut Query<
         (&Transform, &mut DragonBehavior, &mut DragonActCues),
         (With<Dragon>, Without<DragonSpawnIntro>, Without<Player>),
@@ -658,7 +658,7 @@ fn place_player_for_act(
 }
 
 /// HUDルートを表示状態へ戻す。
-fn restore_hud(
+pub(crate) fn restore_hud(
     hud_roots: &mut Query<
         &mut Visibility,
         Or<(

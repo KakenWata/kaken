@@ -1,10 +1,12 @@
 use bevy::prelude::*;
 pub mod damage;
 
-// 後方互換のため戦闘型を再エクスポート
+// Backward-compatibility re-exports for combat types.
 pub use super::combat::{
-    ATTACK_MAX_COOLDOWN, CombatState, GuardLevel, MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN,
-    PARRY_DAMAGE_MULTIPLIER, calculate_guard_damage_reduction,
+    ATTACK_MAX_COOLDOWN, BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX, CombatState,
+    MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN, PARRY_COOLDOWN_SECS,
+    PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER, PARRY_REACTOR_GAIN, PARRY_STAMINA_MAX,
+    PARRY_STAMINA_REGEN_PER_SEC, PARRY_WHIFF_RECOVERY_SECS,
 };
 
 #[derive(Component)]
@@ -23,10 +25,35 @@ pub struct Character {
     /// ダメージ数値を「パリィ」として強調表示するために使う。
     pub parry_reflect_pending: bool,
 
-    // 戦闘システム用フィールド
+    // ---- パリィ（タイミング勝負） ----
+    /// パリィ判定窓の残り秒。右クリックのタップで開き、
+    /// 窓が開いている間に「パリィ可能」な攻撃が命中すると成功する。
+    pub parry_window: f32,
+    /// パリィの再入力クールダウン残り秒。
+    pub parry_cooldown: f32,
+    /// パリィ成功後の反撃窓の残り秒。この間の攻撃は威力上昇。
+    pub parry_counter_timer: f32,
+    /// Accumulated damage contains an unparryable (red/blue) attack.
+    /// Mixed hits fail the parry (safe side).
+    pub pending_unparryable: bool,
+    /// Parry stamina [0..PARRY_STAMINA_MAX]. Each attempt spends
+    /// PARRY_STAMINA_COST; regenerates after a short delay.
+    pub parry_stamina: f32,
+    /// Delay before stamina regeneration resumes [seconds].
+    pub parry_stamina_delay: f32,
+    /// Recovery frames after a whiffed parry window [seconds].
+    /// While > 0, attacks/dodges/skills/parries are locked out.
+    pub parry_recovery: f32,
+    /// Reactor gauge [0..∞). Successful parries charge it; spending
+    /// REACTOR_SKILL_COST empowers the next skill cast (cooldown halved).
+    pub reactor_gauge: f32,
+    /// Break gauge [0..BREAK_GAUGE_MAX]. Parry reflects fill it;
+    /// a full gauge forces the dragon into Stagger. Decays over time.
+    /// Only meaningful on the dragon (player side stays 0).
+    pub break_gauge: f32,
+
+    // Combat system fields
     pub combat_state: CombatState,
-    pub guard_level: GuardLevel,
-    pub guard_charge_time: f32,
     pub attack_cooldown: f32,
     pub attack_max_cooldown: f32,
     pub combo_step: u8,
@@ -39,7 +66,6 @@ pub struct Character {
     pub magic_a_max_cooldown: f32,
     pub magic_b_cooldown: f32,
     pub magic_b_max_cooldown: f32,
-    pub guard_cooldown: f32,
     pub sprint_cooldown: f32,
     pub dodge_cooldown: f32,
     pub dodge_direction: Option<Vec3>,
@@ -69,11 +95,18 @@ impl Character {
             damage_detection_total: 0,
             damage_detection_position: None,
             parry_reflect_pending: false,
+            parry_window: 0.0,
+            parry_cooldown: 0.0,
+            parry_counter_timer: 0.0,
+            pending_unparryable: false,
+            parry_stamina: super::combat::PARRY_STAMINA_MAX,
+            parry_stamina_delay: 0.0,
+            parry_recovery: 0.0,
+            reactor_gauge: 0.0,
+            break_gauge: 0.0,
 
-            // 戦闘システムの初期化
+            // Combat system init
             combat_state: CombatState::Idle,
-            guard_level: GuardLevel::None,
-            guard_charge_time: 0.0,
             attack_cooldown: 0.0,
             attack_max_cooldown: ATTACK_MAX_COOLDOWN,
             combo_step: 0,
@@ -84,7 +117,6 @@ impl Character {
             magic_a_max_cooldown: MAGIC_A_MAX_COOLDOWN,
             magic_b_cooldown: 0.0,
             magic_b_max_cooldown: MAGIC_B_MAX_COOLDOWN,
-            guard_cooldown: 0.0,
             sprint_cooldown: 0.0,
             dodge_cooldown: 0.0,
             dodge_direction: None,

@@ -1,64 +1,57 @@
-//! ガード中にプレイヤーの正面へ表示する半透明シールド。
+//! Parry stance shield shown in front of the player.
 //!
-//! `CombatState::Guarding` の間だけ、カメラ方向へ向いたヒーターシールド
-//! 形状のメッシュをプレイヤーの前に浮かべる。外周のリム（縁取り）を
-//! 持つ二重構造で「頑丈な盾」らしく見せ、ガードチャージレベルに応じて
-//! 色が変わり、チャージが溜まっていることを視覚的に伝える。
-//! ガード中は移動速度が落ちる（`movement.rs` の `GUARD_MOVE_SPEED_MULTIPLIER`）。
+//! While the parry judgement window (`Character::parry_window`) is open,
+//! a translucent heater-shield mesh floats in front of the player,
+//! oriented toward the camera. It pulses in warm gold to signal "the
+//! parry window is live". There is no hold-guard: the shield only
+//! appears for the brief edge-triggered window.
 
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::asset::RenderAssetUsages;
 
-use crate::gameplay::character::{Character, CombatState, GuardLevel};
+use crate::gameplay::character::Character;
 use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
 
-/// シールドエンティティの目印。ガード解除・InGame離脱時に消える。
+/// Marker component for the shield entity. Despawned when the parry
+/// window closes or when leaving InGame.
 #[derive(Component)]
 pub struct GuardShield {
     material: Handle<StandardMaterial>,
-    /// 直前フレームのガードレベル。変化時だけマテリアルを更新する。
-    last_level: GuardLevel,
+    /// Whether the parry window was open last frame (color refresh gate).
+    last_parry_active: bool,
 }
 
-/// プレイヤーの足元からシールド中心までの高さ[m]。
+/// Height of the shield center above the player's feet [m].
 const SHIELD_HEIGHT: f32 = 1.0;
-/// プレイヤーの正面からシールドまでの距離[m]。
+/// Distance from the player to the shield along the facing direction [m].
 const SHIELD_DISTANCE: f32 = 0.9;
-/// シールドの透明度（1.0=不透明）。
+/// Shield opacity (1.0 = opaque).
 const SHIELD_ALPHA: f32 = 0.38;
-/// リム（縁取り）の親シールドに対する拡大率。
+/// Rim (outline) scale relative to the shield body.
 const SHIELD_RIM_SCALE: f32 = 1.08;
 
-/// ガードレベルに対応するシールド色。
-/// None: 淡いシアン → Level1: 青 → Level2: 水色に発光 → Level3: 金色。
-/// Level3（パリィ可能）は一段明るく太くして「今ならパリィできる」を強調する。
-fn shield_color(level: GuardLevel) -> Color {
-    match level {
-        GuardLevel::None => Color::srgba(0.55, 0.85, 1.0, SHIELD_ALPHA),
-        GuardLevel::Level1 => Color::srgba(0.25, 0.55, 1.0, SHIELD_ALPHA),
-        GuardLevel::Level2 => Color::srgba(0.35, 0.9, 1.0, SHIELD_ALPHA),
-        GuardLevel::Level3 => Color::srgba(1.0, 0.85, 0.35, SHIELD_ALPHA + 0.17),
-    }
+/// Shield color while the parry window is open — warm gold, matching
+/// the yellow (parryable) telegraph language.
+fn parry_shield_color() -> Color {
+    Color::srgba(1.0, 0.95, 0.6, SHIELD_ALPHA + 0.25)
 }
 
-fn make_shield_material(
-    materials: &mut Assets<StandardMaterial>,
-    level: GuardLevel,
-) -> Handle<StandardMaterial> {
+fn make_shield_material(materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+    let color = parry_shield_color();
     materials.add(StandardMaterial {
-        base_color: shield_color(level),
+        base_color: color,
         alpha_mode: AlphaMode::Blend,
-        // 淡く発光させて「ガードが効いている」感を出す。
-        emissive: shield_color(level).to_linear(),
+        // Soft self-glow sells the "deflect ready" state.
+        emissive: color.to_linear(),
         unlit: false,
-        // シールドは薄い板状メッシュなので両面を描く。
+        // The shield is a thin plate mesh: draw both faces.
         cull_mode: None,
         ..default()
     })
 }
 
-/// リム（縁取り）用の暗い鋼色マテリアル。ガードレベルに関わらず一定。
+/// Dark steel color for the rim (outline). Constant regardless of state.
 fn make_rim_material(materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
     let color = Color::srgba(0.12, 0.2, 0.34, 0.6);
     materials.add(StandardMaterial {
@@ -71,12 +64,12 @@ fn make_rim_material(materials: &mut Assets<StandardMaterial>) -> Handle<Standar
     })
 }
 
-/// ヒーターシールド（凹型の頑丈な盾）形状のメッシュを生成する。
-/// 上辺は緩やかに湾曲し、左右が下へ絞られて下部が尖るシルエット。
-/// 外形を扇状に重心から三角形分割する（形状は原点対称で
-/// 重心が内部にあるため扇分割で隙間なく覆える）。
+/// Heater-shield (curved, sturdy) outline mesh.
+/// The top edge bows gently, the sides taper down to a point.
+/// The outline is fan-triangulated around its centroid.
 fn shield_mesh() -> Mesh {
-    // 外形ポイント（XY平面、+Zが表面）。上辺→右側→下点→左側の順。
+    // Outline points (XY plane, +Z faces the camera). Top edge → right
+    // side → bottom point → left side.
     const OUTLINE: &[[f32; 2]] = &[
         [-0.40, 0.50],
         [-0.20, 0.56],
@@ -96,7 +89,7 @@ fn shield_mesh() -> Mesh {
         [-0.46, 0.28],
     ];
     let n = OUTLINE.len();
-    // 重心（シールドの中心付近）。
+    // Centroid (near the shield center).
     let center = Vec3::new(0.0, -0.02, 0.0);
 
     let mut positions = Vec::with_capacity(n + 1);
@@ -123,8 +116,9 @@ fn shield_mesh() -> Mesh {
     .with_inserted_indices(Indices::U32(indices))
 }
 
-/// ガード状態に応じてシールドの表示・色・位置を更新する。
-/// ポーズ中はゲームワールド時間が止まるので見た目も凍結する（[B3]）。
+/// Shows/updates/hides the parry shield based on the judgement window.
+/// While the pause menu is open world time is frozen, so the visual
+/// freezes too ([B3]).
 pub fn update_guard_shield(
     mut commands: Commands,
     time: Res<Time>,
@@ -143,23 +137,24 @@ pub fn update_guard_shield(
     }
 
     let Ok((player_transform, character)) = players.single() else {
-        // プレイヤー不在（InGame以外の残存など）ならシールドを消す。
+        // No player (leftover outside InGame): remove shields.
         for (entity, _, _) in &shields {
             commands.entity(entity).despawn();
         }
         return;
     };
 
-    let guarding = character.combat_state == CombatState::Guarding;
+    // The shield only exists while the parry window is open.
+    let parry_active = character.parry_window > 0.0;
 
-    if !guarding {
+    if !parry_active {
         for (entity, _, _) in &shields {
             commands.entity(entity).despawn();
         }
         return;
     }
 
-    // カメラの水平方向を正面として使う。取れない場合はプレイヤーの向き。
+    // Use the camera's horizontal forward; fall back to the player's.
     let forward = cameras
         .single()
         .ok()
@@ -176,8 +171,8 @@ pub fn update_guard_shield(
     let target_position = player_transform.translation
         + forward * SHIELD_DISTANCE
         + Vec3::Y * SHIELD_HEIGHT;
-    // シールド円盤（法線+Z）をカメラへ向けるヨー角。
-    // rotation_y(θ) で +Z は (sinθ, 0, cosθ) へ向く。
+    // Yaw that faces the shield disc (+Z normal) toward the camera:
+    // rotation_y(θ) sends +Z to (sinθ, 0, cosθ).
     let target_rotation = Quat::from_rotation_y(forward.x.atan2(forward.z));
 
     let mut shield_iter = shields.iter_mut();
@@ -185,28 +180,26 @@ pub fn update_guard_shield(
         Some((_, mut transform, mut shield)) => {
             transform.translation = target_position;
             transform.rotation = target_rotation;
-            if shield.last_level != character.guard_level {
-                shield.last_level = character.guard_level;
-                if let Some(material) = materials.get_mut_untracked(&shield.material) {
-                    material.base_color = shield_color(character.guard_level);
-                    material.emissive = shield_color(character.guard_level).to_linear();
-                }
-            }
-            // パリィ可能（Level3）の間は発光を脈動させ、
-            // 「今ならパリィできる」瞬間を視覚的に強調する。
-            if character.guard_level == GuardLevel::Level3
+            if shield.last_parry_active != parry_active
                 && let Some(material) = materials.get_mut_untracked(&shield.material)
             {
-                let pulse = 0.7 + 0.3 * (time.elapsed_secs() * 6.0).sin();
-                material.emissive = shield_color(GuardLevel::Level3).to_linear() * pulse;
+                shield.last_parry_active = parry_active;
+                let color = parry_shield_color();
+                material.base_color = color;
+                material.emissive = color.to_linear();
             }
-            // 万一複数残っていたら2個目以降は消す。
+            // Fast pulse while the window is open — "this is the moment".
+            if let Some(material) = materials.get_mut_untracked(&shield.material) {
+                let pulse = 0.6 + 0.4 * (time.elapsed_secs() * 18.0).sin();
+                material.emissive = parry_shield_color().to_linear() * pulse;
+            }
+            // Remove any duplicate shields that may have accumulated.
             for (entity, _, _) in shield_iter {
                 commands.entity(entity).despawn();
             }
         }
         None => {
-            let material = make_shield_material(&mut materials, character.guard_level);
+            let material = make_shield_material(&mut materials);
             let mesh_material = material.clone();
             let mesh = meshes.add(shield_mesh());
             let shield_entity = commands
@@ -214,7 +207,7 @@ pub fn update_guard_shield(
                     GameplayEntity,
                     GuardShield {
                         material,
-                        last_level: character.guard_level,
+                        last_parry_active: parry_active,
                     },
                     Mesh3d(mesh.clone()),
                     MeshMaterial3d(mesh_material),
@@ -226,10 +219,10 @@ pub fn update_guard_shield(
                     GlobalTransform::default(),
                 ))
                 .id();
-            // 外周のリム（縁取り）。一回り大きい同形状メッシュを子にする。
-            // +Z はカメラから遠ざかる向きなので、わずかに奥（+Z側）へ
-            // 置くと本体が手前になり、はみ出た外周だけがリムとして見える
-            // （同一面に置くとz-fightingする）。
+            // Outer rim (outline): same shape scaled up slightly, placed as
+            // a child. +Z points away from the camera, so a tiny +Z offset
+            // puts the body in front and leaves only the rim visible
+            // (co-planar placement would z-fight).
             let rim_material = make_rim_material(&mut materials);
             commands.spawn((
                 GameplayEntity,
@@ -251,8 +244,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shield_color_changes_with_guard_level() {
-        assert_ne!(shield_color(GuardLevel::None), shield_color(GuardLevel::Level3));
-        assert_ne!(shield_color(GuardLevel::Level1), shield_color(GuardLevel::Level2));
+    fn parry_shield_color_is_warm_gold() {
+        let color = parry_shield_color();
+        let (r, g, b) = (color.to_srgba().red, color.to_srgba().green, color.to_srgba().blue);
+        // Warm gold: red and green dominate, blue is weakest.
+        assert!(r > b && g > b);
+        assert!(r > 0.9 && g > 0.8);
     }
 }

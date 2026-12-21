@@ -8,6 +8,7 @@ pub mod objective;
 pub mod perf;
 pub mod position;
 pub mod quest;
+pub mod score;
 pub mod skill;
 pub mod tutorial;
 
@@ -54,6 +55,7 @@ impl Plugin for HudPlugin {
             ),
         )
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
+        .add_systems(OnEnter(AppState::InGame), score::setup_score_hud)
         .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
         .add_systems(OnEnter(AppState::InGame), quest::setup_quest_log)
         .add_systems(
@@ -76,9 +78,11 @@ impl Plugin for HudPlugin {
                 objective::update_objective_indicator.run_if(in_state(AppState::InGame)),
                 quest::update_quest_log.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),
+                score::update_score_hud.run_if(in_state(AppState::InGame)),
             ),
         )
         .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
+        .add_systems(OnExit(AppState::InGame), score::cleanup_score_hud)
         .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars)
         .add_systems(OnExit(AppState::InGame), quest::cleanup_quest_log)
         .add_systems(

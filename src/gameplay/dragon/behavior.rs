@@ -3,6 +3,7 @@ use super::{
     DragonBehavior, DragonBehaviorState, DragonSpawnIntro, STAGGER_CHANCE, STAGGER_COOLDOWN,
     STAGGER_DURATION,
 };
+use crate::gameplay::character::{BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX};
 use crate::gameplay::{Character, Dragon, PauseMenuState, Player};
 use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
@@ -153,7 +154,7 @@ pub fn update_dragon_stagger(
     pause_menu: Res<PauseMenuState>,
     mut commands: Commands,
     mut dragon_query: Query<
-        (Entity, &Character, &mut DragonBehavior, &mut DragonActCues),
+        (Entity, &mut Character, &mut DragonBehavior, &mut DragonActCues),
         (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
@@ -164,7 +165,7 @@ pub fn update_dragon_stagger(
     let dt = time.delta_secs();
     let mut rng = rand::thread_rng();
 
-    for (entity, character, mut behavior, mut cues) in dragon_query.iter_mut() {
+    for (entity, mut character, mut behavior, mut cues) in dragon_query.iter_mut() {
         if behavior.stagger_cooldown > 0.0 {
             behavior.stagger_cooldown -= dt;
         }
@@ -174,12 +175,29 @@ pub fn update_dragon_stagger(
         let took_damage = behavior.last_hp > 0 && character.hp < behavior.last_hp;
         behavior.last_hp = character.hp;
 
-        if !should_stagger(
-            took_damage,
-            behavior.stagger_cooldown,
-            behavior.state,
-            rng.gen_range(0.0..1.0),
-        ) {
+        // Break gauge decays over time so follow-up pressure is required.
+        character.break_gauge =
+            (character.break_gauge - BREAK_GAUGE_DECAY_PER_SEC * dt).max(0.0);
+        let break_ready = character.break_gauge >= BREAK_GAUGE_MAX;
+
+        // Interrupt rule (blue telegraph): landing a hit while an
+        // interruptible attack is still telegraphing staggers the dragon
+        // before the attack is released — deterministic, no RNG.
+        let interrupt_hit = took_damage
+            && matches!(
+                behavior.state,
+                DragonBehaviorState::Telegraph(act) if act.is_interruptible()
+            );
+
+        if !break_ready
+            && !interrupt_hit
+            && !should_stagger(
+                took_damage,
+                behavior.stagger_cooldown,
+                behavior.state,
+                rng.gen_range(0.0..1.0),
+            )
+        {
             continue;
         }
 
@@ -187,6 +205,8 @@ pub fn update_dragon_stagger(
         behavior.state = DragonBehaviorState::Stagger;
         behavior.state_timer = STAGGER_DURATION;
         behavior.stagger_cooldown = STAGGER_COOLDOWN;
+        // The break gauge is spent by the stagger itself.
+        character.break_gauge = 0.0;
         cues.telegraph_done = false;
         cues.attack_done = false;
         cues.locked_target = None;

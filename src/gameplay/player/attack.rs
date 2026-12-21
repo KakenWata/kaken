@@ -1,27 +1,29 @@
 use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
-use crate::gameplay::fx::particles::{FxAssets, FxKind, spawn_effect};
+use crate::gameplay::fx::particles::{FxKind, spawn_effect};
 use crate::gameplay::dragon::crystal::BreakableCrystal;
 use crate::gameplay::{Difficulty, Dragon, GameplayEntity};
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{
     AttackHits, Team, ZoneFacing, apply_zone_damage,
 };
-use crate::gameplay::combat::{CombatState, GuardLevel};
+use crate::gameplay::combat::CombatState;
 use crate::gameplay::constants::{
     ATTACK_ANIM_VARIETY, GREAT_SWORD_ATTACK_ANIMS, SWORD_ATTACK_BLADE_ALIGN,
 };
 use rand::Rng;
 use std::collections::HashMap;
 use crate::gameplay::run_stats::RunStats;
-use crate::gameplay::sound::{play_ice_sword_fly, play_sword_guard, play_sword_swing};
-use crate::menu::settings::GameSettings;
+use crate::gameplay::sound::{play_ice_sword_fly, play_sword_swing};
 use bevy::prelude::*;
 
 // ============================================================================
 // 攻撃定数
 // ============================================================================
 
-pub const HOMING_SWORD_DAMAGE: i32 = 25;
+// 弱体化：1発あたりのダメージを下げ、クールダウンも combat.rs 側で
+// 3.0→4.5秒に延長。終盤の追尾停止（HOMING_SWORD_TRACK_END）と合わせて
+// 「当たれば強いが、避ければ完全に空振りする」リスクのある技にする。
+pub const HOMING_SWORD_DAMAGE: i32 = 18;
 pub const SWORD_ATTACK_DAMAGE: i32 = 15;
 /// スイングを4倍に遅くした分、コンボ入力の猶予も伸ばす。
 pub const COMBO_WINDOW: f32 = 3.6;
@@ -55,6 +57,11 @@ pub(crate) fn combo_attack_damage(combo_step: u8) -> i32 {
     }
 }
 pub const HOMING_SWORD_DURATION: f32 = 1.2;
+/// ホーミング剣がターゲットを追尾し続ける進行度の上限。
+/// これ以降は飛行終点を凍結し、ターゲットが動けば空振りする。
+/// 終盤まで完全追尾だと「発動さえすれば必中」でリスクが無かったため、
+/// 後半は慣性で飛ぶだけの挙動にして回避可能性を持たせる。
+pub const HOMING_SWORD_TRACK_END: f32 = 0.55;
 /// 近接攻撃1振りの全体尺（秒）。
 /// 従来の0.45秒から4倍にし、剣を振る速度を1/4にする。
 /// GREAT_SWORD_ATTACK_ANIMS 有効時は使わず、クリップ実尺
@@ -307,6 +314,11 @@ pub struct HomingSword {
     /// 限定されるため実質不発）。
     pub free_flight_target: Option<Vec3>,
 
+    /// 追尾終了時に凍結した飛行終点。
+    /// 進行度が HOMING_SWORD_TRACK_END を超えた時点のターゲット位置を
+    /// 記録し、以降はターゲットが動いても追わない（回避可能性）。
+    pub frozen_target: Option<Vec3>,
+
     /// アニメーションタイマー
     pub timer: Timer,
 
@@ -450,6 +462,7 @@ pub fn spawn_homing_sword(
         HomingSword {
             target: target_entity,
             free_flight_target,
+            frozen_target: None,
 
             timer: Timer::from_seconds(HOMING_SWORD_DURATION, TimerMode::Once),
 
@@ -509,10 +522,22 @@ pub fn update_homing_swords(
     for (entity, mut transform, mut homing) in sword_query.iter_mut() {
         homing.timer.tick(time.delta());
 
+        // --------------------------------------------------------
+        // 進行度：0.0 -> 1.0
+        // --------------------------------------------------------
+
+        let progress = homing.timer.fraction();
+
         // ロック対象がいない剣は、発動時に決めた「視線の先」の
         // 固定点まで一直線に飛ぶ（追尾も木箱優先もホーミングもなし）。
+        // 追尾中の剣も終盤は飛行終点を凍結し、ターゲットの回避を
+        // 許す（HOMING_SWORD_TRACK_END 以降は追わない）。
+        // 一直線飛行は「ロックなし」の剣だけ。凍結済みの剣は
+        // ベジェ曲線のまま固定終点へ向かう（軌道の不連続を防ぐ）。
         let free_flight = homing.free_flight_target.is_some();
-        let target_position = if let Some(point) = homing.free_flight_target {
+        let target_position = if let Some(frozen) = homing.frozen_target {
+            frozen
+        } else if let Some(point) = homing.free_flight_target {
             point
         } else {
             // --------------------------------------------------------
@@ -552,14 +577,14 @@ pub fn update_homing_swords(
             if let Some((_, barrel_position)) = best_barrel {
                 target_position = barrel_position;
             }
+
+            // 追尾終了：この時点の照準位置を飛行終点として凍結する。
+            // 以降ターゲットが動けば剣は旧位置へ着き、範囲外なら空振り。
+            if progress >= HOMING_SWORD_TRACK_END {
+                homing.frozen_target = Some(target_position);
+            }
             target_position
         };
-
-        // --------------------------------------------------------
-        // 進行度：0.0 -> 1.0
-        // --------------------------------------------------------
-
-        let progress = homing.timer.fraction();
 
         // --------------------------------------------------------
         // ベジェの制御点を構築
@@ -631,6 +656,7 @@ pub fn update_homing_swords(
             Team::Player,
             None,
             Some(target),
+            None,
             &mut characters,
         );
 
@@ -722,8 +748,9 @@ pub fn handle_normal_attack(
             }
             continue;
         }
-        if character.combat_state != CombatState::Idle {
-            // ガード・回避・詠唱中はバッファを破棄し、意図しない追撃を防ぐ。
+        if character.combat_state != CombatState::Idle || character.parry_recovery > 0.0 {
+            // ガード・回避・詠唱中、またはパリィの空振り硬直中は
+            // バッファを破棄し、意図しない追撃を防ぐ。
             character.attack_input_buffered = false;
             continue;
         }
@@ -778,9 +805,17 @@ pub fn handle_normal_attack(
             SWORD_ATTACK_DURATION
         };
 
+        // パリィ成功後の反撃窓：白銀の城の「パリィ→追撃ボーナス」。
+        // 窓の間は近接攻撃のダメージが上昇する。
+        let counter_bonus = if character.parry_counter_timer > 0.0 {
+            super::super::combat::PARRY_COUNTER_DAMAGE_MULTIPLIER
+        } else {
+            1.0
+        };
+
         commands.entity(sword).insert(SwordAttack {
             timer: Timer::from_seconds(duration, TimerMode::Once),
-            damage: combo_attack_damage(next_step),
+            damage: (combo_attack_damage(next_step) as f32 * counter_bonus).round() as i32,
             clip,
             sword_prev_pos: None,
             hit: AttackHits {
@@ -877,6 +912,7 @@ pub fn update_sword_attacks(
                 damage,
                 Team::Player,
                 facing,
+                None,
                 None,
                 &mut characters,
             );
@@ -1390,7 +1426,7 @@ mod sword_attack_tests {
             .insert_resource(crate::gameplay::CaptureInputLock::default())
             .insert_resource(crate::gameplay::sound::SoundAssets::default())
             .insert_resource(crate::gameplay::sound::SoundSettings::from_game_settings(
-                &GameSettings::default(),
+                &crate::menu::settings::GameSettings::default(),
             ))
             .add_systems(Update, handle_normal_attack);
 
@@ -1612,127 +1648,69 @@ mod sword_attack_tests {
     }
 }
 
-/// プレイヤーのガードを処理する。
-/// 押している間ガードをチャージし、離すとガード状態を解除する。
-pub fn handle_guard(
+/// Handle the parry action (Right Mouse Button, edge-triggered).
+///
+/// Parry is bound STRICTLY to `just_pressed(Right)`: there is no
+/// hold-to-guard and no passive block. Holding the button does nothing
+/// after the first frame, and the parry window never stays open while
+/// held. Each attempt spends parry stamina and is locked out while
+/// recovering from a previous whiff.
+pub fn handle_parry(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
-    time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
-    mut query: Query<&mut Character, With<crate::gameplay::Player>>,
+    mut commands: Commands,
+    mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
+    fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    settings: Option<Res<crate::menu::settings::GameSettings>>,
 ) {
-    // ガードチャージはゲームワールド時間なので、ポーズメニューで止まる（[B3]）。
-    // キャプチャ中もユーザー入力を無視する。
+    // Parry state uses game world time, so pause menu stops it ([B3]).
+    // User input is ignored during capture.
     if pause_menu.open || capture_lock.is_locked() {
         return;
     }
 
-    for mut character in &mut query {
-        // アイドル状態かすでにガード中の場合のみガードを許可
+    for (mut character, transform) in query.iter_mut() {
+        // Parry is only available from a neutral stance and only when
+        // neither the re-input cooldown nor the whiff recovery is active.
         if character.combat_state != CombatState::Idle
-            && character.combat_state != CombatState::Guarding
+            || character.parry_cooldown > 0.0
+            || character.parry_recovery > 0.0
+            || !mouse_buttons.just_pressed(MouseButton::Right)
         {
             continue;
         }
 
-        if mouse_buttons.pressed(MouseButton::Right) {
-            character.combat_state = CombatState::Guarding;
-
-            // 時間経過でガードをチャージ
-            character.guard_charge_time += time.delta_secs();
-
-            character.guard_level =
-                super::super::combat::guard_level_for_charge(character.guard_charge_time);
-        } else {
-            // ガードを解除
-            if character.combat_state == CombatState::Guarding {
-                character.combat_state = CombatState::Idle;
-
-                character.guard_charge_time = 0.0;
-
-                character.guard_level = GuardLevel::None;
-
-                play_sword_guard(&sound_assets, &sound_settings, &audio);
-            }
+        // Anti-mash gate: each attempt costs stamina. A depleted bar
+        // simply rejects the input (no penalty, no window).
+        if character.parry_stamina < super::super::combat::PARRY_STAMINA_COST {
+            continue;
         }
-    }
-}
+        character.parry_stamina -= super::super::combat::PARRY_STAMINA_COST;
+        character.parry_stamina_delay = super::super::combat::PARRY_STAMINA_REGEN_DELAY;
 
-// ============================================================================
-// ガードのパーティクル演出
-// ============================================================================
+        character.parry_window = super::super::combat::PARRY_WINDOW_SECS;
+        character.parry_cooldown = super::super::combat::PARRY_COOLDOWN_SECS;
 
-/// ガード中のオーラ粒子を定期的に出すためのタイマー。
-/// `CombatState::Guarding` の間だけプレイヤーに付く。
-#[derive(Component)]
-pub struct GuardFx {
-    timer: Timer,
-    /// 直前フレームのガードレベル。上がった瞬間に成長の衝撃波を出す。
-    last_level: GuardLevel,
-}
-
-/// ガードオーラ粒子を出す間隔[秒]。
-const GUARD_FX_INTERVAL: f32 = 0.35;
-
-/// ガード中は淡い粒子をまとわせ続け、チャージレベルが上がるたびに
-/// 衝撃波エフェクトを出して「溜まっている」ことを分かりやすくする。
-/// パーティクルのON/OFFは `fx_hit_particles_enabled` 設定に従う。
-pub fn update_guard_fx(
-    mut commands: Commands,
-    time: Res<Time>,
-    pause_menu: Res<crate::gameplay::PauseMenuState>,
-    mut query: Query<
-        (Entity, &Character, &Transform, Option<&mut GuardFx>),
-        With<crate::gameplay::Player>,
-    >,
-    fx_assets: Option<Res<FxAssets>>,
-    settings: Res<GameSettings>,
-) {
-    // ゲームワールド時間なのでポーズメニューで止まる（[B3]）。
-    if pause_menu.open {
-        return;
-    }
-    let (Some(fx), true) = (fx_assets, settings.fx_hit_particles_enabled) else {
-        return;
-    };
-
-    for (entity, character, transform, guard_fx) in &mut query {
-        let guarding = character.combat_state == CombatState::Guarding;
-        match (guarding, guard_fx) {
-            (true, None) => {
-                commands.entity(entity).insert(GuardFx {
-                    timer: Timer::from_seconds(GUARD_FX_INTERVAL, TimerMode::Repeating),
-                    last_level: character.guard_level,
-                });
-            }
-            (true, Some(mut fx_state)) => {
-                fx_state.timer.tick(time.delta());
-                if fx_state.timer.just_finished() {
-                    spawn_effect(
-                        &mut commands,
-                        &fx,
-                        FxKind::Guard,
-                        transform.translation + Vec3::Y * 1.2,
-                    );
-                }
-                // チャージレベルアップ：成長を知らせる衝撃波。
-                if character.guard_level > fx_state.last_level {
-                    spawn_effect(
-                        &mut commands,
-                        &fx,
-                        FxKind::Skill,
-                        transform.translation + Vec3::Y * 1.2,
-                    );
-                }
-                fx_state.last_level = character.guard_level;
-            }
-            (false, Some(_)) => {
-                commands.entity(entity).remove::<GuardFx>();
-            }
-            (false, None) => {}
+        // Instant feedback on the press: weapon-draw whoosh plus a small
+        // spark so a parry reads differently from any other input.
+        crate::gameplay::sound::play_combat_wind_cut(
+            &sound_assets,
+            &sound_settings,
+            &audio,
+        );
+        if let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
+            && settings.fx_parry_effect_enabled
+        {
+            spawn_effect(
+                &mut commands,
+                fx,
+                FxKind::Guard,
+                transform.translation + Vec3::Y * 1.2,
+            );
         }
     }
 }

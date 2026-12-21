@@ -12,7 +12,6 @@ pub struct SoundAssets {
     pub player_footstep_ground: Vec<Handle<KiraAudioSource>>,
     pub player_sword_swing: Vec<Handle<KiraAudioSource>>,
     pub player_sword_summon: Vec<Handle<KiraAudioSource>>,
-    pub player_sword_guard: Handle<KiraAudioSource>,
     pub player_ice_sword_fly: Handle<KiraAudioSource>,
     pub player_jump: Handle<KiraAudioSource>,
     pub player_dodge: Handle<KiraAudioSource>,
@@ -26,7 +25,6 @@ pub struct SoundAssets {
     pub dragon_breath: Vec<Handle<KiraAudioSource>>,
 
     // 戦闘の効果音
-    pub combat_guard: Vec<Handle<KiraAudioSource>>,
     pub combat_sword_hit: Handle<KiraAudioSource>,
     pub combat_ice: Handle<KiraAudioSource>,
     pub combat_wind_cut: Handle<KiraAudioSource>,
@@ -50,7 +48,6 @@ impl Default for SoundAssets {
             player_footstep_ground: Vec::new(),
             player_sword_swing: Vec::new(),
             player_sword_summon: Vec::new(),
-            player_sword_guard: Handle::default(),
             player_ice_sword_fly: Handle::default(),
             player_jump: Handle::default(),
             player_dodge: Handle::default(),
@@ -60,7 +57,6 @@ impl Default for SoundAssets {
             dragon_roar: Vec::new(),
             dragon_fire: Vec::new(),
             dragon_breath: Vec::new(),
-            combat_guard: Vec::new(),
             combat_sword_hit: Handle::default(),
             combat_ice: Handle::default(),
             combat_wind_cut: Handle::default(),
@@ -100,7 +96,6 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
             asset_server.load("sound/player_sword_summon_2.wav"),
             asset_server.load("sound/player_sword_summon_3.wav"),
         ],
-        player_sword_guard: asset_server.load("sound/player_sword_guard_1.wav"),
         player_ice_sword_fly: asset_server.load("sound/player_ice_sword_fly_1.wav"),
         player_jump: asset_server.load("sound/player_jump.wav"),
         player_dodge: asset_server.load("sound/player_dodge.wav"),
@@ -122,10 +117,6 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
         ],
 
         // 戦闘の効果音
-        combat_guard: vec![
-            asset_server.load("sound/combat_guard_1.wav"),
-            asset_server.load("sound/combat_guard_2.wav"),
-        ],
         combat_sword_hit: asset_server.load("sound/combat_sword_hit_1.wav"),
         combat_ice: asset_server.load("sound/combat_ice_1.wav"),
         combat_wind_cut: asset_server.load("sound/combat_wind_cut_1.wav"),
