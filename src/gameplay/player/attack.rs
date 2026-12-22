@@ -710,6 +710,7 @@ pub fn handle_normal_attack(
             &mut Character,
             &avian3d::prelude::LinearVelocity,
             &crate::gameplay::ik::IkState,
+            &Transform,
         ),
         With<crate::gameplay::Player>,
     >,
@@ -719,6 +720,7 @@ pub fn handle_normal_attack(
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Option<Res<bevy_kira_audio::Audio>>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
     // プレイヤーEntity → 直前に選んだ攻撃クリップ。
     // 次の攻撃で同じクリップを避け、アニメーションの
     // 巻き戻し（ポーズの瞬間移動）を防ぐために使う。
@@ -732,7 +734,7 @@ pub fn handle_normal_attack(
     // 検証用の強制クリップ指定（attack_capture が全パターンを順に再生）。
     let forced_clip = forced_clip.and_then(|forced| forced.0);
 
-    for (player, mut character, velocity, ik_state) in &mut query {
+    for (player, mut character, velocity, ik_state, player_transform) in &mut query {
         let attack_pressed = mouse_buttons.just_pressed(MouseButton::Left);
         let attack_held = mouse_buttons.pressed(MouseButton::Left);
 
@@ -823,6 +825,21 @@ pub fn handle_normal_attack(
             },
             combo_registered: false,
         });
+
+        // Hero Core slash: crescent ribbon arc swung across the facing
+        // direction. The ribbon's local XY plane is rotated so its normal
+        // points along the player's forward (RotY(PI) maps +Z -> -Z local,
+        // i.e. the direction the player faces), keeping the card readable
+        // for the behind-the-shoulder camera.
+        let forward = player_transform.rotation * Vec3::NEG_Z;
+        let slash_pos = player_transform.translation
+            + Vec3::Y * 1.25
+            + forward * 1.35;
+        vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Slash {
+            position: slash_pos,
+            rotation: player_transform.rotation * Quat::from_rotation_y(std::f32::consts::PI),
+            scale: if next_step >= COMBO_MAX_STEP { 1.25 } else { 1.0 },
+        });
     }
 }
 
@@ -856,6 +873,7 @@ pub fn update_sword_attacks(
     >,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     mut run_stats: Option<ResMut<RunStats>>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
 ) {
     // ポーズメニュー中はゲームワールド時間が止まる（[B3]）：
     // 攻撃タイマーを動かし続けてはいけない（振りモーションが
@@ -922,6 +940,18 @@ pub fn update_sword_attacks(
             // HUDのコンボ表示も最大コンボ記録も「当たり」だけを数える。
             if !attack.combo_registered && attack.hit.targets.len() > hits_before {
                 attack.combo_registered = true;
+                // Hero Core impact flare at the blade's contact zone.
+                // Heavy/finisher clips get an 8-point burst.
+                let points = if matches!(attack.clip, AttackClip::Heavy | AttackClip::Spin) {
+                    8.0
+                } else {
+                    4.0
+                };
+                vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Impact {
+                    position: zone_center + Vec3::Y * 0.9,
+                    scale: 0.9,
+                    points,
+                });
                 if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
                     character.combo_step = (character.combo_step + 1).min(COMBO_MAX_STEP);
                     character.combo_timer = COMBO_WINDOW;
@@ -1325,6 +1355,7 @@ mod sword_attack_tests {
         app.init_resource::<Time<()>>()
             .insert_resource(PauseMenuState::default())
             .init_resource::<Difficulty>()
+            .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             .add_systems(Update, update_sword_attacks);
 
         // プレイヤー：回転なし＝正面は -Z。
@@ -1428,6 +1459,7 @@ mod sword_attack_tests {
             .insert_resource(crate::gameplay::sound::SoundSettings::from_game_settings(
                 &crate::menu::settings::GameSettings::default(),
             ))
+            .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             .add_systems(Update, handle_normal_attack);
 
         let player = app
@@ -1435,6 +1467,7 @@ mod sword_attack_tests {
             .spawn((
                 crate::gameplay::Player,
                 Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player),
+                Transform::default(),
                 avian3d::prelude::LinearVelocity(Vec3::ZERO),
                 crate::gameplay::ik::IkState {
                     grounded: true,
@@ -1560,6 +1593,7 @@ mod sword_attack_tests {
             .insert_resource(PauseMenuState::default())
             .insert_resource(crate::gameplay::CaptureInputLock::default())
             .init_resource::<Difficulty>()
+            .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             .add_systems(Update, update_sword_attacks);
 
         let player = app
@@ -1666,6 +1700,7 @@ pub fn handle_parry(
     audio: Res<bevy_kira_audio::Audio>,
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
+    mut run_stats: Option<ResMut<crate::gameplay::run_stats::RunStats>>,
 ) {
     // Parry state uses game world time, so pause menu stops it ([B3]).
     // User input is ignored during capture.
@@ -1691,6 +1726,11 @@ pub fn handle_parry(
         }
         character.parry_stamina -= super::super::combat::PARRY_STAMINA_COST;
         character.parry_stamina_delay = super::super::combat::PARRY_STAMINA_REGEN_DELAY;
+
+        // Count the attempt for the result-screen success rate.
+        if let Some(stats) = run_stats.as_deref_mut() {
+            stats.record_parry_attempt();
+        }
 
         character.parry_window = super::super::combat::PARRY_WINDOW_SECS;
         character.parry_cooldown = super::super::combat::PARRY_COOLDOWN_SECS;

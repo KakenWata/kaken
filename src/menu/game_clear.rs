@@ -88,6 +88,9 @@ fn setup_game_clear_screen(
     let best_time = Some(clear_time.min(previous_best.unwrap_or(clear_time)));
     let score = run_stats::calculate_run_score(&stats, clear_time);
     let rank = run_stats::rank_for_score(score);
+    // 称号評価：新規獲得分をリザルトに表示する。
+    let new_titles =
+        crate::menu::achievements::unlock_for_run(&stats, score, rank, clear_time);
     let player_name = crate::menu::name_entry::load_player_name();
     let leaderboard_entries =
         leaderboard::record_clear(score, &player_name, clear_time);
@@ -187,13 +190,28 @@ fn setup_game_clear_screen(
                                 GameClearText,
                             ),
                             (
-                                Text::new(format!(
-                                    "BEST {}{}",
-                                    best_time
-                                        .map(|t| time_attack::format_time(t))
-                                        .unwrap_or_else(|| "--:--.--".to_string()),
-                                    if is_new_best { "  NEW!" } else { "" }
-                                )),
+                                Text::new({
+                                    // NEW BEST 時は NEW!、それ以外は前回ベストとの差分
+                                    // （+は遅れ、-は速い＝新記録なので実際は出ない）。
+                                    let suffix = if is_new_best {
+                                        "  NEW!".to_string()
+                                    } else {
+                                        match previous_best {
+                                            Some(best) => format!(
+                                                "  ({:+.1}s)",
+                                                clear_time - best
+                                            ),
+                                            None => String::new(),
+                                        }
+                                    };
+                                    format!(
+                                        "BEST {}{}",
+                                        best_time
+                                            .map(|t| time_attack::format_time(t))
+                                            .unwrap_or_else(|| "--:--.--".to_string()),
+                                        suffix
+                                    )
+                                }),
                                 TextFont {
                                     font: FontSource::Handle(ui_font.0.clone()),
                                     font_size: FontSize::Px(16.0),
@@ -210,6 +228,18 @@ fn setup_game_clear_screen(
 
                     result::spawn_run_stats(panel, &ui_font, &stats);
                     result::spawn_run_score(panel, &ui_font, score, rank);
+                    // 新規獲得した称号を強調表示。
+                    for title in &new_titles {
+                        panel.spawn((
+                            Text::new(format!("TITLE UNLOCKED: {title}")),
+                            TextFont {
+                                font: FontSource::Handle(ui_font.0.clone()),
+                                font_size: FontSize::Px(15.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(1.0, 0.85, 0.3)),
+                        ));
+                    }
                     // 名前入力：変更すると記録済みエントリの名前も更新される。
                     crate::menu::name_entry::spawn_name_entry(
                         panel,

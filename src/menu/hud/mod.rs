@@ -1,4 +1,6 @@
 pub mod combat_debug;
+pub mod combat_gauges;
+pub mod damage_direction;
 pub mod datetime;
 pub mod debug_column;
 pub mod dragon_debug;
@@ -57,6 +59,8 @@ impl Plugin for HudPlugin {
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
         .add_systems(OnEnter(AppState::InGame), score::setup_score_hud)
         .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
+        .add_systems(OnEnter(AppState::InGame), combat_gauges::setup_combat_gauges)
+        .add_systems(OnEnter(AppState::InGame), damage_direction::setup_damage_direction)
         .add_systems(OnEnter(AppState::InGame), quest::setup_quest_log)
         .add_systems(
             OnEnter(AppState::InGame),
@@ -75,6 +79,8 @@ impl Plugin for HudPlugin {
                 hp::update_hp_bars.run_if(in_state(AppState::InGame)),
                 hp::sync_dragon_hp_bar_visibility.run_if(in_state(AppState::InGame)),
                 hp::update_player_hurt_flash.run_if(in_state(AppState::InGame)),
+                combat_gauges::update_combat_gauges.run_if(in_state(AppState::InGame)),
+                damage_direction::update_damage_direction.run_if(in_state(AppState::InGame)),
                 objective::update_objective_indicator.run_if(in_state(AppState::InGame)),
                 quest::update_quest_log.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),
@@ -84,6 +90,8 @@ impl Plugin for HudPlugin {
         .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
         .add_systems(OnExit(AppState::InGame), score::cleanup_score_hud)
         .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars)
+        .add_systems(OnExit(AppState::InGame), combat_gauges::cleanup_combat_gauges)
+        .add_systems(OnExit(AppState::InGame), damage_direction::cleanup_damage_direction)
         .add_systems(OnExit(AppState::InGame), quest::cleanup_quest_log)
         .add_systems(
             OnExit(AppState::InGame),

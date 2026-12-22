@@ -5,8 +5,8 @@ pub mod damage;
 pub use super::combat::{
     ATTACK_MAX_COOLDOWN, BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX, CombatState,
     MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN, PARRY_COOLDOWN_SECS,
-    PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER, PARRY_REACTOR_GAIN, PARRY_STAMINA_MAX,
-    PARRY_STAMINA_REGEN_PER_SEC, PARRY_WHIFF_RECOVERY_SECS,
+    PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER, PARRY_REACTOR_GAIN, PARRY_STAMINA_COST,
+    PARRY_STAMINA_MAX, PARRY_STAMINA_REGEN_PER_SEC, PARRY_WHIFF_RECOVERY_SECS, REACTOR_SKILL_COST,
 };
 
 #[derive(Component)]
@@ -51,6 +51,13 @@ pub struct Character {
     /// a full gauge forces the dragon into Stagger. Decays over time.
     /// Only meaningful on the dragon (player side stays 0).
     pub break_gauge: f32,
+
+    /// World-space direction from the player toward the last damage
+    /// source. Drives the screen-edge direction indicator; meaningful
+    /// only on the player.
+    pub last_damage_dir: Option<Vec3>,
+    /// Remaining lifetime [seconds] of `last_damage_dir`.
+    pub last_damage_dir_timer: f32,
 
     // Combat system fields
     pub combat_state: CombatState,
@@ -104,6 +111,8 @@ impl Character {
             parry_recovery: 0.0,
             reactor_gauge: 0.0,
             break_gauge: 0.0,
+            last_damage_dir: None,
+            last_damage_dir_timer: 0.0,
 
             // Combat system init
             combat_state: CombatState::Idle,

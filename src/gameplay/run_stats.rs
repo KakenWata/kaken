@@ -21,6 +21,9 @@ pub struct RunStats {
     pub dodge_count: u32,
     /// パリィ判定窓で黄色（パリィ可能）攻撃を防いだ回数。
     pub parry_count: u32,
+    /// パリィを試行した回数（スタミナが足りた入力のみ）。
+    /// 成功率 = parry_count / parry_attempts。
+    pub parry_attempts: u32,
 }
 
 impl RunStats {
@@ -57,6 +60,21 @@ impl RunStats {
     pub fn record_parry_success(&mut self) {
         if self.tracking {
             self.parry_count = self.parry_count.saturating_add(1);
+        }
+    }
+
+    pub fn record_parry_attempt(&mut self) {
+        if self.tracking {
+            self.parry_attempts = self.parry_attempts.saturating_add(1);
+        }
+    }
+
+    /// パリィ成功率 [0..1]。試行が無い場合は 0。
+    pub fn parry_success_rate(&self) -> f32 {
+        if self.parry_attempts == 0 {
+            0.0
+        } else {
+            self.parry_count as f32 / self.parry_attempts as f32
         }
     }
 }
@@ -198,11 +216,13 @@ mod tests {
         stats.record_max_combo(3);
         stats.record_dodge_successes(2);
         stats.record_parry_success();
+        stats.record_parry_attempt();
 
         assert_eq!(stats.damage_taken, 30);
         assert_eq!(stats.max_combo, 3);
         assert_eq!(stats.dodge_count, 2);
         assert_eq!(stats.parry_count, 1);
+        assert_eq!(stats.parry_attempts, 1);
 
         stats.reset();
         assert_eq!(stats, RunStats::default());

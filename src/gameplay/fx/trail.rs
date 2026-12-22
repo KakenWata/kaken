@@ -72,6 +72,13 @@ pub(crate) struct RibbonTrail {
     kind: TrailKind,
     mesh: Handle<Mesh>,
     samples: VecDeque<TrailSample>,
+    /// `blade_base`/`blade_tip` ソケットの解決状態。
+    /// glTF の非同期ロード中は未解決のまま推定値へフォールバックし、
+    /// 見つかり次第ソケットの実座標を使う。`sockets_searched` が true
+    /// になった後は再検索しない（ソケット非搭載モデル対策）。
+    blade_base: Option<Entity>,
+    blade_tip: Option<Entity>,
+    sockets_searched: bool,
 }
 
 fn trail_material(kind: TrailKind) -> StandardMaterial {
@@ -123,6 +130,9 @@ fn spawn_ribbon(
             kind,
             mesh,
             samples: VecDeque::with_capacity(MAX_SAMPLES),
+            blade_base: None,
+            blade_tip: None,
+            sockets_searched: false,
         },
     ));
 }
@@ -141,6 +151,8 @@ pub fn update_trails(
     transforms: Query<&GlobalTransform>,
     velocities: Query<&LinearVelocity>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
+    children: Query<&Children>,
+    names: Query<&Name>,
     mut trails: Query<(Entity, &mut RibbonTrail, &mut Visibility)>,
 ) {
     if pause_menu.open {
@@ -164,19 +176,66 @@ pub fn update_trails(
 
         let sample = match trail.kind {
             TrailKind::Sword => {
-                let pos = source_transform.translation();
-                // 刃はソードモデルの -Z 方向（weapon.rs のキャリブレーションと同じ）。
-                let dir = (source_transform.rotation() * Vec3::NEG_Z).normalize_or_zero();
-                if dir.length_squared() < 0.5 {
-                    None
-                } else {
-                    let center = pos + dir * (SWORD_BLADE_LENGTH * 0.5);
-                    Some(TrailSample {
-                        center,
-                        dir,
-                        half_len: SWORD_BLADE_LENGTH * 0.5,
-                        time: now,
-                    })
+                // blade_base/blade_tip ソケットがあれば実座標を使う。
+                // glTF ロード完了までは推定値（刃先 -Z 推定）で代用する。
+                if !trail.sockets_searched {
+                    trail.blade_base = crate::blender_pipeline::sockets::find_socket_recursive(
+                        trail.source,
+                        crate::blender_pipeline::sockets::SOCKET_BLADE_BASE,
+                        &children,
+                        &names,
+                    );
+                    trail.blade_tip = crate::blender_pipeline::sockets::find_socket_recursive(
+                        trail.source,
+                        crate::blender_pipeline::sockets::SOCKET_BLADE_TIP,
+                        &children,
+                        &names,
+                    );
+                    // 両方見つかった時点で確定。片方だけでも採用する。
+                    if trail.blade_base.is_some() || trail.blade_tip.is_some() {
+                        trail.sockets_searched = true;
+                    }
+                }
+                let socket_span = match (trail.blade_base, trail.blade_tip) {
+                    (Some(base), Some(tip)) => transforms
+                        .get(base)
+                        .ok()
+                        .zip(transforms.get(tip).ok())
+                        .map(|(b, t)| (b.translation(), t.translation())),
+                    _ => None,
+                };
+                match socket_span {
+                    Some((base_pos, tip_pos)) => {
+                        let delta = tip_pos - base_pos;
+                        let len = delta.length();
+                        if len < 0.05 {
+                            None
+                        } else {
+                            Some(TrailSample {
+                                center: (base_pos + tip_pos) * 0.5,
+                                dir: delta / len,
+                                half_len: len * 0.5,
+                                time: now,
+                            })
+                        }
+                    }
+                    None => {
+                        let pos = source_transform.translation();
+                        // 刃はソードモデルの -Z 方向（weapon.rs のキャリブレーションと同じ）。
+                        let dir =
+                            (source_transform.rotation() * Vec3::NEG_Z).normalize_or_zero();
+                        if dir.length_squared() < 0.5 {
+                            None
+                        } else {
+                            let center = pos + dir * (SWORD_BLADE_LENGTH * 0.5);
+                            Some(TrailSample {
+                                center,
+                                dir,
+                                half_len: SWORD_BLADE_LENGTH * 0.5,
+                                time: now,
+                            })
+                        }
+                    }
                 }
             }
             TrailKind::Dash => {

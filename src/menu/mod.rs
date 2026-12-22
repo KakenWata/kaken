@@ -1,3 +1,4 @@
+pub mod achievements;
 pub mod game_clear;
 pub mod game_over;
 pub mod hud;

@@ -259,6 +259,15 @@ pub struct DragonSwoop {
 // 生成システム
 // ============================================================================
 
+/// Hero Core VFX event writer + asset readiness, grouped into one
+/// `SystemParam` because `spawn_dragon_attacks` sits at Bevy's
+/// 16-parameter system limit.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct DragonVfxParams<'w> {
+    pub events: MessageWriter<'w, crate::vfx::bridge::StylizedVfxEvent>,
+    pub assets: Option<Res<'w, crate::vfx::materials::VfxAssets>>,
+}
+
 /// 予兆と攻撃の実体を「アクションごとに1回」生成する。
 ///
 /// `DragonActCues` を介して `DragonBehavior` の状態を受け取るだけなので、
@@ -273,6 +282,7 @@ pub fn spawn_dragon_attacks(
     audio: Option<Res<bevy_kira_audio::Audio>>,
     flame_assets: Res<crate::gameplay::fx::flame::FlameAssets>,
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
+    mut dragon_vfx: DragonVfxParams,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
     pause_menu: Res<PauseMenuState>,
     player_query: Query<&Transform, (With<Player>, Without<Dragon>)>,
@@ -417,6 +427,11 @@ pub fn spawn_dragon_attacks(
                     &mut materials,
                     &flame_assets,
                     fx_assets.as_deref(),
+                    &mut dragon_vfx.events,
+                    dragon_vfx
+                        .assets
+                        .as_deref()
+                        .is_some_and(|assets| assets.vat_fire_ready),
                     settings
                         .as_deref()
                         .map(|settings| settings.dragon_flame_method)
@@ -816,6 +831,8 @@ fn spawn_attack_entity(
     materials: &mut ResMut<Assets<StandardMaterial>>,
     flame_assets: &crate::gameplay::fx::flame::FlameAssets,
     fx_assets: Option<&crate::gameplay::fx::particles::FxAssets>,
+    vfx_events: &mut MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
+    vat_fire_ready: bool,
     flame_method: crate::menu::settings::DragonFlameMethod,
     act: DragonAct,
     behavior: &DragonBehavior,
@@ -943,6 +960,26 @@ fn spawn_attack_entity(
                             fire_blast,
                             flame_method,
                         );
+                    }
+                    crate::menu::settings::DragonFlameMethod::StylizedVat => {
+                        // Hero Core fire cards parented to the moving blast
+                        // so the stylized fire travels with it. Uses the
+                        // baked FlameCard VAT textures once loaded
+                        // (`vat_fire_ready`), otherwise procedural FBM.
+                        // Parent scale is ~DRAGON_FIRE_SCALE (3.0, growing);
+                        // scale 0.5 keeps the world-space card ~2.4m.
+                        vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Fire {
+                            position: Vec3::ZERO,
+                            rotation: Quat::IDENTITY,
+                            scale: 0.5,
+                            mode: if vat_fire_ready {
+                                crate::vfx::materials::FireMode::Vat
+                            } else {
+                                crate::vfx::materials::FireMode::Procedural
+                            },
+                            duration: attack_duration,
+                            attach_to: Some(fire_blast),
+                        });
                     }
                 }
             }
@@ -1437,11 +1474,18 @@ pub fn update_telegraph_markers(
             TelegraphKind::Parryable | TelegraphKind::Interruptible
                 if let Some(mut material) = materials.get_mut(&mesh_material.0) =>
             {
-                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
+                // Pulse frequency ramps up as impact approaches: the
+                // telegraph "ticks" faster in the last stretch so the
+                // player can read the remaining window at a glance.
+                let remaining_ratio = 1.0 - marker.timer.fraction();
+                let urgency = (1.0 - remaining_ratio).clamp(0.0, 1.0);
+                let freq = 7.0 + 26.0 * urgency * urgency;
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * freq).sin();
                 let (min_a, span) = if marker.kind == TelegraphKind::Parryable {
-                    (0.20, 0.22)
+                    // Parryable also lifts its alpha floor near impact.
+                    (0.20 + 0.12 * urgency, 0.22)
                 } else {
-                    (0.22, 0.15)
+                    (0.22 + 0.08 * urgency, 0.15)
                 };
                 material.base_color.set_alpha(min_a + span * pulse);
             }
@@ -1718,6 +1762,7 @@ mod tests {
         .init_asset::<Image>()
         .init_asset::<WorldAsset>()
         .init_asset::<EffectAsset>()
+        .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
         .insert_resource(PauseMenuState::default())
         .init_resource::<crate::gameplay::fx::flame::FlameAssets>()
         .add_systems(Startup, build_fx_assets);

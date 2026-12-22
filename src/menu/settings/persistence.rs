@@ -141,6 +141,9 @@ pub enum DragonFlameMethod {
     Flipbook,
     PackedTexture,
     VolumeRaymarch,
+    /// New Hero Core fire: procedural/VAT WGSL fire cards
+    /// (`src/vfx`, attached to the moving fire blast).
+    StylizedVat,
 }
 
 impl DragonFlameMethod {
@@ -152,7 +155,8 @@ impl DragonFlameMethod {
             Self::BakedGlb => Self::Flipbook,
             Self::Flipbook => Self::PackedTexture,
             Self::PackedTexture => Self::VolumeRaymarch,
-            Self::VolumeRaymarch => Self::LayeredShader,
+            Self::VolumeRaymarch => Self::StylizedVat,
+            Self::StylizedVat => Self::LayeredShader,
         }
     }
 
@@ -165,6 +169,7 @@ impl DragonFlameMethod {
             Self::Flipbook => "Blenderフリップブック",
             Self::PackedTexture => "パックドテクスチャ",
             Self::VolumeRaymarch => "ボリュームレイマーチ",
+            Self::StylizedVat => "スタイライズドVAT炎",
         }
     }
 }
@@ -757,6 +762,7 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
         DragonFlameMethod::Flipbook => 4,
         DragonFlameMethod::PackedTexture => 5,
         DragonFlameMethod::VolumeRaymarch => 6,
+        DragonFlameMethod::StylizedVat => 7,
     });
     // v23: コンバットデバッグHUD。末尾に追加して旧版との互換を保つ。
     bytes.push(u8::from(settings.show_combat_debug));
@@ -965,6 +971,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
             Some(4) => DragonFlameMethod::Flipbook,
             Some(5) => DragonFlameMethod::PackedTexture,
             Some(6) => DragonFlameMethod::VolumeRaymarch,
+            Some(7) => DragonFlameMethod::StylizedVat,
             _ => defaults.dragon_flame_method,
         }
     } else {

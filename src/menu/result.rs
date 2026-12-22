@@ -91,11 +91,32 @@ pub(crate) fn spawn_run_stats(
         return;
     }
 
+    // 称号：戦績の特徴を一言で称える。獲得条件は軽量な実績
+    // （menu::achievements）と同じ閾値を使う。
+    let mut titles: Vec<&'static str> = Vec::new();
+    if stats.damage_taken == 0 {
+        titles.push("FLAWLESS");
+    }
+    if stats.parry_count >= 5 {
+        titles.push("PARRY ACE");
+    }
+    if stats.max_combo >= crate::gameplay::player::attack::COMBO_MAX_STEP {
+        titles.push("COMBO KING");
+    }
+    if stats.dodge_count >= 10 {
+        titles.push("EVADE ACE");
+    }
+
+    let parry_rate_pct = (stats.parry_success_rate() * 100.0).round() as u32;
     let rows = [
         ("DAMAGE TAKEN", stats.damage_taken.to_string()),
         ("MAX COMBO", stats.max_combo.to_string()),
         ("DODGES", stats.dodge_count.to_string()),
         ("PARRIES", stats.parry_count.to_string()),
+        (
+            "PARRY RATE",
+            format!("{}% ({}/{})", parry_rate_pct, stats.parry_count, stats.parry_attempts),
+        ),
     ];
 
     parent
@@ -106,6 +127,17 @@ pub(crate) fn spawn_run_stats(
             ..default()
         })
         .with_children(|stats_panel| {
+            for title in &titles {
+                stats_panel.spawn((
+                    Text::new(format!("★ {title}")),
+                    TextFont {
+                        font: FontSource::Handle(ui_font.0.clone()),
+                        font_size: FontSize::Px(17.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(1.0, 0.85, 0.3)),
+                ));
+            }
             for (label, value) in rows {
                 stats_panel.spawn((
                     Text::new(format!("{label} {value}")),

@@ -1,9 +1,19 @@
 use super::*;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
-    play_combat_parry, play_combat_sword_hit, play_dragon_roar, play_player_hurt,
+    play_combat_parry, play_combat_sword_hit, play_dragon_roar, play_parry_whiff, play_player_hurt,
 };
 use avian3d::collision::*;
+
+/// Hit-stop + stylized VFX + juice feedback writers grouped into one
+/// `SystemParam` because `damage_detection` sits at Bevy's 16-param
+/// system limit.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CombatFeedback<'w> {
+    pub hit_stop: ResMut<'w, crate::gameplay::fx::hit_stop::HitStop>,
+    pub vfx: MessageWriter<'w, crate::vfx::bridge::StylizedVfxEvent>,
+    pub juice: MessageWriter<'w, crate::vfx::juice::HitJuiceEvent>,
+}
 
 #[derive(Component)]
 pub struct DamageArea {
@@ -19,6 +29,9 @@ pub struct AttackHits {
 pub const INVINCIBILITY_DURATION: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub const MIN_HIT_HALF_SIZE: f32 = 0.2;
+
+/// Direction-indicator lifetime after taking damage [seconds].
+pub const DAMAGE_DIR_INDICATOR_SECS: f32 = 1.4;
 
 // 1ヒット分のHPダメージと反射ダメージを返す。
 // パリィ成功時は被弾0・全ダメージ反射、それ以外は素通し
@@ -334,7 +347,7 @@ pub fn damage_detection(
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
     ui_font: Res<crate::UiFont>,
     settings: Res<crate::menu::settings::GameSettings>,
-    mut hit_stop: ResMut<crate::gameplay::fx::hit_stop::HitStop>,
+    mut combat_fx: CombatFeedback,
     damage_number_layers: Query<Entity, With<DamageNumberLayer>>,
     mut run_stats: Option<ResMut<RunStats>>,
     mut next_state: ResMut<NextState<crate::AppState>>,
@@ -367,12 +380,20 @@ pub fn damage_detection(
 
         // Whiff: a parry window that expired unused grants brief
         // recovery frames, which lock out attacks/dodges/skills/parries
-        // and prevent blind R_Click mashing.
+        // and prevent blind R_Click mashing. A quiet whoosh sells the
+        // failed read without competing with the parry chime.
         if parry_window_was_open
             && character.parry_window <= 0.0
             && character.team == Team::Player
         {
             character.parry_recovery = super::PARRY_WHIFF_RECOVERY_SECS;
+            play_parry_whiff(&sound_assets, &sound_settings, &audio);
+        }
+
+        // Damage-direction indicator lifetime.
+        character.last_damage_dir_timer = (character.last_damage_dir_timer - dt).max(0.0);
+        if character.last_damage_dir_timer <= 0.0 {
+            character.last_damage_dir = None;
         }
 
         let incoming_damage = character.damage_detection_total;
@@ -442,6 +463,16 @@ pub fn damage_detection(
         // （ガード軽減・パリィで0ダメージの場合は鳴らさない）。
         if character.team == Team::Player && applied_damage > 0 {
             play_player_hurt(&sound_assets, &sound_settings, &audio);
+            // 画面端の方向インジケータ用に、ダメージ源への水平方向を記録する。
+            let hit_pos = character
+                .damage_detection_position
+                .unwrap_or(transform.translation);
+            let to_source = hit_pos - transform.translation;
+            let flat = Vec3::new(to_source.x, 0.0, to_source.z);
+            if flat.length_squared() > 1e-4 {
+                character.last_damage_dir = Some(flat.normalize());
+                character.last_damage_dir_timer = DAMAGE_DIR_INDICATOR_SECS;
+            }
         }
 
         if character.team == Team::Player
@@ -506,6 +537,28 @@ pub fn damage_detection(
                 applied_damage,
                 number_kind,
             );
+
+            // Hero Core impact flare at the damage contact point.
+            // Enemy hits get the full 4-point burst; player hits a
+            // smaller 8-point snap so being hit also reads clearly.
+            let (points, scale) = match number_kind {
+                DamageNumberKind::PlayerHurt => (8.0, 0.7),
+                _ => (4.0, 1.0),
+            };
+            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Impact {
+                position: initial_pos,
+                scale,
+                points,
+            });
+            combat_fx.juice.write(crate::vfx::juice::HitJuiceEvent {
+                position: initial_pos,
+                kind: if number_kind == DamageNumberKind::PlayerHurt {
+                    crate::vfx::juice::JuiceKind::Hit
+                } else {
+                    crate::vfx::juice::JuiceKind::HeavyHit
+                },
+                strength: 1.0,
+            });
         }
 
         if settings.fx_hit_flash_enabled {
@@ -551,6 +604,17 @@ pub fn damage_detection(
                 crate::gameplay::fx::particles::FxKind::Dust,
                 dust_pos,
             );
+            // Hero Core ice-nova explosion at the parry contact point.
+            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Explosion {
+                position: contact,
+                radius: 2.4,
+            });
+            // Juice layer: hit-stop + shake + FOV punch for the parry.
+            combat_fx.juice.write(crate::vfx::juice::HitJuiceEvent {
+                position: contact,
+                kind: crate::vfx::juice::JuiceKind::Parry,
+                strength: 1.2,
+            });
             // Subtle desaturation/vignette pulse on the camera
             // (consumed by update_parry_screen_pulse next frame).
             commands.spawn(ParryPulseRequest);
@@ -582,7 +646,7 @@ pub fn damage_detection(
             } else {
                 crate::gameplay::fx::hit_stop::HIT_STOP_ON_HURT_SECS
             };
-            crate::gameplay::fx::hit_stop::trigger_hit_stop(&mut hit_stop, stop_secs);
+            crate::gameplay::fx::hit_stop::trigger_hit_stop(&mut combat_fx.hit_stop, stop_secs);
         }
 
         if settings.fx_screen_shake_enabled {

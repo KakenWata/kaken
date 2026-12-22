@@ -98,6 +98,7 @@ pub fn act_player_skill(
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
     fx_assets: Res<crate::gameplay::fx::particles::FxAssets>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
     spatial_query: SpatialQuery,
 ) {
     // スキル（とそのバインド状態機械）はゲームワールドと共に凍結する（[B3]）。
@@ -190,6 +191,13 @@ pub fn act_player_skill(
                 crate::gameplay::fx::particles::FxKind::Skill,
                 skill_transform.translation + Vec3::Y * 0.8,
             );
+            // Hero Core slash for the homing-sword summon.
+            vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Slash {
+                position: skill_transform.translation + Vec3::Y * 0.9,
+                rotation: skill_transform.rotation
+                    * Quat::from_rotation_y(std::f32::consts::PI),
+                scale: 0.8,
+            });
 
             for sword_index in 0..3 {
                 attack::spawn_homing_sword(
@@ -289,6 +297,11 @@ pub fn act_player_skill(
                 crate::gameplay::fx::particles::FxKind::Skill,
                 ice_anchor + Vec3::Y * 0.5,
             );
+            // Hero Core ice-nova shockwave at the wave's big pillar.
+            vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Explosion {
+                position: ice_anchor + Vec3::Y * 0.4,
+                radius: 3.0,
+            });
 
             character_data.skill_condition.skill_index = Some(2);
             character_data.skill_condition.time = 0.0;

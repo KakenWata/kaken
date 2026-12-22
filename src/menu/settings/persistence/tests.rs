@@ -92,6 +92,7 @@ fn flame_method_selector_cycles_through_all_runtime_options() {
         DragonFlameMethod::Flipbook,
         DragonFlameMethod::PackedTexture,
         DragonFlameMethod::VolumeRaymarch,
+        DragonFlameMethod::StylizedVat,
     ];
 
     for (current, next) in methods.iter().zip(methods.iter().cycle().skip(1)) {
@@ -109,6 +110,7 @@ fn every_dragon_flame_method_roundtrips_in_binary_and_ron_settings() {
         DragonFlameMethod::Flipbook,
         DragonFlameMethod::PackedTexture,
         DragonFlameMethod::VolumeRaymarch,
+        DragonFlameMethod::StylizedVat,
     ];
 
     for method in methods {

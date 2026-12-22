@@ -63,6 +63,26 @@ pub fn play_sword_swing(
     }
 }
 
+/// Parry whiff: the window closed without a successful deflect.
+/// A quiet sword whoosh — clearly weaker than the metallic parry chime.
+pub fn play_parry_whiff(
+    sound_assets: &Res<SoundAssets>,
+    sound_settings: &Res<SoundSettings>,
+    audio: &Res<Audio>,
+) {
+    if !sound_settings.enabled {
+        return;
+    }
+    if let Some(sound) = sound_assets
+        .player_sword_swing
+        .choose(&mut rand::thread_rng())
+    {
+        audio
+            .play(sound.clone())
+            .with_volume(sound_settings.sfx_volume_decibels() - 8.0);
+    }
+}
+
 pub fn play_sword_summon(
     sound_assets: &Res<SoundAssets>,
     sound_settings: &Res<SoundSettings>,
