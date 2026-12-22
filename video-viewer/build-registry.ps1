@@ -101,7 +101,10 @@ $files = Get-ChildItem -Path (Join-Path $root 'captures') -Recurse -File |
     Where-Object {
         $relPath = $_.FullName.Substring($root.Length + 1) -replace '\\', '/'
         $keep = $true
-        if ($relPath -match '(_frames|dragon_frames)/') {
+        if ($relPath -match '(_frames|dragon_frames)/' -or
+            $relPath -match '^captures/attack/') {
+            # *_frames/ と captures/attack/ は動画化前の生フレーム連番
+            # （中間生成物）なのでビューアには登録しない。
             $keep = $false
         } elseif ($relPath -match '^captures/particles/' -and
                   $_.Extension -in '.png', '.jpg', '.jpeg', '.gif', '.webp') {
@@ -173,7 +176,8 @@ foreach ($a in $assets) {
     if (Test-Path $thumbPath) { continue }
     if (-not $ffmpeg) { Write-Warning "ffmpeg not found; skipping thumbnail for $($a.id)"; continue }
     $src = Join-Path $root ($a.path -replace '/', '\')
-    & ffmpeg -y -ss 1 -i $src -frames:v 1 -vf 'scale=640:-2' $thumbPath -loglevel error
+    # mjpeg エンコーダは full-range YUV (yuvj*) を要求するため format を明示。
+    & ffmpeg -y -ss 1 -i $src -frames:v 1 -vf 'scale=640:-2,format=yuvj420p' $thumbPath -loglevel error
     if ($LASTEXITCODE -eq 0) { Write-Host "thumbnail: $thumbRel" }
 }
 
