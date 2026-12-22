@@ -29,8 +29,7 @@
 //! ここは `Character.damage_detection_total` に加算するだけ（[B5] の運用ルール 4）。
 
 use super::{
-    DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro,
-    TelegraphKind,
+    DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, TelegraphKind,
 };
 use crate::gameplay::character::Character;
 use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
@@ -196,14 +195,36 @@ pub struct TelegraphMarker {
     /// Telegraph color class: Parryable pulses + glints, Interruptible
     /// shows blue, Unparryable stays static red.
     pub kind: TelegraphKind,
-    /// Whether the impact-window glint has already been spawned.
-    pub glint_spawned: bool,
+    /// 発動済みグリントの段階（0=未発動, 1=リード点, 2=直前フラッシュ）。
+    pub glint_stage: u8,
+    /// グリント第1段を発動する残り時間[秒]（攻撃開始のこの秒数前）。
+    /// 技ごとに変わる（`parry_glint_lead_secs` 参照）。
+    pub glint_lead_secs: f32,
 }
 
-/// Lead time [seconds] before the attack release at which the parryable
-/// glint fires. Synced to the actual parryable impact window: the glint
-/// appears right as the attack becomes live.
+/// Lead time [seconds] before the attack release at which the FIRST
+/// parryable glint fires (default; per-act overrides below).
+/// Synced to the actual parryable impact window: the glint appears
+/// right as the attack becomes live.
 pub const PARRY_GLINT_LEAD_SECS: f32 = 0.35;
+
+/// 直前フラッシュ・グリントの残り時間[秒]。
+/// 第1段グリントからさらに攻撃開始が近づいた時点で2段目を出し、
+/// 「今がパリィタイミング」を明確にする。
+pub const PARRY_GLINT_FINAL_LEAD_SECS: f32 = 0.12;
+
+/// パリィ可能技ごとのグリント・リードタイム[秒]。
+/// Bite は予兆(0.55s)+判定(0.45s)が最も短く緊張感が必要なため
+/// リードを短く（=攻撃開始により近い位置で合図）、
+/// TailSweep は判定ゾーンが1.0秒残るため早めに合図してよい。
+/// それ以外の技は `PARRY_GLINT_LEAD_SECS` を使う。
+fn parry_glint_lead_secs(act: DragonAct) -> f32 {
+    match act {
+        DragonAct::Bite => 0.20,
+        DragonAct::TailSweep => 0.38,
+        _ => PARRY_GLINT_LEAD_SECS,
+    }
+}
 
 /// Telegraph/zone tint per color class (alpha applied by caller).
 fn telegraph_color(kind: TelegraphKind) -> Color {
@@ -386,8 +407,7 @@ pub fn spawn_dragon_attacks(
                     // の順で飛ぶ（DragonLunge と同じく Transform/Position を
                     // 直接書き換える方式）。
                     // 着地点はロック位置方向へ最大 SWOOP_TRAVEL まで。
-                    let (land_root, damage_center) =
-                        swoop_landing(origin, attack_player_position);
+                    let (land_root, damage_center) = swoop_landing(origin, attack_player_position);
                     let duration = behavior_attack_duration(behavior, act, 1.1);
                     // 現在の正面ヨーを引き継ぐ（update_dragon_facing が
                     // テレグラフ中にロック地点へ向けているため、ほぼ
@@ -626,8 +646,7 @@ fn telegraph_target(
         }
         DragonAct::Swoop => {
             // 着地地点（＝実際に降りてくる場所）を円で示す。
-            let center =
-                ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
+            let center = ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
             TelegraphSpec {
                 center,
                 radius: super::SWOOP_HIT_RADIUS + 1.0,
@@ -660,8 +679,12 @@ fn telegraph_target(
             let radius = super::get_pattern_by_act(behavior, act)
                 .map(|pattern| pattern.range)
                 .unwrap_or(TAIL_SWEEP_FALLBACK_RADIUS);
-            let center =
-                ground_attack_center(origin, player_position, radius * TAIL_SWEEP_FORWARD_RATIO, false);
+            let center = ground_attack_center(
+                origin,
+                player_position,
+                radius * TAIL_SWEEP_FORWARD_RATIO,
+                false,
+            );
             TelegraphSpec {
                 center,
                 radius,
@@ -706,8 +729,7 @@ fn ground_attack_center(
 /// 戻り値は (ドラゴン原点としての着地位置, ダメージ判定中心)。
 fn swoop_landing(origin: Vec3, player_position: Option<Vec3>) -> (Vec3, Vec3) {
     // ground_attack_center は地面高さの中心を返す。
-    let ground =
-        ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
+    let ground = ground_attack_center(origin, player_position, super::SWOOP_TRAVEL, false);
     let land_y = origin.y.min(ground.y + dragon_feet_offset());
     let land_root = Vec3::new(ground.x, land_y, ground.z);
     (land_root, ground)
@@ -720,16 +742,14 @@ const TAIL_SWEEP_FALLBACK_RADIUS: f32 = 8.0;
 /// `stretch`/`yaw` で帯状の楕円にもできる（Charge の経路予兆用）。
 fn ground_disc_transform(spec: &TelegraphSpec) -> Transform {
     let rotation = match spec.yaw {
-        Some(yaw) => Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        Some(yaw) => {
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+        }
         None => Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
     };
     Transform::from_translation(spec.center + Vec3::Y * TELEGRAPH_MARKER_LIFT)
         .with_rotation(rotation)
-        .with_scale(Vec3::new(
-            spec.radius,
-            spec.radius * spec.stretch,
-            1.0,
-        ))
+        .with_scale(Vec3::new(spec.radius, spec.radius * spec.stretch, 1.0))
 }
 
 /// 予兆の地面マーカー（アニメーション非依存の予兆表現・[C1]）。
@@ -749,9 +769,7 @@ fn spawn_telegraph_marker(
     // color alone to decide "time the R_Click parry or just evade".
     let base_color = telegraph_color(act.telegraph_kind());
     let material = materials.add(StandardMaterial {
-        base_color: base_color.with_alpha(if act.telegraph_kind()
-            == TelegraphKind::Unparryable
-        {
+        base_color: base_color.with_alpha(if act.telegraph_kind() == TelegraphKind::Unparryable {
             0.4
         } else {
             0.35
@@ -772,7 +790,8 @@ fn spawn_telegraph_marker(
             base_scale: spec.radius,
             stretch: spec.stretch,
             kind: act.telegraph_kind(),
-            glint_spawned: false,
+            glint_stage: 0,
+            glint_lead_secs: parry_glint_lead_secs(act),
         },
         Mesh3d(meshes.add(Circle::new(1.0))),
         MeshMaterial3d(material),
@@ -1028,12 +1047,14 @@ fn spawn_attack_entity(
             let (reach, radius) = if kind == DragonAttackKind::Bite {
                 (BITE_REACH, BITE_HIT_RADIUS)
             } else {
-                (
-                    range * TAIL_SWEEP_FORWARD_RATIO,
-                    range,
-                )
+                (range * TAIL_SWEEP_FORWARD_RATIO, range)
             };
-            let center = ground_attack_center(origin, player_position, reach, kind == DragonAttackKind::Bite);
+            let center = ground_attack_center(
+                origin,
+                player_position,
+                reach,
+                kind == DragonAttackKind::Bite,
+            );
 
             // ゾーン色もテレグラフと同じ意味分け
             // （黄＝パリィ可、青＝割り込み可、赤＝回避のみ）。
@@ -1103,6 +1124,8 @@ pub fn update_dragon_attacks(
     mut run_stats: Option<ResMut<RunStats>>,
     mut hit_stop: Option<ResMut<crate::gameplay::fx::hit_stop::HitStop>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
+    ui_font: Option<Res<crate::UiFont>>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
 ) {
     // ポーズ中は世界が止まる（[B3]）。
     if pause_menu.open {
@@ -1110,7 +1133,10 @@ pub fn update_dragon_attacks(
     }
 
     let dt = time.delta_secs();
-    let player_state = player_query.single().ok().map(|(entity, t)| (entity, t.translation));
+    let player_state = player_query
+        .single()
+        .ok()
+        .map(|(entity, t)| (entity, t.translation));
     let player_position = player_state.map(|(_, translation)| translation);
     // 地面プローブでドラゴン／プレイヤー自身のコライダーを除外するための一覧。
     let mut excluded = Vec::with_capacity(2);
@@ -1154,9 +1180,7 @@ pub fn update_dragon_attacks(
         // 実際の地面をレイで取り直す（炎弾は空中を飛ぶので対象外）。
         if matches!(
             attack.kind,
-            DragonAttackKind::Charge
-                | DragonAttackKind::TailSweep
-                | DragonAttackKind::Bite
+            DragonAttackKind::Charge | DragonAttackKind::TailSweep | DragonAttackKind::Bite
         ) {
             if let Some(y) = probe_ground_y(
                 &spatial_query,
@@ -1190,15 +1214,32 @@ pub fn update_dragon_attacks(
         // JUST回避のスローモーション（白銀の城式）。
         // fx_hitstop 設定が有効な時だけ発動する。
         if just_dodges > 0
-            && settings
-                .as_deref()
-                .is_none_or(|s| s.fx_hitstop_enabled)
+            && settings.as_deref().is_none_or(|s| s.fx_hitstop_enabled)
             && let Some(hit_stop) = hit_stop.as_deref_mut()
         {
             crate::gameplay::fx::hit_stop::trigger_hit_stop(
                 hit_stop,
                 crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
             );
+        }
+        // JUST回避の専用フィードバック：頭上ポップアップ＋小さな衝撃リング。
+        // 通常回避（ロール後半）では出ないので「ジャスト成功」が一目で分かる。
+        if just_dodges > 0
+            && let Some((_, player_pos)) = player_state
+        {
+            if let Some(ui_font) = ui_font.as_deref() {
+                crate::gameplay::character::damage::spawn_defense_popup(
+                    &mut commands,
+                    &ui_font.0,
+                    player_pos,
+                    "JUST DODGE!",
+                    Color::srgb(0.45, 0.85, 1.0),
+                );
+            }
+            vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
+                position: player_pos,
+                radius: 1.2,
+            });
         }
 
         let traveled = (center - attack.origin).length();
@@ -1271,15 +1312,14 @@ pub fn update_dragon_swoop(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    mut query: Query<
-        (Entity, &mut DragonSwoop, &mut Transform, &mut Position),
-        With<Dragon>,
-    >,
+    mut query: Query<(Entity, &mut DragonSwoop, &mut Transform, &mut Position), With<Dragon>>,
     mut characters: Query<(Entity, &mut Character, &GlobalTransform)>,
     mut run_stats: Option<ResMut<RunStats>>,
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
     mut hit_stop: Option<ResMut<crate::gameplay::fx::hit_stop::HitStop>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
+    ui_font: Option<Res<crate::UiFont>>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
 ) {
     if pause_menu.open {
         return;
@@ -1308,9 +1348,9 @@ pub fn update_dragon_swoop(
         let climb_ease = 0.5 - 0.5 * (std::f32::consts::PI * climb_t).cos();
         let dive_t = ((progress - super::SWOOP_PITCH_END)
             / (super::SWOOP_LAND_END - super::SWOOP_PITCH_END))
-        .clamp(0.0, 1.0);
-        let land_t = ((progress - super::SWOOP_LAND_END) / (1.0 - super::SWOOP_LAND_END))
             .clamp(0.0, 1.0);
+        let land_t =
+            ((progress - super::SWOOP_LAND_END) / (1.0 - super::SWOOP_LAND_END)).clamp(0.0, 1.0);
 
         let pos = if progress < super::SWOOP_CLIMB_END {
             // 真上への上昇（cos 補間で両端の速度を0にする）。
@@ -1342,9 +1382,9 @@ pub fn update_dragon_swoop(
             let u = u * u * (3.0 - 2.0 * u);
             pitch_up * u
         } else if progress < super::SWOOP_PITCH_END {
-            let u =
-                ((progress - super::SWOOP_CLIMB_END) / (super::SWOOP_PITCH_END - super::SWOOP_CLIMB_END))
-                    .clamp(0.0, 1.0);
+            let u = ((progress - super::SWOOP_CLIMB_END)
+                / (super::SWOOP_PITCH_END - super::SWOOP_CLIMB_END))
+                .clamp(0.0, 1.0);
             let u = u * u * (3.0 - 2.0 * u);
             pitch_up + (dive_pitch - pitch_up) * u
         } else if progress < super::SWOOP_LAND_END {
@@ -1359,15 +1399,14 @@ pub fn update_dragon_swoop(
         if to_land.length_squared() > f32::EPSILON {
             let target_yaw = to_land.x.atan2(to_land.z);
             // [-π, π) の最小角差へ正規化してから追従する。
-            let diff = (target_yaw - swoop.yaw).rem_euclid(std::f32::consts::TAU)
-                - std::f32::consts::PI;
+            let diff =
+                (target_yaw - swoop.yaw).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
             swoop.yaw += diff * (dt * 8.0).min(1.0);
         }
 
         transform.translation = pos;
         position.0 = pos;
-        transform.rotation =
-            Quat::from_rotation_y(swoop.yaw) * Quat::from_rotation_x(pitch_t);
+        transform.rotation = Quat::from_rotation_y(swoop.yaw) * Quat::from_rotation_x(pitch_t);
 
         // 着地：範囲ダメージと砂埃を一度だけ出す。
         if !swoop.slammed && progress >= super::SWOOP_SLAM_PROGRESS {
@@ -1392,15 +1431,31 @@ pub fn update_dragon_swoop(
             }
             // JUST回避のスローモーション（update_dragon_attacks と同じ）。
             if just_dodges > 0
-                && settings
-                    .as_deref()
-                    .is_none_or(|s| s.fx_hitstop_enabled)
+                && settings.as_deref().is_none_or(|s| s.fx_hitstop_enabled)
                 && let Some(hit_stop) = hit_stop.as_deref_mut()
             {
                 crate::gameplay::fx::hit_stop::trigger_hit_stop(
                     hit_stop,
                     crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
                 );
+            }
+            // JUST回避ポップアップ＋リング（update_dragon_attacks と同じ）。
+            // 着地点の被害者はほぼプレイヤーなので、着地点基準で出す。
+            if just_dodges > 0 {
+                let popup_pos = center + Vec3::Y * 0.5;
+                if let Some(ui_font) = ui_font.as_deref() {
+                    crate::gameplay::character::damage::spawn_defense_popup(
+                        &mut commands,
+                        &ui_font.0,
+                        popup_pos,
+                        "JUST DODGE!",
+                        Color::srgb(0.45, 0.85, 1.0),
+                    );
+                }
+                vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
+                    position: center,
+                    radius: 1.6,
+                });
             }
             if let Some(fx) = &fx_assets {
                 crate::gameplay::fx::particles::spawn_effect(
@@ -1492,22 +1547,31 @@ pub fn update_telegraph_markers(
             _ => {}
         }
 
-        // Synced glint: fires once, right as the parryable impact window
-        // opens (telegraph end minus the lead time).
-        if marker.kind == TelegraphKind::Parryable
-            && !marker.glint_spawned
-            && marker.timer.remaining_secs() <= PARRY_GLINT_LEAD_SECS
-            && let (Some(fx), Some(settings)) =
-                (fx_assets.as_deref(), settings.as_deref())
-            && settings.fx_hit_particles_enabled
-        {
-            marker.glint_spawned = true;
-            crate::gameplay::fx::particles::spawn_effect(
-                &mut commands,
-                fx,
-                crate::gameplay::fx::particles::FxKind::TelegraphGlint,
-                transform.translation + Vec3::Y * 0.4,
-            );
+        // Synced glints: stage 1 fires `glint_lead_secs` before the
+        // attack goes live, stage 2 (final flash) fires
+        // PARRY_GLINT_FINAL_LEAD_SECS before — a double-blink that reads
+        // as "press parry NOW". Lead times differ per attack act.
+        if marker.kind == TelegraphKind::Parryable {
+            let remaining = marker.timer.remaining_secs();
+            let next_stage = if remaining <= PARRY_GLINT_FINAL_LEAD_SECS {
+                2
+            } else if remaining <= marker.glint_lead_secs {
+                1
+            } else {
+                0
+            };
+            if next_stage > marker.glint_stage
+                && let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
+                && settings.fx_hit_particles_enabled
+            {
+                marker.glint_stage = next_stage;
+                crate::gameplay::fx::particles::spawn_effect(
+                    &mut commands,
+                    fx,
+                    crate::gameplay::fx::particles::FxKind::TelegraphGlint,
+                    transform.translation + Vec3::Y * 0.4,
+                );
+            }
         }
 
         if marker.timer.is_finished() {
@@ -1585,7 +1649,8 @@ mod tests {
         let origin = Vec3::new(0.0, 20.0, 0.0);
         // プレイヤーがドラゴンの8m先にいる → reach(5.6) だけ寄る。
         let target = Vec3::new(8.0, 1.0, 0.0);
-        let center = ground_attack_center(origin, Some(target), 8.0 * TAIL_SWEEP_FORWARD_RATIO, false);
+        let center =
+            ground_attack_center(origin, Some(target), 8.0 * TAIL_SWEEP_FORWARD_RATIO, false);
         assert!((center.x - 8.0 * TAIL_SWEEP_FORWARD_RATIO).abs() < 0.001);
         assert_eq!(center.z, 0.0);
 
@@ -1653,6 +1718,8 @@ mod tests {
     fn swoop_flies_up_lands_and_damages() {
         let mut app = App::new();
         app.insert_resource(PauseMenuState::default())
+            // update_dragon_swoop が JUST回避VFXイベントを書き込むため必要。
+            .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             // Time プラグインを入れないため手動で進める。
             .init_resource::<Time<()>>()
             .add_systems(Update, update_dragon_swoop);
@@ -1676,7 +1743,9 @@ mod tests {
                 elapsed: 0.0,
                 damage: SWOOP_DAMAGE,
                 hit_radius: SWOOP_HIT_RADIUS,
-                hit: AttackHits { targets: Vec::new() },
+                hit: AttackHits {
+                    targets: Vec::new(),
+                },
                 slammed: false,
                 yaw: 0.0,
             },
@@ -1701,10 +1770,7 @@ mod tests {
 
         // 上昇フェーズで SWOOP_CLIMB_HEIGHT(6m) だけ高くなる
         // （頂点は start.y+6 = 26）。
-        assert!(
-            max_y > 23.0,
-            "急降下が上昇していない: max_y={max_y}"
-        );
+        assert!(max_y > 23.0, "急降下が上昇していない: max_y={max_y}");
 
         // 着地して着地点に留まり、コンポーネントが外れていること。
         let world = app.world_mut();
@@ -1741,14 +1807,14 @@ mod tests {
     #[test]
     fn dragon_battle_on_flat_ground() {
         use crate::gameplay::dragon::{
-            DragonSteerPlan, apply_dragon_steering, plan_dragon_steering,
-            update_dragon_behavior, update_dragon_stagger,
+            DragonSteerPlan, apply_dragon_steering, plan_dragon_steering, update_dragon_behavior,
+            update_dragon_stagger,
         };
         use crate::gameplay::fx::particles::build_fx_assets;
         use avian3d::prelude::{Collider, PhysicsPlugins, RigidBody, Rotation};
+        use bevy::MinimalPlugins;
         use bevy::asset::AssetApp;
         use bevy::ecs::system::RunSystemOnce;
-        use bevy::MinimalPlugins;
         use bevy_hanabi::prelude::EffectAsset;
 
         let mut app = App::new();
@@ -1828,9 +1894,7 @@ mod tests {
                 .world_mut()
                 .query_filtered::<&DragonBehavior, With<Dragon>>()
                 .single(app.world())
-                .is_ok_and(|behavior| {
-                    !matches!(behavior.state, DragonBehaviorState::Idle)
-                });
+                .is_ok_and(|behavior| !matches!(behavior.state, DragonBehaviorState::Idle));
             saw_combat_state |= in_combat;
         }
 
@@ -1841,21 +1905,15 @@ mod tests {
             let mut query = world.query_filtered::<&Transform, With<Dragon>>();
             query.single(world).unwrap().translation
         };
-        let horizontal = Vec2::new(
-            dragon_pos.x - player_pos.x,
-            dragon_pos.z - player_pos.z,
-        )
-        .length();
+        let horizontal =
+            Vec2::new(dragon_pos.x - player_pos.x, dragon_pos.z - player_pos.z).length();
         assert!(
             horizontal < 10.0,
             "ドラゴンがプレイヤーへ近づいていない: dist={horizontal}, pos={dragon_pos:?}"
         );
 
         // 2) 戦闘状態（テレグラフ/攻撃/硬直/怯み）に一度は入った。
-        assert!(
-            saw_combat_state,
-            "ドラゴンが一度も攻撃態勢に入らなかった"
-        );
+        assert!(saw_combat_state, "ドラゴンが一度も攻撃態勢に入らなかった");
 
         // 3) プレイヤーがダメージを受けた。
         //    damage_detection（HP反映）はこのテストでは回さないため、

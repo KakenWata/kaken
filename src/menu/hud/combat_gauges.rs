@@ -11,12 +11,12 @@
 
 use bevy::prelude::*;
 
+use crate::UiFont;
 use crate::gameplay::character::{
     BREAK_GAUGE_MAX, Character, CombatState, DODGE_ACTIVE_SECS, PARRY_WINDOW_SECS,
     REACTOR_SKILL_COST,
 };
 use crate::gameplay::{Dragon, Player, SHOW_COMBAT_TIMING_BAR};
-use crate::UiFont;
 
 const GAUGE_WIDTH: f32 = 260.0;
 const GAUGE_HEIGHT: f32 = 9.0;
@@ -69,6 +69,7 @@ fn spawn_gauge_row(
     label: &'static str,
     fill_marker: impl Component,
     row_marker: Option<impl Component>,
+    fill_color: Color,
 ) {
     let mut row = parent.spawn(Node {
         flex_direction: FlexDirection::Row,
@@ -109,7 +110,7 @@ fn spawn_gauge_row(
                     ..default()
                 },
                 fill_marker,
-                BackgroundColor(STAMINA_COLOR),
+                BackgroundColor(fill_color),
             ));
         });
     });
@@ -146,6 +147,7 @@ pub(crate) fn setup_combat_gauges(mut commands: Commands, ui_font: Res<UiFont>) 
                 "REACT",
                 ReactorGaugeFill,
                 Option::<ReactorGaugeFill>::None,
+                REACTOR_COLOR,
             );
             spawn_gauge_row(
                 root,
@@ -153,6 +155,7 @@ pub(crate) fn setup_combat_gauges(mut commands: Commands, ui_font: Res<UiFont>) 
                 "BREAK",
                 BreakGaugeFill,
                 Some(BreakGaugeRow),
+                BREAK_COLOR,
             );
             root.spawn((
                 CounterBadge,

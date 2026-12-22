@@ -18,19 +18,22 @@ mod debug_flags;
 mod difficulty;
 mod dragon;
 pub use dragon::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+// コンバットデバッグHUD（menu::hud::combat_debug）用の内部参照。
+pub(crate) use dragon::attack::{DragonAttack, DragonSwoop};
+pub(crate) use dragon::get_pattern_by_act;
 mod ground_probe;
 mod map;
 pub use map::{MapColliderScene, MapSceneRoot};
-mod mesh;
 pub mod cursor;
 pub mod dragon_capture;
 pub mod fx;
+mod mesh;
 pub(crate) mod physics_debug;
 
 pub mod elevator;
 pub mod ik;
-mod pause;
 pub mod parry_capture;
+mod pause;
 pub mod player;
 pub mod quest;
 pub mod quest_guide;
@@ -38,8 +41,8 @@ pub(crate) mod ray_debug;
 pub mod run_stats;
 mod scene;
 pub mod sound;
-mod victory;
 pub mod time_attack;
+mod victory;
 use crate::gameplay::scene::initialize_player_collider;
 use camera::GameCameraPlugin;
 use fx::FxPlugin;
@@ -312,8 +315,7 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (
                     fx::flame::setup_flame_assets,
-                    fx::flame::apply_flame_materials
-                        .run_if(in_state(AppState::InGame)),
+                    fx::flame::apply_flame_materials.run_if(in_state(AppState::InGame)),
                     fx::flame::play_baked_flame_animations
                         .run_if(in_state(AppState::InGame))
                         .after(fx::flame::setup_flame_assets),
@@ -329,7 +331,10 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 // クエスト誘導：目的地解決→経路計算の順で chained。
-                (quest_guide::resolve_quest_guide_target, quest_guide::update_quest_guide)
+                (
+                    quest_guide::resolve_quest_guide_target,
+                    quest_guide::update_quest_guide,
+                )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             )
@@ -467,8 +472,7 @@ impl Plugin for GameplayPlugin {
                     player::attack::handle_normal_attack
                         .after(player::attack::update_sword_attacks),
                     player::attack::handle_parry,
-                    player::guard_shield::update_guard_shield
-                        .after(player::attack::handle_parry),
+                    player::guard_shield::update_guard_shield.after(player::attack::handle_parry),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -573,10 +577,7 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 Update,
-                (
-                    pause::pause_settings_back_button,
-                )
-                    .run_if(in_state(AppState::InGame)),
+                (pause::pause_settings_back_button,).run_if(in_state(AppState::InGame)),
             )
             .add_systems(Update, player::skill::decrease_cooltimes)
             .add_systems(

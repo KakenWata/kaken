@@ -33,6 +33,10 @@ pub const MIN_HIT_HALF_SIZE: f32 = 0.2;
 /// Direction-indicator lifetime after taking damage [seconds].
 pub const DAMAGE_DIR_INDICATOR_SECS: f32 = 1.4;
 
+/// 防御判定結果（`last_defense_result`）の表示持続時間[秒]。
+/// デバッグHUDが「最後の判定と理由」を読めるだけの長さにする。
+pub const DEFENSE_RESULT_DISPLAY_SECS: f32 = 4.0;
+
 // 1ヒット分のHPダメージと反射ダメージを返す。
 // パリィ成功時は被弾0・全ダメージ反射、それ以外は素通し
 // （ガード軽減は廃止済み）。
@@ -73,10 +77,24 @@ fn world_position(
         .or_else(|| transform.map(|transform| transform.translation))
 }
 
-fn is_just_dodge(team: Team, character: &Character) -> bool {
+/// 回避中（`CombatState::Dodging`）の敵攻撃を無効化する判定。
+/// ロール全体が回避判定を持つ（既存仕様：回避＝無敵）。
+fn is_evading(team: Team, character: &Character) -> bool {
     team == Team::Enemy
         && character.team == Team::Player
         && character.combat_state == super::CombatState::Dodging
+}
+
+/// JUST回避：回避判定に加えて「ロール開始から
+/// `JUST_DODGE_WINDOW_SECS` 以内に回避した」ことを要求する。
+/// `dodge_timer` は `DODGE_ACTIVE_SECS` から減算されるため、
+/// 残りが `DODGE_ACTIVE_SECS - JUST_DODGE_WINDOW_SECS` を超える
+/// ＝ロール開始からの経過が窓以内、となる。
+/// ジャスト回避のボーナス（スローモーション・スコア・ポップアップ）
+/// だけをこの判定でゲートし、回避そのものの無敵は `is_evading` が担う。
+fn is_just_dodge(team: Team, character: &Character) -> bool {
+    is_evading(team, character)
+        && character.dodge_timer > super::DODGE_ACTIVE_SECS - super::JUST_DODGE_WINDOW_SECS
 }
 
 /// ゾーン攻撃へ「攻撃者の正面方向」制約を付ける指定。
@@ -94,15 +112,15 @@ pub struct ZoneFacing {
 /// `target_pos` が `facing` の正面コーン内にいるか（水平方向で判定）。
 /// 真上・真下や forward が潰れた場合は判定不能として true を返す。
 fn zone_facing_allows(facing: ZoneFacing, target_pos: Vec3) -> bool {
-    let to_target = Vec2::new(target_pos.x - facing.origin.x, target_pos.z - facing.origin.z);
+    let to_target = Vec2::new(
+        target_pos.x - facing.origin.x,
+        target_pos.z - facing.origin.z,
+    );
     let forward = Vec2::new(facing.forward.x, facing.forward.z);
     if to_target.length_squared() < 1e-4 || forward.length_squared() < 1e-4 {
         return true;
     }
-    to_target
-        .normalize()
-        .dot(forward.normalize())
-        >= facing.max_angle.cos()
+    to_target.normalize().dot(forward.normalize()) >= facing.max_angle.cos()
 }
 
 /// 主たる攻撃判定ゾーンのダメージ経路。
@@ -145,16 +163,30 @@ pub fn apply_zone_damage(
         let half = hit_half_size(&character);
         let closest = to_center.clamp(-half, half);
         let distance_sq = (to_center - closest).length_squared();
-        let facing_ok = facing.is_none_or(|facing| {
-            zone_facing_allows(facing, transform.translation())
-        });
+        let facing_ok =
+            facing.is_none_or(|facing| zone_facing_allows(facing, transform.translation()));
 
         if distance_sq <= radius_sq && facing_ok {
-            if is_just_dodge(team, &character) {
+            if is_evading(team, &character) {
                 hits.targets.push(entity);
-                just_dodge_count += 1;
+                // JUST回避は「ロール開始直後の回避」だけに限定する。
+                // ロール後半の回避は通常回避としてダメージを無効化するが
+                // ボーナス（スローモーション・スコア）は付けない。
+                let just = is_just_dodge(team, &character);
+                if just {
+                    just_dodge_count += 1;
+                }
+                if character.team == Team::Player {
+                    character.last_defense_result = Some(if just {
+                        super::DefenseResultKind::JustDodge
+                    } else {
+                        super::DefenseResultKind::Dodge
+                    });
+                    character.last_defense_timer = DEFENSE_RESULT_DISPLAY_SECS;
+                }
                 info!(
-                    "[JUST回避] target={:?}, attack_center={:?}, target_pos={:?}",
+                    "[{}] target={:?}, attack_center={:?}, target_pos={:?}",
+                    if just { "JUST回避" } else { "回避" },
                     entity,
                     center,
                     transform.translation(),
@@ -182,10 +214,7 @@ pub fn apply_zone_damage(
             character.damage_detection_position = Some(transform.translation() + closest);
             // 敵の「パリィ不可」攻撃がプレイヤーへ当たった記録。
             // パリィ可能な攻撃と混在した場合も安全側（失敗）に倒す。
-            if team == Team::Enemy
-                && character.team == Team::Player
-                && parryable == Some(false)
-            {
+            if team == Team::Enemy && character.team == Team::Player && parryable == Some(false) {
                 character.pending_unparryable = true;
             }
 
@@ -228,10 +257,7 @@ impl DamageNumberKind {
     fn style(self) -> (f32, f32) {
         match self {
             Self::Normal => (DAMAGE_NUMBER_HEIGHT, DAMAGE_NUMBER_LIFETIME_SECS),
-            Self::PlayerHurt => (
-                DAMAGE_NUMBER_HEIGHT * 1.1,
-                DAMAGE_NUMBER_LIFETIME_SECS,
-            ),
+            Self::PlayerHurt => (DAMAGE_NUMBER_HEIGHT * 1.1, DAMAGE_NUMBER_LIFETIME_SECS),
             Self::Parry => (
                 DAMAGE_NUMBER_HEIGHT * 1.6,
                 DAMAGE_NUMBER_LIFETIME_SECS * 1.3,
@@ -433,11 +459,11 @@ pub fn damage_detection(
         // recovery frames, which lock out attacks/dodges/skills/parries
         // and prevent blind R_Click mashing. A quiet whoosh sells the
         // failed read without competing with the parry chime.
-        if parry_window_was_open
-            && character.parry_window <= 0.0
-            && character.team == Team::Player
+        if parry_window_was_open && character.parry_window <= 0.0 && character.team == Team::Player
         {
             character.parry_recovery = super::PARRY_WHIFF_RECOVERY_SECS;
+            character.last_defense_result = Some(super::DefenseResultKind::ParryWhiff);
+            character.last_defense_timer = DEFENSE_RESULT_DISPLAY_SECS;
             play_parry_whiff(&sound_assets, &sound_settings, &audio);
         }
 
@@ -445,6 +471,12 @@ pub fn damage_detection(
         character.last_damage_dir_timer = (character.last_damage_dir_timer - dt).max(0.0);
         if character.last_damage_dir_timer <= 0.0 {
             character.last_damage_dir = None;
+        }
+
+        // 防御判定結果の表示持続時間。
+        character.last_defense_timer = (character.last_defense_timer - dt).max(0.0);
+        if character.last_defense_timer <= 0.0 {
+            character.last_defense_result = None;
         }
 
         let incoming_damage = character.damage_detection_total;
@@ -504,6 +536,26 @@ pub fn damage_detection(
             reflected_damage = parried_damage;
         }
 
+        // 防御判定結果を記録（デバッグHUDの「最後の判定と理由」用）。
+        // 優先順位: パリィ成功 > パリィ不可による失敗 > 被弾。
+        // パリィ不可攻撃が窓のある状態で着弾した場合は「ブロックされた」
+        // ことが分かるよう ParryBlocked を優先する（被弾も同時に起きる）。
+        if character.team == Team::Player {
+            let kind = if is_perfect_parry {
+                Some(super::DefenseResultKind::ParrySuccess)
+            } else if character.parry_window > 0.0 && character.pending_unparryable {
+                Some(super::DefenseResultKind::ParryBlocked)
+            } else if applied_damage > 0 {
+                Some(super::DefenseResultKind::Hurt)
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                character.last_defense_result = Some(kind);
+                character.last_defense_timer = DEFENSE_RESULT_DISPLAY_SECS;
+            }
+        }
+
         character.hp -= applied_damage;
 
         if character.hp < 0 {
@@ -519,10 +571,7 @@ pub fn damage_detection(
             && crate::gameplay::constants::PLAYER_HURT_REACTION
         {
             commands.entity(entity).insert(PlayerHurtReaction {
-                timer: Timer::from_seconds(
-                    PLAYER_HURT_REACTION_SECS,
-                    TimerMode::Once,
-                ),
+                timer: Timer::from_seconds(PLAYER_HURT_REACTION_SECS, TimerMode::Once),
             });
         }
 
@@ -612,11 +661,13 @@ pub fn damage_detection(
                 DamageNumberKind::PlayerHurt => (8.0, 0.7),
                 _ => (4.0, 1.0),
             };
-            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Impact {
-                position: initial_pos,
-                scale,
-                points,
-            });
+            combat_fx
+                .vfx
+                .write(crate::vfx::bridge::StylizedVfxEvent::Impact {
+                    position: initial_pos,
+                    scale,
+                    points,
+                });
             combat_fx.juice.write(crate::vfx::juice::HitJuiceEvent {
                 position: initial_pos,
                 kind: if number_kind == DamageNumberKind::PlayerHurt {
@@ -660,11 +711,7 @@ pub fn damage_detection(
                 contact,
             );
             // Ground dust: low, soft, desaturated — grounds the impact.
-            let dust_pos = Vec3::new(
-                contact.x,
-                (contact.y - 1.1).max(0.12),
-                contact.z,
-            );
+            let dust_pos = Vec3::new(contact.x, (contact.y - 1.1).max(0.12), contact.z);
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
                 &fx_assets,
@@ -672,15 +719,19 @@ pub fn damage_detection(
                 dust_pos,
             );
             // Hero Core ice-nova explosion at the parry contact point.
-            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Explosion {
-                position: contact,
-                radius: 2.4,
-            });
+            combat_fx
+                .vfx
+                .write(crate::vfx::bridge::StylizedVfxEvent::Explosion {
+                    position: contact,
+                    radius: 2.4,
+                });
             // Flat shockwave ring: the "time stops" parry read.
-            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
-                position: contact,
-                radius: 1.8,
-            });
+            combat_fx
+                .vfx
+                .write(crate::vfx::bridge::StylizedVfxEvent::Ring {
+                    position: contact,
+                    radius: 1.8,
+                });
             // Juice layer: hit-stop + shake + FOV punch for the parry.
             combat_fx.juice.write(crate::vfx::juice::HitJuiceEvent {
                 position: contact,
@@ -690,24 +741,13 @@ pub fn damage_detection(
             // Subtle desaturation/vignette pulse on the camera
             // (consumed by update_parry_screen_pulse next frame).
             commands.spawn(ParryPulseRequest);
-            commands.spawn((
-                ParryPopupText {
-                    timer: Timer::from_seconds(PARRY_POPUP_LIFETIME_SECS, TimerMode::Once),
-                },
-                bevy::sprite::Text2d::new("PARRY!"),
-                bevy::text::TextFont {
-                    font: ui_font.0.clone().into(),
-                    font_size: PARRY_POPUP_FONT_SIZE.into(),
-                    ..default()
-                },
-                bevy::text::TextColor(Color::srgb(1.0, 0.85, 0.25)),
-                Transform::from_translation(
-                    transform.translation + Vec3::Y * PARRY_POPUP_HEIGHT,
-                )
-                .with_scale(Vec3::splat(PARRY_POPUP_SCALE)),
-                GlobalTransform::default(),
-                Visibility::default(),
-            ));
+            spawn_defense_popup(
+                &mut commands,
+                &ui_font.0,
+                transform.translation,
+                "PARRY!",
+                Color::srgb(1.0, 0.85, 0.25),
+            );
         }
 
         if settings.fx_hitstop_enabled {
@@ -809,8 +849,8 @@ pub fn damage_detection(
                 // Break gauge reward: each reflected parry hit fills the
                 // dragon's poise gauge; a full gauge forces Stagger.
                 if is_dragon {
-                    character.break_gauge =
-                        (character.break_gauge + super::PARRY_BREAK_GAIN).min(super::BREAK_GAUGE_MAX);
+                    character.break_gauge = (character.break_gauge + super::PARRY_BREAK_GAIN)
+                        .min(super::BREAK_GAUGE_MAX);
                 }
                 character.damage_detection_position = global_transform.map(|transform| {
                     transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT
@@ -843,8 +883,38 @@ const PARRY_POPUP_RISE_SPEED: f32 = 1.4;
 /// 終了前のこの割合だけフェードアウトする。
 const PARRY_POPUP_FADE_FRACTION: f32 = 0.4;
 
+/// 防御成功ポップアップ（"PARRY!" / "JUST DODGE!" 等）を生成する。
+/// `position` はキャラクターのワールド座標。頭上に出て上昇しながら消える。
+pub fn spawn_defense_popup(
+    commands: &mut Commands,
+    ui_font: &Handle<Font>,
+    position: Vec3,
+    text: &'static str,
+    color: Color,
+) {
+    commands.spawn((
+        ParryPopupText {
+            timer: Timer::from_seconds(PARRY_POPUP_LIFETIME_SECS, TimerMode::Once),
+        },
+        bevy::sprite::Text2d::new(text),
+        bevy::text::TextFont {
+            font: ui_font.clone().into(),
+            font_size: PARRY_POPUP_FONT_SIZE.into(),
+            ..default()
+        },
+        bevy::text::TextColor(color),
+        Transform::from_translation(position + Vec3::Y * PARRY_POPUP_HEIGHT)
+            .with_scale(Vec3::splat(PARRY_POPUP_SCALE)),
+        GlobalTransform::default(),
+        Visibility::default(),
+    ));
+}
+
 /// 「PARRY!」ポップアップを上昇させながらフェードアウトして消す。
 /// ポーズメニュー中は進行を止める（他のゲーム内演出と同じ扱い）。
+///
+/// `ParryPopupText` は名前こそパリィ用だが、実体は「キャラクター頭上に
+/// 浮かんで消える戦闘テキスト」全般を担う（"JUST DODGE!" 等も同じ仕組み）。
 pub fn update_parry_popups(
     mut commands: Commands,
     time: Res<Time>,
@@ -993,8 +1063,7 @@ fn damage_number_scale(progress: f32) -> f32 {
     let p = progress.clamp(0.0, 1.0);
     // イーズアウトで「最初だけ大きく、その後ゆっくり縮む」動きにする。
     let eased = 1.0 - (1.0 - p) * (1.0 - p);
-    DAMAGE_NUMBER_START_SCALE
-        + (DAMAGE_NUMBER_END_SCALE - DAMAGE_NUMBER_START_SCALE) * eased
+    DAMAGE_NUMBER_START_SCALE + (DAMAGE_NUMBER_END_SCALE - DAMAGE_NUMBER_START_SCALE) * eased
 }
 
 /// ダメージ数値をヒット位置に投影し、上昇・縮小・フェードアウトして削除する。
@@ -1136,11 +1205,41 @@ mod tests {
     fn just_dodge_only_triggers_for_player_dodging_enemy_attacks() {
         let mut player = Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player);
         player.combat_state = super::super::CombatState::Dodging;
+        // ロール開始直後（dodge_timer が満タン）＝ジャスト回避窓内。
+        player.dodge_timer = super::super::DODGE_ACTIVE_SECS;
         assert!(is_just_dodge(Team::Enemy, &player));
         assert!(!is_just_dodge(Team::Player, &player));
 
         player.combat_state = super::super::CombatState::Idle;
         assert!(!is_just_dodge(Team::Enemy, &player));
+    }
+
+    /// ジャスト回避は「ロール開始から JUST_DODGE_WINDOW_SECS 以内」の
+    /// ヒットだけに限定される。ロール後半の回避はダメージを無効化する
+    /// （is_evading）がジャスト扱いにはならない。
+    #[test]
+    fn just_dodge_window_expires_late_in_the_roll() {
+        let mut player = Character::new(100, 100, 0, 0, 0, Vec3::ONE, Team::Player);
+        player.combat_state = super::super::CombatState::Dodging;
+
+        // 窓の境界：残り時間が閾値をわずかに超える＝ジャスト。
+        player.dodge_timer =
+            super::super::DODGE_ACTIVE_SECS - super::super::JUST_DODGE_WINDOW_SECS + 0.01;
+        assert!(is_just_dodge(Team::Enemy, &player));
+        assert!(is_evading(Team::Enemy, &player));
+
+        // 窓を過ぎたロール後半：回避は効くがジャストではない。
+        player.dodge_timer =
+            super::super::DODGE_ACTIVE_SECS - super::super::JUST_DODGE_WINDOW_SECS - 0.01;
+        assert!(!is_just_dodge(Team::Enemy, &player));
+        assert!(is_evading(Team::Enemy, &player));
+
+        // ロール終了間際・タイマー0：回避状態でなければ両方false。
+        player.dodge_timer = 0.0;
+        assert!(!is_just_dodge(Team::Enemy, &player));
+        // combat_state が Dodging のままなら回避判定自体はタイマーに
+        // 依存しない（タイマーはHUD/ジャスト判定専用）。
+        assert!(is_evading(Team::Enemy, &player));
     }
 
     // ------------------------------------------------------------------

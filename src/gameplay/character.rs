@@ -4,10 +4,10 @@ pub mod damage;
 // Backward-compatibility re-exports for combat types.
 pub use super::combat::{
     ATTACK_MAX_COOLDOWN, BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX, CombatState,
-    DODGE_ACTIVE_SECS, MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN,
-    PARRY_COOLDOWN_SECS, PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER,
-    PARRY_REACTOR_GAIN, PARRY_STAMINA_COST, PARRY_STAMINA_MAX, PARRY_STAMINA_REGEN_PER_SEC,
-    PARRY_WHIFF_RECOVERY_SECS, PARRY_WINDOW_SECS, REACTOR_SKILL_COST,
+    DODGE_ACTIVE_SECS, DefenseResultKind, JUST_DODGE_WINDOW_SECS, MAGIC_A_MAX_COOLDOWN,
+    MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN, PARRY_COOLDOWN_SECS, PARRY_COUNTER_WINDOW_SECS,
+    PARRY_DAMAGE_MULTIPLIER, PARRY_REACTOR_GAIN, PARRY_STAMINA_COST, PARRY_STAMINA_MAX,
+    PARRY_STAMINA_REGEN_PER_SEC, PARRY_WHIFF_RECOVERY_SECS, PARRY_WINDOW_SECS, REACTOR_SKILL_COST,
 };
 
 #[derive(Component)]
@@ -81,6 +81,11 @@ pub struct Character {
     /// time). Set on dodge start, ticks down in damage.rs; drives the
     /// HUD timing bar.
     pub dodge_timer: f32,
+    /// 最後の防御判定結果（パリィ成功/空振り/不可攻撃/ジャスト回避/
+    /// 通常回避/被弾）。デバッグHUD表示用に一定時間保持する。
+    pub last_defense_result: Option<DefenseResultKind>,
+    /// `last_defense_result` の残り表示秒。
+    pub last_defense_timer: f32,
 }
 
 impl Character {
@@ -135,6 +140,8 @@ impl Character {
             dodge_cooldown: 0.0,
             dodge_direction: None,
             dodge_timer: 0.0,
+            last_defense_result: None,
+            last_defense_timer: 0.0,
         }
     }
 }

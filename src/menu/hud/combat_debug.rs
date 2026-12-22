@@ -10,14 +10,19 @@
 use bevy::prelude::*;
 
 use super::debug_column::DebugOverlayColumn;
-use crate::gameplay::character::CombatState;
+use crate::gameplay::character::{
+    CombatState, DODGE_ACTIVE_SECS, DefenseResultKind, JUST_DODGE_WINDOW_SECS,
+};
 use crate::gameplay::ik::IkState;
 use crate::gameplay::player::animation::{
     PlayerAnimationKind, attack_clip_kind, collect_descendants, kind_of_node,
 };
 use crate::gameplay::player::attack::SwordAttack;
 use crate::gameplay::player::weapon::HeldSword;
-use crate::gameplay::{Character, PauseMenuState, Player, PlayerAnimations};
+use crate::gameplay::{
+    Character, Dragon, DragonAct, DragonAttack, DragonBehavior, DragonBehaviorState, DragonSwoop,
+    PauseMenuState, Player, PlayerAnimations, get_pattern_by_act,
+};
 use crate::menu::settings::GameSettings;
 
 #[derive(Component)]
@@ -105,6 +110,83 @@ fn combat_state_label(state: CombatState) -> &'static str {
     }
 }
 
+fn dragon_act_label(act: DragonAct) -> &'static str {
+    match act {
+        DragonAct::Idle => "待機",
+        DragonAct::Telegraph => "予兆",
+        DragonAct::Breath => "ブレス",
+        DragonAct::Charge => "突進",
+        DragonAct::TailSweep => "尻尾払い",
+        DragonAct::Bite => "噛みつき",
+        DragonAct::Swoop => "急降下",
+        DragonAct::Stagger => "怯み",
+        DragonAct::Recover => "硬直",
+    }
+}
+
+fn dragon_state_label(state: DragonBehaviorState) -> String {
+    match state {
+        DragonBehaviorState::Idle => "待機".to_string(),
+        DragonBehaviorState::Telegraph(act) => {
+            format!("予兆({})", dragon_act_label(act))
+        }
+        DragonBehaviorState::Attack(act) => {
+            format!("攻撃({})", dragon_act_label(act))
+        }
+        DragonBehaviorState::Recover => "回復".to_string(),
+        DragonBehaviorState::Stagger => "怯み".to_string(),
+    }
+}
+
+/// 攻撃の属性を日本語ラベルで返す（パリィ可否・色の対応）。
+fn act_attribute_label(act: DragonAct) -> &'static str {
+    if act.is_parryable() {
+        "パリィ可（黄）"
+    } else if act.is_interruptible() {
+        "中断可（青）"
+    } else {
+        "パリィ不可（赤）"
+    }
+}
+
+fn defense_result_label(kind: DefenseResultKind) -> &'static str {
+    match kind {
+        DefenseResultKind::ParrySuccess => "パリィ成功",
+        DefenseResultKind::ParryWhiff => "パリィ空振り",
+        DefenseResultKind::ParryBlocked => "パリィ不可攻撃",
+        DefenseResultKind::JustDodge => "ジャスト回避",
+        DefenseResultKind::Dodge => "通常回避",
+        DefenseResultKind::Hurt => "被弾",
+    }
+}
+
+/// 攻撃サイクル（予兆→判定）の経過をASCIIバーで描くタイムライン。
+/// 幅40。`│` が予兆/判定の境界、`█` が経過済み、`░` が未到来。
+/// アニメーションと実際の判定タイミングのズレを目視確認するためのもの。
+fn attack_timeline(elapsed_cycle: f32, cycle_total: f32, telegraph_total: f32) -> String {
+    const WIDTH: usize = 40;
+    if cycle_total <= f32::EPSILON {
+        return String::new();
+    }
+    let boundary = ((telegraph_total / cycle_total) * WIDTH as f32)
+        .round()
+        .clamp(1.0, (WIDTH - 1) as f32) as usize;
+    let filled = ((elapsed_cycle / cycle_total) * WIDTH as f32)
+        .round()
+        .clamp(0.0, WIDTH as f32) as usize;
+    let mut bar = String::with_capacity(WIDTH + 2);
+    bar.push('[');
+    for i in 0..WIDTH {
+        if i == boundary {
+            bar.push('│');
+        } else {
+            bar.push(if i < filled { '█' } else { '░' });
+        }
+    }
+    bar.push(']');
+    bar
+}
+
 fn anim_kind_label(kind: PlayerAnimationKind) -> &'static str {
     match kind {
         PlayerAnimationKind::Idle => "待機",
@@ -145,16 +227,28 @@ pub(crate) fn update_combat_debug(
     animations: Option<Res<PlayerAnimations>>,
     mut last_dominant: Local<LastDominantAnim>,
     mut text_query: Query<&mut Text, With<CombatDebugText>>,
-    player_query: Query<(Entity, &Character, &Children, Option<&IkState>), With<Player>>,
+    player_query: Query<
+        (
+            Entity,
+            &Character,
+            &GlobalTransform,
+            &Children,
+            Option<&IkState>,
+        ),
+        With<Player>,
+    >,
     children_query: Query<&Children>,
     attack_query: Query<(&SwordAttack, &HeldSword)>,
     anim_players: Query<&AnimationPlayer>,
+    dragon_query: Query<(&DragonBehavior, &GlobalTransform), With<Dragon>>,
+    hitbox_query: Query<(), Or<(With<DragonAttack>, With<DragonSwoop>)>>,
 ) {
     if !settings.show_combat_debug {
         return;
     }
 
-    let Some((player_entity, character, children, ik_state)) = player_query.iter().next()
+    let Some((player_entity, character, player_transform, children, ik_state)) =
+        player_query.iter().next()
     else {
         for mut label in &mut text_query {
             let text = "Combat: (ゲーム外)".to_string();
@@ -180,10 +274,7 @@ pub(crate) fn update_combat_debug(
         "\nコンボ段階: {}  連撃数: {}",
         character.combo_step, character.attack_chain_count
     ));
-    combat_lines.push_str(&format!(
-        "\nコンボ残時間: {:.2}s",
-        character.combo_timer
-    ));
+    combat_lines.push_str(&format!("\nコンボ残時間: {:.2}s", character.combo_timer));
 
     if let Some(attack) = attack {
         let progress = attack.timer.fraction();
@@ -197,7 +288,11 @@ pub(crate) fn update_combat_debug(
         ));
         combat_lines.push_str(&format!(
             "\nヒット登録: {}",
-            if attack.combo_registered { "済" } else { "未" }
+            if attack.combo_registered {
+                "済"
+            } else {
+                "未"
+            }
         ));
 
         // キャンセル可否：バッファがあればヒットウィンドウ後に
@@ -207,7 +302,11 @@ pub(crate) fn update_combat_debug(
         let can_cancel_now = progress > cancel_at;
         combat_lines.push_str(&format!(
             "\nキャンセル帯: {} (進行度>{:.0}%)",
-            if can_cancel_now { "到達" } else { "未到達" },
+            if can_cancel_now {
+                "到達"
+            } else {
+                "未到達"
+            },
             cancel_at * 100.0
         ));
         if character.attack_input_buffered {
@@ -270,6 +369,93 @@ pub(crate) fn update_combat_debug(
         combat_lines.push_str("\n保留ダメージ: パリィ不可を含む");
     }
 
+    // ---- 防御判定セクション（回避・ジャスト回避・直近の判定結果）----
+    let dodge_label = match character.combat_state {
+        CombatState::Dodging => {
+            let just_remaining =
+                character.dodge_timer - (DODGE_ACTIVE_SECS - JUST_DODGE_WINDOW_SECS);
+            if just_remaining > 0.0 {
+                format!(
+                    "回避中 残{:.2}s | ジャスト窓 残{:.2}s",
+                    character.dodge_timer, just_remaining
+                )
+            } else {
+                format!("回避中 残{:.2}s | ジャスト窓外", character.dodge_timer)
+            }
+        }
+        _ => "なし".to_string(),
+    };
+    combat_lines.push_str(&format!("\n回避: {}", dodge_label));
+    if let Some(kind) = character.last_defense_result {
+        combat_lines.push_str(&format!(
+            "\n最後の判定: {} (残{:.1}s)",
+            defense_result_label(kind),
+            character.last_defense_timer
+        ));
+    } else {
+        combat_lines.push_str("\n最後の判定: なし");
+    }
+
+    // ---- ドラゴン攻撃セクション（タイミング分析用）----
+    let mut dragon_lines = String::from("【ドラゴン攻撃】");
+    if let Some((behavior, dragon_transform)) = dragon_query.iter().next() {
+        dragon_lines.push_str(&format!("\n状態: {}", dragon_state_label(behavior.state)));
+
+        // 攻撃サイクル（予兆→判定）の経過をタイムラインで可視化する。
+        // state_timer は現在フェーズの残り時間なので、パターンの
+        // telegraph/attack 時間と突き合わせてサイクル全体の経過を復元する。
+        let (act, phase) = match behavior.state {
+            DragonBehaviorState::Telegraph(act) => (Some(act), 0),
+            DragonBehaviorState::Attack(act) => (Some(act), 1),
+            _ => (None, -1),
+        };
+        if let Some(act) = act {
+            let pattern = get_pattern_by_act(behavior, act);
+            let telegraph_total = pattern.map(|p| p.telegraph_duration).unwrap_or(1.0);
+            let attack_total = pattern.map(|p| p.attack_duration).unwrap_or(1.0);
+            let cycle_total = telegraph_total + attack_total;
+            let elapsed_cycle = if phase == 0 {
+                telegraph_total - behavior.state_timer
+            } else {
+                telegraph_total + (attack_total - behavior.state_timer)
+            };
+            let time_to_hit = if phase == 0 {
+                behavior.state_timer
+            } else {
+                0.0
+            };
+            dragon_lines.push_str(&format!(
+                "\n技: {}  属性: {}",
+                dragon_act_label(act),
+                act_attribute_label(act)
+            ));
+            dragon_lines.push_str(&format!(
+                "\nサイクル経過: {:.2}s / {:.2}s  判定まで: {:.2}s",
+                elapsed_cycle, cycle_total, time_to_hit
+            ));
+            dragon_lines.push_str(&format!(
+                "\nTL[予兆|判定]: {}",
+                attack_timeline(elapsed_cycle, cycle_total, telegraph_total)
+            ));
+        } else {
+            dragon_lines.push_str("\n（攻撃サイクル外）");
+        }
+
+        let hitbox_active = !hitbox_query.is_empty();
+        dragon_lines.push_str(&format!(
+            "\nヒットボックス: {}",
+            if hitbox_active { "有効" } else { "無効" }
+        ));
+        let delta = player_transform.translation() - dragon_transform.translation();
+        dragon_lines.push_str(&format!(
+            "\n距離: {:.1}m（水平 {:.1}m）",
+            delta.length(),
+            Vec2::new(delta.x, delta.z).length()
+        ));
+    } else {
+        dragon_lines.push_str("\n（ドラゴン未出現）");
+    }
+
     // ---- アニメーションセクション ----
     let mut anim_lines = String::from("【アニメーション】");
     let mut descendants = Vec::new();
@@ -310,14 +496,8 @@ pub(crate) fn update_combat_debug(
 
                 // 遷移元→遷移先：優勢クリップが変わった時だけ記録する。
                 if *last_dominant != Some(*kind) {
-                    let prev = last_dominant
-                        .map(anim_kind_label)
-                        .unwrap_or("なし");
-                    anim_lines.push_str(&format!(
-                        "\n遷移: {} → {}",
-                        prev,
-                        anim_kind_label(*kind)
-                    ));
+                    let prev = last_dominant.map(anim_kind_label).unwrap_or("なし");
+                    anim_lines.push_str(&format!("\n遷移: {} → {}", prev, anim_kind_label(*kind)));
                     *last_dominant = Some(*kind);
                 }
 
@@ -407,8 +587,8 @@ pub(crate) fn update_combat_debug(
         .unwrap_or("不明");
 
     let text = format!(
-        "{}\n{}\n【入力】\n攻撃ボタン: {}\n接地: {}\n判定: {}",
-        combat_lines, anim_lines, input_state, grounded_label, verdict
+        "{}\n{}\n{}\n【入力】\n攻撃ボタン: {}\n接地: {}\n判定: {}",
+        combat_lines, dragon_lines, anim_lines, input_state, grounded_label, verdict
     );
 
     for mut label in &mut text_query {

@@ -67,6 +67,29 @@ pub const BREAK_GAUGE_DECAY_PER_SEC: f32 = 3.0;
 /// timing bar never overstates the active frames.
 pub const DODGE_ACTIVE_SECS: f32 = 1.15;
 
+/// Just-dodge recognition window [seconds]: an evaded hit counts as a
+/// "just" dodge only when the roll started within this long before the
+/// impact. The whole roll still evades damage; this window gates only
+/// the bonus feedback (slow-mo, score, JUST DODGE popup).
+pub const JUST_DODGE_WINDOW_SECS: f32 = 0.4;
+
+/// Last defence judgement result, surfaced on the combat debug HUD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefenseResultKind {
+    /// Parry window overlapped a parryable hit.
+    ParrySuccess,
+    /// Parry window expired without a successful deflect.
+    ParryWhiff,
+    /// An unparryable (red/blue) attack landed while the window was open.
+    ParryBlocked,
+    /// Attack evaded during the fresh part of the roll.
+    JustDodge,
+    /// Attack evaded later in the roll (no just-dodge bonus).
+    Dodge,
+    /// Player took damage.
+    Hurt,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
     Idle,
