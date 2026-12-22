@@ -189,7 +189,7 @@ pub(crate) fn setup_hp_bars(
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: Val::Px(150.0 * HP_BAR_SCALE),
+                    bottom: Val::Percent(20.0),
                     left: Val::Auto,
                     right: Val::Auto,
                     width: Val::Px(PLAYER_HP_BAR_WIDTH),
