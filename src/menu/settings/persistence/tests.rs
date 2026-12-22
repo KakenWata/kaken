@@ -101,6 +101,29 @@ fn flame_method_selector_cycles_through_all_runtime_options() {
 }
 
 #[test]
+fn flame_method_from_env_name_accepts_index_and_names() {
+    assert_eq!(
+        DragonFlameMethod::from_env_name("0"),
+        Some(DragonFlameMethod::LayeredShader)
+    );
+    assert_eq!(
+        DragonFlameMethod::from_env_name("7"),
+        Some(DragonFlameMethod::StylizedVat)
+    );
+    assert_eq!(
+        DragonFlameMethod::from_env_name("stylizedvat"),
+        Some(DragonFlameMethod::StylizedVat)
+    );
+    assert_eq!(
+        DragonFlameMethod::from_env_name("Volume-Raymarch"),
+        Some(DragonFlameMethod::VolumeRaymarch)
+    );
+    assert_eq!(DragonFlameMethod::from_env_name("bogus"), None);
+    assert_eq!(DragonFlameMethod::from_env_name("8"), None);
+    assert_eq!(DragonFlameMethod::from_env_name(""), None);
+}
+
+#[test]
 fn every_dragon_flame_method_roundtrips_in_binary_and_ron_settings() {
     let methods = [
         DragonFlameMethod::LayeredShader,

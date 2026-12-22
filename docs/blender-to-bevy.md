@@ -152,6 +152,12 @@ in Blender, preserved as glTF nodes → Bevy `Name` components.
 Look them up with `find_socket` / `find_socket_recursive` (retry while
 the glTF scene streams in).
 
+`assets/3d/sword.glb` has no .blend source, so its sockets were injected
+directly into the glTF JSON chunk by `tools/add_sword_sockets.py`
+(idempotent; re-run after any re-export). Positions: `hand_r` at the
+weapon.rs grip point, `blade_base`/`blade_tip` bracketing the -Z blade
+(node `.032`, z -5.42..-0.98), `guard_l/r` at the crossguard edges.
+
 ### Material conventions
 
 - `blade_emissive` slot → HDR emissive for Bloom pickup.

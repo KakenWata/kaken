@@ -148,6 +148,15 @@ fn consume_stylized_vfx(
                     &preset,
                 );
             }
+            bridge::StylizedVfxEvent::Ring { position, radius } => {
+                spawner::spawn_parry_ring(
+                    &mut commands,
+                    &vfx,
+                    &mut mats,
+                    Transform::from_translation(position),
+                    radius,
+                );
+            }
             bridge::StylizedVfxEvent::Fire {
                 position,
                 rotation,

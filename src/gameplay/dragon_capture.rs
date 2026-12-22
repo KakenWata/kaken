@@ -174,10 +174,44 @@ impl Plugin for DragonCapturePlugin {
 }
 
 /// キャプチャ対象フレームを1枚キューする。
+/// `KAKEN_CAPTURE_TAG` で出力名に付ける識別子（炎方式比較キャプチャ用）。
+/// 空なら従来通り `dragon_<技名>.mp4`。設定時は
+/// `dragon_<tag>_<技名>.mp4` と `dragon_frames/<tag>_<技名>/` になる。
+fn capture_tag() -> &'static str {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        std::env::var("KAKEN_CAPTURE_TAG")
+            .map(|v| {
+                v.trim()
+                    .chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    })
+    .as_str()
+}
+
+/// 技名にタグを畳み込んだ出力用スラグ（`tag_name` または `name`）。
+fn shot_slug(name: &str) -> String {
+    let tag = capture_tag();
+    if tag.is_empty() {
+        name.to_string()
+    } else {
+        format!("{tag}_{name}")
+    }
+}
+
 fn queue_dragon_screenshot(commands: &mut Commands, act_name: &str, index: u32) {
     let path = std::path::Path::new(CAPTURE_ROOT)
         .join(FRAMES_SUBDIR)
-        .join(act_name)
+        .join(shot_slug(act_name))
         .join(format!("frame_{index:04}.png"));
     commands
         .spawn(Screenshot::primary_window())
@@ -256,7 +290,7 @@ fn dragon_capture_trigger(
         let _ = std::fs::create_dir_all(
             std::path::Path::new(CAPTURE_ROOT)
                 .join(FRAMES_SUBDIR)
-                .join(shot.name),
+                .join(shot_slug(shot.name)),
         );
     }
 
@@ -687,7 +721,7 @@ fn spawn_dragon_encode(recorded: [u32; ACT_COUNT]) {
             }
             let frames_dir = std::path::Path::new(CAPTURE_ROOT)
                 .join(FRAMES_SUBDIR)
-                .join(shot.name);
+                .join(shot_slug(shot.name));
             // 最大20秒待つ（1フレームあたりの保存が遅い環境向け）。
             'wait: for _ in 0..200 {
                 for f in 1..=expected {
@@ -703,7 +737,7 @@ fn spawn_dragon_encode(recorded: [u32; ACT_COUNT]) {
             }
 
             let output = std::path::Path::new(CAPTURE_ROOT)
-                .join(format!("dragon_{}.mp4", shot.name));
+                .join(format!("dragon_{}.mp4", shot_slug(shot.name)));
             let result = std::process::Command::new("ffmpeg")
                 .args([
                     "-y",
@@ -712,7 +746,9 @@ fn spawn_dragon_encode(recorded: [u32; ACT_COUNT]) {
                     "-i",
                     &format!(
                         "{}/{}/{}/frame_%04d.png",
-                        CAPTURE_ROOT, FRAMES_SUBDIR, shot.name
+                        CAPTURE_ROOT,
+                        FRAMES_SUBDIR,
+                        shot_slug(shot.name)
                     ),
                     "-c:v",
                     "libx264",

@@ -1701,6 +1701,7 @@ pub fn handle_parry(
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
     mut run_stats: Option<ResMut<crate::gameplay::run_stats::RunStats>>,
+    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
 ) {
     // Parry state uses game world time, so pause menu stops it ([B3]).
     // User input is ignored during capture.
@@ -1751,6 +1752,14 @@ pub fn handle_parry(
                 FxKind::Guard,
                 transform.translation + Vec3::Y * 1.2,
             );
+        }
+        // Hero Core guard ring at the player so the parry press reads
+        // even before (or without) a successful parry.
+        if settings.as_deref().is_some_and(|s| s.fx_parry_effect_enabled) {
+            vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
+                position: transform.translation + Vec3::Y * 1.0,
+                radius: 1.1,
+            });
         }
     }
 }

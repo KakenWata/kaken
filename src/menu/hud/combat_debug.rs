@@ -127,6 +127,8 @@ fn anim_kind_label(kind: PlayerAnimationKind) -> &'static str {
         PlayerAnimationKind::AttackSpin => "攻撃Spin",
         PlayerAnimationKind::AttackSlide => "攻撃Slide",
         PlayerAnimationKind::AttackJump => "攻撃Jump",
+        PlayerAnimationKind::Hurt => "被弾",
+        PlayerAnimationKind::Death => "死亡",
     }
 }
 

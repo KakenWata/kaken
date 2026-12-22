@@ -76,6 +76,10 @@ pub struct PlayerAnimations {
     pub attack_spin_node: AnimationNodeIndex,
     pub attack_slide_node: AnimationNodeIndex,
     pub attack_jump_node: AnimationNodeIndex,
+    /// 被弾フリンチ（`PLAYER_HURT_GLB`）。
+    pub hurt_node: AnimationNodeIndex,
+    /// 死亡モーション（`PLAYER_DEATH_GLB`）。
+    pub death_node: AnimationNodeIndex,
 }
 
 /// Dev タブの Collider Debug 設定を PhysicsGizmos の有効/無効に反映する。
@@ -145,6 +149,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<Difficulty>()
             .init_resource::<dragon::DragonFlightCeiling>()
             .init_resource::<victory::PendingVictory>()
+            .init_resource::<character::damage::PendingPlayerGameOver>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .init_resource::<quest::QuestState>()
             .init_resource::<player::ground_stick::IslandKillPlane>()
@@ -531,6 +536,11 @@ impl Plugin for GameplayPlugin {
             .add_systems(
                 Update,
                 character::damage::update_hit_flashes.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                character::damage::update_pending_player_game_over
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 FixedUpdate,

@@ -198,7 +198,17 @@ pub const PLAYER_ATTACK_IMPACT_GLB: &str = "3d/player/animations/converted/attac
 pub const PLAYER_ATTACK_SPIN_GLB: &str = "3d/player/animations/converted/attack_spin.glb";
 pub const PLAYER_ATTACK_SLIDE_GLB: &str = "3d/player/animations/converted/attack_slide.glb";
 pub const PLAYER_ATTACK_JUMP_GLB: &str = "3d/player/animations/converted/attack_jump.glb";
-pub const PLAYER_ANIMATION_GLBS: [&str; 20] = [
+/// 被弾リアクション（GreatSwordPack "great sword impact (2)" 由来）。
+/// 実際の被弾モーション素材が来るまでの暫定フリンチ。
+pub const PLAYER_HURT_GLB: &str = "3d/player/animations/converted/hurt.glb";
+/// 死亡モーション（GreatSwordPack "two handed sword death" 由来）。
+/// HP0後の GameOver 遷移前に再生する。
+pub const PLAYER_DEATH_GLB: &str = "3d/player/animations/converted/death.glb";
+/// 被弾リアクションアニメーションのON/OFF。
+pub const PLAYER_HURT_REACTION: bool = true;
+/// 死亡モーション＋遅延GameOverのON/OFF。falseなら従来通り即時遷移。
+pub const PLAYER_DEATH_ANIMATION: bool = true;
+pub const PLAYER_ANIMATION_GLBS: [&str; 22] = [
     PLAYER_IDLE_ANIMATION_GLB,
     PLAYER_WALK_ANIMATION_GLB,
     PLAYER_SPRINT_ANIMATION_GLB,
@@ -219,6 +229,8 @@ pub const PLAYER_ANIMATION_GLBS: [&str; 20] = [
     PLAYER_ATTACK_SPIN_GLB,
     PLAYER_ATTACK_SLIDE_GLB,
     PLAYER_ATTACK_JUMP_GLB,
+    PLAYER_HURT_GLB,
+    PLAYER_DEATH_GLB,
 ];
 pub const SWORD_GLB: &str = "3d/sword.glb";
 /// 近接攻撃の円弧スラッシュに使うテクスチャ（assets/ 直下）。

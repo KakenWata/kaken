@@ -481,6 +481,69 @@ pub fn spawn_ice_explosion(
     root
 }
 
+/// Parry/guard ring: a flattened shockwave dome that reads as an
+/// expanding ground ring ("time stops" parry flash). Returns root.
+pub fn spawn_parry_ring(
+    commands: &mut Commands,
+    vfx: &VfxAssets,
+    mats: &mut VfxMaterialWriter,
+    transform: Transform,
+    radius: f32,
+) -> Entity {
+    let root = commands
+        .spawn((
+            transform,
+            GlobalTransform::default(),
+            Visibility::Inherited,
+            VfxLifetime::secs(0.45),
+        ))
+        .id();
+
+    // Flattened ring layer: an intermediate node squashes Y so the
+    // expanding dome reads as a ground ring. The animator splats the
+    // child scale uniformly, so the squash must live on the parent.
+    let ring_node = commands
+        .spawn((
+            Transform::from_scale(Vec3::new(1.0, 0.22, 1.0)),
+            ChildOf(root),
+        ))
+        .id();
+    if let (Some(mesh), Some(mat)) = (
+        vfx.shockwave_mesh.clone(),
+        vfx.shockwave_material.clone(),
+    ) {
+        let mut m = mat;
+        m.params.z = 2.2; // brighter rim for the parry read
+        let handle = mats.shockwave(&m);
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d::<ShockwaveMaterial>(handle.clone()),
+            VfxAnimator::new(0.4, VfxEasing::EaseOutExpo,
+                             VfxAnimTarget::Shockwave(handle))
+                .with_scale_end(radius * 1.6),
+            ChildOf(ring_node),
+        ));
+    }
+
+    if let (Some(mesh), Some(mat)) = (
+        vfx.flare_mesh.clone(),
+        vfx.flare_material.clone(),
+    ) {
+        let handle = mats.flare(&mat);
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d::<ImpactFlareMaterial>(handle.clone()),
+            VfxAnimator::new(0.18, VfxEasing::EaseOutCubic,
+                             VfxAnimTarget::Flare(handle))
+                .with_scale_end(radius * 0.5),
+            Transform::from_scale(Vec3::splat(radius * 0.55)),
+            ChildOf(root),
+        ));
+    }
+
+    root
+}
+
 /// Hit impact: crisp 4/8-point flare + spark decorative layer.
 /// Snaps on in ~0.05s and decays; returns the root entity.
 pub fn spawn_hit_impact(

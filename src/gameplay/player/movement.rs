@@ -74,6 +74,7 @@ pub(in crate::gameplay) fn player_move(
             Option<&mut PlayerMoveIntent>,
             Option<&PlayerStepClimb>,
             Option<&CollidingEntities>,
+            Has<crate::gameplay::character::damage::PlayerDeathReaction>,
         ),
         With<Player>,
     >,
@@ -96,6 +97,7 @@ pub(in crate::gameplay) fn player_move(
         mut move_intent,
         step_climb,
         colliding_entities,
+        is_dying,
     ) in &mut query
     {
         let test_input = walking_bob_test
@@ -105,7 +107,11 @@ pub(in crate::gameplay) fn player_move(
         // （自動化されたテレポート配置などの制御を優先する）。
         // ただし CaptureMoveDrive が有効なフェーズ（足元動画の撮影など）
         // では、キャプチャ側が注入した移動・ジャンプ入力を使う。
-        let input = if capture_lock.is_locked() {
+        // 死亡モーション中は入力を一切受け付けない（崩れ落ちる体に
+        // 移動・攻撃が乗るのを防ぐ）。重力だけは効かせる。
+        let input = if is_dying {
+            PlayerNetworkInput::default()
+        } else if capture_lock.is_locked() {
             if capture_move.active {
                 PlayerNetworkInput {
                     forward: capture_move.forward,

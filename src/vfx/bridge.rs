@@ -26,6 +26,9 @@ pub enum StylizedVfxEvent {
     /// Expanding ice-nova dome + spikes + crystals/mist
     /// (`spawn_ice_explosion`).
     Explosion { position: Vec3, radius: f32 },
+    /// Flat expanding shockwave ring — the "time stops" parry/guard
+    /// read (`spawn_parry_ring`). Lighter than `Explosion`.
+    Ring { position: Vec3, radius: f32 },
     /// Crossed fire cards with `BlenderFireMaterial`
     /// (`spawn_blender_fire`). `mode` selects procedural vs VAT path.
     /// `duration` is the effect lifetime; `attach_to` parents the fire

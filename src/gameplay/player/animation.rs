@@ -8,8 +8,9 @@ use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
 use crate::gameplay::PauseMenuState;
 use crate::gameplay::scene::PlayerColliderInitialized;
 use crate::gameplay::constants::{
-    MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_GROUND_PROBE_DISTANCE,
-    SYNC_ANIMATION_SPEED_TO_MOVEMENT, USE_TREADMILL_RUN,
+    MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_DEATH_ANIMATION,
+    PLAYER_GROUND_PROBE_DISTANCE, PLAYER_HURT_REACTION, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
+    USE_TREADMILL_RUN,
 };
 
 use super::animation_test::PlayerAnimationTest;
@@ -40,6 +41,10 @@ pub(crate) enum PlayerAnimationKind {
     AttackSpin,
     AttackSlide,
     AttackJump,
+    /// 被弾フリンチ（`PLAYER_HURT_GLB`）。`PlayerHurtReaction` 駆動。
+    Hurt,
+    /// 死亡モーション（`PLAYER_DEATH_GLB`）。`PlayerDeathReaction` 駆動。
+    Death,
 }
 
 /// 攻撃クリップに対応するアニメーションクリップ種別。
@@ -110,6 +115,8 @@ pub(crate) fn animation_node(
         PlayerAnimationKind::AttackSpin => animations.attack_spin_node,
         PlayerAnimationKind::AttackSlide => animations.attack_slide_node,
         PlayerAnimationKind::AttackJump => animations.attack_jump_node,
+        PlayerAnimationKind::Hurt => animations.hurt_node,
+        PlayerAnimationKind::Death => animations.death_node,
     }
 }
 
@@ -349,6 +356,8 @@ fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> V
         animations.attack_spin_node,
         animations.attack_slide_node,
         animations.attack_jump_node,
+        animations.hurt_node,
+        animations.death_node,
     ] {
         weights.push((candidate, if candidate == selected { 1.0 } else { 0.0 }));
     }
@@ -365,6 +374,7 @@ fn layered_weights(
     combat_state: CombatState,
     attack: Option<PlayerAnimationKind>,
     parry_active: bool,
+    reaction: Option<PlayerAnimationKind>,
 ) -> Vec<(AnimationNodeIndex, f32)> {
     let mut weights: Vec<(AnimationNodeIndex, f32)> = [
         animations.idle_node,
@@ -387,13 +397,16 @@ fn layered_weights(
         animations.attack_spin_node,
         animations.attack_slide_node,
         animations.attack_jump_node,
+        animations.hurt_node,
+        animations.death_node,
     ]
     .into_iter()
     .map(|node| (node, 0.0))
     .collect();
 
-    // 攻撃アニメーションは全身オーバーライド（回避の roll と同じ扱い）。
-    if let Some(kind) = attack {
+    // リアクション（死亡 > 被弾）と攻撃は全身オーバーライド。
+    // 両方ある場合はリアクションを優先する。
+    if let Some(kind) = reaction.or(attack) {
         let node = animation_node(kind, animations);
         for (n, w) in weights.iter_mut() {
             *w = if *n == node { 1.0 } else { 0.0 };
@@ -540,6 +553,8 @@ pub(crate) fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimatio
         (animations.attack_spin_node, PlayerAnimationKind::AttackSpin),
         (animations.attack_slide_node, PlayerAnimationKind::AttackSlide),
         (animations.attack_jump_node, PlayerAnimationKind::AttackJump),
+        (animations.hurt_node, PlayerAnimationKind::Hurt),
+        (animations.death_node, PlayerAnimationKind::Death),
     ]
     .into_iter()
     .find(|(n, _)| *n == node)
@@ -575,6 +590,8 @@ pub(in crate::gameplay) fn player_animation(
             &LinearVelocity,
             &mut Character,
             Option<&PlayerColliderInitialized>,
+            Option<&mut crate::gameplay::character::damage::PlayerHurtReaction>,
+            Has<crate::gameplay::character::damage::PlayerDeathReaction>,
         ),
         With<Player>,
     >,
@@ -597,9 +614,26 @@ pub(in crate::gameplay) fn player_animation(
         animation_test.enabled && *last_test_restart != Some(animation_test.restart_generation);
     let dt = time.delta_secs();
 
-    for (player_entity, children, transform, velocity, mut character, collider_info) in
-        &mut player_query
+    for (
+        player_entity,
+        children,
+        transform,
+        velocity,
+        mut character,
+        collider_info,
+        mut hurt_reaction,
+        is_dying,
+    ) in &mut player_query
     {
+        // 被弾フリンチタイマーを進め、終了したらマーカーを外す。
+        if let Some(hurt) = hurt_reaction.as_deref_mut() {
+            hurt.timer.tick(time.delta());
+            if hurt.timer.is_finished() {
+                commands
+                    .entity(player_entity)
+                    .remove::<crate::gameplay::character::damage::PlayerHurtReaction>();
+            }
+        }
         let hosts = anim_hosts.entry(player_entity).or_default();
         if hosts.is_empty() {
             let mut descendants = Vec::new();
@@ -701,6 +735,21 @@ pub(in crate::gameplay) fn player_animation(
                 select_player_animation(character.combat_state, horizontal_speed, grounded)
             };
 
+            // リアクション優先度: 死亡 > 被弾フリンチ。
+            // トグルOFFのときは対応するリアクションを出さない
+            // （死亡は PendingPlayerGameOver 側も即時遷移に戻る）。
+            let reaction_kind = if is_dying && PLAYER_DEATH_ANIMATION {
+                Some(PlayerAnimationKind::Death)
+            } else if hurt_reaction
+                .as_ref()
+                .is_some_and(|h| !h.timer.is_finished())
+                && PLAYER_HURT_REACTION
+            {
+                Some(PlayerAnimationKind::Hurt)
+            } else {
+                None
+            };
+
             let mut replay_node = None;
             let weights = if test_active {
                 target_weights(kind, &animations)
@@ -722,6 +771,7 @@ pub(in crate::gameplay) fn player_animation(
                     character.combat_state,
                     attack_kind,
                     character.parry_window > 0.0,
+                    reaction_kind,
                 )
             };
 
@@ -799,6 +849,8 @@ mod tests {
             attack_spin_node: node(16),
             attack_slide_node: node(17),
             attack_jump_node: node(18),
+            hurt_node: node(20),
+            death_node: node(21),
         }
     }
 
@@ -825,8 +877,9 @@ mod tests {
                 CombatState::Attacking,
                 Some(kind),
                 false,
+                None,
             );
-            assert_eq!(weights.len(), 20);
+            assert_eq!(weights.len(), 22);
             for (node, w) in &weights {
                 assert_eq!(
                     *w,

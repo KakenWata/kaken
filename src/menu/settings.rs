@@ -73,7 +73,10 @@ impl Plugin for GameSettingsPlugin {
         if !app.is_plugin_added::<bevy::ui_widgets::SliderPlugin>() {
             app.add_plugins(bevy::ui_widgets::SliderPlugin);
         }
-        app.insert_resource(load_settings())
+        let mut loaded_settings = load_settings();
+        // KAKEN_FLAME_METHOD でドラゴン炎方式を上書き（比較キャプチャ用）。
+        persistence::apply_flame_method_env_override(&mut loaded_settings);
+        app.insert_resource(loaded_settings)
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()
             .init_resource::<DebugAmbientBrightness>()

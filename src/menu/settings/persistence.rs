@@ -172,6 +172,64 @@ impl DragonFlameMethod {
             Self::StylizedVat => "スタイライズドVAT炎",
         }
     }
+
+    /// 全方式の一覧（インデックス = serialize byte value と一致）。
+    pub const ALL: [Self; 8] = [
+        Self::LayeredShader,
+        Self::HanabiParticles,
+        Self::HybridCards,
+        Self::BakedGlb,
+        Self::Flipbook,
+        Self::PackedTexture,
+        Self::VolumeRaymarch,
+        Self::StylizedVat,
+    ];
+
+    /// `KAKEN_FLAME_METHOD` 用の名前またはインデックスから復元する。
+    /// 受け付ける名前は小文字化した英字の連結（例: `stylizedvat`,
+    /// `volume-raymarch`, `volume_raymarch`）。
+    pub fn from_env_name(value: &str) -> Option<Self> {
+        let normalized = value
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', ' '], "");
+        if normalized.is_empty() {
+            return None;
+        }
+        if let Ok(index) = normalized.parse::<usize>() {
+            return Self::ALL.get(index).copied();
+        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|method| format!("{:?}", method).to_ascii_lowercase() == normalized)
+    }
+}
+
+/// `KAKEN_FLAME_METHOD` 環境変数で `dragon_flame_method` を上書きする。
+/// 炎方式の比較キャプチャ（`KAKEN_DRAGON_CAPTURE` 併用）や検証用。
+/// 未設定・不正値のときは settings.ron/dat の値をそのまま使う。
+pub fn apply_flame_method_env_override(settings: &mut GameSettings) {
+    let Some(raw) = std::env::var_os("KAKEN_FLAME_METHOD") else {
+        return;
+    };
+    let value = raw.to_string_lossy();
+    match DragonFlameMethod::from_env_name(&value) {
+        Some(method) => {
+            info!(
+                "KAKEN_FLAME_METHOD={} → {}",
+                value.trim(),
+                method.display_label()
+            );
+            settings.dragon_flame_method = method;
+        }
+        None => {
+            warn!(
+                "KAKEN_FLAME_METHOD={} は不正な値です（0-7 または方式名を指定）",
+                value.trim()
+            );
+        }
+    }
 }
 
 #[derive(Resource, Clone, Debug, PartialEq, Reflect)]

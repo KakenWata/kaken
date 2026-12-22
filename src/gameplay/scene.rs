@@ -987,6 +987,21 @@ pub fn setup_game(
         1.0,
         player_graph.root,
     );
+    // 被弾フリンチ・死亡モーション（PLAYER_HURT_REACTION /
+    // PLAYER_DEATH_ANIMATION が false のときもノードは登録する。
+    // 使われないだけで害はない）。
+    let player_hurt_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_HURT_GLB)),
+        1.0,
+        player_graph.root,
+    );
+    let player_death_node = player_graph.add_clip(
+        asset_server
+            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_DEATH_GLB)),
+        1.0,
+        player_graph.root,
+    );
     let player_graph_handle = AnimationGraphHandle(graphs.add(player_graph));
     commands.insert_resource(PlayerAnimations {
         graph: player_graph_handle.clone(),
@@ -1010,6 +1025,8 @@ pub fn setup_game(
         attack_spin_node: player_attack_spin_node,
         attack_slide_node: player_attack_slide_node,
         attack_jump_node: player_attack_jump_node,
+        hurt_node: player_hurt_node,
+        death_node: player_death_node,
     });
 
     info!(

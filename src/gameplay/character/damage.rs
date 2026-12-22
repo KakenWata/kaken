@@ -266,6 +266,53 @@ pub struct HitFlash {
     pub base_scale: Vec3,
 }
 
+/// 被弾フリンチアニメーションの再生タイマー（`PLAYER_HURT_REACTION`）。
+/// プレイヤーが実際にダメージを受けた時に `damage_detection` が
+/// 差し替え、`player_animation` が全身オーバーライドとして再生する。
+#[derive(Component)]
+pub struct PlayerHurtReaction {
+    pub timer: Timer,
+}
+
+/// 死亡モーション再生中マーカー（`PLAYER_DEATH_ANIMATION`）。
+/// 付与されている間 `player_animation` は death クリップを全身再生し、
+/// `PendingPlayerGameOver` のタイマー終了後に GameOver へ遷移する。
+#[derive(Component)]
+pub struct PlayerDeathReaction;
+
+/// GameOver 遷移前に死亡モーションを見せるための遅延タイマー。
+/// `PendingVictory`（ドラゴン撃破→GameClear）と同じ常駐リソース方式。
+#[derive(Resource, Default)]
+pub struct PendingPlayerGameOver {
+    pub timer: Option<Timer>,
+}
+
+/// 死亡モーション（death.glb, 約2.4s）の尺に合わせた遷移遅延[秒]。
+pub const PLAYER_DEATH_DELAY_SECS: f32 = 2.1;
+/// 被弾フリンチ1回の再生時間[秒]。
+pub const PLAYER_HURT_REACTION_SECS: f32 = 0.55;
+
+/// `PendingPlayerGameOver` を進め、時間切れで `GameOver` へ遷移する。
+/// ポーズ中はタイマーを止める（victory シーケンスと同じ方式）。
+pub fn update_pending_player_game_over(
+    time: Res<Time>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
+    mut pending: ResMut<PendingPlayerGameOver>,
+    mut next_state: ResMut<NextState<crate::AppState>>,
+) {
+    let Some(timer) = pending.timer.as_mut() else {
+        return;
+    };
+    if pause_menu.open {
+        return;
+    }
+    timer.tick(time.delta());
+    if timer.is_finished() {
+        pending.timer = None;
+        next_state.set(crate::AppState::GameOver);
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Team {
     Player,
@@ -336,6 +383,7 @@ pub fn damage_detection(
         &mut Transform,
         Option<&GlobalTransform>,
         Has<crate::gameplay::Dragon>,
+        Has<PlayerDeathReaction>,
     )>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut commands: Commands,
@@ -359,7 +407,9 @@ pub fn damage_detection(
     let mut reflected_damage = 0;
     let dt = time.delta_secs();
 
-    for (entity, mut character, transform, global_transform, is_dragon) in characters.iter_mut() {
+    for (entity, mut character, transform, global_transform, is_dragon, is_dying) in
+        characters.iter_mut()
+    {
         // Parry-related timers tick on game world time (this system
         // early-returns while the pause menu is open).
         let parry_window_was_open = character.parry_window > 0.0;
@@ -457,6 +507,22 @@ pub fn damage_detection(
 
         if character.hp < 0 {
             character.hp = 0;
+        }
+
+        // プレイヤー被弾リアクション：短いフリンチを全身に再生する。
+        // パリィ反射・死亡時は別経路（death が優先）が担うため、
+        // ここでは「生きていて実際に削られた」場合だけ発火する。
+        if character.team == Team::Player
+            && applied_damage > 0
+            && character.hp > 0
+            && crate::gameplay::constants::PLAYER_HURT_REACTION
+        {
+            commands.entity(entity).insert(PlayerHurtReaction {
+                timer: Timer::from_seconds(
+                    PLAYER_HURT_REACTION_SECS,
+                    TimerMode::Once,
+                ),
+            });
         }
 
         // プレイヤーが実際にダメージを受けたときだけ被弾リアクション音を鳴らす
@@ -609,6 +675,11 @@ pub fn damage_detection(
                 position: contact,
                 radius: 2.4,
             });
+            // Flat shockwave ring: the "time stops" parry read.
+            combat_fx.vfx.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
+                position: contact,
+                radius: 1.8,
+            });
             // Juice layer: hit-stop + shake + FOV punch for the parry.
             combat_fx.juice.write(crate::vfx::juice::HitJuiceEvent {
                 position: contact,
@@ -701,19 +772,31 @@ pub fn damage_detection(
             commands.entity(entity).despawn();
         }
 
-        if character.hp <= 0 && character.team == Team::Player {
+        if character.hp <= 0 && character.team == Team::Player && !is_dying {
             info!(
                 "[DEATH] Player entity={:?} reached HP 0; \
                  requesting GameOver",
                 entity,
             );
 
-            next_state.set(crate::AppState::GameOver);
+            // 死亡モーションを見せてから GameOver へ遷移する
+            // （PLAYER_DEATH_ANIMATION=false なら従来通り即時）。
+            if crate::gameplay::constants::PLAYER_DEATH_ANIMATION {
+                commands.entity(entity).insert(PlayerDeathReaction);
+                commands.insert_resource(PendingPlayerGameOver {
+                    timer: Some(Timer::from_seconds(
+                        PLAYER_DEATH_DELAY_SECS,
+                        TimerMode::Once,
+                    )),
+                });
+            } else {
+                next_state.set(crate::AppState::GameOver);
+            }
         }
     }
 
     if reflected_damage > 0 {
-        for (entity, mut character, _, global_transform, is_dragon) in characters.iter_mut() {
+        for (entity, mut character, _, global_transform, is_dragon, _) in characters.iter_mut() {
             if character.team == Team::Enemy {
                 info!(
                     "[PARRY REFLECT] target={:?}, reflected_damage={}, \
