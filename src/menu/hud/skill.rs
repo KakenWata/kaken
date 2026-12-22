@@ -93,6 +93,9 @@ pub(crate) struct SkillCooldownShade;
 
 /// Parry re-input cooldown [s]（combat::PARRY_COOLDOWN_SECS と一致）。
 const PARRY_COOLDOWN_SECS: f32 = crate::gameplay::character::PARRY_COOLDOWN_SECS;
+/// Parry stamina cost [s]（combat::PARRY_STAMINA_COST と一致）。
+/// スタミナ不足時はアイコンを使用不可表示にするために参照する。
+const PARRY_STAMINA_COST: f32 = crate::gameplay::character::PARRY_STAMINA_COST;
 
 /// 円形チャージの分割数（セル数）。
 /// 充填率0.0→1.0をこの数だけの段階で表現する。
@@ -500,9 +503,17 @@ pub(crate) fn skill_button_interaction(
 
         // スキルがクールダウン中か確認
         // 通常攻撃はクールタイム自体を廃止したので常に使用可能扱い。
+        // パリィは判定窓が開いている間は「発動中」なので暗くせず、
+        // クールダウン・空振り硬直・スタミナ不足の時だけ使用不可にする
+        // （左下のスタミナゲージ撤去に伴い、可否はアイコン側で示す）。
         let is_on_cooldown = match skill_button.skill_type {
             SkillType::Attack => false,
-            SkillType::Parry => character.parry_cooldown > 0.0,
+            SkillType::Parry => {
+                character.parry_window <= 0.0
+                    && (character.parry_cooldown > 0.0
+                        || character.parry_recovery > 0.0
+                        || character.parry_stamina < PARRY_STAMINA_COST)
+            }
             SkillType::MagicA => character.magic_a_cooldown > 0.0,
             SkillType::MagicB => character.magic_b_cooldown > 0.0,
         };
@@ -685,6 +696,11 @@ pub(crate) fn update_skill_cooldown_display(
             SkillType::MagicB => (character.magic_b_cooldown, character.magic_b_max_cooldown),
         };
 
+        // パリィの判定窓が開いている間は「発動中」なので
+        // クールダウン秒数も暗幕も出さない（タイミングバー側が残りを示す）。
+        let parry_window_open = skill_button.skill_type == SkillType::Parry
+            && character.parry_window > 0.0;
+
         // 円形チャージの充填率（0.0=空、1.0=満タン）。
         // クールダウン系は「回復が進むほど下から溜まる」表現にし、
         // パリィは判定窓の間だけ満タン表示にする。
@@ -714,7 +730,9 @@ pub(crate) fn update_skill_cooldown_display(
                 continue;
             };
 
-            let (cooldown_text, cooldown_visibility) = if cooldown_value > 0.0 {
+            let (cooldown_text, cooldown_visibility) = if cooldown_value > 0.0
+                && !parry_window_open
+            {
                 (
                     format!("{:.1}s", cooldown_value.max(0.0)),
                     Visibility::Visible,
@@ -738,9 +756,18 @@ pub(crate) fn update_skill_cooldown_display(
         // 下から上へ溜まっていく。
         // 使用可能時（クールダウン無し・パリィ窓なし）は
         // 固有色を薄く重ねて、控えめに点灯させる。
-        let usable = cooldown_value <= 0.0;
-        let parry_window_open = skill_button.skill_type == SkillType::Parry
-            && character.parry_window > 0.0;
+        // 使用可能判定。パリィは判定窓の間を使用可能扱いにし、
+        // スタミナ不足・空振り硬直もアイコンの暗幕で示す。
+        let usable = match skill_button.skill_type {
+            SkillType::Attack => true,
+            SkillType::Parry => {
+                parry_window_open
+                    || (character.parry_cooldown <= 0.0
+                        && character.parry_recovery <= 0.0
+                        && character.parry_stamina >= PARRY_STAMINA_COST)
+            }
+            _ => cooldown_value <= 0.0,
+        };
         let ready_glow = usable && !parry_window_open;
         let sweep_fraction = if ready_glow {
             Some(1.0)

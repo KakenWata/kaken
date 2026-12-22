@@ -2,7 +2,7 @@ use super::super::*;
 
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::{
-    ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState,
+    ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState, DODGE_ACTIVE_SECS,
 };
 use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
@@ -199,6 +199,7 @@ pub(in crate::gameplay) fn player_move(
         {
             character.combat_state = CombatState::Dodging;
             character.dodge_cooldown = 1.0;
+            character.dodge_timer = DODGE_ACTIVE_SECS;
 
             let camera_rotation = Quat::from_rotation_y(look.yaw);
             let forward = camera_rotation * Vec3::NEG_Z;

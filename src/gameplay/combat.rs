@@ -61,6 +61,12 @@ pub const PARRY_BREAK_GAIN: f32 = 34.0;
 /// Break gauge decay per second (forces timely follow-up pressure).
 pub const BREAK_GAUGE_DECAY_PER_SEC: f32 = 3.0;
 
+/// Duration [seconds] the dodge roll keeps the player in
+/// `CombatState::Dodging`, i.e. the just-dodge window. Matches the
+/// roll clip length (~1.17s) rounded slightly conservative so the HUD
+/// timing bar never overstates the active frames.
+pub const DODGE_ACTIVE_SECS: f32 = 1.15;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatState {
     Idle,

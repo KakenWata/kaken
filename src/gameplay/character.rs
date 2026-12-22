@@ -4,9 +4,10 @@ pub mod damage;
 // Backward-compatibility re-exports for combat types.
 pub use super::combat::{
     ATTACK_MAX_COOLDOWN, BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX, CombatState,
-    MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN, PARRY_COOLDOWN_SECS,
-    PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER, PARRY_REACTOR_GAIN, PARRY_STAMINA_COST,
-    PARRY_STAMINA_MAX, PARRY_STAMINA_REGEN_PER_SEC, PARRY_WHIFF_RECOVERY_SECS, REACTOR_SKILL_COST,
+    DODGE_ACTIVE_SECS, MAGIC_A_MAX_COOLDOWN, MAGIC_B_MAX_COOLDOWN, PARRY_BREAK_GAIN,
+    PARRY_COOLDOWN_SECS, PARRY_COUNTER_WINDOW_SECS, PARRY_DAMAGE_MULTIPLIER,
+    PARRY_REACTOR_GAIN, PARRY_STAMINA_COST, PARRY_STAMINA_MAX, PARRY_STAMINA_REGEN_PER_SEC,
+    PARRY_WHIFF_RECOVERY_SECS, PARRY_WINDOW_SECS, REACTOR_SKILL_COST,
 };
 
 #[derive(Component)]
@@ -76,6 +77,10 @@ pub struct Character {
     pub sprint_cooldown: f32,
     pub dodge_cooldown: f32,
     pub dodge_direction: Option<Vec3>,
+    /// Remaining dodge i-frame window [seconds] (just-dodge active
+    /// time). Set on dodge start, ticks down in damage.rs; drives the
+    /// HUD timing bar.
+    pub dodge_timer: f32,
 }
 
 impl Character {
@@ -129,6 +134,7 @@ impl Character {
             sprint_cooldown: 0.0,
             dodge_cooldown: 0.0,
             dodge_direction: None,
+            dodge_timer: 0.0,
         }
     }
 }

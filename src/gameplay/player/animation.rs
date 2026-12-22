@@ -702,6 +702,7 @@ pub(in crate::gameplay) fn player_animation(
             {
                 character.combat_state = CombatState::Idle;
                 character.dodge_direction = None;
+                character.dodge_timer = 0.0;
             }
 
             let horizontal_speed = planar_velocity.length();

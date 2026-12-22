@@ -85,6 +85,10 @@ pub const VFX_JUICE: bool = true;
 /// Tonemapping は BLENDER_AGX_TONEMAPPING が担当するため別トグル。
 pub const BLENDER_PARITY_CAMERA_DEFAULTS: bool = true;
 
+/// 戦闘タイミングバー（パリィ判定窓・回避無敵時間の残り表示、
+/// 画面下部中央）を出すか。`false` にすると非表示に戻る。
+pub const SHOW_COMBAT_TIMING_BAR: bool = true;
+
 /// 通常攻撃（左クリック）を GreatSwordPack のスラッシュアニメーションで
 /// 再生するか。`true` で3段コンボ（slash1→slash5→heavy）の実クリップを使い、
 /// ヒット判定は剣の実位置＋アニメの速度プロファイル実測ウィンドウに同期する。

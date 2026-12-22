@@ -417,6 +417,7 @@ pub fn damage_detection(
         character.parry_cooldown = (character.parry_cooldown - dt).max(0.0);
         character.parry_counter_timer = (character.parry_counter_timer - dt).max(0.0);
         character.parry_recovery = (character.parry_recovery - dt).max(0.0);
+        character.dodge_timer = (character.dodge_timer - dt).max(0.0);
 
         // Parry stamina: regeneration resumes after a short delay once
         // the bar has been spent.

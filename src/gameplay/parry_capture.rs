@@ -542,6 +542,7 @@ fn parry_capture_director(
                         };
                         character.combat_state = CombatState::Dodging;
                         character.dodge_cooldown = 1.0;
+                        character.dodge_timer = crate::gameplay::combat::DODGE_ACTIVE_SECS;
                         character.dodge_direction = Some(dir);
                         // Swoop は着地範囲（半径4m）から外れないよう
                         // 控えめな速度にする。ロールアニメーションは

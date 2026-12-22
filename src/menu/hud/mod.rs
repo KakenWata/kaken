@@ -80,6 +80,7 @@ impl Plugin for HudPlugin {
                 hp::sync_dragon_hp_bar_visibility.run_if(in_state(AppState::InGame)),
                 hp::update_player_hurt_flash.run_if(in_state(AppState::InGame)),
                 combat_gauges::update_combat_gauges.run_if(in_state(AppState::InGame)),
+                combat_gauges::update_timing_bar.run_if(in_state(AppState::InGame)),
                 damage_direction::update_damage_direction.run_if(in_state(AppState::InGame)),
                 objective::update_objective_indicator.run_if(in_state(AppState::InGame)),
                 quest::update_quest_log.run_if(in_state(AppState::InGame)),
