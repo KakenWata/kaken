@@ -324,6 +324,110 @@
                        "captured_at":  "2026-12-22 17:06"
                    },
                    {
+                       "id":  "captures-dragon-flame-bakedglb-breath",
+                       "name":  "Dragon Flame Bakedglb Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_bakedglb_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-bakedglb-breath.jpg",
+                       "captured_at":  "2026-12-22 21:01"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-flipbook-breath",
+                       "name":  "Dragon Flame Flipbook Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_flipbook_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-flipbook-breath.jpg",
+                       "captured_at":  "2026-12-22 21:01"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-hanabiparticles-breath",
+                       "name":  "Dragon Flame Hanabiparticles Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_hanabiparticles_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-hanabiparticles-breath.jpg",
+                       "captured_at":  "2026-12-22 20:59"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-hybridcards-breath",
+                       "name":  "Dragon Flame Hybridcards Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_hybridcards_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-hybridcards-breath.jpg",
+                       "captured_at":  "2026-12-22 21:00"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-layeredshader-breath",
+                       "name":  "Dragon Flame Layeredshader Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_layeredshader_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-layeredshader-breath.jpg",
+                       "captured_at":  "2026-12-22 20:59"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-packedtexture-breath",
+                       "name":  "Dragon Flame Packedtexture Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_packedtexture_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-packedtexture-breath.jpg",
+                       "captured_at":  "2026-12-22 21:02"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-stylizedvat-breath",
+                       "name":  "Dragon Flame Stylizedvat Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_stylizedvat_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-stylizedvat-breath.jpg",
+                       "captured_at":  "2026-12-22 21:03"
+                   },
+                   {
+                       "id":  "captures-dragon-flame-volumeraymarch-breath",
+                       "name":  "Dragon Flame Volumeraymarch Breath",
+                       "category":  "gameplay",
+                       "type":  "video",
+                       "path":  "captures/dragon_flame_volumeraymarch_breath.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-dragon-flame-volumeraymarch-breath.jpg",
+                       "captured_at":  "2026-12-22 21:03"
+                   },
+                   {
                        "id":  "dragon-swoop",
                        "name":  "ドラゴン：急降下",
                        "category":  "gameplay",
