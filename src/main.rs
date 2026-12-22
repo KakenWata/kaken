@@ -16,8 +16,14 @@ use std::time::Duration;
 
 mod attack_capture;
 mod auto_capture;
+// VAT helpers, socket lookups and parity helpers are a public
+// foundation API; some entry points are only exercised by tooling.
+#[allow(dead_code, unused_imports)]
+mod blender_pipeline;
 mod gameplay;
 mod menu;
+#[allow(dead_code)]
+mod vfx;
 
 #[derive(States, Clone, Eq, PartialEq, Debug, Hash, Default)]
 pub enum AppState {
@@ -105,6 +111,8 @@ fn main() {
             GameOverPlugin,
             gameplay::GameplayPlugin,
             gameplay::cursor::CursorPlugin,
+            vfx::VfxPlugin,
+            blender_pipeline::BlenderPipelinePlugin,
         ))
         .add_systems(
             Startup,

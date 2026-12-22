@@ -69,6 +69,22 @@ pub const BATTLE_BGM: bool = true;
 /// `Tonemapping::BlenderFilmic` への変更を検討する。
 pub const BLENDER_AGX_TONEMAPPING: bool = true;
 
+/// `src/vfx` の Hero Core 層（カスタムメッシュ＋stylized_*.wgsl）を有効化。
+/// `false` にすると共有メッシュ/マテリアルの構築と update_vfx を止める
+/// （プリセット spawn 関数自体は残るが描画されない）。
+pub const VFX_HERO_CORE: bool = true;
+
+/// `src/vfx` の装飾 Hanabi レイヤー（火花・結晶・霧）を有効化。
+/// Hero Core のシルエットには使わない二次/三次レイヤー専用。
+pub const VFX_HANABI_DECOR: bool = true;
+
+/// `src/vfx` の juice 層（ヒットストップ橋渡し・カメラシェイク・FOVパンチ）を有効化。
+pub const VFX_JUICE: bool = true;
+
+/// `src/blender_pipeline` のカメラ既定値（Exposure::BLENDER 挿入）を有効化。
+/// Tonemapping は BLENDER_AGX_TONEMAPPING が担当するため別トグル。
+pub const BLENDER_PARITY_CAMERA_DEFAULTS: bool = true;
+
 /// 通常攻撃（左クリック）を GreatSwordPack のスラッシュアニメーションで
 /// 再生するか。`true` で3段コンボ（slash1→slash5→heavy）の実クリップを使い、
 /// ヒット判定は剣の実位置＋アニメの速度プロファイル実測ウィンドウに同期する。
