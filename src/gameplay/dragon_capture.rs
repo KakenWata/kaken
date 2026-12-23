@@ -26,8 +26,7 @@ use super::dragon::{
 };
 use super::scene::PlayerColliderInitialized;
 use super::{
-    Character, Dragon, LookAngles, PauseMenuState, Player, PLAYER_COLLIDER_HALF_HEIGHT,
-    SkyDome,
+    Character, Dragon, LookAngles, PLAYER_COLLIDER_HALF_HEIGHT, PauseMenuState, Player, SkyDome,
 };
 use crate::AppState;
 use crate::menu::hud::hp::HpBarsRoot;
@@ -54,33 +53,57 @@ struct ActShot {
     act: DragonAct,
     name: &'static str,
     distance: f32,
+    /// シネマティックカメラ位置（ドラゴン原点からのオフセット）。
+    /// 既定はドラゴン全身（翼幅約34m）が収まる +X 側 38m。
+    cam_offset: Vec3,
+    /// カメラ注視点（ドラゴン原点からのオフセット）。
+    look_offset: Vec3,
 }
+
+const DEFAULT_CAM_OFFSET: Vec3 = Vec3::new(38.0, 8.0, 0.0);
+const DEFAULT_LOOK_OFFSET: Vec3 = Vec3::new(0.0, 5.0, 0.0);
 
 const ACT_SHOTS: &[ActShot] = &[
     ActShot {
         act: DragonAct::Breath,
         name: "breath",
         distance: 18.0,
+        // 火球の見た目（honoo_layers.glb の炎カード）は飛翔方向±Zを向く
+        // 板ポリなので、真横(+X)のカメラではエッジオンになりほぼ見えない。
+        // そのため弾道と同じZ軸方向の斜め前（+Z側・やや+X）にカメラを置き、
+        // カード面がカメラを向く構図にする。プレイヤー位置（Z+18）を
+        // 避けて斜めに外すことで、火球がカメラを真正面から通過する
+        // 全面被曝フレームも防ぐ。
+        cam_offset: Vec3::new(10.0, 8.0, 24.0),
+        look_offset: Vec3::new(0.0, 6.0, 12.0),
     },
     ActShot {
         act: DragonAct::Charge,
         name: "charge",
         distance: 18.0,
+        cam_offset: DEFAULT_CAM_OFFSET,
+        look_offset: DEFAULT_LOOK_OFFSET,
     },
     ActShot {
         act: DragonAct::TailSweep,
         name: "tail_sweep",
         distance: 7.0,
+        cam_offset: DEFAULT_CAM_OFFSET,
+        look_offset: DEFAULT_LOOK_OFFSET,
     },
     ActShot {
         act: DragonAct::Bite,
         name: "bite",
         distance: 4.0,
+        cam_offset: DEFAULT_CAM_OFFSET,
+        look_offset: DEFAULT_LOOK_OFFSET,
     },
     ActShot {
         act: DragonAct::Swoop,
         name: "swoop",
         distance: 15.0,
+        cam_offset: DEFAULT_CAM_OFFSET,
+        look_offset: DEFAULT_LOOK_OFFSET,
     },
 ];
 const ACT_COUNT: usize = 5;
@@ -164,8 +187,7 @@ impl Plugin for DragonCapturePlugin {
             )
             .add_systems(
                 Update,
-                dragon_capture_environment
-                    .run_if(in_state(crate::AppState::InGame)),
+                dragon_capture_environment.run_if(in_state(crate::AppState::InGame)),
             )
             // キャプチャ中はプレイヤー操作をロックする（毎フレーム同期）。
             .add_systems(Update, sync_dragon_capture_input_lock)
@@ -392,16 +414,10 @@ fn dragon_capture_director(
         With<Player>,
     >,
     // チュートリアルオーバーレイ。キャプチャ中は撤去する。
-    tutorial_entities: Query<
-        Entity,
-        Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
-    >,
+    tutorial_entities: Query<Entity, Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>>,
     // シネマティック撮影用にカメラを直接制御する
     // （TPSカメラはプレイヤー基準でドラゴンが画角から溢れるため）。
-    mut camera_query: Query<
-        &mut Transform,
-        (With<TpsCamera>, Without<Player>, Without<Dragon>),
-    >,
+    mut camera_query: Query<&mut Transform, (With<TpsCamera>, Without<Player>, Without<Dragon>)>,
     // パーティクル/連写で邪魔になるHUDルート。
     mut hud_roots: Query<
         &mut Visibility,
@@ -454,15 +470,11 @@ fn dragon_capture_director(
         // --- プレイヤー配置 ---
         DragonCapturePhase::Setup { act } => {
             if let Ok((dragon_transform, _, _)) = dragon_query.single() {
-                frame_dragon_camera(&mut camera_query, dragon_transform);
+                frame_dragon_camera(&mut camera_query, dragon_transform, &ACT_SHOTS[act]);
             }
             if director.frames == 1 {
                 let distance = ACT_SHOTS[act].distance;
-                place_player_for_act(
-                    &mut dragon_query,
-                    &mut player_query,
-                    distance,
-                );
+                place_player_for_act(&mut dragon_query, &mut player_query, distance);
             }
             // ドラゴンが勝手に技を選ばないようクールダウンを伸ばしておく
             // （各技の発動時に 0 へ戻す）。
@@ -479,9 +491,7 @@ fn dragon_capture_director(
         // --- 技の連写 ---
         DragonCapturePhase::Action { act } => {
             let shot = &ACT_SHOTS[act];
-            let Ok((dragon_transform, mut behavior, mut cues)) =
-                dragon_query.single_mut()
-            else {
+            let Ok((dragon_transform, mut behavior, mut cues)) = dragon_query.single_mut() else {
                 // ドラゴンが消えた（死亡など）→ 中断して完了扱い。
                 director.phase = DragonCapturePhase::Done;
                 director.finished = true;
@@ -493,7 +503,7 @@ fn dragon_capture_director(
 
             // ドラゴン全体が収まるシネマティックカメラに毎フレーム合わせる
             // （Swoop の飛行や Charge の移動に追従する）。
-            frame_dragon_camera(&mut camera_query, dragon_transform);
+            frame_dragon_camera(&mut camera_query, dragon_transform, shot);
 
             // 最初のフレームでテレグラフを強制開始する。
             if director.frames == 1 {
@@ -527,10 +537,7 @@ fn dragon_capture_director(
 
             // ハング保険：上限を超えたらその技をスキップして次へ。
             if director.frames >= ACTION_TIMEOUT_FRAMES {
-                warn!(
-                    "[DragonCapture] act {} timed out; skipping",
-                    shot.name
-                );
+                warn!("[DragonCapture] act {} timed out; skipping", shot.name);
                 director.recorded[act] = director.frames;
                 let next = act + 1;
                 director.phase = if next < capture_config.act_count {
@@ -577,22 +584,20 @@ fn dragon_capture_director(
 /// あるため、側面では全長が画面横幅を決める。16:9の水平画角で
 /// 余裕を持って収めるには約36m以上の距離が必要。
 fn frame_dragon_camera(
-    camera_query: &mut Query<
-        &mut Transform,
-        (With<TpsCamera>, Without<Player>, Without<Dragon>),
-    >,
+    camera_query: &mut Query<&mut Transform, (With<TpsCamera>, Without<Player>, Without<Dragon>)>,
     dragon_transform: &Transform,
+    shot: &ActShot,
 ) {
     let Ok(mut camera_transform) = camera_query.single_mut() else {
         return;
     };
     let dragon_pos = dragon_transform.translation;
-    // 全長（約34m）が水平画角に収まる距離。カメラはドラゴンに追従する
-    // ので攻撃で体が動いても距離は常にこの値に保たれる。
-    let cam_distance = 38.0;
-    camera_transform.translation = dragon_pos + Vec3::new(cam_distance, 8.0, 0.0);
+    // カメラはドラゴンに追従するので攻撃で体が動いても構図は保たれる。
+    // 既定は全長（約34m）が水平画角に収まる +X 側 38m。
+    // ブレスなど主役が弾道の技は ActShot 側で寄りの構図を指定する。
+    camera_transform.translation = dragon_pos + shot.cam_offset;
     // ドラゴン原点は足元。胴体中央〜頭部が入るよう少し上を注視点にする。
-    camera_transform.look_at(dragon_pos + Vec3::Y * 5.0, Vec3::Y);
+    camera_transform.look_at(dragon_pos + shot.look_offset, Vec3::Y);
 }
 
 pub(crate) fn force_telegraph(
@@ -600,10 +605,8 @@ pub(crate) fn force_telegraph(
     cues: &mut DragonActCues,
     act: DragonAct,
 ) {
-    let Some((telegraph, attack, recover)) =
-        get_pattern_by_act(behavior, act).map(|p| {
-            (p.telegraph_duration, p.attack_duration, p.recover_duration)
-        })
+    let Some((telegraph, attack, recover)) = get_pattern_by_act(behavior, act)
+        .map(|p| (p.telegraph_duration, p.attack_duration, p.recover_duration))
     else {
         warn!("[DragonCapture] no attack pattern for {:?}", act);
         return;
@@ -725,10 +728,7 @@ fn spawn_dragon_encode(recorded: [u32; ACT_COUNT]) {
             // 最大20秒待つ（1フレームあたりの保存が遅い環境向け）。
             'wait: for _ in 0..200 {
                 for f in 1..=expected {
-                    if !frames_dir
-                        .join(format!("frame_{f:04}.png"))
-                        .exists()
-                    {
+                    if !frames_dir.join(format!("frame_{f:04}.png")).exists() {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                         continue 'wait;
                     }

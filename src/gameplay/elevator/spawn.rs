@@ -187,4 +187,3 @@ pub fn initialize_elevator(
     //     high_destination
     // );
 }
-

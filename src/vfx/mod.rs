@@ -20,8 +20,8 @@ pub mod spawner;
 use bevy::prelude::*;
 
 use materials::{
-    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ShockwaveMaterial,
-    SlashMaterial, VfxAssets, dummy_vat_image,
+    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ShockwaveMaterial, SlashMaterial,
+    VfxAssets, dummy_vat_image,
 };
 use meshes as vfx_meshes;
 
@@ -66,8 +66,7 @@ impl Plugin for VfxPlugin {
                 .init_resource::<juice::JuiceFovPunch>()
                 .add_systems(
                     Update,
-                    juice::consume_hit_juice
-                        .run_if(in_state(crate::AppState::InGame)),
+                    juice::consume_hit_juice.run_if(in_state(crate::AppState::InGame)),
                 )
                 .add_systems(
                     PostUpdate,
@@ -201,19 +200,13 @@ fn setup_vfx_assets(
     vfx.slash_mesh = Some(meshes.add(vfx_meshes::slash_ribbon_mesh(
         140.0, 0.85, 1.95, 56, 8, 0.4, 0.18,
     )));
-    vfx.shockwave_mesh = Some(meshes.add(vfx_meshes::shockwave_dome_mesh(
-        1.0, 12, 64, 0.55,
-    )));
+    vfx.shockwave_mesh = Some(meshes.add(vfx_meshes::shockwave_dome_mesh(1.0, 12, 64, 0.55)));
     vfx.flare_mesh = Some(meshes.add(vfx_meshes::flare_disc_mesh(64, 10, 1.0)));
-    vfx.spike_mesh = Some(meshes.add(vfx_meshes::burst_spikes_mesh(
-        10, 1.6, 0.35, 0.09, 0.03,
-    )));
+    vfx.spike_mesh = Some(meshes.add(vfx_meshes::burst_spikes_mesh(10, 1.6, 0.35, 0.09, 0.03)));
     // Fire cards: polar disc gives the shader room for domain-warped FBM.
     vfx.fire_mesh = Some(meshes.add(vfx_meshes::fire_card_mesh(1.0, 16, 48)));
     // VAT card: 21x21 grid (441 verts) matching FlameCard_vat_* bake.
-    vfx.vat_fire_mesh = Some(meshes.add(vfx_meshes::vat_fire_card_mesh(
-        1.0, 20, 20,
-    )));
+    vfx.vat_fire_mesh = Some(meshes.add(vfx_meshes::vat_fire_card_mesh(1.0, 20, 20)));
 
     // Material templates (spawned clones are added to Assets<> on demand).
     vfx.slash_material = Some(SlashMaterial::ice());
@@ -225,10 +218,7 @@ fn setup_vfx_assets(
         FireMode::Procedural,
         dummy.clone(),
     ));
-    vfx.fire_material_vat = Some(BlenderFireMaterial::default_fire(
-        FireMode::Vat,
-        dummy,
-    ));
+    vfx.fire_material_vat = Some(BlenderFireMaterial::default_fire(FireMode::Vat, dummy));
 
     info!("[Vfx] hero core assets ready");
 }
@@ -249,7 +239,9 @@ fn vat_meta_f32(json: &str, key: &str) -> Option<f32> {
     let rest = json[start..].trim_start();
     let rest = rest.strip_prefix(':')?.trim_start();
     let end = rest
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+'))
+        .find(|c: char| {
+            !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+')
+        })
         .unwrap_or(rest.len());
     rest[..end].parse().ok()
 }
@@ -270,10 +262,7 @@ fn load_vat_fire_textures(
         vfx.vat_nrm_handle = Some(asset_server.load(VAT_NRM_PATH));
         return;
     }
-    let (Some(pos), Some(nrm)) = (
-        vfx.vat_pos_handle.as_ref(),
-        vfx.vat_nrm_handle.as_ref(),
-    ) else {
+    let (Some(pos), Some(nrm)) = (vfx.vat_pos_handle.as_ref(), vfx.vat_nrm_handle.as_ref()) else {
         return;
     };
     if images.get(pos).is_none() || images.get(nrm).is_none() {
@@ -344,7 +333,10 @@ mod tests {
             "dissolve_edge_color",
             "shock_shape",
         ] {
-            assert!(src.contains(needle), "stylized_shockwave.wgsl missing {needle}");
+            assert!(
+                src.contains(needle),
+                "stylized_shockwave.wgsl missing {needle}"
+            );
         }
     }
 
@@ -360,7 +352,10 @@ mod tests {
             "dissolve_edge_color",
             "flare_shape",
         ] {
-            assert!(src.contains(needle), "stylized_impact_flare.wgsl missing {needle}");
+            assert!(
+                src.contains(needle),
+                "stylized_impact_flare.wgsl missing {needle}"
+            );
         }
     }
 
@@ -378,7 +373,10 @@ mod tests {
             "vat_pos_tex",
             "vat_nrm_tex",
         ] {
-            assert!(src.contains(needle), "stylized_fire_vat.wgsl missing {needle}");
+            assert!(
+                src.contains(needle),
+                "stylized_fire_vat.wgsl missing {needle}"
+            );
         }
     }
 }

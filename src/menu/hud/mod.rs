@@ -59,17 +59,20 @@ impl Plugin for HudPlugin {
         .add_systems(OnEnter(AppState::InGame), skill::setup_skill_hud)
         .add_systems(OnEnter(AppState::InGame), score::setup_score_hud)
         .add_systems(OnEnter(AppState::InGame), hp::setup_hp_bars)
-        .add_systems(OnEnter(AppState::InGame), combat_gauges::setup_combat_gauges)
-        .add_systems(OnEnter(AppState::InGame), damage_direction::setup_damage_direction)
+        .add_systems(
+            OnEnter(AppState::InGame),
+            combat_gauges::setup_combat_gauges,
+        )
+        .add_systems(
+            OnEnter(AppState::InGame),
+            damage_direction::setup_damage_direction,
+        )
         .add_systems(OnEnter(AppState::InGame), quest::setup_quest_log)
         .add_systems(
             OnEnter(AppState::InGame),
             objective::setup_objective_indicator,
         )
-        .add_systems(
-            OnEnter(AppState::InGame),
-            tutorial::setup_controls_tutorial,
-        )
+        .add_systems(OnEnter(AppState::InGame), tutorial::setup_controls_tutorial)
         .add_systems(
             Update,
             (
@@ -91,13 +94,22 @@ impl Plugin for HudPlugin {
         .add_systems(OnExit(AppState::InGame), skill::cleanup_skill_hud)
         .add_systems(OnExit(AppState::InGame), score::cleanup_score_hud)
         .add_systems(OnExit(AppState::InGame), hp::cleanup_hp_bars)
-        .add_systems(OnExit(AppState::InGame), combat_gauges::cleanup_combat_gauges)
-        .add_systems(OnExit(AppState::InGame), damage_direction::cleanup_damage_direction)
+        .add_systems(
+            OnExit(AppState::InGame),
+            combat_gauges::cleanup_combat_gauges,
+        )
+        .add_systems(
+            OnExit(AppState::InGame),
+            damage_direction::cleanup_damage_direction,
+        )
         .add_systems(OnExit(AppState::InGame), quest::cleanup_quest_log)
         .add_systems(
             OnExit(AppState::InGame),
             objective::cleanup_objective_indicator,
         )
-        .add_systems(OnExit(AppState::InGame), tutorial::cleanup_controls_tutorial);
+        .add_systems(
+            OnExit(AppState::InGame),
+            tutorial::cleanup_controls_tutorial,
+        );
     }
 }

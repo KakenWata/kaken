@@ -39,17 +39,13 @@ const ACHIEVEMENTS: &[Achievement] = &[
         id: "parry_prodigy",
         name: "PARRY PRODIGY",
         desc: "パリィ試行の50%以上を成功（3回以上）",
-        check: |stats, _, _, _| {
-            stats.parry_attempts >= 3 && stats.parry_success_rate() >= 0.5
-        },
+        check: |stats, _, _, _| stats.parry_attempts >= 3 && stats.parry_success_rate() >= 0.5,
     },
     Achievement {
         id: "combo_king",
         name: "COMBO KING",
         desc: "最大コンボを上限まで伸ばす",
-        check: |stats, _, _, _| {
-            stats.max_combo >= crate::gameplay::player::attack::COMBO_MAX_STEP
-        },
+        check: |stats, _, _, _| stats.max_combo >= crate::gameplay::player::attack::COMBO_MAX_STEP,
     },
     Achievement {
         id: "evade_ace",

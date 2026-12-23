@@ -1,20 +1,18 @@
 use crate::gameplay::breakable::{BreakableBarrel, BreakableLifetime};
-use crate::gameplay::fx::particles::{FxKind, spawn_effect};
-use crate::gameplay::dragon::crystal::BreakableCrystal;
-use crate::gameplay::{Difficulty, Dragon, GameplayEntity};
 use crate::gameplay::character::Character;
-use crate::gameplay::character::damage::{
-    AttackHits, Team, ZoneFacing, apply_zone_damage,
-};
+use crate::gameplay::character::damage::{AttackHits, Team, ZoneFacing, apply_zone_damage};
 use crate::gameplay::combat::CombatState;
 use crate::gameplay::constants::{
     ATTACK_ANIM_VARIETY, GREAT_SWORD_ATTACK_ANIMS, SWORD_ATTACK_BLADE_ALIGN,
 };
-use rand::Rng;
-use std::collections::HashMap;
+use crate::gameplay::dragon::crystal::BreakableCrystal;
+use crate::gameplay::fx::particles::{FxKind, spawn_effect};
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{play_ice_sword_fly, play_sword_swing};
+use crate::gameplay::{Difficulty, Dragon, GameplayEntity};
 use bevy::prelude::*;
+use rand::Rng;
+use std::collections::HashMap;
 
 // ============================================================================
 // 攻撃定数
@@ -770,8 +768,7 @@ pub fn handle_normal_attack(
             continue;
         }
 
-        let Some((sword, _)) = held_swords.iter().find(|(_, held)| held.player == player)
-        else {
+        let Some((sword, _)) = held_swords.iter().find(|(_, held)| held.player == player) else {
             warn!("[Attack] Cannot attack before the right-hand sword is attached");
             continue;
         };
@@ -832,13 +829,15 @@ pub fn handle_normal_attack(
         // i.e. the direction the player faces), keeping the card readable
         // for the behind-the-shoulder camera.
         let forward = player_transform.rotation * Vec3::NEG_Z;
-        let slash_pos = player_transform.translation
-            + Vec3::Y * 1.25
-            + forward * 1.35;
+        let slash_pos = player_transform.translation + Vec3::Y * 1.25 + forward * 1.35;
         vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Slash {
             position: slash_pos,
             rotation: player_transform.rotation * Quat::from_rotation_y(std::f32::consts::PI),
-            scale: if next_step >= COMBO_MAX_STEP { 1.25 } else { 1.0 },
+            scale: if next_step >= COMBO_MAX_STEP {
+                1.25
+            } else {
+                1.0
+            },
         });
     }
 }
@@ -907,10 +906,13 @@ pub fn update_sword_attacks(
 
         // ヒットゾーン：アニメーション攻撃は剣の実位置＋実測ウィンドウ、
         // 従来はプレイヤー前方のオフセットゾーン（sword_attack_zone 参照）。
-        let zone = player_query.get(held_sword.player).ok().and_then(|player_transform| {
-            sword_attack_zone(&attack, sword_global.translation(), player_transform)
-                .map(|(center, radius)| (center, radius, *player_transform))
-        });
+        let zone = player_query
+            .get(held_sword.player)
+            .ok()
+            .and_then(|player_transform| {
+                sword_attack_zone(&attack, sword_global.translation(), player_transform)
+                    .map(|(center, radius)| (center, radius, *player_transform))
+            });
 
         if let Some((zone_center, zone_radius, player_transform)) = zone {
             // 斬撃中に剣の届く範囲にいる敵全員に、それぞれ一度だけダメージを与える。
@@ -1070,10 +1072,7 @@ pub struct SwordArmBones {
 /// （attach_sword_to_right_hand と同じ方式）。
 pub fn resolve_sword_arm_bones(
     mut commands: Commands,
-    players: Query<
-        (Entity, &Children),
-        (With<crate::gameplay::Player>, Without<SwordArmBones>),
-    >,
+    players: Query<(Entity, &Children), (With<crate::gameplay::Player>, Without<SwordArmBones>)>,
     children_query: Query<&Children>,
     name_query: Query<&Name>,
 ) {
@@ -1087,11 +1086,7 @@ pub fn resolve_sword_arm_bones(
                     .map(|children| children.iter().collect())
                     .unwrap_or_default()
             },
-            |entity, name| {
-                name_query
-                    .get(entity)
-                    .is_ok_and(|n| n.as_str() == name)
-            },
+            |entity, name| name_query.get(entity).is_ok_and(|n| n.as_str() == name),
         );
         (found.len() == 1).then(|| found[0])
     };
@@ -1159,9 +1154,7 @@ fn sword_sweep(progress: f32) -> f32 {
 fn sword_arm_pose(progress: f32) -> SwordArmPose {
     let progress = progress.clamp(0.0, 1.0);
     let sweep = sword_sweep(progress);
-    let lift = (std::f32::consts::PI * progress)
-        .sin()
-        .max(0.0);
+    let lift = (std::f32::consts::PI * progress).sin().max(0.0);
 
     let strike = ease_in_out(((progress - 0.18) / 0.42).clamp(0.0, 1.0));
     let follow = ease_in_out(((progress - 0.60) / 0.18).clamp(0.0, 1.0));
@@ -1309,7 +1302,9 @@ mod sword_attack_tests {
             .id();
 
         let mut timer = Timer::from_seconds(SWORD_ATTACK_DURATION, TimerMode::Once);
-        timer.tick(std::time::Duration::from_secs_f32(SWORD_ATTACK_DURATION * 0.4));
+        timer.tick(std::time::Duration::from_secs_f32(
+            SWORD_ATTACK_DURATION * 0.4,
+        ));
         let sword = app
             .world_mut()
             .spawn((
@@ -1484,17 +1479,13 @@ mod sword_attack_tests {
         // `clear` は押下状態を保ったまま just_pressed だけを消すので、
         // 「このフレームだけクリック」を正確に再現できる。
         let click_frame = |app: &mut App| {
-            let mut buttons = app
-                .world_mut()
-                .resource_mut::<ButtonInput<MouseButton>>();
+            let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
             buttons.clear();
             buttons.release(MouseButton::Left);
             buttons.press(MouseButton::Left);
         };
         let neutral_frame = |app: &mut App| {
-            let mut buttons = app
-                .world_mut()
-                .resource_mut::<ButtonInput<MouseButton>>();
+            let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
             buttons.clear();
             buttons.release(MouseButton::Left);
         };
@@ -1505,7 +1496,12 @@ mod sword_attack_tests {
         };
 
         let has_sword_attack = |app: &App| app.world().get::<SwordAttack>(sword).is_some();
-        let chain_count = |app: &App| app.world().get::<Character>(player).unwrap().attack_chain_count;
+        let chain_count = |app: &App| {
+            app.world()
+                .get::<Character>(player)
+                .unwrap()
+                .attack_chain_count
+        };
         let buffered = |app: &App| {
             app.world()
                 .get::<Character>(player)
@@ -1574,7 +1570,10 @@ mod sword_attack_tests {
             .resource_mut::<ButtonInput<MouseButton>>()
             .clear();
         app.update();
-        assert!(buffered(&app), "holding the attack button should queue a follow-up");
+        assert!(
+            buffered(&app),
+            "holding the attack button should queue a follow-up"
+        );
         finish_attack(&mut app);
         neutral_frame(&mut app);
         app.update();
@@ -1738,11 +1737,7 @@ pub fn handle_parry(
 
         // Instant feedback on the press: weapon-draw whoosh plus a small
         // spark so a parry reads differently from any other input.
-        crate::gameplay::sound::play_combat_wind_cut(
-            &sound_assets,
-            &sound_settings,
-            &audio,
-        );
+        crate::gameplay::sound::play_combat_wind_cut(&sound_assets, &sound_settings, &audio);
         if let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
             && settings.fx_parry_effect_enabled
         {
@@ -1755,7 +1750,10 @@ pub fn handle_parry(
         }
         // Hero Core guard ring at the player so the parry press reads
         // even before (or without) a successful parry.
-        if settings.as_deref().is_some_and(|s| s.fx_parry_effect_enabled) {
+        if settings
+            .as_deref()
+            .is_some_and(|s| s.fx_parry_effect_enabled)
+        {
             vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
                 position: transform.translation + Vec3::Y * 1.0,
                 radius: 1.1,

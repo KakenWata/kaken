@@ -99,25 +99,25 @@ pub(crate) fn setup_fps_overlay(
     let mut bar_entities = Vec::with_capacity(FPS_GRAPH_BARS);
     let root_id = {
         let mut root = commands.spawn((
-        FpsOverlayRoot,
-        Node {
-            position_type: if in_column {
-                PositionType::Relative
-            } else {
-                PositionType::Absolute
+            FpsOverlayRoot,
+            Node {
+                position_type: if in_column {
+                    PositionType::Relative
+                } else {
+                    PositionType::Absolute
+                },
+                top: if in_column { Val::Auto } else { Val::Px(12.0) },
+                right: if in_column { Val::Auto } else { Val::Px(16.0) },
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
             },
-            top: if in_column { Val::Auto } else { Val::Px(12.0) },
-            right: if in_column { Val::Auto } else { Val::Px(16.0) },
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        root_visibility,
-        BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
-        BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.75)),
-        ZIndex(100),
-    ));
-    root.with_children(|root| {
+            root_visibility,
+            BorderColor::all(Color::srgba(0.35, 0.72, 0.95, 0.35)),
+            BackgroundColor(Color::srgba(0.04, 0.05, 0.09, 0.75)),
+            ZIndex(100),
+        ));
+        root.with_children(|root| {
             root.spawn((
                 FpsOverlayText,
                 text_visibility,
@@ -158,7 +158,7 @@ pub(crate) fn setup_fps_overlay(
                     );
                 }
             });
-    });
+        });
         root.id()
     };
     if let Ok(column) = columns.single() {

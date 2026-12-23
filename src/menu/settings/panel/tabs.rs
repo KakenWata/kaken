@@ -413,14 +413,11 @@ pub(super) fn spawn_credit_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFo
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
-                children![
-                    (
-                        Text::new("README を開く"),
-                        f(20.0),
-                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
-                    )
-                ],
+                children![(
+                    Text::new("README を開く"),
+                    f(20.0),
+                    TextColor(Color::srgb(0.65, 0.75, 0.95)),
+                )],
             ));
         });
 }
-

@@ -28,7 +28,7 @@ use super::elevator::{
     guide_mote_envelope, guide_mote_mesh, guide_mote_position, guide_rand, probe_guide_ground,
 };
 use super::quest::QuestState;
-use super::{Dragon, GameplayEntity, PauseMenuState, Player, PLAYER_COLLIDER_HALF_HEIGHT};
+use super::{Dragon, GameplayEntity, PLAYER_COLLIDER_HALF_HEIGHT, PauseMenuState, Player};
 
 // ============================================================================
 // 定数（調整パラメータはここに集約）
@@ -199,9 +199,7 @@ pub(crate) fn quest_guide_target(
             if elevator.phase != Some(ElevatorPhase::Arrived) {
                 return None;
             }
-            let pos = elevator
-                .destination
-                .unwrap_or(arena_center + Vec3::Y);
+            let pos = elevator.destination.unwrap_or(arena_center + Vec3::Y);
             Some((pos, pos.y))
         }
         3 => {
@@ -306,14 +304,20 @@ fn smooth_guide_path(
 fn ribbon_strand_params(strand: usize, strands: usize) -> (f32, f32, f32, f32, f32, f32) {
     let center = (strands.saturating_sub(1)) as f32 * 0.5;
     let i = strand as f32;
-    let height = QUEST_GUIDE_RIBBON_HEIGHT
-        + (i - center) * QUEST_GUIDE_RIBBON_HEIGHT_STEP;
+    let height = QUEST_GUIDE_RIBBON_HEIGHT + (i - center) * QUEST_GUIDE_RIBBON_HEIGHT_STEP;
     // 位相は黄金比で散らし、ストランド間でうねりが重なりにくくする。
     let lateral_phase = i * 2.399_963;
     let vert_phase = i * std::f32::consts::GOLDEN_RATIO + 0.7;
     let lateral_freq = QUEST_GUIDE_RIBBON_LATERAL_FREQ + i * 0.35;
     let vert_freq = QUEST_GUIDE_RIBBON_VERT_FREQ + i * 0.5;
-    (height, lateral_phase, lateral_freq, vert_phase, vert_freq, QUEST_GUIDE_RIBBON_HALF_WIDTH)
+    (
+        height,
+        lateral_phase,
+        lateral_freq,
+        vert_phase,
+        vert_freq,
+        QUEST_GUIDE_RIBBON_HALF_WIDTH,
+    )
 }
 
 /// 経路ポリラインに沿った「浮遊する帯」メッシュを生成する。
@@ -441,7 +445,11 @@ pub fn update_quest_guide(
     players: Query<(Entity, &Transform), With<Player>>,
     particles: Query<
         Entity,
-        Or<(With<QuestGuideParticle>, With<QuestGuideMoteGhost>, With<QuestGuideRibbon>)>,
+        Or<(
+            With<QuestGuideParticle>,
+            With<QuestGuideMoteGhost>,
+            With<QuestGuideRibbon>,
+        )>,
     >,
     spatial_query: SpatialQuery,
     names: Query<&Name>,
@@ -459,8 +467,7 @@ pub fn update_quest_guide(
 
     // 既存の誘導要素（モート・ゴースト・リボン）を消すヘルパー的処理は
     // 各早期returnで共通なので、まず「出すか」を決める。
-    let (Ok((player_entity, player_transform)), Some(step)) =
-        (players.single(), target_res.step)
+    let (Ok((player_entity, player_transform)), Some(step)) = (players.single(), target_res.step)
     else {
         for entity in particles.iter() {
             commands.entity(entity).despawn();
@@ -497,8 +504,7 @@ pub fn update_quest_guide(
                 let player_moved = (last_pos - player_position).length()
                     > QUEST_GUIDE_REPATH_DISTANCE
                     && now - last_time > QUEST_GUIDE_REPATH_INTERVAL_PLAYER;
-                let target_moved = (last_goal - goal).length()
-                    > QUEST_GUIDE_TARGET_MOVE_DISTANCE
+                let target_moved = (last_goal - goal).length() > QUEST_GUIDE_TARGET_MOVE_DISTANCE
                     && now - last_time > QUEST_GUIDE_REPATH_INTERVAL_TARGET;
                 player_moved || target_moved
             }
@@ -538,14 +544,14 @@ pub fn update_quest_guide(
     let raw_path = match ground_probe(player_position.x, player_position.z, player_ground_y) {
         GuideGroundProbe::Miss => vec![player_position, Vec3::new(goal.x, goal_ref_y, goal.z)],
         _ => find_guide_path(
-                &ground_probe,
-                &wall_probe,
-                player_position,
-                player_ground_y,
-                goal,
-                goal_ref_y,
-            )
-            .unwrap_or_default(),
+            &ground_probe,
+            &wall_probe,
+            player_position,
+            player_ground_y,
+            goal,
+            goal_ref_y,
+        )
+        .unwrap_or_default(),
     };
 
     // 既存の誘導要素を消してから再構築する
@@ -620,7 +626,11 @@ pub fn update_quest_guide(
         guide.texture = fx_assets
             .as_ref()
             .map(|fx| fx.star_particle.clone())
-            .or_else(|| images.as_mut().map(|images| images.add(guide_streak_image())));
+            .or_else(|| {
+                images
+                    .as_mut()
+                    .map(|images| images.add(guide_streak_image()))
+            });
     }
     if guide.materials.is_empty() {
         let texture = guide.texture.clone();
@@ -647,8 +657,8 @@ pub fn update_quest_guide(
 
     // 経路長に応じた数のモートをプールする。
     let length = guide.path.length;
-    let count = ((length / QUEST_GUIDE_MOTE_SPACING).ceil() as usize)
-        .clamp(4, QUEST_GUIDE_MOTE_MAX_COUNT);
+    let count =
+        ((length / QUEST_GUIDE_MOTE_SPACING).ceil() as usize).clamp(4, QUEST_GUIDE_MOTE_MAX_COUNT);
     let mote_spacing = length / count as f32;
     let serial = guide.spawn_serial;
     guide.spawn_serial = serial.wrapping_add(1);
@@ -853,15 +863,7 @@ mod tests {
             (Vec3::new(5.0, 0.0, 0.0), false),
             (Vec3::new(2.0, 0.0, 0.0), true), // 破壊済みは除外
         ];
-        let target = quest_guide_target(
-            1,
-            Vec3::ZERO,
-            &elevator,
-            &barrels,
-            &[],
-            &[],
-            Vec3::ZERO,
-        );
+        let target = quest_guide_target(1, Vec3::ZERO, &elevator, &barrels, &[], &[], Vec3::ZERO);
         assert_eq!(target, Some((Vec3::new(5.0, 0.0, 0.0), 0.0)));
     }
 
@@ -876,15 +878,28 @@ mod tests {
     fn quest_guide_target_step2_waits_for_elevator() {
         // 未到着（Idle）→ None（エレベーター誘導に委譲）。
         let elevator = flat_elevator(ElevatorPhase::Idle, None);
-        let target = quest_guide_target(2, Vec3::ZERO, &elevator, &[], &[], &[], Vec3::new(0.0, 5.0, 20.0));
+        let target = quest_guide_target(
+            2,
+            Vec3::ZERO,
+            &elevator,
+            &[],
+            &[],
+            &[],
+            Vec3::new(0.0, 5.0, 20.0),
+        );
         assert_eq!(target, None);
 
         // 到着済み → エレベーター目的地。
-        let arrived = flat_elevator(
-            ElevatorPhase::Arrived,
-            Some(Vec3::new(1.0, 20.0, 2.0)),
+        let arrived = flat_elevator(ElevatorPhase::Arrived, Some(Vec3::new(1.0, 20.0, 2.0)));
+        let target = quest_guide_target(
+            2,
+            Vec3::ZERO,
+            &arrived,
+            &[],
+            &[],
+            &[],
+            Vec3::new(0.0, 5.0, 20.0),
         );
-        let target = quest_guide_target(2, Vec3::ZERO, &arrived, &[], &[], &[], Vec3::new(0.0, 5.0, 20.0));
         assert_eq!(target, Some((Vec3::new(1.0, 20.0, 2.0), 20.0)));
     }
 
@@ -929,7 +944,9 @@ mod tests {
     #[test]
     fn smooth_guide_path_returns_raw_when_too_short() {
         let raw = vec![Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0)];
-        let out = smooth_guide_path(&raw, &|_, _, _| GuideGroundProbe::Surface(0.0), &|_, _| false);
+        let out = smooth_guide_path(&raw, &|_, _, _| GuideGroundProbe::Surface(0.0), &|_, _| {
+            false
+        });
         assert_eq!(out, raw);
     }
 
@@ -943,11 +960,9 @@ mod tests {
             Vec3::new(4.0, 0.0, 4.0),
             Vec3::new(8.0, 0.0, 4.0),
         ];
-        let out = smooth_guide_path(
-            &raw,
-            &|_, _, _| GuideGroundProbe::Surface(0.0),
-            &|_, _| true,
-        );
+        let out = smooth_guide_path(&raw, &|_, _, _| GuideGroundProbe::Surface(0.0), &|_, _| {
+            true
+        });
         assert_eq!(out, raw);
     }
 
@@ -959,11 +974,9 @@ mod tests {
             Vec3::new(4.0, 0.0, 4.0),
             Vec3::new(8.0, 0.0, 4.0),
         ];
-        let out = smooth_guide_path(
-            &raw,
-            &|_, _, _| GuideGroundProbe::Surface(0.0),
-            &|_, _| false,
-        );
+        let out = smooth_guide_path(&raw, &|_, _, _| GuideGroundProbe::Surface(0.0), &|_, _| {
+            false
+        });
         // Chaikin で点が増え、両端は保持される。
         assert!(out.len() > raw.len());
         assert_eq!(out.first(), raw.first());

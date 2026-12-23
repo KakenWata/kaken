@@ -5,8 +5,8 @@ use crate::gameplay::player::attack;
 use crate::gameplay::sound::{play_combat_ice, play_combat_wind_cut, play_sword_summon};
 use crate::gameplay::*;
 use crate::menu::settings::GameSettings;
-use bevy::ecs::system::SystemParam;
 use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
+use bevy::ecs::system::SystemParam;
 
 // ============================================================================
 // スキル定数
@@ -56,12 +56,7 @@ pub enum PlayerSkillBind {
 /// Bevy のシステム引数上限（16）を超えないよう1つの SystemParam にまとめる。
 #[derive(SystemParam)]
 pub struct SkillWorldQueries<'w, 's> {
-    dragon: Query<
-        'w,
-        's,
-        (Entity, &'static GlobalTransform),
-        With<crate::gameplay::Dragon>,
-    >,
+    dragon: Query<'w, 's, (Entity, &'static GlobalTransform), With<crate::gameplay::Dragon>>,
     crystal: Query<
         'w,
         's,
@@ -71,12 +66,7 @@ pub struct SkillWorldQueries<'w, 's> {
             &'static crate::gameplay::dragon::crystal::BreakableCrystal,
         ),
     >,
-    camera: Query<
-        'w,
-        's,
-        &'static GlobalTransform,
-        (With<Camera3d>, Without<Player>),
-    >,
+    camera: Query<'w, 's, &'static GlobalTransform, (With<Camera3d>, Without<Player>)>,
     children: Query<'w, 's, &'static Children>,
 }
 
@@ -87,10 +77,7 @@ pub fn act_player_skill(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     mut next_state: ResMut<NextState<PlayerSkillBind>>,
-    mut query: Query<
-        (Entity, &Position, &Transform, &mut Character),
-        With<Player>,
-    >,
+    mut query: Query<(Entity, &Position, &Transform, &mut Character), With<Player>>,
     targets: SkillWorldQueries,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -194,8 +181,7 @@ pub fn act_player_skill(
             // Hero Core slash for the homing-sword summon.
             vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Slash {
                 position: skill_transform.translation + Vec3::Y * 0.9,
-                rotation: skill_transform.rotation
-                    * Quat::from_rotation_y(std::f32::consts::PI),
+                rotation: skill_transform.rotation * Quat::from_rotation_y(std::f32::consts::PI),
                 scale: 0.8,
             });
 
@@ -422,18 +408,12 @@ pub fn decrease_cooltimes(
         // combo_timer は「命中時のコンボ継続時間」で空振りでは 0 のまま
         // なので、これを根拠に Attacking を潰すと攻撃アニメーションが
         // 1フレームで切れてしまう（剣がビクッとするだけの不具合）。
-        let attack_active = attacks
-            .iter()
-            .any(|(_, held)| held.player == player_entity);
+        let attack_active = attacks.iter().any(|(_, held)| held.player == player_entity);
         tick_character_cooldowns(&mut character_data, delta_time, attack_active);
     }
 }
 
-fn tick_character_cooldowns(
-    character: &mut Character,
-    delta_time: f32,
-    attack_active: bool,
-) {
+fn tick_character_cooldowns(character: &mut Character, delta_time: f32, attack_active: bool) {
     for cooldown in &mut character.skill_cooltimes_sec {
         *cooldown = (*cooldown - delta_time).max(0.0);
     }
@@ -543,8 +523,7 @@ fn spawn_ice_pillar(
     radius: f32,
     damage: i32,
 ) {
-    let crystal_scene =
-        asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF));
+    let crystal_scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(SKILL_CRYSTAL_GLTF));
 
     // 氷をスポーンする。
     // ダメージは物理コリジョンではなく update_ice_cone_attacks の
@@ -589,10 +568,8 @@ pub fn update_ice_wave_volley(
 
     // ドラゴン（＋子コライダー）を地面スナップのレイから除外する。
     // 空を飛ぶドラゴンの上に氷が出るのを防ぐ。
-    let ground_filter = crate::gameplay::dragon::ground_filter_excluding_dragons(
-        dragons.iter(),
-        &children_query,
-    );
+    let ground_filter =
+        crate::gameplay::dragon::ground_filter_excluding_dragons(dragons.iter(), &children_query);
 
     let dt = time.delta_secs();
     let slots = ice_wave_slots();
@@ -617,13 +594,8 @@ pub fn update_ice_wave_volley(
             let lateral = volley.right_dir * (side * ICE_WAVE_LATERAL_OFFSET);
             let x = volley.origin.x + volley.aim_dir.x * distance + lateral.x;
             let z = volley.origin.z + volley.aim_dir.z * distance + lateral.z;
-            let y = ice_ground_height(
-                &spatial_query,
-                &ground_filter,
-                x,
-                z,
-                volley.origin.y,
-            ) + ICE_GROUND_LIFT;
+            let y = ice_ground_height(&spatial_query, &ground_filter, x, z, volley.origin.y)
+                + ICE_GROUND_LIFT;
             spawn_ice_pillar(
                 &mut commands,
                 &asset_server,

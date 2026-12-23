@@ -1,7 +1,7 @@
+use super::super::GameSettings;
 use super::super::components::*;
 use super::super::panel::{SLIDER_THUMB_SIZE, SLIDER_TRAVEL};
 use super::super::persistence::sanitize_volume;
-use super::super::GameSettings;
 use bevy::prelude::*;
 use bevy::ui_widgets::{SliderThumb, SliderValue};
 

@@ -131,9 +131,7 @@ pub(in crate::gameplay) fn control_player_animation_test(
 /// `enabled` は Resource なのでシーン遷移をまたいで残り、
 /// ホームに戻って再開してもプレビュー選択がアニメ選択を
 /// 奪い続けてしまう（実攻撃でクリップが出ない不具合の原因）。
-pub(in crate::gameplay) fn reset_player_animation_test(
-    mut test: ResMut<PlayerAnimationTest>,
-) {
+pub(in crate::gameplay) fn reset_player_animation_test(mut test: ResMut<PlayerAnimationTest>) {
     if test.enabled {
         test.enabled = false;
         test.selected = PlayerAnimationKind::Idle;

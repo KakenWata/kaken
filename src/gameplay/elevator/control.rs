@@ -272,4 +272,3 @@ pub(crate) fn elevator_system(
     transform.translation = next_position;
     *linear_velocity = LinearVelocity::ZERO;
 }
-

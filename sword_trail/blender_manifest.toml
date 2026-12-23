@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "sword_trail"
+version = "1.0.0"
+name = "Sword Trail"
+tagline = "Procedural sword slash trails with one click"
+maintainer = "ArtisticAsset <artisticasset.com>"
+type = "add-on"
+
+website = "https://artisticasset.com"
+
+tags = ["Object", "Geometry Nodes", "Animation"]
+
+blender_version_min = "5.0.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Append the bundled trail node group and materials into your scene"

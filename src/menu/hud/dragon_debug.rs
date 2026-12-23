@@ -8,9 +8,7 @@
 use bevy::prelude::*;
 
 use super::debug_column::DebugOverlayColumn;
-use crate::gameplay::{
-    Dragon, DragonBehavior, DragonBehaviorState, DragonSpawnIntro,
-};
+use crate::gameplay::{Dragon, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
 use crate::menu::settings::GameSettings;
 
 #[derive(Component)]
@@ -35,35 +33,35 @@ pub(crate) fn setup_dragon_debug_overlay(
     let in_column = columns.single().is_ok();
     let root_id = {
         let mut root = commands.spawn((
-        DragonDebugRoot,
-        Node {
-            position_type: if in_column {
-                PositionType::Relative
-            } else {
-                PositionType::Absolute
-            },
-            top: if in_column { Val::Auto } else { Val::Px(16.0) },
-            right: if in_column { Val::Auto } else { Val::Px(16.0) },
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-            border: UiRect::all(Val::Px(1.0)),
-            ..default()
-        },
-        visibility,
-        BorderColor::all(Color::srgba(0.55, 0.35, 0.9, 0.5)),
-        BackgroundColor(Color::srgba(0.06, 0.04, 0.09, 0.78)),
-        ZIndex(100),
-    ));
-    root.with_children(|root| {
-        root.spawn((
-            DragonDebugText,
-            Text::new("Dragon: --"),
-            TextFont {
-                font_size: FontSize::Px(14.0),
+            DragonDebugRoot,
+            Node {
+                position_type: if in_column {
+                    PositionType::Relative
+                } else {
+                    PositionType::Absolute
+                },
+                top: if in_column { Val::Auto } else { Val::Px(16.0) },
+                right: if in_column { Val::Auto } else { Val::Px(16.0) },
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
-            TextColor(Color::srgba(0.9, 0.85, 1.0, 0.95)),
+            visibility,
+            BorderColor::all(Color::srgba(0.55, 0.35, 0.9, 0.5)),
+            BackgroundColor(Color::srgba(0.06, 0.04, 0.09, 0.78)),
+            ZIndex(100),
         ));
-    });
+        root.with_children(|root| {
+            root.spawn((
+                DragonDebugText,
+                Text::new("Dragon: --"),
+                TextFont {
+                    font_size: FontSize::Px(14.0),
+                    ..default()
+                },
+                TextColor(Color::srgba(0.9, 0.85, 1.0, 0.95)),
+            ));
+        });
         root.id()
     };
     if let Ok(column) = columns.single() {
@@ -100,10 +98,7 @@ fn act_label(state: DragonBehaviorState) -> Option<crate::gameplay::DragonAct> {
 pub(crate) fn update_dragon_debug(
     settings: Res<GameSettings>,
     mut text_query: Query<&mut Text, With<DragonDebugText>>,
-    dragon_query: Query<
-        (Option<&DragonBehavior>, Option<&DragonSpawnIntro>),
-        With<Dragon>,
-    >,
+    dragon_query: Query<(Option<&DragonBehavior>, Option<&DragonSpawnIntro>), With<Dragon>>,
 ) {
     if !settings.show_dragon_debug {
         return;

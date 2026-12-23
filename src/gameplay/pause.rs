@@ -1,7 +1,7 @@
 use super::camera::TpsCamera;
 use avian3d::prelude::*;
-use bevy::asset::RenderAssetUsages;
 use bevy::app::AppExit;
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::window::screenshot::{Screenshot, ScreenshotCaptured};

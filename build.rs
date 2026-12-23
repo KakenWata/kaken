@@ -6,10 +6,7 @@ fn main() {
     // バージョン情報は Cargo.toml の package.version を唯一の情報源とし、
     // ビルド時に VERSIONINFO を生成する（resource.rc の静的値は使わない）。
     let version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".to_string());
-    let parts: Vec<u64> = version
-        .split('.')
-        .map(|p| p.parse().unwrap_or(0))
-        .collect();
+    let parts: Vec<u64> = version.split('.').map(|p| p.parse().unwrap_or(0)).collect();
     let (major, minor, patch) = (
         parts.first().copied().unwrap_or(0),
         parts.get(1).copied().unwrap_or(0),

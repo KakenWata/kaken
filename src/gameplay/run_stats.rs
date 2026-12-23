@@ -116,8 +116,7 @@ const SCORE_COMBO_STEP_BONUS: i64 = 150;
 /// 3段まではテーブル、それ以降は1段ごとの加点（コンボ上限で頭打ち）。
 fn combo_score_points(max_combo: u8) -> i64 {
     let combo = usize::from(max_combo.min(crate::gameplay::player::attack::COMBO_MAX_STEP));
-    SCORE_MAX_COMBO_POINTS[combo.min(3)]
-        + combo.saturating_sub(3) as i64 * SCORE_COMBO_STEP_BONUS
+    SCORE_MAX_COMBO_POINTS[combo.min(3)] + combo.saturating_sub(3) as i64 * SCORE_COMBO_STEP_BONUS
 }
 
 const SCORE_DODGE_POINTS: i64 = 40;

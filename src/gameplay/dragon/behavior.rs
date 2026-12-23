@@ -1,7 +1,6 @@
 use super::{
-    AttackPattern, BITE_SELECT_RANGE, DragonAct, DragonActCues,
-    DragonBehavior, DragonBehaviorState, DragonSpawnIntro, STAGGER_CHANCE, STAGGER_COOLDOWN,
-    STAGGER_DURATION,
+    AttackPattern, BITE_SELECT_RANGE, DragonAct, DragonActCues, DragonBehavior,
+    DragonBehaviorState, DragonSpawnIntro, STAGGER_CHANCE, STAGGER_COOLDOWN, STAGGER_DURATION,
 };
 use crate::gameplay::character::{BREAK_GAUGE_DECAY_PER_SEC, BREAK_GAUGE_MAX};
 use crate::gameplay::{Character, Dragon, PauseMenuState, Player};
@@ -12,12 +11,14 @@ use rand::Rng;
 pub fn update_dragon_behavior(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    player_query: Query<
-        (&GlobalTransform, &LinearVelocity),
-        (With<Player>, Without<Dragon>),
-    >,
+    player_query: Query<(&GlobalTransform, &LinearVelocity), (With<Player>, Without<Dragon>)>,
     mut dragon_query: Query<
-        (&Transform, &mut DragonBehavior, &Character, &mut super::DragonActCues),
+        (
+            &Transform,
+            &mut DragonBehavior,
+            &Character,
+            &mut super::DragonActCues,
+        ),
         (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
@@ -61,8 +62,8 @@ pub fn update_dragon_behavior(
                         let delta = transform.translation - player;
                         Vec2::new(delta.x, delta.z).length()
                     });
-                    let height_delta = player_state
-                        .map(|(player, _)| player.y - transform.translation.y);
+                    let height_delta =
+                        player_state.map(|(player, _)| player.y - transform.translation.y);
                     let player_speed = player_state.map(|(_, speed)| speed).unwrap_or(0.0);
                     if let Some((pattern, act)) = select_attack_pattern(
                         &behavior,
@@ -124,8 +125,8 @@ pub fn update_dragon_behavior(
                         let aggression = behavior.profile.phase_aggression
                             [behavior.phase.saturating_sub(1).min(2) as usize]
                             .max(0.1);
-                        behavior.cooldown_timer = cooldown * cooldown_scale(behavior.phase)
-                            / aggression;
+                        behavior.cooldown_timer =
+                            cooldown * cooldown_scale(behavior.phase) / aggression;
                     } else {
                         behavior.state_timer = 1.0;
                         behavior.cooldown_timer = 5.0;
@@ -154,7 +155,12 @@ pub fn update_dragon_stagger(
     pause_menu: Res<PauseMenuState>,
     mut commands: Commands,
     mut dragon_query: Query<
-        (Entity, &mut Character, &mut DragonBehavior, &mut DragonActCues),
+        (
+            Entity,
+            &mut Character,
+            &mut DragonBehavior,
+            &mut DragonActCues,
+        ),
         (With<Dragon>, Without<DragonSpawnIntro>),
     >,
 ) {
@@ -176,8 +182,7 @@ pub fn update_dragon_stagger(
         behavior.last_hp = character.hp;
 
         // Break gauge decays over time so follow-up pressure is required.
-        character.break_gauge =
-            (character.break_gauge - BREAK_GAUGE_DECAY_PER_SEC * dt).max(0.0);
+        character.break_gauge = (character.break_gauge - BREAK_GAUGE_DECAY_PER_SEC * dt).max(0.0);
         let break_ready = character.break_gauge >= BREAK_GAUGE_MAX;
 
         // Interrupt rule (blue telegraph): landing a hit while an
@@ -464,7 +469,12 @@ mod tests {
             [None; 2],
             &profile,
         );
-        assert!(close[2] > close[1], "close: tail={:?} charge={:?}", close[2], close[1]);
+        assert!(
+            close[2] > close[1],
+            "close: tail={:?} charge={:?}",
+            close[2],
+            close[1]
+        );
         // 遠距離時：Charge の重みが TailSweep を上回る。
         let far = attack_weights(
             1,
@@ -474,7 +484,12 @@ mod tests {
             [None; 2],
             &profile,
         );
-        assert!(far[1] > far[2], "far: charge={:?} tail={:?}", far[1], far[2]);
+        assert!(
+            far[1] > far[2],
+            "far: charge={:?} tail={:?}",
+            far[1],
+            far[2]
+        );
         for phase in 1..=3 {
             let far = attack_weights(
                 phase,
@@ -516,16 +531,21 @@ mod tests {
         assert!(moving_player[1] > far[1]);
         assert!(moving_player[0] < far[0]);
 
-        let airborne_player =
-            attack_weights(1, Some(20.0), Some(4.0), 0.0, [None; 2], &profile);
+        let airborne_player = attack_weights(1, Some(20.0), Some(4.0), 0.0, [None; 2], &profile);
         assert!(airborne_player[0] > far[0]);
 
         let ground_focused_profile = crate::gameplay::dragon::DragonBehaviorProfile {
             ground_attack_bias: 2.0,
             ..crate::gameplay::dragon::DragonBehaviorProfile::default()
         };
-        let ground_focused =
-            attack_weights(1, Some(20.0), Some(0.0), 0.0, [None; 2], &ground_focused_profile);
+        let ground_focused = attack_weights(
+            1,
+            Some(20.0),
+            Some(0.0),
+            0.0,
+            [None; 2],
+            &ground_focused_profile,
+        );
         assert_eq!(ground_focused[0], far[0]);
         assert_eq!(ground_focused[4], far[4]);
         assert!(ground_focused[1] > far[1]);
@@ -534,8 +554,14 @@ mod tests {
             aerial_attack_bias: 2.0,
             ..crate::gameplay::dragon::DragonBehaviorProfile::default()
         };
-        let aerial_focused =
-            attack_weights(1, Some(20.0), Some(0.0), 0.0, [None; 2], &aerial_focused_profile);
+        let aerial_focused = attack_weights(
+            1,
+            Some(20.0),
+            Some(0.0),
+            0.0,
+            [None; 2],
+            &aerial_focused_profile,
+        );
         assert!(aerial_focused[0] > far[0]);
         assert_eq!(aerial_focused[1], far[1]);
 
@@ -551,16 +577,20 @@ mod tests {
                     charge_count += 1;
                 }
             }
-            if let Some((pattern, _)) =
-                select_attack_pattern(&behavior, Some(3.0), Some(0.0), 0.0)
+            if let Some((pattern, _)) = select_attack_pattern(&behavior, Some(3.0), Some(0.0), 0.0)
             {
                 if pattern.name == "TailSweep" {
                     tail_count += 1;
                 }
             }
         }
-        assert!(charge_count > 200, "Charge selected only {charge_count}/5000 at range");
-        assert!(tail_count > 200, "TailSweep selected only {tail_count}/5000 up close");
+        assert!(
+            charge_count > 200,
+            "Charge selected only {charge_count}/5000 at range"
+        );
+        assert!(
+            tail_count > 200,
+            "TailSweep selected only {tail_count}/5000 up close"
+        );
     }
 }
-

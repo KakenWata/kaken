@@ -141,8 +141,7 @@ fn quest_step_progress(state: &QuestState, index: usize) -> f32 {
         1 => (state.barrels_broken as f32 / QUEST_BARREL_GOAL as f32).clamp(0.0, 1.0),
         4 => {
             if state.crystals_spawned > 0 {
-                (state.crystals_destroyed as f32 / state.crystals_spawned as f32)
-                    .clamp(0.0, 1.0)
+                (state.crystals_destroyed as f32 / state.crystals_spawned as f32).clamp(0.0, 1.0)
             } else {
                 0.0
             }
@@ -199,14 +198,12 @@ pub(crate) fn setup_quest_log(
                 visual_box: VisualBox::BorderBox,
                 ..ImageNode::new(asset_server.load(QUEST_PANEL_TEXTURE))
             }
-            .with_mode(
-                NodeImageMode::Sliced(TextureSlicer {
-                    border: BorderRect::all(14.0),
-                    center_scale_mode: SliceScaleMode::Stretch,
-                    sides_scale_mode: SliceScaleMode::Stretch,
-                    max_corner_scale: 1.0,
-                }),
-            ),
+            .with_mode(NodeImageMode::Sliced(TextureSlicer {
+                border: BorderRect::all(14.0),
+                center_scale_mode: SliceScaleMode::Stretch,
+                sides_scale_mode: SliceScaleMode::Stretch,
+                max_corner_scale: 1.0,
+            })),
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(18.0),

@@ -163,13 +163,14 @@ pub fn apply_post_process_settings(
                 // Hdr は #[require] で自動追加されるはずだが、
                 // コマンド経由の挿入で漏れると抽出クエリ(With<Hdr>)が
                 // スキップされて画面が真っ黒になるため明示的に付ける。
-                commands.entity(entity).insert((
-                    bevy::camera::Hdr,
-                    bevy::post_process::bloom::Bloom::NATURAL,
-                ));
+                commands
+                    .entity(entity)
+                    .insert((bevy::camera::Hdr, bevy::post_process::bloom::Bloom::NATURAL));
             }
             (false, Some(_)) => {
-                commands.entity(entity).remove::<bevy::post_process::bloom::Bloom>();
+                commands
+                    .entity(entity)
+                    .remove::<bevy::post_process::bloom::Bloom>();
             }
             _ => {}
         }
@@ -193,23 +194,27 @@ pub fn apply_post_process_settings(
                 }
             }
             None => {
-                commands.entity(entity).insert(bevy::render::view::ColorGrading {
-                    global: bevy::render::view::ColorGradingGlobal {
-                        post_saturation: color_strength,
+                commands
+                    .entity(entity)
+                    .insert(bevy::render::view::ColorGrading {
+                        global: bevy::render::view::ColorGradingGlobal {
+                            post_saturation: color_strength,
+                            ..default()
+                        },
                         ..default()
-                    },
-                    ..default()
-                });
+                    });
             }
         }
         match (settings.vignette_enabled, vignette) {
             (true, None) => {
-                commands.entity(entity).insert(bevy::post_process::effect_stack::Vignette {
-                    intensity: 0.35,
-                    radius: 0.75,
-                    smoothness: 0.6,
-                    ..default()
-                });
+                commands
+                    .entity(entity)
+                    .insert(bevy::post_process::effect_stack::Vignette {
+                        intensity: 0.35,
+                        radius: 0.75,
+                        smoothness: 0.6,
+                        ..default()
+                    });
             }
             (false, Some(_)) => {
                 commands
@@ -229,16 +234,20 @@ pub fn apply_post_process_settings(
                 );
             }
             (false, Some(_)) => {
-                commands.entity(entity).remove::<bevy::post_process::effect_stack::ChromaticAberration>();
+                commands
+                    .entity(entity)
+                    .remove::<bevy::post_process::effect_stack::ChromaticAberration>();
             }
             _ => {}
         }
         match (settings.motion_blur_enabled, motion_blur) {
             (true, None) => {
-                commands.entity(entity).insert(bevy::post_process::motion_blur::MotionBlur {
-                    shutter_angle: 0.5,
-                    samples: 1,
-                });
+                commands
+                    .entity(entity)
+                    .insert(bevy::post_process::motion_blur::MotionBlur {
+                        shutter_angle: 0.5,
+                        samples: 1,
+                    });
             }
             (false, Some(_)) => {
                 commands
@@ -249,12 +258,14 @@ pub fn apply_post_process_settings(
         }
         match (settings.depth_of_field_enabled, dof) {
             (true, None) => {
-                commands.entity(entity).insert(bevy::post_process::dof::DepthOfField {
-                    mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
-                    focal_distance: 7.0,
-                    aperture_f_stops: 2.8,
-                    ..default()
-                });
+                commands
+                    .entity(entity)
+                    .insert(bevy::post_process::dof::DepthOfField {
+                        mode: bevy::post_process::dof::DepthOfFieldMode::Gaussian,
+                        focal_distance: 7.0,
+                        aperture_f_stops: 2.8,
+                        ..default()
+                    });
             }
             (false, Some(_)) => {
                 commands

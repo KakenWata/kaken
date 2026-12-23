@@ -1,4 +1,3 @@
-
 pub mod animation;
 pub mod animation_test;
 pub mod attack;
@@ -12,8 +11,8 @@ pub mod root_motion;
 pub mod skill;
 pub mod step_up;
 pub mod target_marker;
-pub mod weapon;
 pub(super) mod walking_bob_test;
+pub mod weapon;
 
 // `player::player_move` などがそのまま使えるよう、プレイヤーのシステムとヘルパーを再エクスポート。
 pub(in crate::gameplay) use animation::*;

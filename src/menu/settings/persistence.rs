@@ -232,6 +232,29 @@ pub fn apply_flame_method_env_override(settings: &mut GameSettings) {
     }
 }
 
+/// `KAKEN_FX_PARTICLES` 環境変数で `fx_hit_particles_enabled` を上書きする。
+/// settings.ron でパーティクルを切っていても比較キャプチャで
+/// 火の粉レイヤーを確認できるようにするための検証用スイッチ。
+/// `1`/`on`/`true` で有効、`0`/`off`/`false` で無効。未設定・不正値はそのまま。
+pub fn apply_fx_particles_env_override(settings: &mut GameSettings) {
+    let Some(raw) = std::env::var_os("KAKEN_FX_PARTICLES") else {
+        return;
+    };
+    let value = raw.to_string_lossy().trim().to_ascii_lowercase();
+    let enabled = match value.as_str() {
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => None,
+    };
+    match enabled {
+        Some(enabled) => {
+            info!("KAKEN_FX_PARTICLES={} → {}", value, enabled);
+            settings.fx_hit_particles_enabled = enabled;
+        }
+        None => warn!("KAKEN_FX_PARTICLES={} は不正な値です（1/0 を指定）", value),
+    }
+}
+
 #[derive(Resource, Clone, Debug, PartialEq, Reflect)]
 pub struct GameSettings {
     pub show_fps: bool,
@@ -651,7 +674,10 @@ impl From<SettingsFileRepr> for GameSettings {
                 right: key_from_name(&bindings.right, default_bindings.right),
                 jump: key_from_name(&bindings.jump, default_bindings.jump),
                 dash: key_from_name(&bindings.dash, default_bindings.dash),
-                skill_primary: key_from_name(&bindings.skill_primary, default_bindings.skill_primary),
+                skill_primary: key_from_name(
+                    &bindings.skill_primary,
+                    default_bindings.skill_primary,
+                ),
                 skill_secondary: key_from_name(
                     &bindings.skill_secondary,
                     default_bindings.skill_secondary,

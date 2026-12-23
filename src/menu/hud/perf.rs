@@ -145,10 +145,9 @@ pub(crate) fn update_perf_overlay(
     }
 
     let pid = monitor.pid;
-    monitor.system.refresh_processes(
-        sysinfo::ProcessesToUpdate::Some(&[pid]),
-        true,
-    );
+    monitor
+        .system
+        .refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
     if let Some(process) = monitor.system.process(pid) {
         let cpu = process.cpu_usage();
         let memory = process.memory();

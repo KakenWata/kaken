@@ -22,8 +22,7 @@ impl Plugin for FxPlugin {
             .add_systems(Update, hit_stop::apply_hit_stop)
             .add_systems(
                 Update,
-                screen_pulse::update_parry_screen_pulse
-                    .run_if(in_state(crate::AppState::InGame)),
+                screen_pulse::update_parry_screen_pulse.run_if(in_state(crate::AppState::InGame)),
             )
             .add_systems(
                 OnExit(crate::AppState::InGame),

@@ -46,8 +46,7 @@ struct GameOverRetryButton;
 struct GameOverTitleButton;
 
 /// 死亡時に全画面で1回再生するムービー（30fps, 約2秒）。
-const END_VIDEO_BYTES: &[u8] =
-    include_bytes!("../../assets/movie/END_died_motion.mp4");
+const END_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/movie/END_died_motion.mp4");
 const END_VIDEO_TEMP_NAME: &str = "kaken_end_died.mp4";
 
 const ACCENT: Color = Color::srgb(0.95, 0.35, 0.35);
@@ -70,8 +69,12 @@ fn setup_game_over_screen(
 
     // 死亡ムービーを全画面で再生する。
     // ffmpeg が無い環境では None になり、従来の暗転UIのみになる。
-    let end_video =
-        video::spawn_result_video(&mut commands, &mut images, END_VIDEO_BYTES, END_VIDEO_TEMP_NAME);
+    let end_video = video::spawn_result_video(
+        &mut commands,
+        &mut images,
+        END_VIDEO_BYTES,
+        END_VIDEO_TEMP_NAME,
+    );
     let leaderboard_entries = leaderboard::load();
 
     commands

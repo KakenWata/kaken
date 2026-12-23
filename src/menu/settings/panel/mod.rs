@@ -10,9 +10,7 @@ mod tabs;
 mod widgets;
 
 #[allow(unused_imports)]
-pub use widgets::{
-    SLIDER_THUMB_SIZE, SLIDER_TRACK_HEIGHT, SLIDER_TRACK_WIDTH, SLIDER_TRAVEL,
-};
+pub use widgets::{SLIDER_THUMB_SIZE, SLIDER_TRACK_HEIGHT, SLIDER_TRACK_WIDTH, SLIDER_TRAVEL};
 
 use readme::*;
 use tabs::*;

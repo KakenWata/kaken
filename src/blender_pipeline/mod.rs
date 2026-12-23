@@ -19,12 +19,12 @@ pub mod sockets;
 pub mod vat;
 
 pub use parity::{
-    RampStop, blender_exposure_ev_to_ev100, hdr_from_srgb, linear_to_srgb,
-    ramp_stops_to_uniforms, srgb_color_to_linear, srgb_to_linear, srgb_vec3_to_linear,
+    RampStop, blender_exposure_ev_to_ev100, hdr_from_srgb, linear_to_srgb, ramp_stops_to_uniforms,
+    srgb_color_to_linear, srgb_to_linear, srgb_vec3_to_linear,
 };
 pub use sockets::{
-    ALL_SOCKETS, SOCKET_BLADE_BASE, SOCKET_BLADE_TIP, SOCKET_GUARD_L,
-    SOCKET_GUARD_R, SOCKET_HAND_R, find_socket, find_socket_recursive,
+    ALL_SOCKETS, SOCKET_BLADE_BASE, SOCKET_BLADE_TIP, SOCKET_GUARD_L, SOCKET_GUARD_R,
+    SOCKET_HAND_R, find_socket, find_socket_recursive,
 };
 pub use vat::{VAT_FRAMES_PER_SECOND_DEFAULT, VatLayout};
 
@@ -55,8 +55,6 @@ fn apply_parity_camera_defaults(
     cameras: Query<Entity, (With<Camera3d>, Without<Exposure>)>,
 ) {
     for entity in &cameras {
-        commands
-            .entity(entity)
-            .insert(Exposure::BLENDER);
+        commands.entity(entity).insert(Exposure::BLENDER);
     }
 }

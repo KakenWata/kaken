@@ -47,7 +47,10 @@ pub(super) fn transform_vertices_to_root(vertices: &mut [Vec3], transform: Mat4)
     }
 }
 
-pub(super) fn orient_floor_trimesh_up(vertices: &[Vec3], indices: &mut Vec<[u32; 3]>) -> (bool, usize) {
+pub(super) fn orient_floor_trimesh_up(
+    vertices: &[Vec3],
+    indices: &mut Vec<[u32; 3]>,
+) -> (bool, usize) {
     let mut faces = indices
         .iter()
         .filter_map(|triangle| {
@@ -180,14 +183,8 @@ pub(super) fn simplify_floor_heightfield(
             continue;
         }
 
-        let tri_min = Vec2::new(
-            a.x.min(b.x).min(c.x),
-            a.z.min(b.z).min(c.z),
-        );
-        let tri_max = Vec2::new(
-            a.x.max(b.x).max(c.x),
-            a.z.max(b.z).max(c.z),
-        );
+        let tri_min = Vec2::new(a.x.min(b.x).min(c.x), a.z.min(b.z).min(c.z));
+        let tri_max = Vec2::new(a.x.max(b.x).max(c.x), a.z.max(b.z).max(c.z));
         let i0 = ((tri_min.x - min.x) / cell).floor().max(0.0) as usize;
         let i1 = ((tri_max.x - min.x) / cell).ceil().min((nx - 1) as f32) as usize;
         let j0 = ((tri_min.y - min.y) / cell).floor().max(0.0) as usize;
@@ -351,7 +348,10 @@ pub(super) fn simplify_floor_heightfield(
     // 簡略化を諦めて元メッシュを使う。
     let covered = heights.iter().filter(|h| !h.is_nan()).count();
     if covered * 2 < nx * nz {
-        info!("[Map collider] Heightfield coverage too sparse ({covered}/{}), keeping original mesh", nx * nz);
+        info!(
+            "[Map collider] Heightfield coverage too sparse ({covered}/{}), keeping original mesh",
+            nx * nz
+        );
         return None;
     }
 
@@ -388,10 +388,10 @@ pub(super) fn simplify_floor_heightfield(
             }
 
             let emit = |tri: [usize; 3],
-                            heights: &[f32],
-                            vertex_map: &mut [u32],
-                            out_vertices: &mut Vec<Vec3>,
-                            out_indices: &mut Vec<[u32; 3]>| {
+                        heights: &[f32],
+                        vertex_map: &mut [u32],
+                        out_vertices: &mut Vec<Vec3>,
+                        out_indices: &mut Vec<[u32; 3]>| {
                 let mut indices3 = [0u32; 3];
                 for (slot, &corner) in tri.iter().enumerate() {
                     let grid_index = corner_grid_index(corner, i, j);
@@ -430,12 +430,7 @@ pub(super) fn simplify_floor_heightfield(
                         min.y + (grid_index / nx) as f32 * cell,
                     )
                 };
-                let p = [
-                    corner_pos(0),
-                    corner_pos(1),
-                    corner_pos(2),
-                    corner_pos(3),
-                ];
+                let p = [corner_pos(0), corner_pos(1), corner_pos(2), corner_pos(3)];
                 // 上向きに揃えた単位法線を返す(emitの巻き順補正と同じ向き)。
                 let up_normal = |a: Vec3, b: Vec3, c: Vec3| {
                     let mut n = (b - a).cross(c - a);
@@ -448,11 +443,35 @@ pub(super) fn simplify_floor_heightfield(
                 let score_a = up_normal(p[0], p[1], p[3]).dot(up_normal(p[0], p[3], p[2]));
                 let score_b = up_normal(p[0], p[1], p[2]).dot(up_normal(p[1], p[3], p[2]));
                 if score_a >= score_b {
-                    emit([0, 1, 3], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
-                    emit([0, 3, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                    emit(
+                        [0, 1, 3],
+                        &heights,
+                        &mut vertex_map,
+                        &mut out_vertices,
+                        &mut out_indices,
+                    );
+                    emit(
+                        [0, 3, 2],
+                        &heights,
+                        &mut vertex_map,
+                        &mut out_vertices,
+                        &mut out_indices,
+                    );
                 } else {
-                    emit([0, 1, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
-                    emit([1, 3, 2], &heights, &mut vertex_map, &mut out_vertices, &mut out_indices);
+                    emit(
+                        [0, 1, 2],
+                        &heights,
+                        &mut vertex_map,
+                        &mut out_vertices,
+                        &mut out_indices,
+                    );
+                    emit(
+                        [1, 3, 2],
+                        &heights,
+                        &mut vertex_map,
+                        &mut out_vertices,
+                        &mut out_indices,
+                    );
                 }
             } else {
                 emit(
@@ -519,11 +538,8 @@ pub(super) fn build_mesh_collider(
     // (ロード時1回きりのコスト)。
     let fallback_vertices = vertices.clone();
     let fallback_indices = indices.clone();
-    let collider_result = Collider::try_trimesh_with_config(
-        vertices,
-        indices,
-        TrimeshFlags::FIX_INTERNAL_EDGES,
-    );
+    let collider_result =
+        Collider::try_trimesh_with_config(vertices, indices, TrimeshFlags::FIX_INTERNAL_EDGES);
     let collider_result = match collider_result {
         Ok(collider) => Ok(collider),
         Err(with_config_error) => {

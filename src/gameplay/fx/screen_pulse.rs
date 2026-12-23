@@ -11,9 +11,9 @@ use bevy::post_process::effect_stack::Vignette;
 use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
+use crate::gameplay::PauseMenuState;
 use crate::gameplay::camera::TpsCamera;
 use crate::gameplay::character::damage::ParryPulseRequest;
-use crate::gameplay::PauseMenuState;
 
 /// Total pulse duration [seconds]. Kept short so telegraph colors stay
 /// legible almost immediately after the parry flash.
@@ -58,10 +58,7 @@ pub fn update_parry_screen_pulse(
     pause_menu: Res<PauseMenuState>,
     mut pulse: ResMut<ParryScreenPulse>,
     requests: Query<Entity, With<ParryPulseRequest>>,
-    mut cameras: Query<
-        (Option<&mut Vignette>, Option<&mut ColorGrading>),
-        With<TpsCamera>,
-    >,
+    mut cameras: Query<(Option<&mut Vignette>, Option<&mut ColorGrading>), With<TpsCamera>>,
 ) {
     // Consume request markers; retriggering mid-pulse is ignored so
     // chained hits cannot stack the effect.
@@ -94,16 +91,12 @@ pub fn update_parry_screen_pulse(
 
     for (vignette, grading) in cameras.iter_mut() {
         if let Some(mut vignette) = vignette {
-            vignette.intensity = pulse
-                .base_vignette_intensity
-                .unwrap_or(0.35)
-                + PARRY_PULSE_VIGNETTE_PEAK * env;
+            vignette.intensity =
+                pulse.base_vignette_intensity.unwrap_or(0.35) + PARRY_PULSE_VIGNETTE_PEAK * env;
         }
         if let Some(mut grading) = grading {
-            grading.global.post_saturation = pulse
-                .base_saturation
-                .unwrap_or(1.0)
-                * (1.0 - PARRY_PULSE_DESAT_PEAK * env);
+            grading.global.post_saturation =
+                pulse.base_saturation.unwrap_or(1.0) * (1.0 - PARRY_PULSE_DESAT_PEAK * env);
         }
     }
 

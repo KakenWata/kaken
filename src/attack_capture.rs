@@ -9,8 +9,8 @@
 //! 保存枚数は `FRAME_STRIDE` 間引きで負荷を抑える。
 //! 無効時は全システムが早期 return し、通常プレイに影響しない。
 
-use bevy::input::mouse::MouseButton;
 use bevy::input::ButtonInput;
+use bevy::input::mouse::MouseButton;
 use bevy::prelude::*;
 use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
 
@@ -46,7 +46,9 @@ enum Phase {
     /// 左クリックをこれから注入する。
     PressAttack,
     /// スイング中の連写。
-    Capturing { saw_attacking: bool },
+    Capturing {
+        saw_attacking: bool,
+    },
     Done,
 }
 
@@ -194,16 +196,16 @@ fn attack_capture_director(
         Phase::PressAttack => {
             // 次の PreUpdate で左クリックを1フレームだけ押す。
             capture.pending_press = true;
-            capture.phase = Phase::Capturing { saw_attacking: false };
+            capture.phase = Phase::Capturing {
+                saw_attacking: false,
+            };
             capture.frames = 0;
         }
         Phase::Capturing { saw_attacking } => {
             let saw = saw_attacking || combat_state == CombatState::Attacking;
             // Attacking を観測した後に Idle へ戻った＝スイング終了。
             // 見た目の余韻を数フレーム撮ってから次の攻撃へ進む。
-            let attack_over = saw
-                && combat_state == CombatState::Idle
-                && capture.frames > 30;
+            let attack_over = saw && combat_state == CombatState::Idle && capture.frames > 30;
             let timed_out = capture.frames >= CAPTURE_MAX_FRAMES;
             let never_started = !saw && capture.frames >= ATTACK_WATCH_FRAMES;
 
@@ -287,7 +289,10 @@ fn attack_capture_probe(
                     active.is_finished(),
                 );
             } else {
-                info!("[AttackCapture] f{} sword={sword_pos:?} expect={kind:?} NOT_PLAYING", *frame);
+                info!(
+                    "[AttackCapture] f{} sword={sword_pos:?} expect={kind:?} NOT_PLAYING",
+                    *frame
+                );
             }
         }
         // 実際に重みを持っているノードも列挙（idle等が残っていないか確認）。
@@ -308,12 +313,21 @@ fn attack_capture_probe(
         ]
         .into_iter()
         .filter_map(|(node, name)| {
-            player
-                .animation(node)
-                .map(|a| format!("{name}:w={:.2},e={:.2},fin={}", a.weight(), a.elapsed(), a.is_finished()))
+            player.animation(node).map(|a| {
+                format!(
+                    "{name}:w={:.2},e={:.2},fin={}",
+                    a.weight(),
+                    a.elapsed(),
+                    a.is_finished()
+                )
+            })
         })
         .collect();
-        info!("[AttackCapture] f{} active=[{}]", *frame, active_nodes.join(" | "));
+        info!(
+            "[AttackCapture] f{} active=[{}]",
+            *frame,
+            active_nodes.join(" | ")
+        );
     }
 }
 

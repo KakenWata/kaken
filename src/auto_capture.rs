@@ -24,8 +24,8 @@ use crate::gameplay::character::CombatState;
 use crate::gameplay::elevator::{
     ElevatorGuideMoteGhost, ElevatorGuideParticle, ElevatorGuideState, ElevatorState,
 };
-use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player, SkyDome};
 use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
+use crate::gameplay::{Character, PauseMenuRoot, PauseMenuState, Player, SkyDome};
 use crate::menu::hud::hp::HpBarsRoot;
 use crate::menu::hud::objective::ObjectiveIndicatorRoot;
 use crate::menu::hud::quest::QuestLogRoot;
@@ -299,10 +299,7 @@ fn sync_capture_input_lock(
     director: Res<CaptureDirector>,
     mut lock: ResMut<crate::gameplay::CaptureInputLock>,
 ) {
-    lock.auto_capture = !matches!(
-        director.phase,
-        CapturePhase::Idle | CapturePhase::Done
-    );
+    lock.auto_capture = !matches!(director.phase, CapturePhase::Idle | CapturePhase::Done);
 }
 
 /// `1` キーで開始、`2` キーでキャンセル/リセット。
@@ -451,15 +448,9 @@ fn capture_director(
     character_query: Query<&Character, With<Player>>,
     // 操作チュートリアルのオーバーレイ/専用カメラ。キャプチャ中は撤去する
     // （55%の暗転＋パネルが全画面キャプチャを覆ってしまうため）。
-    tutorial_entities: Query<
-        Entity,
-        Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
-    >,
+    tutorial_entities: Query<Entity, Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>>,
     // 誘導モート撮影：経路に沿って流れる光の粒とその残像ゴースト。
-    guide_entities: Query<
-        Entity,
-        Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
-    >,
+    guide_entities: Query<Entity, Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>>,
     // 誘導モート撮影：経路の進行方向へカメラを向けるための情報。
     elevator: Res<ElevatorState>,
     guide: Res<ElevatorGuideState>,
@@ -470,10 +461,7 @@ fn capture_director(
     mut move_drive: ResMut<crate::gameplay::CaptureMoveDrive>,
     ik_states: Query<&crate::gameplay::ik::IkState, With<Player>>,
 ) {
-    if matches!(
-        director.phase,
-        CapturePhase::Idle | CapturePhase::Done
-    ) {
+    if matches!(director.phase, CapturePhase::Idle | CapturePhase::Done) {
         return;
     }
     director.frames += 1;
@@ -642,13 +630,11 @@ fn capture_director(
             if (2..=PARTICLE_VIDEO_FRAMES).contains(&director.frames)
                 && director.frames != PARTICLE_SETTLE_FRAMES
             {
-                let video_index = director.frames - 1
-                    - u32::from(director.frames > PARTICLE_SETTLE_FRAMES);
+                let video_index =
+                    director.frames - 1 - u32::from(director.frames > PARTICLE_SETTLE_FRAMES);
                 queue_screenshot(
                     &mut commands,
-                    &format!(
-                        "{PARTICLE_FRAMES_SUBDIR}/{name}/frame_{video_index:04}.png"
-                    ),
+                    &format!("{PARTICLE_FRAMES_SUBDIR}/{name}/frame_{video_index:04}.png"),
                 );
             }
             if director.frames >= PARTICLE_VIDEO_FRAMES {
@@ -701,9 +687,7 @@ fn capture_director(
                         .sample((guide.path.length * 0.25).clamp(4.0, 14.0))
                         .map(|(pos, _)| pos)
                         .or_else(|| elevator.start);
-                    if let (Some(target), Ok(player_t)) =
-                        (aim, player_query.single())
-                    {
+                    if let (Some(target), Ok(player_t)) = (aim, player_query.single()) {
                         let dir = Vec2::new(
                             target.x - player_t.translation.x,
                             target.z - player_t.translation.z,
@@ -732,7 +716,13 @@ fn capture_director(
                 }
             }
             if index < GUIDE_VIDEO_FRAMES {
-                queue_screenshot(&mut commands, &format!("{PARTICLE_FRAMES_SUBDIR}/{GUIDE_VIDEO_NAME}/frame_{:04}.png", index + 1));
+                queue_screenshot(
+                    &mut commands,
+                    &format!(
+                        "{PARTICLE_FRAMES_SUBDIR}/{GUIDE_VIDEO_NAME}/frame_{:04}.png",
+                        index + 1
+                    ),
+                );
                 director.phase = CapturePhase::GuideMotes { index: index + 1 };
             } else {
                 // 連写を動画へエンコードし、印を外してロコモーション撮影へ進む。
@@ -807,7 +797,10 @@ fn capture_director(
                             director.move_airborne_seen = false;
                             director.move_landed_frame = None;
                         }
-                        director.phase = CapturePhase::MoveClip { kind: next, index: 0 };
+                        director.phase = CapturePhase::MoveClip {
+                            kind: next,
+                            index: 0,
+                        };
                         director.frames = 0;
                         spawn_move_encode(kind.name(), MOVE_CLIP_FRAMES);
                     }
@@ -924,8 +917,8 @@ fn capture_director(
             // pending_skill_press / pending_skill_b_press は
             // inject_skill_input が1フレームで消費する。
             if let Ok(c) = character_query.single() {
-                let idle = c.combat_state == CombatState::Idle
-                    && c.skill_condition.skill_index.is_none();
+                let idle =
+                    c.combat_state == CombatState::Idle && c.skill_condition.skill_index.is_none();
                 if director.skill_round == 0 {
                     if idle && c.magic_a_cooldown <= 0.0 {
                         director.pending_skill_press = true;
@@ -968,9 +961,8 @@ fn begin_move_capture(director: &mut CaptureDirector) {
 fn wait_for_capture_frames(dir: &std::path::Path, expected_frames: u32) {
     // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
     for _ in 0..100 {
-        let all_saved = (1..=expected_frames).all(|i| {
-            dir.join(format!("frame_{i:04}.png")).exists()
-        });
+        let all_saved =
+            (1..=expected_frames).all(|i| dir.join(format!("frame_{i:04}.png")).exists());
         if all_saved {
             break;
         }
@@ -1115,9 +1107,8 @@ fn spawn_encode_job(
         let dir = std::path::Path::new(&frames_dir);
         // 最大10秒待つ（1フレームあたりの保存が遅い環境向け）。
         for _ in 0..100 {
-            let all_saved = (1..=expected_frames).all(|i| {
-                dir.join(format!("frame_{i:04}.png")).exists()
-            });
+            let all_saved =
+                (1..=expected_frames).all(|i| dir.join(format!("frame_{i:04}.png")).exists());
             if all_saved {
                 break;
             }
@@ -1302,7 +1293,11 @@ fn capture_environment(
         if let Some(focus) = director.particle_focus {
             let mut stack = vec![focus];
             while let Some(e) = stack.pop() {
-                let v = visibilities.get(e).ok().map(|x| format!("{:?}", x)).unwrap_or_else(|| "none".into());
+                let v = visibilities
+                    .get(e)
+                    .ok()
+                    .map(|x| format!("{:?}", x))
+                    .unwrap_or_else(|| "none".into());
                 let iv = world_visibility
                     .get(e)
                     .ok()

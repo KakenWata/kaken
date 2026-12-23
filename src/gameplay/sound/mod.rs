@@ -165,9 +165,7 @@ fn play_grass_card_ambience(
 
     let near_grass_card = named_query.iter().any(|(name, transform)| {
         name.as_str().to_ascii_lowercase().contains("grass_card")
-            && transform
-                .translation()
-                .distance_squared(player_position)
+            && transform.translation().distance_squared(player_position)
                 < GRASS_CARD_SOUND_RADIUS * GRASS_CARD_SOUND_RADIUS
     });
 
@@ -181,9 +179,11 @@ fn play_grass_card_ambience(
 
     playback::play_environment_grass_field(&sound_assets, &sound_settings, &audio);
 
-    state.play_timer.set_duration(std::time::Duration::from_secs_f32(
-        rand::thread_rng().gen_range(1.5..3.5),
-    ));
+    state
+        .play_timer
+        .set_duration(std::time::Duration::from_secs_f32(
+            rand::thread_rng().gen_range(1.5..3.5),
+        ));
     state.play_timer.reset();
 }
 

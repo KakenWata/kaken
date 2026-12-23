@@ -14,8 +14,7 @@ use bevy::prelude::*;
 
 use crate::gameplay::camera::{ScreenShake, trigger_screen_shake};
 use crate::gameplay::fx::hit_stop::{
-    HitStop, HIT_STOP_ON_HIT_SECS, HIT_STOP_ON_PARRY_SECS,
-    trigger_hit_stop,
+    HIT_STOP_ON_HIT_SECS, HIT_STOP_ON_PARRY_SECS, HitStop, trigger_hit_stop,
 };
 
 // ---------------------------------------------------------------------------
@@ -148,12 +147,9 @@ pub fn apply_juice_camera(
             // Small rotational jitter (roll + pitch), radians.
             let roll = osc.sin() * amp * 0.035;
             let pitch = (osc * 1.31).cos() * amp * 0.028;
-            transform.rotation *= Quat::from_rotation_z(roll)
-                * Quat::from_rotation_x(pitch);
+            transform.rotation *= Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch);
         }
-        if fov_active
-            && let Projection::Perspective(persp) = &mut *projection
-        {
+        if fov_active && let Projection::Perspective(persp) = &mut *projection {
             if fov.base_fov.is_none() {
                 fov.base_fov = Some(persp.fov);
             }

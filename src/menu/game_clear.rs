@@ -46,8 +46,7 @@ struct GameClearRetryButton;
 struct GameClearTitleButton;
 
 /// クリア時に全画面で1回再生するムービー（30fps, 約2秒）。
-const END_VIDEO_BYTES: &[u8] =
-    include_bytes!("../../assets/movie/END_clear_motion.mp4");
+const END_VIDEO_BYTES: &[u8] = include_bytes!("../../assets/movie/END_clear_motion.mp4");
 const END_VIDEO_TEMP_NAME: &str = "kaken_end_clear.mp4";
 
 const ACCENT: Color = Color::srgb(0.35, 0.72, 0.95);
@@ -89,11 +88,9 @@ fn setup_game_clear_screen(
     let score = run_stats::calculate_run_score(&stats, clear_time);
     let rank = run_stats::rank_for_score(score);
     // 称号評価：新規獲得分をリザルトに表示する。
-    let new_titles =
-        crate::menu::achievements::unlock_for_run(&stats, score, rank, clear_time);
+    let new_titles = crate::menu::achievements::unlock_for_run(&stats, score, rank, clear_time);
     let player_name = crate::menu::name_entry::load_player_name();
-    let leaderboard_entries =
-        leaderboard::record_clear(score, &player_name, clear_time);
+    let leaderboard_entries = leaderboard::record_clear(score, &player_name, clear_time);
 
     commands
         .spawn((
@@ -177,10 +174,7 @@ fn setup_game_clear_screen(
                         },
                         children![
                             (
-                                Text::new(format!(
-                                    "TIME {}",
-                                    time_attack::format_time(clear_time)
-                                )),
+                                Text::new(format!("TIME {}", time_attack::format_time(clear_time))),
                                 TextFont {
                                     font: FontSource::Handle(ui_font.0.clone()),
                                     font_size: FontSize::Px(28.0),
@@ -197,10 +191,7 @@ fn setup_game_clear_screen(
                                         "  NEW!".to_string()
                                     } else {
                                         match previous_best {
-                                            Some(best) => format!(
-                                                "  ({:+.1}s)",
-                                                clear_time - best
-                                            ),
+                                            Some(best) => format!("  ({:+.1}s)", clear_time - best),
                                             None => String::new(),
                                         }
                                     };

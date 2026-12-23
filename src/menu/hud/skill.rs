@@ -569,7 +569,10 @@ pub(crate) fn update_combo_display(
             Option<&mut TextColor>,
             Has<ComboDisplayText>,
         ),
-        (Or<(With<ComboDisplayText>, With<ComboDisplaySub>)>, Without<ComboTimerBg>),
+        (
+            Or<(With<ComboDisplayText>, With<ComboDisplaySub>)>,
+            Without<ComboTimerBg>,
+        ),
     >,
     mut bg_query: Query<&mut Visibility, With<ComboTimerBg>>,
     mut fill_query: Query<(&mut Node, &mut BackgroundColor), With<ComboTimerFill>>,
@@ -698,8 +701,8 @@ pub(crate) fn update_skill_cooldown_display(
 
         // パリィの判定窓が開いている間は「発動中」なので
         // クールダウン秒数も暗幕も出さない（タイミングバー側が残りを示す）。
-        let parry_window_open = skill_button.skill_type == SkillType::Parry
-            && character.parry_window > 0.0;
+        let parry_window_open =
+            skill_button.skill_type == SkillType::Parry && character.parry_window > 0.0;
 
         // 円形チャージの充填率（0.0=空、1.0=満タン）。
         // クールダウン系は「回復が進むほど下から溜まる」表現にし、
@@ -730,8 +733,7 @@ pub(crate) fn update_skill_cooldown_display(
                 continue;
             };
 
-            let (cooldown_text, cooldown_visibility) = if cooldown_value > 0.0
-                && !parry_window_open
+            let (cooldown_text, cooldown_visibility) = if cooldown_value > 0.0 && !parry_window_open
             {
                 (
                     format!("{:.1}s", cooldown_value.max(0.0)),
@@ -875,5 +877,4 @@ mod tests {
             ]
         );
     }
-
 }

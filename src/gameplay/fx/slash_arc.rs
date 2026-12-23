@@ -13,9 +13,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 
 use crate::gameplay::constants::{GREAT_SWORD_ATTACK_ANIMS, SWORD_SLASH_ARC_FX};
-use crate::gameplay::player::attack::{
-    SwordAttack, sword_attack_offset, sword_attack_zone,
-};
+use crate::gameplay::player::attack::{SwordAttack, sword_attack_offset, sword_attack_zone};
 use crate::gameplay::player::weapon::HeldSword;
 use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
 

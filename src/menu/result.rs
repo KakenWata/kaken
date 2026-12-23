@@ -1,9 +1,9 @@
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::prelude::*;
 
+use crate::UiFont;
 use crate::gameplay::run_stats::{RunRank, RunStats};
 use crate::menu::video;
-use crate::UiFont;
 
 const RESULT_STAT_COLOR: Color = Color::srgb(0.82, 0.84, 0.9);
 
@@ -39,10 +39,7 @@ pub(crate) const RESULT_REVEAL_FADE_SECS: f32 = 1.4;
 pub(crate) fn update_result_reveal(
     time: Res<Time>,
     video: Option<Res<video::ResultVideo>>,
-    mut panels: Query<
-        &mut Visibility,
-        (With<ResultPanel>, Without<ResultFadeOverlay>),
-    >,
+    mut panels: Query<&mut Visibility, (With<ResultPanel>, Without<ResultFadeOverlay>)>,
     mut overlays: Query<
         (&mut Visibility, &mut BackgroundColor, &mut ResultFadePhase),
         (With<ResultFadeOverlay>, Without<ResultPanel>),
@@ -115,7 +112,10 @@ pub(crate) fn spawn_run_stats(
         ("PARRIES", stats.parry_count.to_string()),
         (
             "PARRY RATE",
-            format!("{}% ({}/{})", parry_rate_pct, stats.parry_count, stats.parry_attempts),
+            format!(
+                "{}% ({}/{})",
+                parry_rate_pct, stats.parry_count, stats.parry_attempts
+            ),
         ),
     ];
 

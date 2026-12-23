@@ -11,7 +11,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-heavy.jpg",
-                       "captured_at":  "2026-12-22 11:57"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-impact",
@@ -24,7 +24,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-impact.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-jump",
@@ -37,7 +37,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-jump.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-slash1",
@@ -50,7 +50,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-slash1.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-slash3",
@@ -63,7 +63,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-slash3.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-slash4",
@@ -76,7 +76,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-slash4.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-slash5",
@@ -89,7 +89,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-slash5.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-slide",
@@ -102,7 +102,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-slide.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
                    },
                    {
                        "id":  "captures-attack-spin",
@@ -115,7 +115,20 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-attack-spin.jpg",
-                       "captured_at":  "2026-12-22 11:58"
+                       "captured_at":  "2026-12-23 07:17"
+                   },
+                   {
+                       "id":  "captures-blend-honoo-reference",
+                       "name":  "Blend Honoo Reference",
+                       "category":  "other",
+                       "type":  "video",
+                       "path":  "captures/blend_honoo_reference.mp4",
+                       "description":  "ゲームプレイのキャプチャ動画（自動登録）。",
+                       "tags":  [
+
+                                ],
+                       "thumbnail":  "thumbnails/captures-blend-honoo-reference.jpg",
+                       "captured_at":  "2026-12-22 22:22"
                    },
                    {
                        "id":  "captures-dodge-breath",
@@ -133,7 +146,7 @@
                                     "スローモーション"
                                 ],
                        "thumbnail":  "thumbnails/captures-dodge-breath.jpg",
-                       "captured_at":  "2026-12-22 17:09"
+                       "captured_at":  "2026-12-23 07:21"
                    },
                    {
                        "id":  "captures-dodge-charge",
@@ -151,7 +164,7 @@
                                     "スローモーション"
                                 ],
                        "thumbnail":  "thumbnails/captures-dodge-charge.jpg",
-                       "captured_at":  "2026-12-22 17:09"
+                       "captured_at":  "2026-12-23 07:21"
                    },
                    {
                        "id":  "captures-dodge-swoop",
@@ -169,7 +182,7 @@
                                     "スローモーション"
                                 ],
                        "thumbnail":  "thumbnails/captures-dodge-swoop.jpg",
-                       "captured_at":  "2026-12-22 17:11"
+                       "captured_at":  "2026-12-23 07:22"
                    },
                    {
                        "id":  "dragon-bite",
@@ -186,7 +199,7 @@
                                     "攻撃",
                                     "近接"
                                 ],
-                       "captured_at":  "2026-12-22 17:06"
+                       "captured_at":  "2026-12-23 07:19"
                    },
                    {
                        "id":  "dragon-breath",
@@ -203,109 +216,7 @@
                                     "比較",
                                     "パックドテクスチャ"
                                 ],
-                       "captured_at":  "2026-12-22 17:05"
-                   },
-                   {
-                       "id":  "dragon-breath-baked-glb",
-                       "name":  "ブレス比較：ベイク済みGLB",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_baked_glb.mp4",
-                       "description":  "炎表現方式の比較用。ベイク済みGLB方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "ベイク済みGLB"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-baked-glb.jpg",
-                       "captured_at":  "2026-12-20 12:16"
-                   },
-                   {
-                       "id":  "dragon-breath-flipbook",
-                       "name":  "ブレス比較：Blenderフリップブック",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_flipbook.mp4",
-                       "description":  "炎表現方式の比較用。Blenderフリップブック方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "Blenderフリップブック"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-flipbook.jpg",
-                       "captured_at":  "2026-12-20 12:17"
-                   },
-                   {
-                       "id":  "dragon-breath-hanabi-particles",
-                       "name":  "ブレス比較：Hanabiパーティクル",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_hanabi_particles.mp4",
-                       "description":  "炎表現方式の比較用。Hanabiパーティクル方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "Hanabiパーティクル"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-hanabi-particles.jpg",
-                       "captured_at":  "2026-12-20 12:15"
-                   },
-                   {
-                       "id":  "dragon-breath-hybrid-cards",
-                       "name":  "ブレス比較：ハイブリッド・カード",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_hybrid_cards.mp4",
-                       "description":  "炎表現方式の比較用。ハイブリッド・カード方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "ハイブリッド・カード"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-hybrid-cards.jpg",
-                       "captured_at":  "2026-12-20 12:16"
-                   },
-                   {
-                       "id":  "dragon-breath-layered-shader",
-                       "name":  "ブレス比較：レイヤーシェーダー",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_layered_shader.mp4",
-                       "description":  "炎表現方式の比較用。レイヤーシェーダー方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "レイヤーシェーダー"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-layered-shader.jpg",
-                       "captured_at":  "2026-12-20 12:14"
-                   },
-                   {
-                       "id":  "dragon-breath-volume-raymarch",
-                       "name":  "ブレス比較：ボリュームレイマーチ",
-                       "category":  "gameplay",
-                       "type":  "video",
-                       "path":  "captures/dragon_breath_volume_raymarch.mp4",
-                       "description":  "炎表現方式の比較用。ボリュームレイマーチ方式で撮影したドラゴンのブレス。",
-                       "tags":  [
-                                    "ドラゴン",
-                                    "ブレス",
-                                    "炎",
-                                    "比較",
-                                    "ボリュームレイマーチ"
-                                ],
-                       "thumbnail":  "thumbnails/captures-dragon-breath-volume-raymarch.jpg",
-                       "captured_at":  "2026-12-20 12:17"
+                       "captured_at":  "2026-12-23 08:25"
                    },
                    {
                        "id":  "dragon-charge",
@@ -321,7 +232,7 @@
                                     "チャージ",
                                     "攻撃"
                                 ],
-                       "captured_at":  "2026-12-22 17:06"
+                       "captured_at":  "2026-12-23 07:19"
                    },
                    {
                        "id":  "captures-dragon-flame-bakedglb-breath",
@@ -334,7 +245,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-bakedglb-breath.jpg",
-                       "captured_at":  "2026-12-22 21:01"
+                       "captured_at":  "2026-12-23 08:28"
                    },
                    {
                        "id":  "captures-dragon-flame-flipbook-breath",
@@ -347,7 +258,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-flipbook-breath.jpg",
-                       "captured_at":  "2026-12-22 21:01"
+                       "captured_at":  "2026-12-23 08:28"
                    },
                    {
                        "id":  "captures-dragon-flame-hanabiparticles-breath",
@@ -360,7 +271,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-hanabiparticles-breath.jpg",
-                       "captured_at":  "2026-12-22 20:59"
+                       "captured_at":  "2026-12-23 08:26"
                    },
                    {
                        "id":  "captures-dragon-flame-hybridcards-breath",
@@ -373,7 +284,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-hybridcards-breath.jpg",
-                       "captured_at":  "2026-12-22 21:00"
+                       "captured_at":  "2026-12-23 08:27"
                    },
                    {
                        "id":  "captures-dragon-flame-layeredshader-breath",
@@ -386,7 +297,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-layeredshader-breath.jpg",
-                       "captured_at":  "2026-12-22 20:59"
+                       "captured_at":  "2026-12-23 08:26"
                    },
                    {
                        "id":  "captures-dragon-flame-packedtexture-breath",
@@ -399,7 +310,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-packedtexture-breath.jpg",
-                       "captured_at":  "2026-12-22 21:02"
+                       "captured_at":  "2026-12-23 08:29"
                    },
                    {
                        "id":  "captures-dragon-flame-stylizedvat-breath",
@@ -412,7 +323,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-stylizedvat-breath.jpg",
-                       "captured_at":  "2026-12-22 21:03"
+                       "captured_at":  "2026-12-23 08:30"
                    },
                    {
                        "id":  "captures-dragon-flame-volumeraymarch-breath",
@@ -425,7 +336,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-dragon-flame-volumeraymarch-breath.jpg",
-                       "captured_at":  "2026-12-22 21:03"
+                       "captured_at":  "2026-12-23 08:29"
                    },
                    {
                        "id":  "dragon-swoop",
@@ -442,7 +353,7 @@
                                     "攻撃",
                                     "飛行"
                                 ],
-                       "captured_at":  "2026-12-22 17:07"
+                       "captured_at":  "2026-12-23 07:20"
                    },
                    {
                        "id":  "dragon-tail-sweep",
@@ -459,7 +370,7 @@
                                     "攻撃",
                                     "範囲"
                                 ],
-                       "captured_at":  "2026-12-22 17:06"
+                       "captured_at":  "2026-12-23 07:19"
                    },
                    {
                        "id":  "captures-guide-check",
@@ -489,7 +400,7 @@
                                     "パリィ成功"
                                 ],
                        "thumbnail":  "thumbnails/captures-parry-bite.jpg",
-                       "captured_at":  "2026-12-22 17:10"
+                       "captured_at":  "2026-12-23 07:22"
                    },
                    {
                        "id":  "captures-parry-tail-sweep",
@@ -506,7 +417,7 @@
                                     "パリィ成功"
                                 ],
                        "thumbnail":  "thumbnails/captures-parry-tail-sweep.jpg",
-                       "captured_at":  "2026-12-22 17:10"
+                       "captured_at":  "2026-12-23 07:22"
                    },
                    {
                        "id":  "captures-quality-high",
@@ -561,7 +472,7 @@
                                     "追尾",
                                     "剣"
                                 ],
-                       "captured_at":  "2026-12-22 17:01"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "skill-b",
@@ -577,7 +488,7 @@
                                     "氷",
                                     "波動"
                                 ],
-                       "captured_at":  "2026-12-22 17:01"
+                       "captured_at":  "2026-12-23 07:16"
                    },
                    {
                        "id":  "captures-movement-jump",
@@ -590,7 +501,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-movement-jump.jpg",
-                       "captured_at":  "2026-12-22 17:01"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "captures-movement-land",
@@ -603,7 +514,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-movement-land.jpg",
-                       "captured_at":  "2026-12-22 17:01"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "captures-movement-run",
@@ -616,7 +527,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-movement-run.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "captures-movement-walk",
@@ -629,7 +540,7 @@
 
                                 ],
                        "thumbnail":  "thumbnails/captures-movement-walk.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-breath",
@@ -645,7 +556,7 @@
                                     "ボス"
                                 ],
                        "thumbnail":  "thumbnails/fx-breath.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-debris",
@@ -660,7 +571,7 @@
                                     "物理"
                                 ],
                        "thumbnail":  "thumbnails/fx-debris.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-dust",
@@ -675,7 +586,7 @@
                                     "移動"
                                 ],
                        "thumbnail":  "thumbnails/fx-dust.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-guard",
@@ -690,7 +601,7 @@
                                     "盾"
                                 ],
                        "thumbnail":  "thumbnails/fx-guard.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-guide-motes",
@@ -721,7 +632,7 @@
                                     "衝撃"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-ice.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-hit-player",
@@ -736,7 +647,7 @@
                                     "ダメージ"
                                 ],
                        "thumbnail":  "thumbnails/fx-hit-player.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-landing-ring",
@@ -751,7 +662,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-landing-ring.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-parry-ring",
@@ -766,7 +677,7 @@
                                     "リング"
                                 ],
                        "thumbnail":  "thumbnails/fx-parry-ring.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "fx-skill",
@@ -781,7 +692,7 @@
                                     "魔法"
                                 ],
                        "thumbnail":  "thumbnails/fx-skill.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:15"
                    },
                    {
                        "id":  "scene-title",
@@ -796,7 +707,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-title.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:14"
                    },
                    {
                        "id":  "scene-battle",
@@ -812,7 +723,7 @@
                                     "ゲームプレイ"
                                 ],
                        "thumbnail":  "thumbnails/scene-battle.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:14"
                    },
                    {
                        "id":  "scene-pause",
@@ -827,7 +738,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-pause.jpg",
-                       "captured_at":  "2026-12-22 17:00"
+                       "captured_at":  "2026-12-23 07:14"
                    },
                    {
                        "id":  "scene-settings",
@@ -842,20 +753,7 @@
                                     "メニュー"
                                 ],
                        "thumbnail":  "thumbnails/scene-settings.jpg",
-                       "captured_at":  "2026-12-22 17:00"
-                   },
-                   {
-                       "id":  "pause-select-quit",
-                       "name":  "ポーズ終了ボタン",
-                       "category":  "other",
-                       "type":  "image",
-                       "path":  "assets/pause/select_quit.png",
-                       "thumbnail":  "thumbnails/pause-select-quit.jpg",
-                       "description":  "UIテクスチャ：終了メニューボタン。",
-                       "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
+                       "captured_at":  "2026-12-23 07:14"
                    },
                    {
                        "id":  "pause-menu-art",
@@ -884,17 +782,30 @@
                                 ]
                    },
                    {
-                       "id":  "logo",
-                       "name":  "ゲームロゴ",
+                       "id":  "pause-select-setting",
+                       "name":  "ポーズ設定ボタン",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/logo.png",
-                       "description":  "COLD COLOSSEUM のロゴアートワーク。",
+                       "path":  "assets/pause/select_setting.png",
+                       "thumbnail":  "thumbnails/pause-select-setting.jpg",
+                       "description":  "UIテクスチャ：設定メニューボタン。",
                        "tags":  [
-                                    "ロゴ",
-                                    "ブランド"
-                                ],
-                       "thumbnail":  "thumbnails/logo.jpg"
+                                    "UI",
+                                    "テクスチャ"
+                                ]
+                   },
+                   {
+                       "id":  "pause-esc-back",
+                       "name":  "ポーズ戻るボタン",
+                       "category":  "other",
+                       "type":  "image",
+                       "path":  "assets/pause/esc_back.png",
+                       "thumbnail":  "thumbnails/pause-esc-back.jpg",
+                       "description":  "UIテクスチャ：メニュー用の戻る／Escボタン。",
+                       "tags":  [
+                                    "UI",
+                                    "テクスチャ"
+                                ]
                    },
                    {
                        "id":  "hud-hp-bar",
@@ -936,13 +847,13 @@
                                 ]
                    },
                    {
-                       "id":  "pause-esc-back",
-                       "name":  "ポーズ戻るボタン",
+                       "id":  "pause-select-quit",
+                       "name":  "ポーズ終了ボタン",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/pause/esc_back.png",
-                       "thumbnail":  "thumbnails/pause-esc-back.jpg",
-                       "description":  "UIテクスチャ：メニュー用の戻る／Escボタン。",
+                       "path":  "assets/pause/select_quit.png",
+                       "thumbnail":  "thumbnails/pause-select-quit.jpg",
+                       "description":  "UIテクスチャ：終了メニューボタン。",
                        "tags":  [
                                     "UI",
                                     "テクスチャ"
@@ -962,17 +873,17 @@
                                 ]
                    },
                    {
-                       "id":  "pause-select-setting",
-                       "name":  "ポーズ設定ボタン",
+                       "id":  "logo",
+                       "name":  "ゲームロゴ",
                        "category":  "other",
                        "type":  "image",
-                       "path":  "assets/pause/select_setting.png",
-                       "thumbnail":  "thumbnails/pause-select-setting.jpg",
-                       "description":  "UIテクスチャ：設定メニューボタン。",
+                       "path":  "assets/logo.png",
+                       "description":  "COLD COLOSSEUM のロゴアートワーク。",
                        "tags":  [
-                                    "UI",
-                                    "テクスチャ"
-                                ]
+                                    "ロゴ",
+                                    "ブランド"
+                                ],
+                       "thumbnail":  "thumbnails/logo.jpg"
                    },
                    {
                        "id":  "sword-effect",

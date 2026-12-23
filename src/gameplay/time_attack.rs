@@ -25,7 +25,11 @@ pub fn start_run_timer(mut timer: ResMut<RunTimer>) {
 }
 
 /// InGame中だけ経過時間を積算する。ポーズ中はゲーム時間と同様に止める。
-pub fn tick_run_timer(time: Res<Time>, pause_menu: Res<PauseMenuState>, mut timer: ResMut<RunTimer>) {
+pub fn tick_run_timer(
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut timer: ResMut<RunTimer>,
+) {
     if pause_menu.open {
         return;
     }

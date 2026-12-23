@@ -150,7 +150,15 @@ pub fn build_dragon_animations(
         nodes.push(Some(node));
     }
 
-    let [idle, telegraph, breath, charge, tail_sweep, recover, stagger] = nodes
+    let [
+        idle,
+        telegraph,
+        breath,
+        charge,
+        tail_sweep,
+        recover,
+        stagger,
+    ] = nodes
         .try_into()
         .unwrap_or_else(|_| unreachable!("DRAGON_CLIP_NAMES と nodes の長さは一致する"));
 
@@ -233,10 +241,9 @@ pub fn dragon_animation(
 
             if graph.is_none_or(|graph| graph.0 != animations.graph.0) {
                 player.stop_all();
-                commands.entity(animation_entity).insert((
-                    animations.graph.clone(),
-                    AnimationTransitions::default(),
-                ));
+                commands
+                    .entity(animation_entity)
+                    .insert((animations.graph.clone(), AnimationTransitions::default()));
                 continue;
             }
 

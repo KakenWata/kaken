@@ -111,9 +111,11 @@ pub fn update_dragon_idle_roars(
     if pause_menu.open {
         return;
     }
-    let (Some(assets), Some(settings), Some(audio)) =
-        (sound_assets.as_ref(), sound_settings.as_ref(), audio.as_ref())
-    else {
+    let (Some(assets), Some(settings), Some(audio)) = (
+        sound_assets.as_ref(),
+        sound_settings.as_ref(),
+        audio.as_ref(),
+    ) else {
         return;
     };
 
@@ -162,7 +164,10 @@ pub(crate) fn ensure_dragon_skinned_mesh_bounds(
     mut meshes: ResMut<Assets<Mesh>>,
     dragons: Query<(Entity, &Children, Option<&DragonGroundLift>), With<Dragon>>,
     children_query: Query<&Children>,
-    skinned_meshes: Query<(Entity, &Mesh3d), (With<SkinnedMesh>, Without<DragonSkinnedBoundsReady>)>,
+    skinned_meshes: Query<
+        (Entity, &Mesh3d),
+        (With<SkinnedMesh>, Without<DragonSkinnedBoundsReady>),
+    >,
 ) {
     for (dragon, children, lift) in &dragons {
         if lift.is_none() {
@@ -256,8 +261,8 @@ pub(crate) fn probe_dragon_skinned_mesh_clearance(
                 for x in [-1.0, 1.0] {
                     for y in [-1.0, 1.0] {
                         for z in [-1.0, 1.0] {
-                            let corner = joint_bounds.center
-                                + joint_bounds.half_size * Vec3::new(x, y, z);
+                            let corner =
+                                joint_bounds.center + joint_bounds.half_size * Vec3::new(x, y, z);
                             let world = world_from_model.transform_point3(corner);
                             bounds_min = bounds_min.min(world);
                             bounds_max = bounds_max.max(world);
@@ -286,13 +291,7 @@ pub(crate) fn probe_dragon_skinned_mesh_clearance(
         let ground_y = ground_samples
             .into_iter()
             .filter_map(|point| {
-                probe_ground_y(
-                    &spatial_query,
-                    &excluded,
-                    point.x,
-                    point.y,
-                    bounds_min.y,
-                )
+                probe_ground_y(&spatial_query, &excluded, point.x, point.y, bounds_min.y)
             })
             .reduce(f32::max);
         let Some(ground_y) = ground_y else {
@@ -301,14 +300,9 @@ pub(crate) fn probe_dragon_skinned_mesh_clearance(
 
         // 持ち上げは一方向にのみ適用し、後続フレームで姿勢が変わっても
         // いったん確保した地面クリアランスを失わないようにする。
-        lift.target = required_dragon_ground_lift(
-            bounds_min.y,
-            ground_y,
-            lift.applied,
-            lift.target,
-        );
+        lift.target =
+            required_dragon_ground_lift(bounds_min.y, ground_y, lift.applied, lift.target);
     }
-
 }
 
 /// 求めたクリアランスをTransformとAvianのPositionへ反映し、描画前に階層へ伝播させる。
@@ -411,8 +405,9 @@ pub fn update_dragon_facing(
         if transform.rotation.angle_between(target_rotation) < 0.001 {
             continue;
         }
-        let t = ((dt * DRAGON_FACING_TURN_SPEED) / transform.rotation.angle_between(target_rotation))
-            .clamp(0.0, 1.0);
+        let t = ((dt * DRAGON_FACING_TURN_SPEED)
+            / transform.rotation.angle_between(target_rotation))
+        .clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target_rotation, t);
     }
 }

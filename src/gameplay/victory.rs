@@ -12,11 +12,9 @@
 
 use bevy::prelude::*;
 
-use crate::gameplay::dragon::crystal::{
-    BreakableCrystal, CrystalLinkBeam, CrystalWave,
-};
-use crate::gameplay::{GameplayEntity, PauseMenuState};
 use crate::AppState;
+use crate::gameplay::dragon::crystal::{BreakableCrystal, CrystalLinkBeam, CrystalWave};
+use crate::gameplay::{GameplayEntity, PauseMenuState};
 
 /// 撃破演出を見せてからリザルトへ遷移するまでの秒数。
 pub const VICTORY_DELAY_SECS: f32 = 2.5;
@@ -78,7 +76,9 @@ pub fn update_victory_sequence(
         for entity in beams.iter() {
             commands.entity(entity).despawn();
         }
-        info!("[Victory] dragon defeated: cleared crystals, entering result in {VICTORY_DELAY_SECS}s");
+        info!(
+            "[Victory] dragon defeated: cleared crystals, entering result in {VICTORY_DELAY_SECS}s"
+        );
     }
 
     let timer = pending.timer.as_mut().expect("checked above");

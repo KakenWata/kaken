@@ -2,7 +2,7 @@ use super::super::*;
 use bevy::input::mouse::MouseMotion;
 
 use crate::gameplay::PauseMenuState;
-use crate::gameplay::constants::{PITCH_MIN, PITCH_MAX};
+use crate::gameplay::constants::{PITCH_MAX, PITCH_MIN};
 use crate::menu::settings::GameSettings;
 
 pub(in crate::gameplay) fn player_look(

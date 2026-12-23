@@ -1,23 +1,18 @@
 use super::settings::{
-    SettingsBackButton, SettingsPanel, SettingsReturnMenu, cooldown_debug_toggle_button,
-    credit_readme_button, readme_close_button,
-    create_settings_panel, fov_stepper_buttons, fps_toggle_button, fullscreen_toggle_button,
-    ik_debug_toggle_button, keybind_buttons, keybind_capture, mouse_sensitivity_stepper_buttons,
-    player_position_toggle_button, quality_cycle_button, ray_debug_toggle_button,
-    flame_method_cycle_button,
-    ambient_brightness_stepper_buttons, collider_debug_toggle_button, scroll_developer_tab,
-    settings_reset_button, settings_save_button,
-    settings_tab_buttons, sync_ambient_brightness_label, sync_collider_debug_label,
-    settings_toggle_button, color_strength_stepper_buttons, sync_generic_toggle_labels,
-    sync_settings_ui_labels, sync_volume_sliders, terrain_colors_toggle_button,
-    sync_flame_method_label,
-    update_settings_content, volume_slider_interaction,
-};
-use crate::gameplay::MENU_BTN_SELECTED_TEXTURE;
-use crate::gameplay::sound::{
-    SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide,
+    SettingsBackButton, SettingsPanel, SettingsReturnMenu, ambient_brightness_stepper_buttons,
+    collider_debug_toggle_button, color_strength_stepper_buttons, cooldown_debug_toggle_button,
+    create_settings_panel, credit_readme_button, flame_method_cycle_button, fov_stepper_buttons,
+    fps_toggle_button, fullscreen_toggle_button, ik_debug_toggle_button, keybind_buttons,
+    keybind_capture, mouse_sensitivity_stepper_buttons, player_position_toggle_button,
+    quality_cycle_button, ray_debug_toggle_button, readme_close_button, scroll_developer_tab,
+    settings_reset_button, settings_save_button, settings_tab_buttons, settings_toggle_button,
+    sync_ambient_brightness_label, sync_collider_debug_label, sync_flame_method_label,
+    sync_generic_toggle_labels, sync_settings_ui_labels, sync_volume_sliders,
+    terrain_colors_toggle_button, update_settings_content, volume_slider_interaction,
 };
 use crate::gameplay::Difficulty;
+use crate::gameplay::MENU_BTN_SELECTED_TEXTURE;
+use crate::gameplay::sound::{SoundAssets, SoundSettings, play_ui_menu_back, play_ui_menu_decide};
 use crate::menu::leaderboard::{self, LeaderboardPanel};
 use crate::{AppState, UiFont};
 use bevy::app::AppExit;
@@ -164,11 +159,7 @@ struct DifficultyButton {
 }
 
 /// 難易度の切り替え順。
-const DIFFICULTY_ORDER: [Difficulty; 3] = [
-    Difficulty::Easy,
-    Difficulty::Normal,
-    Difficulty::Hard,
-];
+const DIFFICULTY_ORDER: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
 
 /// 難易度を `dir` 分だけ巡回させる（dir: -1=前, +1=次）。
 fn cycle_difficulty(difficulty: &mut Difficulty, dir: i32) {
@@ -359,8 +350,9 @@ fn setup_start_menu(
                         ..default()
                     })
                     .with_children(|buttons| {
-                        for (index, label) in
-                            ["START", "CONFIG", "RANKING", "QUIT"].into_iter().enumerate()
+                        for (index, label) in ["START", "CONFIG", "RANKING", "QUIT"]
+                            .into_iter()
+                            .enumerate()
                         {
                             buttons
                                 .spawn((
@@ -380,8 +372,7 @@ fn setup_start_menu(
                                     button.spawn((
                                         MenuSelectPlate,
                                         ImageNode {
-                                            image: asset_server
-                                                .load(MENU_BTN_SELECTED_TEXTURE),
+                                            image: asset_server.load(MENU_BTN_SELECTED_TEXTURE),
                                             // 白プレートを黒のアンダーライン／横棒に。
                                             color: Color::srgb(0.02, 0.02, 0.03),
                                             ..default()
@@ -577,8 +568,7 @@ fn menu_input(
     if selection.index == 0 {
         if keyboard.just_pressed(KeyCode::ArrowLeft) || keyboard.just_pressed(KeyCode::KeyA) {
             cycle_difficulty(&mut difficulty, -1);
-        } else if keyboard.just_pressed(KeyCode::ArrowRight)
-            || keyboard.just_pressed(KeyCode::KeyD)
+        } else if keyboard.just_pressed(KeyCode::ArrowRight) || keyboard.just_pressed(KeyCode::KeyD)
         {
             cycle_difficulty(&mut difficulty, 1);
         }
@@ -624,9 +614,11 @@ fn play_menu_decide(
     sound_settings: &Option<Res<SoundSettings>>,
     audio: &Option<Res<bevy_kira_audio::Audio>>,
 ) {
-    if let (Some(assets), Some(settings), Some(audio)) =
-        (sound_assets.as_ref(), sound_settings.as_ref(), audio.as_ref())
-    {
+    if let (Some(assets), Some(settings), Some(audio)) = (
+        sound_assets.as_ref(),
+        sound_settings.as_ref(),
+        audio.as_ref(),
+    ) {
         play_ui_menu_decide(assets, settings, audio);
     }
 }
@@ -650,7 +642,12 @@ fn difficulty_button_input(
 /// 難易度ボタンの選択状態を枠＋文字色で表示する。
 fn update_difficulty_buttons(
     difficulty: Res<Difficulty>,
-    mut buttons: Query<(&DifficultyButton, &Children, &mut BorderColor, &mut BackgroundColor)>,
+    mut buttons: Query<(
+        &DifficultyButton,
+        &Children,
+        &mut BorderColor,
+        &mut BackgroundColor,
+    )>,
     mut labels: Query<&mut TextColor, With<MenuButtonLabel>>,
 ) {
     for (button, children, mut border, mut bg) in &mut buttons {
@@ -667,11 +664,7 @@ fn update_difficulty_buttons(
         });
         for child in children {
             if let Ok(mut color) = labels.get_mut(*child) {
-                color.0 = if selected {
-                    DIFF_SELECTED
-                } else {
-                    DIFF_IDLE
-                };
+                color.0 = if selected { DIFF_SELECTED } else { DIFF_IDLE };
             }
         }
     }

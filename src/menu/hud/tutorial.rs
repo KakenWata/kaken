@@ -17,15 +17,42 @@ struct TutorialRow {
 }
 
 const TUTORIAL_ROWS: &[TutorialRow] = &[
-    TutorialRow { key: "W A S D", description: "移動" },
-    TutorialRow { key: "マウス", description: "視点操作" },
-    TutorialRow { key: "Space", description: "ジャンプ" },
-    TutorialRow { key: "Shift", description: "ダッシュ" },
-    TutorialRow { key: "左クリック", description: "攻撃（連続でコンボ）" },
-    TutorialRow { key: "右クリック", description: "パリィ（被弾直前に押す・連打不可）" },
-    TutorialRow { key: "Q", description: "スキルA：追尾する氷の剣" },
-    TutorialRow { key: "E", description: "スキルB：氷の範囲攻撃" },
-    TutorialRow { key: "Esc", description: "ポーズメニュー" },
+    TutorialRow {
+        key: "W A S D",
+        description: "移動",
+    },
+    TutorialRow {
+        key: "マウス",
+        description: "視点操作",
+    },
+    TutorialRow {
+        key: "Space",
+        description: "ジャンプ",
+    },
+    TutorialRow {
+        key: "Shift",
+        description: "ダッシュ",
+    },
+    TutorialRow {
+        key: "左クリック",
+        description: "攻撃（連続でコンボ）",
+    },
+    TutorialRow {
+        key: "右クリック",
+        description: "パリィ（被弾直前に押す・連打不可）",
+    },
+    TutorialRow {
+        key: "Q",
+        description: "スキルA：追尾する氷の剣",
+    },
+    TutorialRow {
+        key: "E",
+        description: "スキルB：氷の範囲攻撃",
+    },
+    TutorialRow {
+        key: "Esc",
+        description: "ポーズメニュー",
+    },
 ];
 
 fn tutorial_font(asset_server: &AssetServer, size: f32) -> TextFont {
@@ -100,38 +127,35 @@ pub(crate) fn setup_controls_tutorial(
                     TextColor(Color::srgb(0.9, 0.93, 1.0)),
                 ));
 
-                panel.spawn((
-                    Node {
+                panel
+                    .spawn((Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(8.0),
                         margin: UiRect::vertical(Val::Px(8.0)),
                         ..default()
-                    },
-                ))
-                .with_children(|rows| {
-                    for row in TUTORIAL_ROWS {
-                        rows.spawn((
-                            Node {
+                    },))
+                    .with_children(|rows| {
+                        for row in TUTORIAL_ROWS {
+                            rows.spawn((Node {
                                 flex_direction: FlexDirection::Row,
                                 column_gap: Val::Px(20.0),
                                 align_items: AlignItems::Center,
                                 ..default()
-                            },
-                        ))
-                        .with_children(|line| {
-                            line.spawn((
-                                Text::new(row.key),
-                                tutorial_font(&asset_server, 22.0),
-                                TextColor(Color::srgb(0.55, 0.8, 1.0)),
-                            ));
-                            line.spawn((
-                                Text::new(row.description),
-                                tutorial_font(&asset_server, 20.0),
-                                TextColor(Color::srgb(0.9, 0.9, 0.92)),
-                            ));
-                        });
-                    }
-                });
+                            },))
+                                .with_children(|line| {
+                                    line.spawn((
+                                        Text::new(row.key),
+                                        tutorial_font(&asset_server, 22.0),
+                                        TextColor(Color::srgb(0.55, 0.8, 1.0)),
+                                    ));
+                                    line.spawn((
+                                        Text::new(row.description),
+                                        tutorial_font(&asset_server, 20.0),
+                                        TextColor(Color::srgb(0.9, 0.9, 0.92)),
+                                    ));
+                                });
+                        }
+                    });
 
                 panel.spawn((
                     Text::new("何かキーを押すと閉じます"),

@@ -155,12 +155,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         let Some(direction) = intent_direction
             .and_then(|v| Dir3::new(v).ok())
             .or_else(|| {
-                Dir3::new(Vec3::new(
-                    horizontal_velocity.x,
-                    0.0,
-                    horizontal_velocity.y,
-                ))
-                .ok()
+                Dir3::new(Vec3::new(horizontal_velocity.x, 0.0, horizontal_velocity.y)).ok()
             })
         else {
             continue;
@@ -185,11 +180,8 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         let mut grounded = false;
 
         for (probe_index, &probe_height) in PLAYER_STEP_PROBE_HEIGHTS.iter().enumerate() {
-            let probe_origin = Vec3::new(
-                player_position.x,
-                feet_y + probe_height,
-                player_position.z,
-            );
+            let probe_origin =
+                Vec3::new(player_position.x, feet_y + probe_height, player_position.z);
             let Some(wall_hit) = ray_debug::cast_ray_predicate(
                 &players.p1(),
                 probe_origin,
@@ -222,24 +214,17 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 if step_up_debug_enabled() {
                     info!(
                         "[StepUp] wall-probe h={:.2}: hit too close ({:.4}), skip",
-                        probe_height,
-                        wall_hit.distance
+                        probe_height, wall_hit.distance
                     );
                 }
                 continue;
             }
 
             if step_up_debug_enabled() {
-                let hit_name = names
-                    .get(wall_hit.entity)
-                    .map_or("?", |n| n.as_str());
+                let hit_name = names.get(wall_hit.entity).map_or("?", |n| n.as_str());
                 info!(
                     "[StepUp] wall-probe h={:.2} hit: distance={:.4} normal.y={:.2} entity={} ({})",
-                    probe_height,
-                    wall_hit.distance,
-                    wall_hit.normal.y,
-                    wall_hit.entity,
-                    hit_name
+                    probe_height, wall_hit.distance, wall_hit.normal.y, wall_hit.entity, hit_name
                 );
             }
 
@@ -281,8 +266,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             // 薄い板(下面までの累計距離が上限以内)に限定し、
             // 厚いオーバーハングの天面を誤って登らないようにする。
             let wall_point = probe_origin + direction.as_vec3() * wall_hit.distance;
-            let mut ceiling_origin =
-                wall_point + Vec3::Y * PLAYER_STEP_CEILING_PROBE_OFFSET;
+            let mut ceiling_origin = wall_point + Vec3::Y * PLAYER_STEP_CEILING_PROBE_OFFSET;
             let mut ceiling_remaining = PLAYER_STEP_UP_MAX_HEIGHT + 0.5;
             let mut skipped_underside = 0.0f32;
             let mut ceiling_hit = None;
@@ -311,11 +295,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     let hit_name = names.get(hit.entity).map_or("?", |n| n.as_str());
                     info!(
                         "[StepUp] h={:.2} ceiling-probe: underside face normal.y={:.2} entity={} ({}) at distance={:.2}, continuing",
-                        probe_height,
-                        hit.normal.y,
-                        hit.entity,
-                        hit_name,
-                        hit.distance
+                        probe_height, hit.normal.y, hit.entity, hit_name, hit.distance
                     );
                 }
                 skipped_underside += hit.distance;
@@ -396,7 +376,10 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     best_target_y = Some(target_y);
                 }
             } else if step_up_debug_enabled() {
-                info!("[StepUp] h={:.2} reject: rise={:.3} out of range", probe_height, rise);
+                info!(
+                    "[StepUp] h={:.2} reject: rise={:.3} out of range",
+                    probe_height, rise
+                );
             }
         }
 
@@ -430,15 +413,8 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
     }
 
     for (entity, target_y) in step_ups {
-        if let Ok((
-            _,
-            mut position,
-            mut transform,
-            mut velocity,
-            _,
-            _,
-            _,
-        )) = players.p0().get_mut(entity)
+        if let Ok((_, mut position, mut transform, mut velocity, _, _, _)) =
+            players.p0().get_mut(entity)
         {
             let delta_y = (target_y - position.0.y).max(0.0);
             if delta_y <= STEP_CLIMB_HEIGHT_TOLERANCE {
@@ -446,29 +422,20 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 transform.translation.y = target_y;
                 velocity.y = 0.0;
             } else {
-                let climb_vel = (delta_y / STEP_CLIMB_TIME_CONSTANT)
-                    .clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
-                commands
-                    .entity(entity)
-                    .insert(PlayerStepClimb {
-                        target_y,
-                        elapsed: 0.0,
-                    });
+                let climb_vel =
+                    (delta_y / STEP_CLIMB_TIME_CONSTANT).clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
+                commands.entity(entity).insert(PlayerStepClimb {
+                    target_y,
+                    elapsed: 0.0,
+                });
                 velocity.y = climb_vel;
             }
         }
     }
 
     for (entity, target_y) in climbs {
-        if let Ok((
-            _,
-            mut position,
-            mut transform,
-            mut velocity,
-            _,
-            _,
-            mut climb,
-        )) = players.p0().get_mut(entity)
+        if let Ok((_, mut position, mut transform, mut velocity, _, _, mut climb)) =
+            players.p0().get_mut(entity)
         {
             let remaining = target_y - position.0.y;
             if let Some(climb) = climb.as_deref_mut() {
@@ -490,8 +457,8 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 velocity.y = 0.0;
                 commands.entity(entity).remove::<PlayerStepClimb>();
             } else {
-                velocity.y = (remaining / STEP_CLIMB_TIME_CONSTANT)
-                    .clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
+                velocity.y =
+                    (remaining / STEP_CLIMB_TIME_CONSTANT).clamp(0.0, PLAYER_STEP_CLIMB_MAX_SPEED);
             }
         }
     }

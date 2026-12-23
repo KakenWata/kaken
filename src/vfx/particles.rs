@@ -129,7 +129,10 @@ fn decor_effect(
     let init_age = SetAttributeModifier::new(Attribute::AGE, writer.lit(0.0f32).expr());
     let init_lifetime = SetAttributeModifier::new(
         Attribute::LIFETIME,
-        writer.lit(lifetime.0).uniform(writer.lit(lifetime.1)).expr(),
+        writer
+            .lit(lifetime.0)
+            .uniform(writer.lit(lifetime.1))
+            .expr(),
     );
     let init_pos = SetPositionSphereModifier {
         center: writer.lit(Vec3::ZERO).expr(),
@@ -229,15 +232,8 @@ pub fn build_vfx_decor_assets(
         (0.10, 0.28),
         3.2,
         Vec3::ZERO,
-        &[
-            (0.0, ice_core),
-            (0.4, ice_mid),
-            (1.0, ice_fade),
-        ],
-        &[
-            (0.0, Vec3::splat(0.10)),
-            (1.0, Vec3::splat(0.02)),
-        ],
+        &[(0.0, ice_core), (0.4, ice_mid), (1.0, ice_fade)],
+        &[(0.0, Vec3::splat(0.10)), (1.0, Vec3::splat(0.02))],
         AlphaMode::Add,
         true,
     )));
@@ -252,11 +248,7 @@ pub fn build_vfx_decor_assets(
         (0.45, 0.9),
         1.4,
         Vec3::new(0.0, -3.5, 0.0),
-        &[
-            (0.0, ice_mid),
-            (0.5, ice_core),
-            (1.0, ice_fade),
-        ],
+        &[(0.0, ice_mid), (0.5, ice_core), (1.0, ice_fade)],
         &[
             (0.0, Vec3::splat(0.07)),
             (0.6, Vec3::splat(0.05)),
@@ -281,10 +273,7 @@ pub fn build_vfx_decor_assets(
             (0.3, Vec4::new(0.6, 1.0, 1.6, 0.28)),
             (1.0, Vec4::new(0.3, 0.6, 1.0, 0.0)),
         ],
-        &[
-            (0.0, Vec3::splat(0.25)),
-            (1.0, Vec3::splat(0.8)),
-        ],
+        &[(0.0, Vec3::splat(0.25)), (1.0, Vec3::splat(0.8))],
         AlphaMode::Blend,
         false,
     )));
@@ -300,15 +289,8 @@ pub fn build_vfx_decor_assets(
         (0.12, 0.32),
         2.6,
         Vec3::new(0.0, -5.0, 0.0),
-        &[
-            (0.0, ice_core),
-            (0.6, ice_mid),
-            (1.0, ice_fade),
-        ],
-        &[
-            (0.0, Vec3::splat(0.08)),
-            (1.0, Vec3::splat(0.015)),
-        ],
+        &[(0.0, ice_core), (0.6, ice_mid), (1.0, ice_fade)],
+        &[(0.0, Vec3::splat(0.08)), (1.0, Vec3::splat(0.015))],
         AlphaMode::Add,
         true,
     )));

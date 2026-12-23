@@ -1,5 +1,5 @@
-use super::super::components::*;
 use super::super::KeyBindingAction;
+use super::super::components::*;
 use crate::UiFont;
 use bevy::prelude::*;
 use bevy::ui_widgets::{
@@ -356,7 +356,10 @@ pub(super) fn menu_button<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> im
     )
 }
 
-pub(super) fn tab_button<T: Component + DefaultMarker>(label: &str, ui_font: &UiFont) -> impl Bundle {
+pub(super) fn tab_button<T: Component + DefaultMarker>(
+    label: &str,
+    ui_font: &UiFont,
+) -> impl Bundle {
     (
         T::default_marker(),
         Button,

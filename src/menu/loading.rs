@@ -1,9 +1,9 @@
+use crate::AppState;
 use crate::gameplay::{
     DRAGON_GLTF, JP_FONT, MAP_COL_GLB, MAP_GLB, PLAYER_ANIMATION_GLBS, PLAYER_GLB, SKY_GLB,
     SKY_PANORAMA_TEXTURE, SWORD_GLB, UI_FONT, skybox_uses_glb,
 };
 use crate::menu::video::{self, VideoStream};
-use crate::AppState;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::Gltf;
 use bevy::prelude::*;
@@ -153,10 +153,7 @@ fn request_game_assets(asset_server: &AssetServer) -> (LoadingAssetHandles, usiz
         ui_font: Some(asset_server.load(UI_FONT)),
         jp_font: Some(asset_server.load(JP_FONT)),
     };
-    (
-        handles,
-        BASE_ASSET_COUNT + PLAYER_ANIMATION_GLBS.len(),
-    )
+    (handles, BASE_ASSET_COUNT + PLAYER_ANIMATION_GLBS.len())
 }
 
 /// 必須アセットのうちロード済みの数を数える。
@@ -203,10 +200,7 @@ fn count_loaded_assets(
 
 /// Bootステート：ウィンドウを出さずにゲーム用アセットを読み込む。
 /// 完了したらウィンドウを表示して StartMenu へ進む。
-fn setup_boot_asset_load(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-) {
+fn setup_boot_asset_load(mut commands: Commands, asset_server: Res<AssetServer>) {
     let (handles, total_assets) = request_game_assets(&asset_server);
     commands.init_resource::<LoadingProgress>();
     commands.insert_resource(LoadingProgress {
@@ -225,8 +219,7 @@ fn check_boot_asset_load(
     images: Res<Assets<Image>>,
     fonts: Res<Assets<Font>>,
 ) {
-    let loaded_count =
-        count_loaded_assets(&asset_handles, &gltfs, &images, &fonts);
+    let loaded_count = count_loaded_assets(&asset_handles, &gltfs, &images, &fonts);
     loading_progress.loaded_assets = loaded_count;
 
     if loaded_count < loading_progress.total_assets {

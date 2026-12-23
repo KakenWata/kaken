@@ -3,20 +3,20 @@ use bevy::animation::graph::AnimationGraph;
 use bevy::animation::{AnimationTargetId, RepeatAnimation};
 use std::collections::HashMap;
 
+use crate::gameplay::PauseMenuState;
 use crate::gameplay::combat::CombatState;
 use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
-use crate::gameplay::PauseMenuState;
-use crate::gameplay::scene::PlayerColliderInitialized;
 use crate::gameplay::constants::{
     MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_DEATH_ANIMATION,
     PLAYER_GROUND_PROBE_DISTANCE, PLAYER_HURT_REACTION, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
     USE_TREADMILL_RUN,
 };
+use crate::gameplay::scene::PlayerColliderInitialized;
 
+use super::super::ground_probe::PlayerGroundProbe;
 use super::animation_test::PlayerAnimationTest;
 use super::attack::SwordAttack;
 use super::ground_stick::player_ground_ray_origin_with_height;
-use super::super::ground_probe::PlayerGroundProbe;
 use super::weapon::HeldSword;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -307,9 +307,7 @@ pub(in crate::gameplay) fn apply_player_animation_masks(
         }
     }
 
-    info!(
-        "[Animation] mask groups applied: upper={upper} lower={lower} bones"
-    );
+    info!("[Animation] mask groups applied: upper={upper} lower={lower} bones");
 }
 
 /// 速度からロコモーション3種（idle/walk/sprint）の目標重みを返す。
@@ -330,7 +328,10 @@ fn locomotion_weights(horizontal_speed: f32) -> (f32, f32, f32) {
 
 /// 全ノードの目標重みを計算する。
 /// 戻り値は (ノード, 目標重み) のリスト。重み0のものは停止対象。
-fn target_weights(kind: PlayerAnimationKind, animations: &PlayerAnimations) -> Vec<(AnimationNodeIndex, f32)> {
+fn target_weights(
+    kind: PlayerAnimationKind,
+    animations: &PlayerAnimations,
+) -> Vec<(AnimationNodeIndex, f32)> {
     let mut weights: Vec<(AnimationNodeIndex, f32)> = Vec::with_capacity(14);
 
     // テストモードでは選択クリップだけを単独で再生する（従来通り）。
@@ -531,27 +532,54 @@ fn apply_layer_weights(
 
 /// ノードインデックスから PlayerAnimationKind を逆引きする。
 /// コンバットデバッグHUDが再生中ノードの種別を表示するために使う。
-pub(crate) fn kind_of_node(node: AnimationNodeIndex, animations: &PlayerAnimations) -> PlayerAnimationKind {
+pub(crate) fn kind_of_node(
+    node: AnimationNodeIndex,
+    animations: &PlayerAnimations,
+) -> PlayerAnimationKind {
     [
         (animations.idle_node, PlayerAnimationKind::Idle),
         (animations.walk_node, PlayerAnimationKind::Walk),
         (animations.sprint_node, PlayerAnimationKind::Sprint),
         (animations.run_node, PlayerAnimationKind::Run),
         (animations.sprint_left_node, PlayerAnimationKind::SprintLeft),
-        (animations.jog_diagonal_node, PlayerAnimationKind::JogDiagonal),
+        (
+            animations.jog_diagonal_node,
+            PlayerAnimationKind::JogDiagonal,
+        ),
         (animations.side_step_node, PlayerAnimationKind::SideStep),
         (animations.jump_node, PlayerAnimationKind::Jump),
         (animations.roll_node, PlayerAnimationKind::Roll),
         (animations.guard_node, PlayerAnimationKind::Guard),
         (animations.cast_node, PlayerAnimationKind::Cast),
-        (animations.attack_slash1_node, PlayerAnimationKind::AttackSlash1),
-        (animations.attack_slash3_node, PlayerAnimationKind::AttackSlash3),
-        (animations.attack_slash4_node, PlayerAnimationKind::AttackSlash4),
-        (animations.attack_slash5_node, PlayerAnimationKind::AttackSlash5),
-        (animations.attack_heavy_node, PlayerAnimationKind::AttackHeavy),
-        (animations.attack_impact_node, PlayerAnimationKind::AttackImpact),
+        (
+            animations.attack_slash1_node,
+            PlayerAnimationKind::AttackSlash1,
+        ),
+        (
+            animations.attack_slash3_node,
+            PlayerAnimationKind::AttackSlash3,
+        ),
+        (
+            animations.attack_slash4_node,
+            PlayerAnimationKind::AttackSlash4,
+        ),
+        (
+            animations.attack_slash5_node,
+            PlayerAnimationKind::AttackSlash5,
+        ),
+        (
+            animations.attack_heavy_node,
+            PlayerAnimationKind::AttackHeavy,
+        ),
+        (
+            animations.attack_impact_node,
+            PlayerAnimationKind::AttackImpact,
+        ),
         (animations.attack_spin_node, PlayerAnimationKind::AttackSpin),
-        (animations.attack_slide_node, PlayerAnimationKind::AttackSlide),
+        (
+            animations.attack_slide_node,
+            PlayerAnimationKind::AttackSlide,
+        ),
         (animations.attack_jump_node, PlayerAnimationKind::AttackJump),
         (animations.hurt_node, PlayerAnimationKind::Hurt),
         (animations.death_node, PlayerAnimationKind::Death),
@@ -596,13 +624,7 @@ pub(in crate::gameplay) fn player_animation(
         With<Player>,
     >,
     children_query: Query<&Children>,
-    mut animation_players: Query<
-        (
-            Entity,
-            &mut AnimationPlayer,
-            Option<&AnimationGraphHandle>,
-        ),
-    >,
+    mut animation_players: Query<(Entity, &mut AnimationPlayer, Option<&AnimationGraphHandle>)>,
     // アニメーション攻撃のコンボ段階を引くための近接攻撃クエリ。
     melee_attacks: Query<(&SwordAttack, &HeldSword)>,
 ) {
@@ -678,8 +700,7 @@ pub(in crate::gameplay) fn player_animation(
                 .is_some_and(|last| now - *last <= 0.14);
 
         for &entity in hosts.iter() {
-            let Ok((animation_entity, mut player, graph)) =
-                animation_players.get_mut(entity)
+            let Ok((animation_entity, mut player, graph)) = animation_players.get_mut(entity)
             else {
                 continue;
             };
@@ -711,24 +732,21 @@ pub(in crate::gameplay) fn player_animation(
             // スラッシュクリップで全身を上書きする。
             let attack_info = (GREAT_SWORD_ATTACK_ANIMS
                 && character.combat_state == CombatState::Attacking)
-            .then(|| {
-                melee_attacks
-                    .iter()
-                    .find(|(_, held)| held.player == player_entity)
-                    .map(|(attack, _)| {
-                        (
-                            attack_clip_kind(attack.clip),
-                            attack.timer.elapsed_secs(),
-                        )
-                    })
-            })
-            .flatten();
+                .then(|| {
+                    melee_attacks
+                        .iter()
+                        .find(|(_, held)| held.player == player_entity)
+                        .map(|(attack, _)| {
+                            (attack_clip_kind(attack.clip), attack.timer.elapsed_secs())
+                        })
+                })
+                .flatten();
 
             // F6 テストモードの enabled はゲームをまたいで残るため、
             // 攻撃中はテスト選択より実際の攻撃クリップを優先する。
             // （残ったまま左クリックすると攻撃アニメが出ない不具合の対策）
-            let test_active = animation_test.enabled
-                && character.combat_state != CombatState::Attacking;
+            let test_active =
+                animation_test.enabled && character.combat_state != CombatState::Attacking;
 
             let kind = if test_active {
                 animation_test.selected
@@ -913,7 +931,11 @@ mod tests {
         }
         nodes.sort();
         nodes.dedup();
-        assert_eq!(nodes.len(), clips.len(), "attack clips must map to distinct nodes");
+        assert_eq!(
+            nodes.len(),
+            clips.len(),
+            "attack clips must map to distinct nodes"
+        );
     }
 
     #[test]
@@ -966,14 +988,22 @@ mod tests {
         assert!(!animation_repeats(PlayerAnimationKind::Cast));
 
         assert!(
-            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillA, MOVE_SPEED,) * 1.5
+            (animation_speed(
+                PlayerAnimationKind::Cast,
+                CombatState::CastingSkillA,
+                MOVE_SPEED,
+            ) * 1.5
                 - 4.77)
                 .abs()
                 < f32::EPSILON
         );
 
         assert!(
-            (animation_speed(PlayerAnimationKind::Cast, CombatState::CastingSkillB, MOVE_SPEED,) * 2.0
+            (animation_speed(
+                PlayerAnimationKind::Cast,
+                CombatState::CastingSkillB,
+                MOVE_SPEED,
+            ) * 2.0
                 - 4.77)
                 .abs()
                 < f32::EPSILON
@@ -1023,7 +1053,11 @@ mod tests {
         );
         // ジャンプ等は速度に依らず等速。
         assert_eq!(
-            animation_speed(PlayerAnimationKind::Jump, CombatState::Idle, MOVE_SPEED * 2.0),
+            animation_speed(
+                PlayerAnimationKind::Jump,
+                CombatState::Idle,
+                MOVE_SPEED * 2.0
+            ),
             1.0
         );
     }

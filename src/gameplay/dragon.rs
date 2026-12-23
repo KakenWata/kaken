@@ -7,13 +7,8 @@ pub mod crystal;
 pub mod presentation;
 pub mod procedural_animation;
 mod steering;
-pub(crate) use behavior::{
-    get_pattern_by_act, update_dragon_behavior, update_dragon_stagger,
-};
-pub(crate) use steering::{
-    apply_dragon_steering, plan_dragon_steering, DragonFlightCeiling, DragonSteerPlan,
-};
 pub use animation::{build_dragon_animations, dragon_animation};
+pub(crate) use behavior::{get_pattern_by_act, update_dragon_behavior, update_dragon_stagger};
 pub use presentation::{
     DragonAmbience, PlaceholderAnimator, update_dragon_facing, update_dragon_idle_roars,
     update_placeholder_animator,
@@ -23,6 +18,9 @@ pub(crate) use presentation::{
     probe_dragon_skinned_mesh_clearance,
 };
 pub use procedural_animation::ensure_dragon_procedural_rig;
+pub(crate) use steering::{
+    DragonFlightCeiling, DragonSteerPlan, apply_dragon_steering, plan_dragon_steering,
+};
 
 // ============================================================================
 // ドラゴン攻撃の定数

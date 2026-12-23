@@ -7,9 +7,9 @@ use super::colliders::{
 use super::debug::pastel_color;
 use super::recovery::terrain_recovery_target;
 use super::*;
-use bevy::asset::{AssetApp, AssetPlugin};
 use crate::gameplay::constants::PLAYER_COLLIDER_HALF_HEIGHT;
 use crate::menu::settings::GameSettings;
+use bevy::asset::{AssetApp, AssetPlugin};
 
 #[test]
 fn random_pastel_colors_are_soft_and_hue_distinct() {

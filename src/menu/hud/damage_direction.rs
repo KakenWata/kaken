@@ -7,10 +7,10 @@
 
 use bevy::prelude::*;
 
-use crate::gameplay::camera::TpsCamera;
-use crate::gameplay::character::damage::DAMAGE_DIR_INDICATOR_SECS;
-use crate::gameplay::character::Character;
 use crate::gameplay::Player;
+use crate::gameplay::camera::TpsCamera;
+use crate::gameplay::character::Character;
+use crate::gameplay::character::damage::DAMAGE_DIR_INDICATOR_SECS;
 
 /// 画面端マーカーの一辺 [px]。
 const MARKER_SIZE: f32 = 14.0;
@@ -109,7 +109,12 @@ pub(crate) fn update_damage_direction(
     // 残り時間でフェードアウト。
     let t = (player.last_damage_dir_timer / DAMAGE_DIR_INDICATOR_SECS).clamp(0.0, 1.0);
     let base = MARKER_COLOR.to_srgba();
-    *bg = BackgroundColor(Color::srgba(base.red, base.green, base.blue, 0.35 + 0.65 * t));
+    *bg = BackgroundColor(Color::srgba(
+        base.red,
+        base.green,
+        base.blue,
+        0.35 + 0.65 * t,
+    ));
     if *visibility != Visibility::Inherited {
         *visibility = Visibility::Inherited;
     }

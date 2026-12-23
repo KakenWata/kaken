@@ -163,10 +163,7 @@ fn version_eighteen_settings_use_default_dragon_flame_method() {
 
     let loaded = deserialize_settings(&bytes).expect("valid version 18 settings");
 
-    assert_eq!(
-        loaded.dragon_flame_method,
-        DragonFlameMethod::LayeredShader
-    );
+    assert_eq!(loaded.dragon_flame_method, DragonFlameMethod::LayeredShader);
 }
 
 #[test]

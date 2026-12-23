@@ -21,10 +21,7 @@ pub(crate) struct ObjectiveDistance;
 
 const OBJECTIVE_DISTANCE_FONT_SIZE: f32 = 18.0;
 
-pub(crate) fn setup_objective_indicator(
-    mut commands: Commands,
-    ui_font: Res<UiFont>,
-) {
+pub(crate) fn setup_objective_indicator(mut commands: Commands, ui_font: Res<UiFont>) {
     commands
         .spawn((
             ObjectiveIndicatorRoot,

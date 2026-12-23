@@ -6,9 +6,9 @@
 //! parry window is live". There is no hold-guard: the shield only
 //! appears for the brief edge-triggered window.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::asset::RenderAssetUsages;
 
 use crate::gameplay::character::Character;
 use crate::gameplay::{GameplayEntity, PauseMenuState, Player};
@@ -168,9 +168,8 @@ pub fn update_guard_shield(
             Vec3::new(forward.x, 0.0, forward.z).normalize_or_zero()
         });
 
-    let target_position = player_transform.translation
-        + forward * SHIELD_DISTANCE
-        + Vec3::Y * SHIELD_HEIGHT;
+    let target_position =
+        player_transform.translation + forward * SHIELD_DISTANCE + Vec3::Y * SHIELD_HEIGHT;
     // Yaw that faces the shield disc (+Z normal) toward the camera:
     // rotation_y(θ) sends +Z to (sinθ, 0, cosθ).
     let target_rotation = Quat::from_rotation_y(forward.x.atan2(forward.z));
@@ -246,7 +245,11 @@ mod tests {
     #[test]
     fn parry_shield_color_is_warm_gold() {
         let color = parry_shield_color();
-        let (r, g, b) = (color.to_srgba().red, color.to_srgba().green, color.to_srgba().blue);
+        let (r, g, b) = (
+            color.to_srgba().red,
+            color.to_srgba().green,
+            color.to_srgba().blue,
+        );
         // Warm gold: red and green dominate, blue is weakest.
         assert!(r > b && g > b);
         assert!(r > 0.9 && g > 0.8);

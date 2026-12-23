@@ -63,7 +63,11 @@ fn desired_move_direction(
     orbit_phase: f32,
     profile: &DragonBehaviorProfile,
 ) -> (Vec3, f32) {
-    let to_player = Vec3::new(player_pos.x - dragon_pos.x, 0.0, player_pos.z - dragon_pos.z);
+    let to_player = Vec3::new(
+        player_pos.x - dragon_pos.x,
+        0.0,
+        player_pos.z - dragon_pos.z,
+    );
     let dist = to_player.length();
     if dist < 0.01 {
         return (Vec3::ZERO, 0.0);
@@ -78,18 +82,15 @@ fn desired_move_direction(
         // 接線方向へ回り込みつつ少しずつ距離を詰め、一定半径の周回を避ける。
         // 一定間隔で旋回方向を反転して動きを読まれにくくする。
         let tangent = Vec3::new(-to_player_dir.z, 0.0, to_player_dir.x);
-        let orbit_direction = if (orbit_phase / profile.orbit_turn_period.max(0.1)).floor() as i32
-            % 2
-            == 0
-        {
-            1.0
-        } else {
-            -1.0
-        };
+        let orbit_direction =
+            if (orbit_phase / profile.orbit_turn_period.max(0.1)).floor() as i32 % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
         let inward_bias =
             profile.orbit_inward_bias + profile.orbit_inward_variation * (orbit_phase * 0.7).sin();
-        let dir = (tangent * orbit_direction + to_player_dir * inward_bias)
-            .normalize_or_zero();
+        let dir = (tangent * orbit_direction + to_player_dir * inward_bias).normalize_or_zero();
         (dir, profile.orbit_speed)
     }
 }
@@ -119,7 +120,11 @@ fn direction_blocked(
     // 進行方向の壁チェック（中央＋左右）。
     // 正面中央を先に調べ、壁に真正面から向かっている場合は
     // 左右のヒゲレイを撃たずに早期returnする（結果は同一）。
-    for angle in [0.0, -profile.obstacle_probe_half_angle, profile.obstacle_probe_half_angle] {
+    for angle in [
+        0.0,
+        -profile.obstacle_probe_half_angle,
+        profile.obstacle_probe_half_angle,
+    ] {
         let whisker_dir = Quat::from_rotation_y(angle) * dir;
         let hit = spatial_query.cast_ray(
             origin + Vec3::Y * 2.0,
@@ -193,13 +198,8 @@ fn altitude_step(
     target_offset: f32,
 ) -> f32 {
     let filter = SpatialQueryFilter::from_excluded_entities(excluded.iter().copied());
-    let Some(hit) = spatial_query.cast_ray(
-        origin,
-        Dir3::NEG_Y,
-        ALTITUDE_RAY_DEPTH,
-        true,
-        &filter,
-    ) else {
+    let Some(hit) = spatial_query.cast_ray(origin, Dir3::NEG_Y, ALTITUDE_RAY_DEPTH, true, &filter)
+    else {
         return 0.0;
     };
     // 壁や岩などの急な面を「地面」と誤認して這い上がらないよう、
@@ -265,10 +265,8 @@ pub fn plan_dragon_steering(
             behavior.grounded_timer,
             behavior.profile.preferred_flight_height,
         )
-        .map(|offset| {
-            altitude_step(&spatial_query, &excluded, origin, dt, offset + altitude_bob)
-        })
-            .unwrap_or(0.0);
+        .map(|offset| altitude_step(&spatial_query, &excluded, origin, dt, offset + altitude_bob))
+        .unwrap_or(0.0);
 
         // 戦闘行動中は水平移動しない（テレグラフ・攻撃・硬直・怯み）。
         // Swoop 中は attack 側が位置を直接制御するため、ここでは触らない。
@@ -300,12 +298,8 @@ pub fn plan_dragon_steering(
         // 空いている方位を探す。壁際で左右どちらも塞がっていても
         // さらに振れば抜け道があることが多く、完全停止を防ぐ。
         if direction_blocked(&spatial_query, &excluded, origin, dir, &behavior.profile) {
-            let to_player = Vec3::new(
-                player_pos.x - origin.x,
-                0.0,
-                player_pos.z - origin.z,
-            )
-            .normalize_or_zero();
+            let to_player = Vec3::new(player_pos.x - origin.x, 0.0, player_pos.z - origin.z)
+                .normalize_or_zero();
             // 候補角を「プレイヤー側を向く順」に並べて試す。
             let mut candidates: Vec<(f32, Vec3)> = [
                 behavior.profile.obstacle_probe_half_angle * 1.6,
@@ -388,9 +382,9 @@ mod tests {
     use super::*;
     use crate::gameplay::PauseMenuState;
     use avian3d::prelude::PhysicsPlugins;
+    use bevy::MinimalPlugins;
     use bevy::asset::{AssetApp, AssetPlugin};
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::MinimalPlugins;
 
     /// 平らな床の上で、ドラゴンがプレイヤーへ実際に近づき、
     /// 飛行高度へ移ることを検証する。
@@ -497,18 +491,15 @@ mod tests {
         let profile = DragonBehaviorProfile::default();
 
         // 遠い → プレイヤー方向へ接近速度。
-        let (dir, speed) =
-            desired_move_direction(dragon, Vec3::new(20.0, 0.0, 0.0), 0.0, &profile);
+        let (dir, speed) = desired_move_direction(dragon, Vec3::new(20.0, 0.0, 0.0), 0.0, &profile);
         assert!(dir.x > 0.9 && (speed - profile.approach_speed).abs() < 0.001);
 
         // 近い → 逆方向へ離脱。
-        let (dir, speed) =
-            desired_move_direction(dragon, Vec3::new(2.0, 0.0, 0.0), 0.0, &profile);
+        let (dir, speed) = desired_move_direction(dragon, Vec3::new(2.0, 0.0, 0.0), 0.0, &profile);
         assert!(dir.x < -0.9 && speed > profile.orbit_speed);
 
         // 適正距離 → 速度は周回用で、進行方向はプレイヤー方向と垂直成分を持つ。
-        let (dir, speed) =
-            desired_move_direction(dragon, Vec3::new(7.0, 0.0, 0.0), 1.0, &profile);
+        let (dir, speed) = desired_move_direction(dragon, Vec3::new(7.0, 0.0, 0.0), 1.0, &profile);
         assert!((speed - profile.orbit_speed).abs() < 0.001);
         assert!(dir.length() > 0.5);
 

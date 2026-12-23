@@ -10,7 +10,13 @@ pub fn sync_generic_toggle_labels(
     settings: Res<GameSettings>,
     panel_visibility: Query<&Visibility, (With<SettingsPanel>, Changed<Visibility>)>,
     mut toggle_query: Query<(&SettingsToggleValueText, &mut Text)>,
-    mut strength_query: Query<&mut Text, (With<ColorStrengthValueText>, Without<SettingsToggleValueText>)>,
+    mut strength_query: Query<
+        &mut Text,
+        (
+            With<ColorStrengthValueText>,
+            Without<SettingsToggleValueText>,
+        ),
+    >,
 ) {
     if !settings.is_changed() && panel_visibility.is_empty() {
         return;
@@ -49,7 +55,11 @@ pub fn sync_settings_ui_labels(
         return;
     }
 
-    let fps_label = if settings.show_fps { "オン" } else { "オフ" };
+    let fps_label = if settings.show_fps {
+        "オン"
+    } else {
+        "オフ"
+    };
     let cooldown_debug_label = if settings.show_cooldown_debug {
         "オン"
     } else {
@@ -60,7 +70,11 @@ pub fn sync_settings_ui_labels(
     } else {
         "オフ"
     };
-    let ik_debug_label = if settings.show_ik_debug { "オン" } else { "オフ" };
+    let ik_debug_label = if settings.show_ik_debug {
+        "オン"
+    } else {
+        "オフ"
+    };
     let ray_debug_label = if settings.show_ray_debug {
         "オン"
     } else {
@@ -72,7 +86,11 @@ pub fn sync_settings_ui_labels(
         "オフ"
     };
     let quality_label = settings.graphics_quality.display_label();
-    let fullscreen_label = if settings.fullscreen { "オン" } else { "オフ" };
+    let fullscreen_label = if settings.fullscreen {
+        "オン"
+    } else {
+        "オフ"
+    };
     let fov_label = format!("{:.0}", sanitize_fov_degrees(settings.fov_degrees));
     let mouse_label = settings.mouse_sensitivity_display_value().to_string();
 

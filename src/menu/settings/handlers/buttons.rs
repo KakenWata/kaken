@@ -266,14 +266,12 @@ pub fn color_strength_stepper_buttons(
 ) {
     for interaction in &mut decrease {
         if *interaction == Interaction::Pressed {
-            settings.color_strength =
-                sanitize_color_strength(settings.color_strength - 0.1);
+            settings.color_strength = sanitize_color_strength(settings.color_strength - 0.1);
         }
     }
     for interaction in &mut increase {
         if *interaction == Interaction::Pressed {
-            settings.color_strength =
-                sanitize_color_strength(settings.color_strength + 0.1);
+            settings.color_strength = sanitize_color_strength(settings.color_strength + 0.1);
         }
     }
 }

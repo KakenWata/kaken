@@ -101,11 +101,23 @@ pub fn ensure_trail_ribbons(
 ) {
     for source in sword_sources.iter() {
         commands.entity(source).insert(TrailLinked);
-        spawn_ribbon(&mut commands, &mut meshes, &mut materials, source, TrailKind::Sword);
+        spawn_ribbon(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            source,
+            TrailKind::Sword,
+        );
     }
     for source in player_sources.iter() {
         commands.entity(source).insert(TrailLinked);
-        spawn_ribbon(&mut commands, &mut meshes, &mut materials, source, TrailKind::Dash);
+        spawn_ribbon(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            source,
+            TrailKind::Dash,
+        );
     }
 }
 
@@ -222,8 +234,7 @@ pub fn update_trails(
                     None => {
                         let pos = source_transform.translation();
                         // 刃はソードモデルの -Z 方向（weapon.rs のキャリブレーションと同じ）。
-                        let dir =
-                            (source_transform.rotation() * Vec3::NEG_Z).normalize_or_zero();
+                        let dir = (source_transform.rotation() * Vec3::NEG_Z).normalize_or_zero();
                         if dir.length_squared() < 0.5 {
                             None
                         } else {
@@ -318,7 +329,8 @@ fn build_ribbon_mesh(samples: &VecDeque<TrailSample>, cam_pos: Vec3) -> Mesh {
             let b = a + 1;
             let c = i * 2;
             let d = c + 1;
-            indices.extend_from_slice(&[a as u32, b as u32, d as u32, a as u32, d as u32, c as u32]);
+            indices
+                .extend_from_slice(&[a as u32, b as u32, d as u32, a as u32, d as u32, c as u32]);
         }
     }
 

@@ -61,8 +61,7 @@ pub(crate) fn player_ground_ray_origin_with_height(position: Vec3, half_height: 
 
 fn should_snap_player_height(current_y: f32, target_y: f32) -> bool {
     let diff = (target_y - current_y).abs();
-    (PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE..=PLAYER_GROUND_HEIGHT_CORRECTION_MAX)
-        .contains(&diff)
+    (PLAYER_GROUND_HEIGHT_CORRECTION_DEADZONE..=PLAYER_GROUND_HEIGHT_CORRECTION_MAX).contains(&diff)
 }
 
 fn should_stabilize_grounded_vertical_velocity(
@@ -292,9 +291,7 @@ pub(in crate::gameplay) fn recover_players_from_falls(
 /// ラン開始時にキルプレーンをリセットする。
 /// 前ランのアリーナbounds値が残ると、次ランのマップ床メッシュ集計
 /// （最小値を取る）で低い値に戻せず誤判定になるため。
-pub(in crate::gameplay) fn reset_island_kill_plane(
-    mut kill_plane: ResMut<IslandKillPlane>,
-) {
+pub(in crate::gameplay) fn reset_island_kill_plane(mut kill_plane: ResMut<IslandKillPlane>) {
     kill_plane.0 = None;
 }
 

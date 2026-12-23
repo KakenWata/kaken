@@ -7,8 +7,8 @@ use bevy::transform::helper::TransformHelper;
 use super::ground_probe::PlayerGroundProbe;
 use super::ray_debug;
 use super::{
-    MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START,
-    SHARED_GROUND_PROBE, Player,
+    MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player,
+    SHARED_GROUND_PROBE,
 };
 
 const FOOT_RAY_START: f32 = 0.25;
@@ -406,15 +406,16 @@ pub fn apply_shared_foot_grounding(
     pause_menu: Res<super::PauseMenuState>,
     time: Res<Time>,
     player_query: Query<
-        (Entity, &IkState, Option<&crate::gameplay::character::Character>),
+        (
+            Entity,
+            &IkState,
+            Option<&crate::gameplay::character::Character>,
+        ),
         With<Player>,
     >,
     foot_query: Query<&FootBone>,
     mut visual_query: ParamSet<(
-        Query<
-            (&ChildOf, &mut Transform, &mut FootContactOffset),
-            With<PlayerVisualRoot>,
-        >,
+        Query<(&ChildOf, &mut Transform, &mut FootContactOffset), With<PlayerVisualRoot>>,
         TransformHelper,
     )>,
     spatial_query: SpatialQuery,

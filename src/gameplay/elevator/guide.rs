@@ -92,7 +92,10 @@ struct GuideQueueEntry {
 
 impl PartialEq for GuideQueueEntry {
     fn eq(&self, other: &Self) -> bool {
-        self.f == other.f && self.g == other.g && self.cell == other.cell && self.level == other.level
+        self.f == other.f
+            && self.g == other.g
+            && self.cell == other.cell
+            && self.level == other.level
     }
 }
 impl Eq for GuideQueueEntry {}
@@ -445,11 +448,12 @@ impl ElevatorGuidePath {
             }
             // このセグメント内で次に打つべき標本の経路距離。
             let rem = acc % GUIDE_PATH_SAMPLE_STEP;
-            let mut next = acc + if rem < 1e-4 {
-                GUIDE_PATH_SAMPLE_STEP
-            } else {
-                GUIDE_PATH_SAMPLE_STEP - rem
-            };
+            let mut next = acc
+                + if rem < 1e-4 {
+                    GUIDE_PATH_SAMPLE_STEP
+                } else {
+                    GUIDE_PATH_SAMPLE_STEP - rem
+                };
             while next < acc + len - 1e-4 {
                 let t = ((next - acc) / len).clamp(0.0, 1.0);
                 self.points.push(a.lerp(b, t));
@@ -500,10 +504,7 @@ pub(crate) fn resample_guide_path(path: &[Vec3]) -> Vec<Vec3> {
     if path.len() < 2 {
         return path.to_vec();
     }
-    let total: f32 = path
-        .windows(2)
-        .map(|pair| pair[0].distance(pair[1]))
-        .sum();
+    let total: f32 = path.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
     let spacing = (total / GUIDE_PARTICLE_MAX_COUNT as f32).max(GUIDE_PARTICLE_SPACING);
     if total <= spacing {
         return vec![*path.last().unwrap()];
@@ -526,7 +527,10 @@ pub(crate) fn resample_guide_path(path: &[Vec3]) -> Vec<Vec3> {
         acc += len;
     }
     // 最後の点（エレベーター位置）は必ず含める。
-    if points.last().is_none_or(|p| p.distance(*path.last().unwrap()) > 0.5) {
+    if points
+        .last()
+        .is_none_or(|p| p.distance(*path.last().unwrap()) > 0.5)
+    {
         points.push(*path.last().unwrap());
     }
     points.truncate(GUIDE_PARTICLE_MAX_COUNT);
@@ -622,10 +626,7 @@ pub(crate) fn update_elevator_guide(
     quest: Option<Res<QuestState>>,
     mut guide: ResMut<ElevatorGuideState>,
     players: Query<(Entity, &Transform), With<Player>>,
-    particles: Query<
-        Entity,
-        Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>,
-    >,
+    particles: Query<Entity, Or<(With<ElevatorGuideParticle>, With<ElevatorGuideMoteGhost>)>>,
     mut motes: Query<(Entity, &mut ElevatorGuideParticle)>,
     ghosts: Query<(Entity, &ElevatorGuideMoteGhost)>,
     spatial_query: SpatialQuery,
@@ -700,9 +701,7 @@ pub(crate) fn update_elevator_guide(
     if let Some((progress, distance_from_path)) =
         project_onto_guide_path(player_position, &guide.path)
     {
-        if distance_from_path <= GUIDE_REPATH_DISTANCE
-            && progress > GUIDE_PATH_TRIM_DISTANCE
-        {
+        if distance_from_path <= GUIDE_REPATH_DISTANCE && progress > GUIDE_PATH_TRIM_DISTANCE {
             let trim = progress.min((guide.path.length - 0.1).max(0.0));
             trim_guide_path_before(&mut guide.path, trim);
             for (entity, mut mote) in &mut motes {
@@ -742,7 +741,8 @@ pub(crate) fn update_elevator_guide(
     }
     *last_repath = Some(player_position);
     if guide.path.length > 0.0 {
-        if let Some((_, distance_from_path)) = project_onto_guide_path(player_position, &guide.path) {
+        if let Some((_, distance_from_path)) = project_onto_guide_path(player_position, &guide.path)
+        {
             if distance_from_path <= GUIDE_REPATH_DISTANCE {
                 return;
             }
@@ -770,8 +770,7 @@ pub(crate) fn update_elevator_guide(
             &filter,
             &|entity| {
                 names.get(entity).is_ok_and(|name| {
-                    is_player_walkable_surface(name)
-                        || name.as_str().contains("elevator")
+                    is_player_walkable_surface(name) || name.as_str().contains("elevator")
                 })
             },
         )
@@ -785,15 +784,15 @@ pub(crate) fn update_elevator_guide(
     let path = match ground_probe(player_position.x, player_position.z, player_ground_y) {
         GuideGroundProbe::Miss => guide_path_points(player_position, elevator_start),
         _ => find_guide_path(
-                &ground_probe,
-                &wall_probe,
-                player_position,
-                player_ground_y,
-                elevator_start,
-                elevator_start.y,
-            )
-            .map(|path| resample_guide_path(&path))
-            .unwrap_or_default(),
+            &ground_probe,
+            &wall_probe,
+            player_position,
+            player_ground_y,
+            elevator_start,
+            elevator_start.y,
+        )
+        .map(|path| resample_guide_path(&path))
+        .unwrap_or_default(),
     };
 
     // 経路をモート移動用に細分化してリソースへ格納する。
@@ -870,8 +869,7 @@ pub(crate) fn update_elevator_guide(
     // 経路長に応じた数のモートをプールする。
     // 個体差（速度・サイズ・位相）は guide_rand で決定論的に割り振る。
     let length = guide.path.length;
-    let count = ((length / GUIDE_MOTE_SPACING).ceil() as usize)
-        .clamp(4, GUIDE_MOTE_MAX_COUNT);
+    let count = ((length / GUIDE_MOTE_SPACING).ceil() as usize).clamp(4, GUIDE_MOTE_MAX_COUNT);
     let serial = guide.spawn_serial;
     guide.spawn_serial = serial.wrapping_add(1);
     let mote_spacing = length / count as f32;
@@ -961,8 +959,7 @@ pub(crate) fn animate_guide_motes(
         // 個別のまたたき。位相はシードでずらし周期も個体差を持たせる。
         // 振幅は小さく抑え、粒子が明滅して消えて見えるのを防ぐ。
         let flicker = 1.0 + (t * mote.flicker_speed + mote.seed * 47.0).sin() * 0.12;
-        let Some((pos, tangent)) =
-            guide_mote_position(&guide.path, mote.distance, mote.seed, t)
+        let Some((pos, tangent)) = guide_mote_position(&guide.path, mote.distance, mote.seed, t)
         else {
             transform.scale = Vec3::ZERO;
             continue;
@@ -978,16 +975,10 @@ pub(crate) fn animate_guide_motes(
         };
         // 個体ごとの角度ジッター＋ゆっくりしたロールで機械的な均一さを避ける。
         transform.rotation = cam_rot
-            * Quat::from_rotation_z(
-                angle + (mote.seed - 0.5) * 0.4 + t * mote.roll_speed * 0.2,
-            );
+            * Quat::from_rotation_z(angle + (mote.seed - 0.5) * 0.4 + t * mote.roll_speed * 0.2);
         // 筋状に伸ばす：進行方向を長く、直交方向を細く。
         let s = mote.size * env * flicker;
-        transform.scale = Vec3::new(
-            s * GUIDE_MOTE_STREAK_LEN,
-            s * GUIDE_MOTE_STREAK_WIDTH,
-            1.0,
-        );
+        transform.scale = Vec3::new(s * GUIDE_MOTE_STREAK_LEN, s * GUIDE_MOTE_STREAK_WIDTH, 1.0);
     }
 }
 
@@ -1053,11 +1044,8 @@ pub(crate) fn animate_guide_mote_trails(
                         angle + (mote.seed - 0.5) * 0.4 + t * mote.roll_speed * 0.2,
                     );
                 let s = mote.size * env * flicker * 0.65;
-                transform.scale = Vec3::new(
-                    s * GUIDE_MOTE_STREAK_LEN,
-                    s * GUIDE_MOTE_STREAK_WIDTH,
-                    1.0,
-                );
+                transform.scale =
+                    Vec3::new(s * GUIDE_MOTE_STREAK_LEN, s * GUIDE_MOTE_STREAK_WIDTH, 1.0);
             }
             _ => transform.scale = Vec3::ZERO,
         }
@@ -1171,9 +1159,7 @@ pub(crate) fn update_elevator_destination_guide(
 
         let orb_position = destination
             + Vec3::Y
-                * (DESTINATION_BEAM_LIFT
-                    + DESTINATION_BEAM_HEIGHT
-                    + DESTINATION_ORB_RADIUS * 0.5);
+                * (DESTINATION_BEAM_LIFT + DESTINATION_BEAM_HEIGHT + DESTINATION_ORB_RADIUS * 0.5);
         commands.spawn((
             GameplayEntity,
             ElevatorDestinationParticle {
@@ -1195,12 +1181,10 @@ pub(crate) fn update_elevator_destination_guide(
                 transform.scale = Vec3::new(pulse, 1.0, pulse);
             } else {
                 let bob = (time.elapsed_secs() * 3.0 + particle.phase).sin() * 0.3;
-                let pulse =
-                    0.9 + (time.elapsed_secs() * 4.0 + particle.phase).sin().abs() * 0.4;
+                let pulse = 0.9 + (time.elapsed_secs() * 4.0 + particle.phase).sin().abs() * 0.4;
                 transform.translation = particle.base_position + Vec3::Y * bob;
                 transform.scale = Vec3::splat(DESTINATION_ORB_RADIUS * pulse);
             }
         }
     }
 }
-

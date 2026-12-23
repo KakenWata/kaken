@@ -93,37 +93,35 @@ fn main() {
     })
     .add_plugins(
         WorldInspectorPlugin::new()
-            .run_if(|settings: Res<crate::menu::settings::GameSettings>| {
-                settings.show_inspector
-            }),
+            .run_if(|settings: Res<crate::menu::settings::GameSettings>| settings.show_inspector),
     );
 
     app.add_plugins((
-            attack_capture::AttackCapturePlugin,
-            auto_capture::AutoCapturePlugin,
-            gameplay::dragon_capture::DragonCapturePlugin,
-            gameplay::parry_capture::ParryCapturePlugin,
-            GameSettingsPlugin,
-            HudPlugin,
-            LoadingPlugin,
-            StartMenuPlugin,
-            GameClearPlugin,
-            GameOverPlugin,
-            gameplay::GameplayPlugin,
-            gameplay::cursor::CursorPlugin,
-            vfx::VfxPlugin,
-            blender_pipeline::BlenderPipelinePlugin,
-        ))
-        .add_systems(
-            Startup,
-            (
-                maximize_window_on_startup,
-                |mut commands: Commands, asset_server: Res<AssetServer>| {
-                    let font = asset_server.load("fonts/NotoSansJP-VariableFont_wght.ttf");
-                    commands.insert_resource(UiFont(font));
-                },
-            ),
-        );
+        attack_capture::AttackCapturePlugin,
+        auto_capture::AutoCapturePlugin,
+        gameplay::dragon_capture::DragonCapturePlugin,
+        gameplay::parry_capture::ParryCapturePlugin,
+        GameSettingsPlugin,
+        HudPlugin,
+        LoadingPlugin,
+        StartMenuPlugin,
+        GameClearPlugin,
+        GameOverPlugin,
+        gameplay::GameplayPlugin,
+        gameplay::cursor::CursorPlugin,
+        vfx::VfxPlugin,
+        blender_pipeline::BlenderPipelinePlugin,
+    ))
+    .add_systems(
+        Startup,
+        (
+            maximize_window_on_startup,
+            |mut commands: Commands, asset_server: Res<AssetServer>| {
+                let font = asset_server.load("fonts/NotoSansJP-VariableFont_wght.ttf");
+                commands.insert_resource(UiFont(font));
+            },
+        ),
+    );
 
     // Bootステートでアセット読み込みが終わるまでOSウィンドウを
     // 出さない。WindowPlugin がワールドへ直接スポーンした

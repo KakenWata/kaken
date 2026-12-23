@@ -184,7 +184,9 @@ impl SettingsToggleTarget {
             Self::FxScreenShakeEnabled => {
                 settings.fx_screen_shake_enabled = !settings.fx_screen_shake_enabled;
             }
-            Self::FxHitFlashEnabled => settings.fx_hit_flash_enabled = !settings.fx_hit_flash_enabled,
+            Self::FxHitFlashEnabled => {
+                settings.fx_hit_flash_enabled = !settings.fx_hit_flash_enabled
+            }
             Self::FxHitParticlesEnabled => {
                 settings.fx_hit_particles_enabled = !settings.fx_hit_particles_enabled;
             }

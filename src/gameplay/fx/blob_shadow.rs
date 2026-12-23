@@ -60,10 +60,7 @@ pub fn ensure_blob_shadows(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    targets: Query<
-        Entity,
-        (With<Character>, Or<(With<Player>, With<Dragon>)>),
-    >,
+    targets: Query<Entity, (With<Character>, Or<(With<Player>, With<Dragon>)>)>,
     shadows: Query<&BlobShadow>,
 ) {
     let needs_shadow: Vec<Entity> = targets

@@ -18,8 +18,7 @@ pub fn prepare_debug_flags(settings: Res<GameSettings>) {
         Ordering::Relaxed,
     );
     STEP_UP_LOG_ENABLED.store(
-        settings.debug_step_up_log
-            || std::env::var("KAKEN_DEBUG_STEP_UP").is_ok_and(|v| v == "1"),
+        settings.debug_step_up_log || std::env::var("KAKEN_DEBUG_STEP_UP").is_ok_and(|v| v == "1"),
         Ordering::Relaxed,
     );
     CONTACT_DEBUG_ENABLED.store(settings.show_contact_debug, Ordering::Relaxed);

@@ -65,6 +65,32 @@ pub const DRAGON_FIRE_SCALE: f32 = 3.0;
 /// 見た目の大きさに対して控えめな速度にしている。
 pub const DRAGON_FIRE_SPEED: f32 = 16.0;
 
+/// キャプチャ動画で火球を大きく見せるためのビジュアル倍率
+/// （`KAKEN_BREATH_SCALE`、既定1.0）。ヒット判定には影響しない。
+fn breath_visual_scale_mult() -> f32 {
+    static MULT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *MULT.get_or_init(|| {
+        std::env::var("KAKEN_BREATH_SCALE")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(1.0)
+    })
+}
+
+/// キャプチャ動画で火球の飛翔を遅くする倍率
+/// （`KAKEN_BREATH_SPEED`、既定1.0）。ダメージ・射程は変えない。
+fn breath_speed_mult() -> f32 {
+    static MULT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *MULT.get_or_init(|| {
+        std::env::var("KAKEN_BREATH_SPEED")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(1.0)
+    })
+}
+
 /// ドラゴンが口から吐く火炎ブラストの一時エンティティ。
 /// 見た目は `fx::flame` のシェーダー近似メッシュ3層
 /// （honoo_layers.glb の炎板＋flame.wgsl）。
@@ -461,6 +487,9 @@ pub fn spawn_dragon_attacks(
                     origin,
                     attack_player_position,
                     breath_origin,
+                    settings
+                        .as_deref()
+                        .is_none_or(|s| s.fx_hit_particles_enabled),
                 );
 
                 match act {
@@ -859,6 +888,8 @@ fn spawn_attack_entity(
     player_position: Option<Vec3>,
     // ブレスの発射原点（頭ボーン位置）。Breath 以外では None。
     breath_origin: Option<Vec3>,
+    // 火の粉などの装飾パーティクルを出してよいか（設定値を呼び出し側で解決済み）。
+    particles_enabled: bool,
 ) {
     let (damage, range, attack_duration) = pattern_values(behavior, act);
     let timer = Timer::from_seconds(attack_duration, TimerMode::Once);
@@ -921,13 +952,15 @@ fn spawn_attack_entity(
                             hit: AttackHits {
                                 targets: Vec::new(),
                             },
-                            velocity: direction * DRAGON_FIRE_SPEED,
+                            velocity: direction * DRAGON_FIRE_SPEED * breath_speed_mult(),
                             origin: spawn_position,
                             max_travel: range,
                         },
                         Transform::from_translation(spawn_position)
                             .with_rotation(Quat::from_rotation_arc(Vec3::Z, direction))
-                            .with_scale(Vec3::splat(DRAGON_FIRE_SCALE)),
+                            .with_scale(Vec3::splat(
+                                DRAGON_FIRE_SCALE * breath_visual_scale_mult(),
+                            )),
                         GlobalTransform::default(),
                     ))
                     .id();
@@ -939,6 +972,22 @@ fn spawn_attack_entity(
                             flame_assets,
                             fire_blast,
                         );
+                        // 炎.blend の動きの正体はパーティクル（1000個）なので、
+                        // 静的な炎カードに火の粉層を重ねて .blend の
+                        // 「カード＋昇る火の粉」構成を再現する。
+                        // パーティクル演出OFF設定では出さない。
+                        if let Some(fx_assets) = fx_assets
+                            && particles_enabled
+                        {
+                            let embers = crate::gameplay::fx::particles::spawn_effect_lifetime(
+                                commands,
+                                fx_assets,
+                                crate::gameplay::fx::particles::FxKind::FlameEmber,
+                                Vec3::ZERO,
+                                attack_duration,
+                            );
+                            commands.entity(embers).insert(ChildOf(fire_blast));
+                        }
                     }
                     crate::menu::settings::DragonFlameMethod::HanabiParticles => {
                         if let Some(fx_assets) = fx_assets {
@@ -1607,7 +1656,8 @@ pub(crate) fn update_dragon_fire_blasts(
         // 寿命に沿ってゆっくり膨らませて「噴き出し→拡散」を表現する。
         let t = (blast.elapsed / blast.duration).clamp(0.0, 1.0);
         let grow = 0.7 + 0.6 * t;
-        transform.scale = Vec3::splat(DRAGON_FIRE_SCALE * grow);
+        transform.scale =
+            Vec3::splat(DRAGON_FIRE_SCALE * grow * breath_visual_scale_mult());
 
         if blast.elapsed >= blast.duration {
             commands.entity(entity).despawn();

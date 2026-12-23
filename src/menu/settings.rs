@@ -8,9 +8,8 @@ pub mod persistence;
 #[allow(unused_imports)]
 pub use persistence::{
     DragonFlameMethod, GameSettings, adjust_mouse_sensitivity, is_rebindable_key,
-    key_code_display_name,
-    load_settings, sanitize_color_strength, sanitize_fov_degrees, sanitize_volume, save_settings,
-    settings_from_ron, settings_ron_file_path, settings_to_ron,
+    key_code_display_name, load_settings, sanitize_color_strength, sanitize_fov_degrees,
+    sanitize_volume, save_settings, settings_from_ron, settings_ron_file_path, settings_to_ron,
 };
 
 pub use components::*;
@@ -76,6 +75,8 @@ impl Plugin for GameSettingsPlugin {
         let mut loaded_settings = load_settings();
         // KAKEN_FLAME_METHOD でドラゴン炎方式を上書き（比較キャプチャ用）。
         persistence::apply_flame_method_env_override(&mut loaded_settings);
+        // KAKEN_FX_PARTICLES でパーティクル演出を上書き（同上）。
+        persistence::apply_fx_particles_env_override(&mut loaded_settings);
         app.insert_resource(loaded_settings)
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()

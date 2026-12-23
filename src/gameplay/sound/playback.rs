@@ -425,9 +425,7 @@ pub fn player_action_sounds(
         let last_combat = prev_combat
             .insert(entity, character.combat_state)
             .unwrap_or(character.combat_state);
-        if last_combat != CombatState::Dodging
-            && character.combat_state == CombatState::Dodging
-        {
+        if last_combat != CombatState::Dodging && character.combat_state == CombatState::Dodging {
             play_player_dodge(&sound_assets, &sound_settings, &audio);
         }
     }

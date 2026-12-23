@@ -52,21 +52,18 @@ fn elevator_beacon_marks_the_boarding_point_and_then_the_destination() {
     let start = Vec3::new(1.0, 0.0, 2.0);
     let destination = Vec3::new(12.0, 4.0, -3.0);
     let mut app = App::new();
-    app.add_plugins((
-        MinimalPlugins,
-        bevy::asset::AssetPlugin::default(),
-    ))
-    .init_asset::<Mesh>()
-    .init_asset::<StandardMaterial>()
-    .insert_resource(PauseMenuState::default())
-    .insert_resource(ElevatorState {
-        start: Some(start),
-        destination: Some(destination),
-        phase: Some(ElevatorPhase::Idle),
-        ..default()
-    })
-    .init_resource::<ElevatorDestinationGuideState>()
-    .add_systems(Update, update_elevator_destination_guide);
+    app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .insert_resource(PauseMenuState::default())
+        .insert_resource(ElevatorState {
+            start: Some(start),
+            destination: Some(destination),
+            phase: Some(ElevatorPhase::Idle),
+            ..default()
+        })
+        .init_resource::<ElevatorDestinationGuideState>()
+        .add_systems(Update, update_elevator_destination_guide);
 
     let beam_base = |app: &mut App| {
         let world = app.world_mut();
@@ -105,8 +102,7 @@ fn elevator_guide_particles_follow_the_route_and_stay_bounded() {
     assert!((points.last().unwrap().x - elevator.x).abs() < f32::EPSILON);
     assert!((points.last().unwrap().y - (elevator.y + PLATFORM_TOP_OFFSET)).abs() < 0.001);
     assert!(
-        guide_path_points(player, Vec3::new(1000.0, 4.0, 0.0)).len()
-            <= GUIDE_PARTICLE_MAX_COUNT
+        guide_path_points(player, Vec3::new(1000.0, 4.0, 0.0)).len() <= GUIDE_PARTICLE_MAX_COUNT
     );
     assert!(guide_path_points(player, Vec3::new(0.0, 2.0, 1.0)).is_empty());
 }
@@ -257,10 +253,8 @@ fn elevator_guide_routes_around_tall_walls_on_walkable_ground() {
     .add_systems(Update, update_elevator_guide);
 
     // 足元が y=0 になるようプレイヤーは中心高さ=半身高で置く。
-    app.world_mut().spawn((
-        Player,
-        Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0),
-    ));
+    app.world_mut()
+        .spawn((Player, Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0)));
 
     // 歩行可能な床（上面 y=0）。
     app.world_mut().spawn((
@@ -334,10 +328,8 @@ fn elevator_guide_finds_no_path_over_groundless_gap() {
     .init_resource::<ElevatorDestinationGuideState>()
     .add_systems(Update, update_elevator_guide);
 
-    app.world_mut().spawn((
-        Player,
-        Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0),
-    ));
+    app.world_mut()
+        .spawn((Player, Transform::from_xyz(0.0, PLAYER_HALF_HEIGHT, 0.0)));
 
     // 左右2枚の床だけ（間は地面なし）。
     app.world_mut().spawn((
@@ -383,15 +375,8 @@ fn no_walls(_from: Vec3, _to: Vec3) -> bool {
 fn guide_path_is_straight_on_flat_ground() {
     let start = Vec3::new(0.0, 0.0, 0.0);
     let goal = Vec3::new(20.0, 0.0, 0.0);
-    let path = find_guide_path(
-        &flat_ground_probe,
-        &no_walls,
-        start,
-        0.0,
-        goal,
-        0.0,
-    )
-    .expect("flat ground should always have a path");
+    let path = find_guide_path(&flat_ground_probe, &no_walls, start, 0.0, goal, 0.0)
+        .expect("flat ground should always have a path");
 
     assert!(path.len() >= 2);
     assert!((path.first().unwrap().x - start.x).abs() < 0.01);
@@ -414,9 +399,8 @@ fn guide_path_detours_around_blocked_region() {
     };
     // 壁領域を横切る水平線分は通行不可。
     let wall = |from: Vec3, to: Vec3| -> bool {
-        let crosses_band = (from.x - 10.0).signum() != (to.x - 10.0).signum()
-            || from.x == 10.0
-            || to.x == 10.0;
+        let crosses_band =
+            (from.x - 10.0).signum() != (to.x - 10.0).signum() || from.x == 10.0 || to.x == 10.0;
         crosses_band && from.z.abs() <= 4.0 && to.z.abs() <= 4.0
     };
 
@@ -432,15 +416,17 @@ fn guide_path_detours_around_blocked_region() {
     }
     // 迂回しているので直線距離より長い。
     let length: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
-    assert!(length > 20.0, "detour path should be longer than straight: {length}");
+    assert!(
+        length > 20.0,
+        "detour path should be longer than straight: {length}"
+    );
 }
 
 #[test]
 fn guide_path_returns_none_when_goal_is_unreachable() {
     // 全面 Miss（地面がどこにも無い）→ 経路なし。
-    let no_ground = |_x: f32, _z: f32, _baseline: f32| -> GuideGroundProbe {
-        GuideGroundProbe::Miss
-    };
+    let no_ground =
+        |_x: f32, _z: f32, _baseline: f32| -> GuideGroundProbe { GuideGroundProbe::Miss };
     // スタート地点だけは地面があるふりをするため個別に開始高さを与えるが、
     // 隣接セルが全て Miss なので展開できず None になる。
     let path = find_guide_path(
@@ -485,7 +471,10 @@ fn guide_path_climbs_small_steps_but_not_cliffs() {
         0.6,
     )
     .expect("path should climb the 0.6m step");
-    assert!(path.iter().any(|p| p.y > 0.4), "path should climb onto the step");
+    assert!(
+        path.iter().any(|p| p.y > 0.4),
+        "path should climb onto the step"
+    );
 
     // 壁の向こう（x=18）は登れないので経路なし。
     let blocked = find_guide_path(
@@ -502,10 +491,7 @@ fn guide_path_climbs_small_steps_but_not_cliffs() {
 #[test]
 fn guide_path_resource_samples_positions_and_tangent() {
     // 10m の直線経路を細分化し、任意距離の位置と接線を取り出せること。
-    let path = vec![
-        Vec3::new(0.0, 0.0, 0.0),
-        Vec3::new(10.0, 0.0, 0.0),
-    ];
+    let path = vec![Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0)];
     let mut guide_path = ElevatorGuidePath::default();
     guide_path.build(&path);
 
@@ -566,9 +552,7 @@ fn elevator_guide_is_not_dismissed_before_initialization_completes() {
     app.update();
     assert!(!app.world().resource::<ElevatorGuideState>().dismissed);
 
-    app.world_mut()
-        .resource_mut::<ElevatorState>()
-        .phase = Some(ElevatorPhase::Idle);
+    app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Idle);
     app.update();
     let mut particles = app
         .world_mut()
@@ -680,8 +664,7 @@ fn elevator_physics_app() -> (App, Entity, Entity, Entity, Entity) {
         .id();
     app.world_mut().spawn((
         Name::new(ELEVATOR_END_VISUAL),
-        Transform::from_translation(goal)
-            .with_scale(Vec3::new(31.270407, 0.6916623, 31.270407)),
+        Transform::from_translation(goal).with_scale(Vec3::new(31.270407, 0.6916623, 31.270407)),
         GlobalTransform::from(
             Transform::from_translation(goal)
                 .with_scale(Vec3::new(31.270407, 0.6916623, 31.270407)),
@@ -788,9 +771,8 @@ fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
             .expect("elevator initialization should create its transport");
         let platform_position = app.world().get::<Position>(platform).unwrap().0;
         let player_position = app.world().get::<Position>(player).unwrap().0;
-        let rider_gap = player_position.y
-            - PLAYER_HALF_HEIGHT
-            - (platform_position.y + PLATFORM_TOP_OFFSET);
+        let rider_gap =
+            player_position.y - PLAYER_HALF_HEIGHT - (platform_position.y + PLATFORM_TOP_OFFSET);
         if rider_gap.abs() > max_rider_gap {
             max_rider_gap = rider_gap.abs();
             worst_rider_gap = (
@@ -875,8 +857,7 @@ fn physics_rider_stays_on_elevator_and_visual_and_collider_follow_it() {
         "player drifted from the moving platform: max_gap={max_rider_gap}, frame/phase/player/platform={worst_rider_gap:?}"
     );
     assert!(
-        (player_position.y - platform_position.y - PLATFORM_TOP_OFFSET - PLAYER_HALF_HEIGHT)
-            .abs()
+        (player_position.y - platform_position.y - PLATFORM_TOP_OFFSET - PLAYER_HALF_HEIGHT).abs()
             < 0.05,
         "player did not remain on the elevator: player={player_position:?}, platform={platform_position:?}, max_gap={max_rider_gap}"
     );
@@ -1301,8 +1282,7 @@ fn move_platform(app: &mut App, platform: Entity, position: Vec3) {
 #[test]
 fn rider_sync_refreshes_a_stale_transform() {
     let player_position = Vec3::Y * (PLATFORM_TOP_OFFSET + PLAYER_HALF_HEIGHT);
-    let (mut app, _, player) =
-        test_app(ElevatorPhase::Moving, Vec3::ZERO, player_position, false);
+    let (mut app, _, player) = test_app(ElevatorPhase::Moving, Vec3::ZERO, player_position, false);
     app.world_mut()
         .get_mut::<Transform>(player)
         .unwrap()
@@ -1385,9 +1365,7 @@ fn pause_menu_freezes_elevator_state() {
     app.world_mut().resource_mut::<ElevatorState>().phase = Some(ElevatorPhase::Moving);
     // 物理ステップなしでもプラットフォーム位置が進むよう、
     // 直進範囲内の目的地を使う。
-    app.world_mut()
-        .resource_mut::<ElevatorState>()
-        .destination = Some(Vec3::new(0.0, 1.5, 0.0));
+    app.world_mut().resource_mut::<ElevatorState>().destination = Some(Vec3::new(0.0, 1.5, 0.0));
     let previous_position = app.world().get::<Position>(platform).unwrap().0;
     app.world_mut()
         .resource_mut::<Time<()>>()

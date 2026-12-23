@@ -11,8 +11,8 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy_hanabi::prelude::*;
 use bevy_hanabi::AlphaMode;
+use bevy_hanabi::prelude::*;
 
 use crate::gameplay::{
     FX_CRESCENT_TEXTURE, FX_DIAMOND_TEXTURE, FX_FLAME_TEXTURE, FX_RING_TEXTURE, FX_SMOKE_TEXTURE,
@@ -62,6 +62,9 @@ pub struct FxAssets {
     pub breath_smoke: Handle<EffectAsset>,
     /// ドラゴンブレスの火の粉（上昇気味の火花）。
     pub breath_ember: Handle<EffectAsset>,
+    /// LayeredShader 炎カードに重ねる連続排出の火の粉。
+    /// 炎.blend のパーティクル層に相当し、ブレス継続中ずっと噴出する。
+    pub flame_ember_stream: Handle<EffectAsset>,
     /// Parryable telegraph impact glint (small synced sparkle).
     pub telegraph_glint: Handle<EffectAsset>,
     /// ソフトな円形パーティクルテクスチャ（バースト系エフェクト共通）。
@@ -102,6 +105,10 @@ pub enum FxKind {
     Skill,
     /// ドラゴンのブレス攻撃の火炎。
     Breath,
+    /// ブレス火球（LayeredShader の炎カード）にまとわせる火の粉だけの層。
+    /// 炎.blend のパーティクルシステム（1000個の昇る火の粉）に対応する
+    /// 装飾層で、カード形状の下を這うように出す。
+    FlameEmber,
     /// 着地・ダッシュ時の砂埃。
     Dust,
     /// Parryable telegraph impact glint (small synced sparkle).
@@ -417,30 +424,30 @@ fn particle_effect(
     module.add_texture_slot(slot_name);
 
     EffectAsset::new(capacity, spawner, module)
-    .with_name(name)
-    .init(init_age)
-    .init(init_lifetime)
-    .init(init_pos)
-    .init(init_vel)
-    .update(LinearDragModifier::new(drag))
-    .update(AccelModifier::new(gravity_expr))
-    .render(ColorOverLifetimeModifier::new(color_gradient(color_stops)))
-    .render(SizeOverLifetimeModifier {
-        gradient: size_gradient(size_stops),
-        screen_space_size: false,
-    })
-    .render(RoundModifier {
-        roundness: roundness_expr,
-    })
-    .render(OrientModifier {
-        mode: orient,
-        rotation: None,
-    })
-    .render(ParticleTextureModifier {
-        texture_slot,
-        sample_mapping: ImageSampleMapping::ModulateOpacityFromR,
-    })
-    .with_alpha_mode(alpha_mode)
+        .with_name(name)
+        .init(init_age)
+        .init(init_lifetime)
+        .init(init_pos)
+        .init(init_vel)
+        .update(LinearDragModifier::new(drag))
+        .update(AccelModifier::new(gravity_expr))
+        .render(ColorOverLifetimeModifier::new(color_gradient(color_stops)))
+        .render(SizeOverLifetimeModifier {
+            gradient: size_gradient(size_stops),
+            screen_space_size: false,
+        })
+        .render(RoundModifier {
+            roundness: roundness_expr,
+        })
+        .render(OrientModifier {
+            mode: orient,
+            rotation: None,
+        })
+        .render(ParticleTextureModifier {
+            texture_slot,
+            sample_mapping: ImageSampleMapping::ModulateOpacityFromR,
+        })
+        .with_alpha_mode(alpha_mode)
 }
 
 /// 64x64 のリングテクスチャ（細い明るい帯＋外側グロー）。
@@ -538,8 +545,7 @@ fn diamond_particle_image() -> Image {
             let ray_u = (-((u / 0.95).powi(2) + (v / 0.045).powi(2))).exp();
             let ray_v = (-((v / 0.95).powi(2) + (u / 0.045).powi(2))).exp();
             // |x|+|y| が小さい領域＝菱形コア。
-            let diamond = (1.0 - (nx.abs() + ny.abs()) / 0.30)
-                .clamp(0.0, 1.0);
+            let diamond = (1.0 - (nx.abs() + ny.abs()) / 0.30).clamp(0.0, 1.0);
             let diamond = diamond * diamond * (3.0 - 2.0 * diamond);
             let core = (-(nx * nx + ny * ny) / (2.0 * 0.06f32.powi(2))).exp();
             let a = (ray_u.max(ray_v) * 0.9 + diamond * 0.85 + core * 0.9).clamp(0.0, 1.0);
@@ -1375,6 +1381,34 @@ pub fn build_fx_assets(
         0.15,
     ));
 
+    // LayeredShader の炎カードに重ねる連続排出の火の粉。
+    // breath_ember は一発バーストなので、ブレス全体（約2秒）を
+    // 覆うにはレート排出が必要。炎.blend のパーティクル100個に
+    // 対して見劣りしない密度を目指す。
+    let flame_ember_stream = effect_assets.add(particle_effect(
+        "flame_ember_stream",
+        256,
+        SpawnerSettings::rate(CpuValue::Single(70.0)),
+        (0.3, 1.1),
+        (0.9, 1.7),
+        0.8,
+        Vec3::new(0.0, 0.9, 0.0),
+        &[
+            (0.0, Vec4::new(1.0, 0.9, 0.55, 1.0)),
+            (0.35, Vec4::new(1.0, 0.55, 0.1, 0.95)),
+            (1.0, Vec4::new(0.55, 0.12, 0.03, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::new(0.35, 0.12, 1.0)),
+            (1.0, Vec3::new(0.1, 0.03, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.25,
+        ParticleLook::Spark,
+        OrientMode::AlongVelocity,
+        0.35,
+    ));
+
     // Telegraph glint: tiny warm-gold sparkle fired when a parryable
     // telegraph enters its impact window. Small and short-lived so it
     // never obscures the marker itself.
@@ -1477,6 +1511,7 @@ pub fn build_fx_assets(
         glint,
         breath_smoke,
         breath_ember,
+        flame_ember_stream,
         telegraph_glint,
         shard,
         slash_streak,
@@ -1523,11 +1558,7 @@ fn layer(handle: &Handle<EffectAsset>, material: FxLayerMaterial) -> FxLayer<'_>
     }
 }
 
-fn layer_at(
-    handle: &Handle<EffectAsset>,
-    material: FxLayerMaterial,
-    offset: Vec3,
-) -> FxLayer<'_> {
+fn layer_at(handle: &Handle<EffectAsset>, material: FxLayerMaterial, offset: Vec3) -> FxLayer<'_> {
     FxLayer {
         handle,
         material,
@@ -1582,6 +1613,9 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.breath, Flame),
             layer(&fx.breath_ember, Spark),
         ],
+        // LayeredShader の炎カードに重ねる火の粉のみの層。
+        // .blend のパーティクルに相当する動的なきらめきを足す。
+        FxKind::FlameEmber => vec![layer(&fx.flame_ember_stream, Spark)],
         FxKind::Dust => vec![layer(&fx.dust, Smoke)],
         FxKind::TelegraphGlint => vec![layer(&fx.telegraph_glint, Spark), layer(&fx.glint, Star)],
         FxKind::ParryRing => vec![
@@ -1746,6 +1780,7 @@ mod tests {
             &fx.glint,
             &fx.breath_smoke,
             &fx.breath_ember,
+            &fx.flame_ember_stream,
             &fx.telegraph_glint,
             &fx.shard,
             &fx.slash_streak,

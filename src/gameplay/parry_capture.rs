@@ -320,15 +320,9 @@ fn parry_capture_director(
         With<Player>,
     >,
     // チュートリアルオーバーレイ。キャプチャ中は撤去する。
-    tutorial_entities: Query<
-        Entity,
-        Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>,
-    >,
+    tutorial_entities: Query<Entity, Or<(With<ControlsTutorialRoot>, With<TutorialCamera>)>>,
     // シネマティック撮影用にカメラを直接制御する。
-    mut camera_query: Query<
-        &mut Transform,
-        (With<TpsCamera>, Without<Player>, Without<Dragon>),
-    >,
+    mut camera_query: Query<&mut Transform, (With<TpsCamera>, Without<Player>, Without<Dragon>)>,
     // パーティクル/連写で邪魔になるHUDルート。
     mut hud_roots: Query<
         &mut Visibility,
@@ -377,8 +371,7 @@ fn parry_capture_director(
         ParryCapturePhase::Setup { act } | ParryCapturePhase::Action { act } => {
             // 現在の技に加え、直前の技がパリィ可能ならその残留
             // ヒットゾーンに備えて窓を維持する。
-            ACT_SHOTS[act].act.is_parryable()
-                || (act > 0 && ACT_SHOTS[act - 1].act.is_parryable())
+            ACT_SHOTS[act].act.is_parryable() || (act > 0 && ACT_SHOTS[act - 1].act.is_parryable())
         }
         // Gap{next} は act = next-1 の撮影直後。
         ParryCapturePhase::Gap { next } => ACT_SHOTS[next - 1].act.is_parryable(),
@@ -429,11 +422,7 @@ fn parry_capture_director(
             }
             if director.frames == 1 {
                 let distance = ACT_SHOTS[act].distance;
-                place_player_for_act(
-                    &mut dragon_query,
-                    &mut player_query,
-                    distance,
-                );
+                place_player_for_act(&mut dragon_query, &mut player_query, distance);
             }
             // ドラゴンが勝手に技を選ばないようクールダウンを伸ばしておく
             // （各技の発動時に 0 へ戻す）。
@@ -452,9 +441,7 @@ fn parry_capture_director(
         ParryCapturePhase::Action { act } => {
             let shot = &ACT_SHOTS[act];
             let act_parryable = shot.act.is_parryable();
-            let Ok((dragon_transform, mut behavior, mut cues)) =
-                dragon_query.single_mut()
-            else {
+            let Ok((dragon_transform, mut behavior, mut cues)) = dragon_query.single_mut() else {
                 // ドラゴンが消えた（死亡など）→ 中断して完了扱い。
                 director.phase = ParryCapturePhase::Done;
                 director.finished = true;
@@ -478,8 +465,7 @@ fn parry_capture_director(
                 // パリィ可能技：構えた瞬間の火花を1回だけ出す
                 // （実際の右クリック入力はロック中なので直接再現する）。
                 if act_parryable {
-                    if let Ok((transform, _, _, _, mut character, _, _)) =
-                        player_query.single_mut()
+                    if let Ok((transform, _, _, _, mut character, _, _)) = player_query.single_mut()
                     {
                         character.parry_window = PARRY_WINDOW_SECS;
                         character.parry_cooldown = PARRY_COOLDOWN_SECS;
@@ -509,9 +495,10 @@ fn parry_capture_director(
                     .act
                     .eq(&DragonAct::Swoop)
                     .then(|| {
-                        swoop_query.iter().next().map(|s| {
-                            (s.elapsed / s.duration.max(0.001)).clamp(0.0, 1.0)
-                        })
+                        swoop_query
+                            .iter()
+                            .next()
+                            .map(|s| (s.elapsed / s.duration.max(0.001)).clamp(0.0, 1.0))
                     })
                     .flatten();
                 // Swoop は DragonSwoop コンポーネントの進捗で判定する。
@@ -590,10 +577,7 @@ fn parry_capture_director(
 
             // ハング保険：上限を超えたらその技をスキップして次へ。
             if director.frames >= ACTION_TIMEOUT_FRAMES {
-                warn!(
-                    "[ParryCapture] act {} timed out; skipping",
-                    shot.name
-                );
+                warn!("[ParryCapture] act {} timed out; skipping", shot.name);
                 director.recorded[act] = director.frames;
                 let next = act + 1;
                 director.phase = if next < ACT_COUNT {
@@ -632,10 +616,7 @@ fn parry_capture_director(
 /// 同時に見えるよう、プレイヤーの背後側面にカメラを置いて
 /// ドラゴン方向へ look_at する。
 fn frame_parry_camera(
-    camera_query: &mut Query<
-        &mut Transform,
-        (With<TpsCamera>, Without<Player>, Without<Dragon>),
-    >,
+    camera_query: &mut Query<&mut Transform, (With<TpsCamera>, Without<Player>, Without<Dragon>)>,
     dragon_transform: &Transform,
     player_pos: Vec3,
 ) {
@@ -683,10 +664,7 @@ fn spawn_parry_encode(recorded: [u32; ACT_COUNT]) {
             // 最大20秒待つ（1フレームあたりの保存が遅い環境向け）。
             'wait: for _ in 0..200 {
                 for f in 1..=expected {
-                    if !frames_dir
-                        .join(format!("frame_{f:04}.png"))
-                        .exists()
-                    {
+                    if !frames_dir.join(format!("frame_{f:04}.png")).exists() {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                         continue 'wait;
                     }
@@ -694,8 +672,7 @@ fn spawn_parry_encode(recorded: [u32; ACT_COUNT]) {
                 break;
             }
 
-            let output = std::path::Path::new(CAPTURE_ROOT)
-                .join(format!("{}.mp4", shot.name));
+            let output = std::path::Path::new(CAPTURE_ROOT).join(format!("{}.mp4", shot.name));
             let result = std::process::Command::new("ffmpeg")
                 .args([
                     "-y",

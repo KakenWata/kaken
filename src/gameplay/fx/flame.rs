@@ -290,9 +290,7 @@ pub fn spawn_flame_blast_visual(
         return;
     }
     commands.spawn((
-        WorldAssetRoot(
-            asset_server.load(GltfAssetLabel::Scene(0).from_asset(HONOO_LAYERS_GLB)),
-        ),
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(HONOO_LAYERS_GLB))),
         FlameVisual { applied: 0 },
         // GLB のプレーンは水平（XZ平面・法線+Y）なので、そのままだと
         // 横から見たとき紙切れのような薄い板にしか見えない。
@@ -429,11 +427,7 @@ pub fn update_flame_cards(
 
         let age = card.elapsed / card.lifetime;
         let growth = (card.elapsed / 0.12).clamp(0.0, 1.0);
-        let fade = if age > 0.72 {
-            (1.0 - age) / 0.28
-        } else {
-            1.0
-        };
+        let fade = if age > 0.72 { (1.0 - age) / 0.28 } else { 1.0 };
         transform.scale = Vec3::splat(card.base_scale * growth * fade);
     }
 }
@@ -489,10 +483,9 @@ pub fn play_baked_flame_animations(
             };
             if current_graph.is_none_or(|current| current.0 != graph.0) {
                 player.stop_all();
-                commands.entity(animation_entity).insert((
-                    graph.clone(),
-                    AnimationTransitions::default(),
-                ));
+                commands
+                    .entity(animation_entity)
+                    .insert((graph.clone(), AnimationTransitions::default()));
                 continue;
             }
             let Some(mut transitions) = transitions else {
@@ -545,8 +538,12 @@ pub fn apply_flame_materials(
         let mut meshes = Vec::new();
         collect_mesh_descendants(root, &children_q, &mesh_q, &mut meshes);
         if meshes.is_empty() {
+            if visual.applied == 0 {
+                info!("[Flame] no mesh descendants under {:?} yet", root);
+            }
             continue;
         }
+        info!("[Flame] apply: root={:?} meshes={}", root, meshes.len());
 
         // 既に FlameLayer が付いた個体を数え、残りへ順に割り当てる。
         let mut done = 0usize;

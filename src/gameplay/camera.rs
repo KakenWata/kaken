@@ -219,10 +219,7 @@ fn camera_orbit_and_follow(
 pub(super) fn camera_orbit_and_follow(
     time: Res<Time>,
     mut mouse_motion_events: MessageReader<MouseMotion>,
-    player_query: Query<
-        (&Transform, Entity),
-        (With<Player>, Without<TpsCamera>, Without<Dragon>),
-    >,
+    player_query: Query<(&Transform, Entity), (With<Player>, Without<TpsCamera>, Without<Dragon>)>,
     dragon_query: Query<&Transform, (With<Dragon>, Without<TpsCamera>, Without<Player>)>,
     settings: Res<GameSettings>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
@@ -290,10 +287,7 @@ pub(super) fn camera_orbit_and_follow(
     tps_camera.radius += (target_radius - tps_camera.radius) * zoom_lerp;
 
     let target_position = dragon.map_or(player_focus, |dragon| {
-        player_focus.lerp(
-            dragon.translation + Vec3::Y * 3.5,
-            dragon_weight * 0.4,
-        )
+        player_focus.lerp(dragon.translation + Vec3::Y * 3.5, dragon_weight * 0.4)
     });
     let focus_delta = target_position - tps_camera.focus;
     let horizontal_offset = Vec2::new(focus_delta.x, focus_delta.z).length();

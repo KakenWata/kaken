@@ -14,8 +14,8 @@
 use bevy::prelude::*;
 
 use crate::vfx::materials::{
-    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ShockwaveMaterial,
-    SlashMaterial, VfxAssets, VfxMaterialWriter,
+    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ShockwaveMaterial, SlashMaterial,
+    VfxAssets, VfxMaterialWriter,
 };
 use crate::vfx::particles as vfx_particles;
 
@@ -55,10 +55,18 @@ impl VfxEasing {
             VfxEasing::EaseOutCubic => 1.0 - (1.0 - t).powi(3),
             VfxEasing::EaseInCubic => t * t * t,
             VfxEasing::EaseOutExpo => {
-                if t >= 1.0 { 1.0 } else { 1.0 - 2f32.powf(-10.0 * t) }
+                if t >= 1.0 {
+                    1.0
+                } else {
+                    1.0 - 2f32.powf(-10.0 * t)
+                }
             }
             VfxEasing::EaseInExpo => {
-                if t <= 0.0 { 0.0 } else { 2f32.powf(10.0 * (t - 1.0)) }
+                if t <= 0.0 {
+                    0.0
+                } else {
+                    2f32.powf(10.0 * (t - 1.0))
+                }
             }
         }
     }
@@ -336,67 +344,57 @@ pub fn spawn_heavy_ice_slash(
         .id();
 
     // --- Hero: crescent slash ribbon ---
-    if let (Some(mesh), Some(mat)) = (
-        vfx.slash_mesh.clone(),
-        vfx.slash_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.slash_mesh.clone(), vfx.slash_material.clone()) {
         let handle = mats.slash(&mat);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<SlashMaterial>(handle.clone()),
-            VfxAnimator::new(preset.duration, VfxEasing::EaseOutCubic,
-                             VfxAnimTarget::Slash(handle)),
+            VfxAnimator::new(
+                preset.duration,
+                VfxEasing::EaseOutCubic,
+                VfxAnimTarget::Slash(handle),
+            ),
             ChildOf(root),
         ));
     }
 
     // --- Accent: small shockwave at slash center ---
-    if let (Some(mesh), Some(mat)) = (
-        vfx.shockwave_mesh.clone(),
-        vfx.shockwave_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.shockwave_mesh.clone(), vfx.shockwave_material.clone()) {
         let mut m = mat;
         m.params.z = 1.2; // intensity
         let handle = mats.shockwave(&m);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ShockwaveMaterial>(handle.clone()),
-            VfxAnimator::new(preset.duration * 0.9, VfxEasing::EaseOutExpo,
-                             VfxAnimTarget::Shockwave(handle))
-                .with_scale_end(preset.shockwave_scale * 2.2),
+            VfxAnimator::new(
+                preset.duration * 0.9,
+                VfxEasing::EaseOutExpo,
+                VfxAnimTarget::Shockwave(handle),
+            )
+            .with_scale_end(preset.shockwave_scale * 2.2),
             Transform::from_scale(Vec3::splat(0.6)),
             ChildOf(root),
         ));
     }
 
     // --- Accent: impact flare at the leading edge ---
-    if let (Some(mesh), Some(mat)) = (
-        vfx.flare_mesh.clone(),
-        vfx.flare_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.flare_mesh.clone(), vfx.flare_material.clone()) {
         let handle = mats.flare(&mat);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ImpactFlareMaterial>(handle.clone()),
-            VfxAnimator::new(0.35, VfxEasing::Linear,
-                             VfxAnimTarget::Flare(handle))
+            VfxAnimator::new(0.35, VfxEasing::Linear, VfxAnimTarget::Flare(handle))
                 .with_scale_end(preset.flare_scale),
-            Transform::from_xyz(0.0, 0.0, 0.05)
-                .with_scale(Vec3::splat(preset.flare_scale)),
+            Transform::from_xyz(0.0, 0.0, 0.05).with_scale(Vec3::splat(preset.flare_scale)),
             ChildOf(root),
         ));
     }
 
     // --- Decorative: speed lines (never the silhouette) ---
     if preset.with_speed_lines
-        && let (Some(fx), Some(tex)) = (
-            vfx.decor_speed_lines.clone(),
-            vfx.tex_streak.clone(),
-        )
+        && let (Some(fx), Some(tex)) = (vfx.decor_speed_lines.clone(), vfx.tex_streak.clone())
     {
-        vfx_particles::spawn_speed_lines(
-            commands, &fx, &tex, root, Vec3::ZERO,
-        );
+        vfx_particles::spawn_speed_lines(commands, &fx, &tex, root, Vec3::ZERO);
     }
 
     root
@@ -422,19 +420,19 @@ pub fn spawn_ice_explosion(
         .id();
 
     // --- Hero: shockwave dome ---
-    if let (Some(mesh), Some(mat)) = (
-        vfx.shockwave_mesh.clone(),
-        vfx.shockwave_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.shockwave_mesh.clone(), vfx.shockwave_material.clone()) {
         let mut m = mat;
         m.params.z = 1.8;
         let handle = mats.shockwave(&m);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ShockwaveMaterial>(handle.clone()),
-            VfxAnimator::new(preset.duration, VfxEasing::EaseOutExpo,
-                             VfxAnimTarget::Shockwave(handle))
-                .with_scale_end(preset.radius * 1.4),
+            VfxAnimator::new(
+                preset.duration,
+                VfxEasing::EaseOutExpo,
+                VfxAnimTarget::Shockwave(handle),
+            )
+            .with_scale_end(preset.radius * 1.4),
             Transform::from_scale(Vec3::splat(0.2)),
             ChildOf(root),
         ));
@@ -448,9 +446,12 @@ pub fn spawn_ice_explosion(
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ImpactFlareMaterial>(handle.clone()),
-            VfxAnimator::new(preset.duration * 0.8, VfxEasing::EaseOutCubic,
-                             VfxAnimTarget::Flare(handle))
-                .with_scale_end(preset.radius * 0.9),
+            VfxAnimator::new(
+                preset.duration * 0.8,
+                VfxEasing::EaseOutCubic,
+                VfxAnimTarget::Flare(handle),
+            )
+            .with_scale_end(preset.radius * 0.9),
             Transform::from_scale(Vec3::splat(0.3)),
             ChildOf(root),
         ));
@@ -458,24 +459,14 @@ pub fn spawn_ice_explosion(
 
     // --- Decorative layers ---
     if preset.with_crystals
-        && let (Some(fx), Some(tex)) = (
-            vfx.decor_crystals.clone(),
-            vfx.tex_soft.clone(),
-        )
+        && let (Some(fx), Some(tex)) = (vfx.decor_crystals.clone(), vfx.tex_soft.clone())
     {
-        vfx_particles::spawn_residual_crystals(
-            commands, &fx, &tex, root, Vec3::ZERO,
-        );
+        vfx_particles::spawn_residual_crystals(commands, &fx, &tex, root, Vec3::ZERO);
     }
     if preset.with_mist
-        && let (Some(fx), Some(tex)) = (
-            vfx.decor_ice_mist.clone(),
-            vfx.tex_soft.clone(),
-        )
+        && let (Some(fx), Some(tex)) = (vfx.decor_ice_mist.clone(), vfx.tex_soft.clone())
     {
-        vfx_particles::spawn_ice_mist(
-            commands, &fx, &tex, root, Vec3::new(0.0, 0.3, 0.0),
-        );
+        vfx_particles::spawn_ice_mist(commands, &fx, &tex, root, Vec3::new(0.0, 0.3, 0.0));
     }
 
     root
@@ -508,33 +499,29 @@ pub fn spawn_parry_ring(
             ChildOf(root),
         ))
         .id();
-    if let (Some(mesh), Some(mat)) = (
-        vfx.shockwave_mesh.clone(),
-        vfx.shockwave_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.shockwave_mesh.clone(), vfx.shockwave_material.clone()) {
         let mut m = mat;
         m.params.z = 2.2; // brighter rim for the parry read
         let handle = mats.shockwave(&m);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ShockwaveMaterial>(handle.clone()),
-            VfxAnimator::new(0.4, VfxEasing::EaseOutExpo,
-                             VfxAnimTarget::Shockwave(handle))
-                .with_scale_end(radius * 1.6),
+            VfxAnimator::new(
+                0.4,
+                VfxEasing::EaseOutExpo,
+                VfxAnimTarget::Shockwave(handle),
+            )
+            .with_scale_end(radius * 1.6),
             ChildOf(ring_node),
         ));
     }
 
-    if let (Some(mesh), Some(mat)) = (
-        vfx.flare_mesh.clone(),
-        vfx.flare_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.flare_mesh.clone(), vfx.flare_material.clone()) {
         let handle = mats.flare(&mat);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ImpactFlareMaterial>(handle.clone()),
-            VfxAnimator::new(0.18, VfxEasing::EaseOutCubic,
-                             VfxAnimTarget::Flare(handle))
+            VfxAnimator::new(0.18, VfxEasing::EaseOutCubic, VfxAnimTarget::Flare(handle))
                 .with_scale_end(radius * 0.5),
             Transform::from_scale(Vec3::splat(radius * 0.55)),
             ChildOf(root),
@@ -562,33 +549,28 @@ pub fn spawn_hit_impact(
         ))
         .id();
 
-    if let (Some(mesh), Some(mat)) = (
-        vfx.flare_mesh.clone(),
-        vfx.flare_material.clone(),
-    ) {
+    if let (Some(mesh), Some(mat)) = (vfx.flare_mesh.clone(), vfx.flare_material.clone()) {
         let mut m = mat;
         m.params.z = preset.points;
         let handle = mats.flare(&m);
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d::<ImpactFlareMaterial>(handle.clone()),
-            VfxAnimator::new(preset.duration, VfxEasing::Linear,
-                             VfxAnimTarget::Flare(handle))
-                .with_scale_end(preset.scale * 0.4),
+            VfxAnimator::new(
+                preset.duration,
+                VfxEasing::Linear,
+                VfxAnimTarget::Flare(handle),
+            )
+            .with_scale_end(preset.scale * 0.4),
             Transform::from_scale(Vec3::splat(preset.scale * preset.radius)),
             ChildOf(root),
         ));
     }
 
     if preset.with_sparks
-        && let (Some(fx), Some(tex)) = (
-            vfx.decor_hit_sparks.clone(),
-            vfx.tex_streak.clone(),
-        )
+        && let (Some(fx), Some(tex)) = (vfx.decor_hit_sparks.clone(), vfx.tex_streak.clone())
     {
-        vfx_particles::spawn_hit_sparks(
-            commands, &fx, &tex, root, Vec3::ZERO,
-        );
+        vfx_particles::spawn_hit_sparks(commands, &fx, &tex, root, Vec3::ZERO);
     }
 
     root
@@ -620,17 +602,18 @@ pub fn spawn_blender_fire(
         FireMode::Procedural => vfx.fire_material_procedural.clone(),
         FireMode::Vat => vfx.fire_material_vat.clone(),
     };
-    let Some(base) = template else { return root; };
+    let Some(base) = template else {
+        return root;
+    };
     // VAT mode needs the index-UV grid matching the baked mesh;
     // fall back to the polar card if the VAT mesh is unavailable.
     let mesh = match preset.mode {
-        FireMode::Vat => vfx
-            .vat_fire_mesh
-            .clone()
-            .or_else(|| vfx.fire_mesh.clone()),
+        FireMode::Vat => vfx.vat_fire_mesh.clone().or_else(|| vfx.fire_mesh.clone()),
         FireMode::Procedural => vfx.fire_mesh.clone(),
     };
-    let Some(mesh) = mesh else { return root; };
+    let Some(mesh) = mesh else {
+        return root;
+    };
 
     for i in 0..preset.card_count.max(1) {
         let mut m = base.clone();
@@ -650,11 +633,13 @@ pub fn spawn_blender_fire(
         commands.spawn((
             Mesh3d(mesh.clone()),
             MeshMaterial3d::<BlenderFireMaterial>(handle.clone()),
-            VfxAnimator::new(lifetime_secs, VfxEasing::Linear,
-                             VfxAnimTarget::Fire(handle)),
+            VfxAnimator::new(
+                lifetime_secs,
+                VfxEasing::Linear,
+                VfxAnimTarget::Fire(handle),
+            ),
             Transform::from_rotation(
-                Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
-                    * Quat::from_rotation_z(spin),
+                Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2) * Quat::from_rotation_z(spin),
             )
             .with_scale(Vec3::splat(preset.card_size)),
             ChildOf(root),

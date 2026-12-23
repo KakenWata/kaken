@@ -8,9 +8,9 @@
 use avian3d::prelude::Position;
 use bevy::prelude::*;
 
-use crate::gameplay::dragon::attack::dragon_feet_offset;
-use crate::gameplay::character::damage::hit_half_size;
 use crate::gameplay::character::Character;
+use crate::gameplay::character::damage::hit_half_size;
+use crate::gameplay::dragon::attack::dragon_feet_offset;
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 
 use super::skill::homing_sword_target;
@@ -59,10 +59,7 @@ pub fn update_target_marker(
     >,
     camera_query: Query<&GlobalTransform, (With<Camera3d>, Without<Player>)>,
     dragon_query: Query<(Entity, &GlobalTransform, &Character), (With<Dragon>, Without<Player>)>,
-    mut marker_query: Query<
-        (Entity, &mut Transform, &mut Visibility),
-        With<TargetMarker>,
-    >,
+    mut marker_query: Query<(Entity, &mut Transform, &mut Visibility), With<TargetMarker>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -180,11 +177,7 @@ fn spawn_target_marker(
             // 箱の長辺（ローカルZ）を dir へ向ける yaw。
             let yaw = std::f32::consts::FRAC_PI_2 - angle;
             parent.spawn((
-                Mesh3d(meshes.add(Cuboid::new(
-                    MARKER_RAY_THICKNESS,
-                    0.02,
-                    MARKER_RAY_LENGTH,
-                ))),
+                Mesh3d(meshes.add(Cuboid::new(MARKER_RAY_THICKNESS, 0.02, MARKER_RAY_LENGTH))),
                 MeshMaterial3d(material.clone()),
                 Transform::from_xyz(dir.x * distance, 0.0, dir.y * distance)
                     .with_rotation(Quat::from_rotation_y(yaw)),
@@ -258,14 +251,23 @@ mod tests {
 
         // 正面（-Z方向）にドラゴン → マーカー表示。
         let mut front = build(Some(Vec3::new(0.0, 0.3, -15.0)));
-        assert!(marker_visible(&mut front), "正面のドラゴンにマーカーが出ない");
+        assert!(
+            marker_visible(&mut front),
+            "正面のドラゴンにマーカーが出ない"
+        );
 
         // 背後（+Z方向）にドラゴン → マーカー非表示。
         let mut behind = build(Some(Vec3::new(0.0, 0.3, 15.0)));
-        assert!(!marker_visible(&mut behind), "背後のドラゴンにマーカーが出ている");
+        assert!(
+            !marker_visible(&mut behind),
+            "背後のドラゴンにマーカーが出ている"
+        );
 
         // ドラゴン無し → マーカー非表示。
         let mut none = build(None);
-        assert!(!marker_visible(&mut none), "ドラゴン無しでマーカーが出ている");
+        assert!(
+            !marker_visible(&mut none),
+            "ドラゴン無しでマーカーが出ている"
+        );
     }
 }

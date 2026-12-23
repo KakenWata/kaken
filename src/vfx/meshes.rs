@@ -27,11 +27,7 @@ fn empty_mesh() -> Mesh {
 
 /// Numeric smooth normals for a parametric grid.
 /// `f(u, v)` maps unit square coordinates to a position.
-fn parametric_normals(
-    f: impl Fn(f32, f32) -> Vec3,
-    nu: usize,
-    nv: usize,
-) -> Vec<Vec3> {
+fn parametric_normals(f: impl Fn(f32, f32) -> Vec3, nu: usize, nv: usize) -> Vec<Vec3> {
     let mut normals = Vec::with_capacity((nu + 1) * (nv + 1));
     for i in 0..=nu {
         for j in 0..=nv {
@@ -154,12 +150,7 @@ fn polar_mesh(radius: f32, rings: usize, segments: usize, height: f32) -> Mesh {
 
 /// Expanding shockwave dome. `height` controls the dome bulge;
 /// `radius` is the maximum world-space radius at v = 1.
-pub fn shockwave_dome_mesh(
-    radius: f32,
-    rings: usize,
-    segments: usize,
-    height: f32,
-) -> Mesh {
+pub fn shockwave_dome_mesh(radius: f32, rings: usize, segments: usize, height: f32) -> Mesh {
     polar_mesh(radius, rings, segments, height)
 }
 

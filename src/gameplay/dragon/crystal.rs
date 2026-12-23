@@ -16,13 +16,13 @@ use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy_kira_audio::prelude::Audio;
 
+use super::DragonSpawnIntro;
 use crate::gameplay::breakable::collect_attack_zones;
 use crate::gameplay::character::Character;
 use crate::gameplay::player::attack::{HomingSword, SwordAttack};
 use crate::gameplay::player::skill::IceConeAttack;
 use crate::gameplay::player::weapon::HeldSword;
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_combat_sword_hit};
-use super::DragonSpawnIntro;
 use crate::gameplay::{Dragon, GameplayEntity, LocalPlayer, PauseMenuState};
 
 // ============================================================================
@@ -152,9 +152,7 @@ fn spawn_crystal(
     // （bounds y -2.12..0.71、x/z も +0.5 ずれ）ので、
     // 底面が地面に来て中央に来るよう補正した Transform を掛ける。
     commands.spawn((
-        WorldAssetRoot(
-            asset_server.load(GltfAssetLabel::Scene(0).from_asset(PURPLE_CRYSTAL_GLTF)),
-        ),
+        WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(PURPLE_CRYSTAL_GLTF))),
         Visibility::Inherited,
         Transform::from_xyz(
             -0.5 * CRYSTAL_VISUAL_SCALE,
@@ -249,7 +247,10 @@ pub fn update_crystal_waves(
     asset_server: Res<AssetServer>,
     mut tracker: ResMut<CrystalWaveTracker>,
     arena_center: Option<Res<ArenaCenter>>,
-    dragon_query: Query<(Entity, &Character, &GlobalTransform), (With<Dragon>, Without<DragonSpawnIntro>)>,
+    dragon_query: Query<
+        (Entity, &Character, &GlobalTransform),
+        (With<Dragon>, Without<DragonSpawnIntro>),
+    >,
     children_query: Query<&Children>,
     // クエスト「紫クリスタルを壊す」の出現数カウント。
     mut quest: Option<ResMut<crate::gameplay::quest::QuestState>>,
@@ -346,7 +347,10 @@ pub fn tick_crystal_waves(
             let before = dragon_character.hp;
             dragon_character.hp = (dragon_character.hp + heal).min(dragon_character.max_hp);
             if dragon_character.hp != before {
-                debug!("[Crystal] regen: +{heal}hp (hp {before} -> {})", dragon_character.hp);
+                debug!(
+                    "[Crystal] regen: +{heal}hp (hp {before} -> {})",
+                    dragon_character.hp
+                );
             }
         }
     }
@@ -397,13 +401,17 @@ pub fn update_crystal_link_beams(
         if crystal.broken {
             continue;
         }
-        let crystal_pos =
-            crystal_transform.translation() + Vec3::Y * LINK_BEAM_CRYSTAL_HEIGHT;
+        let crystal_pos = crystal_transform.translation() + Vec3::Y * LINK_BEAM_CRYSTAL_HEIGHT;
         alive_crystals.push((crystal_entity, crystal_pos));
 
         if let Some(&beam_entity) = beam_by_crystal.get(&crystal_entity) {
             if let Ok((_, mut beam_transform, _)) = beams.get_mut(beam_entity) {
-                place_link_beam(&mut beam_transform, dragon_pos, crystal_pos, time.elapsed_secs());
+                place_link_beam(
+                    &mut beam_transform,
+                    dragon_pos,
+                    crystal_pos,
+                    time.elapsed_secs(),
+                );
             }
         } else {
             spawn_link_beam(
@@ -419,7 +427,10 @@ pub fn update_crystal_link_beams(
 
     // クリスタルが消えた（破壊・時間切れ）ビームを掃除する。
     for (beam_entity, _, beam) in &beams {
-        if !alive_crystals.iter().any(|(entity, _)| *entity == beam.crystal) {
+        if !alive_crystals
+            .iter()
+            .any(|(entity, _)| *entity == beam.crystal)
+        {
             commands.entity(beam_entity).despawn();
         }
     }
@@ -427,12 +438,7 @@ pub fn update_crystal_link_beams(
 
 /// ビームを dragon_pos → crystal_pos の線分上に配置する。
 /// Z軸方向に長さ1の直方体メッシュを使い、スケールで伸ばす。
-fn place_link_beam(
-    transform: &mut Transform,
-    dragon_pos: Vec3,
-    crystal_pos: Vec3,
-    elapsed: f32,
-) {
+fn place_link_beam(transform: &mut Transform, dragon_pos: Vec3, crystal_pos: Vec3, elapsed: f32) {
     let mid = (dragon_pos + crystal_pos) * 0.5;
     let delta = crystal_pos - dragon_pos;
     let length = delta.length().max(0.001);
@@ -552,9 +558,7 @@ pub fn detect_crystal_hits(
             quest.crystals_destroyed += 1;
             // 出現済みのクリスタルを全て壊し切ったらクエスト達成。
             // 一度立ったら戻らない（後のウェーブ追加で未達成に戻らない）。
-            if quest.crystals_spawned > 0
-                && quest.crystals_destroyed >= quest.crystals_spawned
-            {
+            if quest.crystals_spawned > 0 && quest.crystals_destroyed >= quest.crystals_spawned {
                 quest.crystal_cleared = true;
             }
         }

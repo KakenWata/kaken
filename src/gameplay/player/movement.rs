@@ -4,11 +4,11 @@ use crate::gameplay::character::Character;
 use crate::gameplay::combat::{
     ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState, DODGE_ACTIVE_SECS,
 };
-use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::gameplay::constants::{
-    DASH_SPEED, JUMP_SPEED, MOVE_SPEED, MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT,
+    DASH_SPEED, JUMP_SPEED, MIN_GROUND_NORMAL_Y, MOVE_SPEED, PLAYER_COLLIDER_HALF_HEIGHT,
     PLAYER_GROUND_PROBE_DISTANCE, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
 };
+use crate::gameplay::{Difficulty, PauseMenuState};
 use crate::menu::settings::GameSettings;
 
 use super::animation::WALK_CLIP_REFERENCE_SPEED;
@@ -128,8 +128,7 @@ pub(in crate::gameplay) fn player_move(
             }
         } else {
             PlayerNetworkInput {
-                forward: keys.pressed(bindings.forward)
-                    || test_input.is_some_and(|input| input.0),
+                forward: keys.pressed(bindings.forward) || test_input.is_some_and(|input| input.0),
                 backward: keys.pressed(bindings.backward)
                     || test_input.is_some_and(|input| input.1),
                 left: keys.pressed(bindings.left) || test_input.is_some_and(|input| input.2),
@@ -307,18 +306,14 @@ pub(in crate::gameplay) fn player_move(
                         .collect();
                     contact_names.sort();
                     contact_names.dedup();
-                    info!(
-                        "[MoveDebug] contacts: {:?}",
-                        contact_names
-                    );
+                    info!("[MoveDebug] contacts: {:?}", contact_names);
                 }
             }
             // ジャンプキーを押したのに上向き速度が出なかった = 拒否された。
             // 理由(接地判定・残存垂直速度・戦闘状態・回避CD)を記録する。
             if input.jump
                 && velocity.y <= 0.05
-                && move_debug.elapsed - move_debug.last_jump_log_at
-                    >= MOVE_DEBUG_LOG_INTERVAL_SEC
+                && move_debug.elapsed - move_debug.last_jump_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
             {
                 move_debug.last_jump_log_at = move_debug.elapsed;
                 info!(
@@ -336,8 +331,7 @@ pub(in crate::gameplay) fn player_move(
             // 物理の跳ね・step_up登り・地形回復のどれが原因かを切り分ける。
             if !input.jump
                 && velocity.y > 0.3
-                && move_debug.elapsed - move_debug.last_jump_log_at
-                    >= MOVE_DEBUG_LOG_INTERVAL_SEC
+                && move_debug.elapsed - move_debug.last_jump_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
             {
                 move_debug.last_jump_log_at = move_debug.elapsed;
                 info!(
@@ -470,8 +464,7 @@ fn apply_network_input_with_delta(
 
     // ごく小さい残存速度はゼロにスナップし、物理ソルバーとの間で
     // 微小な速度が残り続けるのを防ぐ。
-    if stopping && Vec2::new(velocity.x, velocity.z).length() < PLAYER_MOVEMENT_STOP_SPEED_EPSILON
-    {
+    if stopping && Vec2::new(velocity.x, velocity.z).length() < PLAYER_MOVEMENT_STOP_SPEED_EPSILON {
         velocity.x = 0.0;
         velocity.z = 0.0;
     }
@@ -543,10 +536,7 @@ fn log_blocked_probes(
         let name = names.get(hit.entity).map_or("?", |n| n.as_str());
         info!(
             "[MoveDebug] probe h={:.2}: hit dist={:.3} normal.y={:.2} collider={}",
-            probe_height,
-            hit.distance,
-            hit.normal.y,
-            name
+            probe_height, hit.distance, hit.normal.y, name
         );
     }
 }
@@ -575,8 +565,7 @@ fn record_move_debug(
     // 移動中は0.5秒ごとに速度を記録するハートビート。
     // 1フレームの瞬間速度ではなく窓内の平均速度を出し、
     // 「たまに遅い」が50%閾値を下回らない軽い減速でも確実に見える。
-    if desired_speed > 1.0
-        && state.elapsed - state.last_heartbeat_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
+    if desired_speed > 1.0 && state.elapsed - state.last_heartbeat_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
     {
         let window = (state.elapsed - state.last_heartbeat_at).max(f32::EPSILON);
         state.last_heartbeat_at = state.elapsed;
@@ -767,10 +756,7 @@ pub(in crate::gameplay) fn player_move_and_slide(
             &filter,
             |hit| {
                 contacts.0.insert(hit.entity);
-                crate::gameplay::physics_debug::record_move_and_slide_hit(
-                    hit.point,
-                    *hit.normal,
-                );
+                crate::gameplay::physics_debug::record_move_and_slide_hit(hit.point, *hit.normal);
                 MoveAndSlideHitResponse::Accept
             },
         );
@@ -816,20 +802,12 @@ mod tests {
     #[test]
     fn movement_facing_tracks_direction_and_keeps_forward_locomotion_animation() {
         assert_eq!(
-            super::super::animation::select_player_animation(
-                CombatState::Idle,
-                1.5,
-                true,
-            ),
+            super::super::animation::select_player_animation(CombatState::Idle, 1.5, true,),
             super::super::animation::PlayerAnimationKind::Walk
         );
 
         assert_eq!(
-            super::super::animation::select_player_animation(
-                CombatState::Idle,
-                DASH_SPEED,
-                true,
-            ),
+            super::super::animation::select_player_animation(CombatState::Idle, DASH_SPEED, true,),
             super::super::animation::PlayerAnimationKind::Sprint
         );
 
@@ -864,6 +842,9 @@ mod tests {
                 < f32::EPSILON
         );
 
-        assert_eq!(movement_facing_yaw(0.0, PlayerNetworkInput::default()), None);
+        assert_eq!(
+            movement_facing_yaw(0.0, PlayerNetworkInput::default()),
+            None
+        );
     }
 }

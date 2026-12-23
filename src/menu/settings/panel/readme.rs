@@ -37,11 +37,7 @@ pub(super) fn spawn_readme_panel(parent: &mut ChildSpawnerCommands, ui_font: &Ui
                     ..default()
                 })
                 .with_children(|header| {
-                    header.spawn((
-                        Text::new("README"),
-                        f(28.0),
-                        TextColor(Color::WHITE),
-                    ));
+                    header.spawn((Text::new("README"), f(28.0), TextColor(Color::WHITE)));
                     header.spawn((
                         ReadmeCloseButton,
                         Button,
@@ -53,11 +49,7 @@ pub(super) fn spawn_readme_panel(parent: &mut ChildSpawnerCommands, ui_font: &Ui
                             ..default()
                         },
                         BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
-                        children![(
-                            Text::new("閉じる"),
-                            f(18.0),
-                            TextColor(Color::WHITE),
-                        )],
+                        children![(Text::new("閉じる"), f(18.0), TextColor(Color::WHITE),)],
                     ));
                 });
 
@@ -105,10 +97,7 @@ pub(super) fn readme_plain_text() -> String {
                 .replace('`', "")
                 .replace('*', "")
                 .replace('|', " ");
-            cleaned
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
+            cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -139,4 +128,3 @@ pub(super) fn strip_md_links(s: &str) -> String {
     result.push_str(rest);
     result
 }
-

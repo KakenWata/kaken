@@ -83,7 +83,12 @@ pub fn srgb_color_to_linear(color: Color) -> LinearRgba {
 #[inline]
 pub fn hdr_from_srgb(color: Color, strength: f32) -> LinearRgba {
     let l = srgb_color_to_linear(color);
-    LinearRgba::new(l.red * strength, l.green * strength, l.blue * strength, l.alpha)
+    LinearRgba::new(
+        l.red * strength,
+        l.green * strength,
+        l.blue * strength,
+        l.alpha,
+    )
 }
 
 /// A single Blender ColorRamp stop (position 0..1, sRGB picker color).
@@ -103,7 +108,11 @@ pub struct RampStop {
 /// - Missing stops replicate the nearest defined stop.
 pub fn ramp_stops_to_uniforms(stops: &[RampStop]) -> (Vec4, [LinearRgba; 4]) {
     let mut sorted: Vec<RampStop> = stops.to_vec();
-    sorted.sort_by(|a, b| a.pos.partial_cmp(&b.pos).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| {
+        a.pos
+            .partial_cmp(&b.pos)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     let pick = |i: usize| -> RampStop {
         if sorted.is_empty() {
@@ -169,8 +178,14 @@ mod tests {
     #[test]
     fn ramp_stops_are_sorted_and_converted() {
         let stops = [
-            RampStop { pos: 1.0, srgb: [1.0, 0.0, 0.0] },
-            RampStop { pos: 0.0, srgb: [0.0, 0.0, 1.0] },
+            RampStop {
+                pos: 1.0,
+                srgb: [1.0, 0.0, 0.0],
+            },
+            RampStop {
+                pos: 0.0,
+                srgb: [0.0, 0.0, 1.0],
+            },
         ];
         let (pos, colors) = ramp_stops_to_uniforms(&stops);
         assert!(pos.x <= pos.y && pos.y <= pos.z && pos.z <= pos.w);

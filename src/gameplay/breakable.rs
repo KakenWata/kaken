@@ -32,10 +32,10 @@ use rand::Rng;
 use crate::gameplay::sound::{SoundAssets, SoundSettings, play_combat_sword_hit};
 use crate::gameplay::{GameplayEntity, MIN_GROUND_NORMAL_Y, PauseMenuState};
 
-use super::ray_debug;
 use super::player::attack::{HomingSword, SwordAttack, sword_attack_zone};
 use super::player::skill::IceConeAttack;
 use super::player::weapon::HeldSword;
+use super::ray_debug;
 use crate::gameplay::LocalPlayer;
 
 // ============================================================================
@@ -436,7 +436,12 @@ pub fn detect_breakable_hits(
     mut commands: Commands,
     pause_menu: Res<PauseMenuState>,
     mut barrels: Query<
-        (Entity, &GlobalTransform, &mut BreakableBarrel, &mut BarrelPieces),
+        (
+            Entity,
+            &GlobalTransform,
+            &mut BreakableBarrel,
+            &mut BarrelPieces,
+        ),
         Without<BreakableLifetime>,
     >,
     sword_attacks: Query<(&SwordAttack, &HeldSword, &GlobalTransform), Without<HomingSword>>,
@@ -553,11 +558,7 @@ fn break_barrel(
         let piece_pos = barrel_pos + debris.local_offset;
 
         // ヒット地点→破片への水平方向＋上向きの初速。
-        let away = Vec3::new(
-            piece_pos.x - hit_center.x,
-            0.0,
-            piece_pos.z - hit_center.z,
-        );
+        let away = Vec3::new(piece_pos.x - hit_center.x, 0.0, piece_pos.z - hit_center.z);
         let away_dir = if away.length_squared() > 1e-4 {
             away.normalize()
         } else {
@@ -657,7 +658,10 @@ pub fn snap_barrels_to_ground(
 
         transform.translation.y = origin.y - hit.distance;
         pieces.grounded = true;
-        info!("[Breakable] barrel grounded: {entity:?} y={:.3}", transform.translation.y);
+        info!(
+            "[Breakable] barrel grounded: {entity:?} y={:.3}",
+            transform.translation.y
+        );
     }
 }
 

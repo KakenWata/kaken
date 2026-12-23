@@ -544,11 +544,7 @@ fn spawn_local_entry_rows(
     }
 }
 
-fn spawn_online_status_row(
-    list: &mut ChildSpawnerCommands<'_>,
-    ui_font: &UiFont,
-    text: &str,
-) {
+fn spawn_online_status_row(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont, text: &str) {
     let (font, color) = entry_text_style(ui_font, 16.0, ONLINE_COLOR);
     list.spawn((Text::new(text.to_string()), font, color));
 }

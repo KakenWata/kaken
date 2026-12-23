@@ -2,13 +2,13 @@ use avian3d::prelude::*;
 use avian3d::spatial_query::RayHitData;
 use bevy::prelude::*;
 
+use super::Player;
 use super::constants::{
     PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_GROUND_PROBE_DISTANCE, SHARED_GROUND_PROBE,
 };
 use super::player::ground_stick::player_ground_ray_origin_with_height;
 use super::ray_debug;
 use super::scene::PlayerColliderInitialized;
-use super::Player;
 
 /// 共有グラウンドプローブのレイキャスト結果（エンティティごと）。
 #[derive(Resource, Default)]
@@ -36,10 +36,7 @@ impl PlayerGroundProbe {
 /// `SHARED_GROUND_PROBE` を `false` にする。
 pub fn probe_player_ground(
     mut probe: ResMut<PlayerGroundProbe>,
-    players: Query<
-        (Entity, &Transform, Option<&PlayerColliderInitialized>),
-        With<Player>,
-    >,
+    players: Query<(Entity, &Transform, Option<&PlayerColliderInitialized>), With<Player>>,
     spatial_query: SpatialQuery,
 ) {
     probe.hits.clear();

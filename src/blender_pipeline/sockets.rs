@@ -61,11 +61,9 @@ pub fn find_socket(
     children: &Children,
     names: &Query<&Name>,
 ) -> Option<Entity> {
-    children.iter().find(|child| {
-        names
-            .get(*child)
-            .is_ok_and(|n| n.as_str() == socket_name)
-    })
+    children
+        .iter()
+        .find(|child| names.get(*child).is_ok_and(|n| n.as_str() == socket_name))
 }
 
 /// Recursively searches descendants for a socket node (sockets may be
@@ -82,10 +80,7 @@ pub fn find_socket_recursive(
             continue;
         };
         for child in child_list.iter() {
-            if names
-                .get(child)
-                .is_ok_and(|n| n.as_str() == socket_name)
-            {
+            if names.get(child).is_ok_and(|n| n.as_str() == socket_name) {
                 return Some(child);
             }
             stack.push(child);

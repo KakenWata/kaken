@@ -14,13 +14,13 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use std::collections::HashMap;
 
-use crate::gameplay::combat::CombatState;
-use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
-use crate::gameplay::{PauseMenuState, Player};
 use super::attack::{AttackClip, SWORD_ATTACK_DURATION, SwordAttack};
 use super::weapon::HeldSword;
-use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
 use crate::gameplay::Character;
+use crate::gameplay::combat::CombatState;
+use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
+use crate::gameplay::fx::particles::{self, FxAssets, FxKind};
+use crate::gameplay::{PauseMenuState, Player};
 
 /// 攻撃1回あたりの踏み込み距離（メートル）。
 /// GREAT_SWORD_ATTACK_ANIMS 有効時は `AttackClip::lunge_distance` を使う。
@@ -61,10 +61,7 @@ pub fn apply_root_motion(
         .map(|(attack, held)| {
             (
                 held.player,
-                (
-                    attack.clip.duration(),
-                    attack.clip.lunge_distance(),
-                ),
+                (attack.clip.duration(), attack.clip.lunge_distance()),
             )
         })
         .collect();
@@ -80,10 +77,10 @@ pub fn apply_root_motion(
         let lunge_speed = match character.combat_state {
             CombatState::Attacking => {
                 let (duration, distance) = if GREAT_SWORD_ATTACK_ANIMS {
-                    attack_params
-                        .get(&entity)
-                        .copied()
-                        .unwrap_or((AttackClip::Slash1.duration(), AttackClip::Slash1.lunge_distance()))
+                    attack_params.get(&entity).copied().unwrap_or((
+                        AttackClip::Slash1.duration(),
+                        AttackClip::Slash1.lunge_distance(),
+                    ))
                 } else {
                     (SWORD_ATTACK_DURATION, ATTACK_LUNGE_DISTANCE)
                 };
@@ -100,9 +97,7 @@ pub fn apply_root_motion(
                 *elapsed += dt;
                 pulse_speed(distance, duration, *elapsed / duration)
             }
-            CombatState::CastingSkillA | CombatState::CastingSkillB
-                if CAST_DRIFT_ENABLED =>
-            {
+            CombatState::CastingSkillA | CombatState::CastingSkillB if CAST_DRIFT_ENABLED => {
                 CAST_DRIFT_SPEED
             }
             _ => {

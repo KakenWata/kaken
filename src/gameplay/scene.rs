@@ -25,12 +25,7 @@ const DRAGON_TEST_WALL_THICKNESS: f32 = 2.0;
 /// 原点は足元より `DRAGON_FEET_OFFSET` 上にある（attack.rs 参照）。
 /// 中央より少し -Z 側に置き、プレイヤーは +Z 側へ配置される。
 fn dragon_test_dragon_position() -> Vec3 {
-    DRAGON_TEST_ARENA_CENTER
-        + Vec3::new(
-            0.0,
-            super::dragon::attack::dragon_feet_offset(),
-            -8.0,
-        )
+    DRAGON_TEST_ARENA_CENTER + Vec3::new(0.0, super::dragon::attack::dragon_feet_offset(), -8.0)
 }
 
 /// ドラゴン出現シーケンス：着地位置からの出現オフセット。
@@ -258,12 +253,14 @@ fn spawn_dragon(
     spawn_dragon_hitboxes(commands, entity);
 
     if intro_flight {
-        commands.entity(entity).insert(super::dragon::DragonSpawnIntro {
-            from: spawn_position,
-            to: position,
-            elapsed: 0.0,
-            duration: DRAGON_SPAWN_INTRO_DURATION,
-        });
+        commands
+            .entity(entity)
+            .insert(super::dragon::DragonSpawnIntro {
+                from: spawn_position,
+                to: position,
+                elapsed: 0.0,
+                duration: DRAGON_SPAWN_INTRO_DURATION,
+            });
     }
 }
 
@@ -362,24 +359,24 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         // テストモード：マップのアリーナを探さず、専用アリーナへ即出す。
         Some(dragon_test_dragon_position())
     } else {
-        let arena =
-            arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
+        let arena = arena_spawn_origin(&named_query, &children_query, &mesh_query, &meshes);
 
-        arena.map(|(pos, min_y)| {
-            island_bottom_y = Some(min_y);
-            pos
-        })
-        .or_else(|| {
-            // マップ未読込などでアリーナが見つからない場合は少し待ち、
-            // それでも駄目なら従来のエレベータ地点へフォールバックする。
-            encounter.wait_elapsed += time.delta_secs();
-            if encounter.wait_elapsed < encounter.fallback_delay {
-                return None;
-            }
-            elevator
-                .destination
-                .map(|destination| destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR)
-        })
+        arena
+            .map(|(pos, min_y)| {
+                island_bottom_y = Some(min_y);
+                pos
+            })
+            .or_else(|| {
+                // マップ未読込などでアリーナが見つからない場合は少し待ち、
+                // それでも駄目なら従来のエレベータ地点へフォールバックする。
+                encounter.wait_elapsed += time.delta_secs();
+                if encounter.wait_elapsed < encounter.fallback_delay {
+                    return None;
+                }
+                elevator
+                    .destination
+                    .map(|destination| destination + DRAGON_SPAWN_OFFSET_FROM_ELEVATOR)
+            })
     };
 
     let Some(position) = position else {
@@ -934,56 +931,47 @@ pub fn setup_game(
     // 通常攻撃クリップ（GreatSwordPack）。状況に応じて
     // player::attack::select_attack_clip が選ぶ。
     let player_attack_slash1_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH1_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH1_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_slash3_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH3_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH3_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_slash4_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH4_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH4_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_slash5_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH5_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLASH5_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_heavy_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_HEAVY_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_HEAVY_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_impact_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_IMPACT_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_IMPACT_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_spin_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SPIN_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SPIN_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_slide_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLIDE_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_SLIDE_GLB)),
         1.0,
         player_graph.root,
     );
     let player_attack_jump_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_JUMP_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_ATTACK_JUMP_GLB)),
         1.0,
         player_graph.root,
     );
@@ -991,14 +979,12 @@ pub fn setup_game(
     // PLAYER_DEATH_ANIMATION が false のときもノードは登録する。
     // 使われないだけで害はない）。
     let player_hurt_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_HURT_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_HURT_GLB)),
         1.0,
         player_graph.root,
     );
     let player_death_node = player_graph.add_clip(
-        asset_server
-            .load(GltfAssetLabel::Animation(0).from_asset(PLAYER_DEATH_GLB)),
+        asset_server.load(GltfAssetLabel::Animation(0).from_asset(PLAYER_DEATH_GLB)),
         1.0,
         player_graph.root,
     );
@@ -1036,8 +1022,7 @@ pub fn setup_game(
 
     // ドラゴンのアニメーションクリップ（assets/3d/dragon/animations/*.glb）。
     // 未配置のクリップはスキップされ、プレースホルダ表示のままになる。
-    let dragon_animations =
-        super::dragon::build_dragon_animations(&mut *graphs, &asset_server);
+    let dragon_animations = super::dragon::build_dragon_animations(&mut *graphs, &asset_server);
     commands.insert_resource(dragon_animations);
     // ---------------------------------------------------------------------------
     // プレイヤーのスポーン（ソロ）
@@ -1277,9 +1262,7 @@ mod tests {
             elevator.destination = Some(Vec3::new(34.0, 12.0, -106.0));
         }
         // アリーナが見つからない場合のフォールバックを即時発動させる。
-        world
-            .resource_mut::<DragonEncounterSpawn>()
-            .fallback_delay = 0.0;
+        world.resource_mut::<DragonEncounterSpawn>().fallback_delay = 0.0;
         app.update();
 
         let world = app.world_mut();
@@ -1413,8 +1396,10 @@ mod tests {
         }
 
         // テストアリーナのドラゴン出現位置とプレイヤーを配置。
-        app.world_mut()
-            .spawn((Dragon, Transform::from_translation(dragon_test_dragon_position())));
+        app.world_mut().spawn((
+            Dragon,
+            Transform::from_translation(dragon_test_dragon_position()),
+        ));
         app.world_mut().spawn((
             Player,
             Transform::from_xyz(0.0, -7.98, 5.0),

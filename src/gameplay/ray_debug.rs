@@ -44,7 +44,11 @@ pub fn draw_ray_debug(mut gizmos: Gizmos) {
         let end = ray
             .hit_point
             .unwrap_or(ray.origin + ray.direction * ray.max_distance);
-        gizmos.line(ray.origin, end, ray.hit_point.map_or(miss_color, |_| hit_color));
+        gizmos.line(
+            ray.origin,
+            end,
+            ray.hit_point.map_or(miss_color, |_| hit_color),
+        );
 
         if let (Some(point), Some(normal)) = (ray.hit_point, ray.hit_normal) {
             let normal = normal.normalize_or_zero();
@@ -107,14 +111,8 @@ pub fn cast_ray_predicate(
     filter: &SpatialQueryFilter,
     predicate: &dyn Fn(Entity) -> bool,
 ) -> Option<RayHitData> {
-    let hit = spatial_query.cast_ray_predicate(
-        origin,
-        direction,
-        max_distance,
-        solid,
-        filter,
-        predicate,
-    );
+    let hit =
+        spatial_query.cast_ray_predicate(origin, direction, max_distance, solid, filter, predicate);
     record_ray(origin, direction, max_distance, hit.as_ref());
     hit
 }
