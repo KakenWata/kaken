@@ -601,6 +601,9 @@ impl Plugin for GameplayPlugin {
                 (
                     player::attack::resolve_sword_arm_bones,
                     player::attack::animate_sword_arm_swing,
+                    // 背中収納/抜刀：アニメーション評価の後・Transform伝播の前に
+                    // 剣ピボットのローカル姿勢と親（Hand_R/Chest）を更新する。
+                    player::weapon::update_sword_sheath,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame))

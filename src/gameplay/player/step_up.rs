@@ -58,6 +58,14 @@ const PLAYER_STEP_CLIMB_MAX_SPEED: f32 = 2.5;
 // 8秒を超えたら物理的に届かない目標とみなして登りを中断する。
 const PLAYER_STEP_CLIMB_TIMEOUT_SEC: f32 = 8.0;
 
+/// 登り中にジャンプ等の外部要因で垂直速度が登り速度を
+/// 超えた場合、登りを中断すべきか判定する。
+/// 登り速度の上限は `PLAYER_STEP_CLIMB_MAX_SPEED`(2.5) で、
+/// ジャンプは JUMP_SPEED=6.0 以上なので明確に区別できる。
+fn should_abort_step_climb(vertical_velocity: f32) -> bool {
+    vertical_velocity > PLAYER_STEP_CLIMB_MAX_SPEED
+}
+
 fn step_up_target_y(feet_y: f32, surface_y: f32, half_height: f32) -> Option<f32> {
     let rise = surface_y - feet_y;
     (PLAYER_STEP_UP_MIN_HEIGHT..=PLAYER_STEP_UP_MAX_HEIGHT)
@@ -448,8 +456,14 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 .as_ref()
                 .is_some_and(|climb| climb.elapsed > PLAYER_STEP_CLIMB_TIMEOUT_SEC)
                 || remaining > PLAYER_STEP_UP_MAX_HEIGHT + 1.0;
+            // ジャンプ中は登りを中断してジャンプ速度を保持する。
+            // このチェックをスナップ分岐より先に行わないと、
+            // ジャンプで目標高を超えた瞬間に「残り<=許容誤差」と
+            // 判定されて段上へ引き戻され、ジャンプが消える。
             if give_up {
                 velocity.y = 0.0;
+                commands.entity(entity).remove::<PlayerStepClimb>();
+            } else if should_abort_step_climb(velocity.y) {
                 commands.entity(entity).remove::<PlayerStepClimb>();
             } else if remaining <= STEP_CLIMB_HEIGHT_TOLERANCE {
                 position.0.y = target_y;
@@ -487,6 +501,22 @@ mod tests {
         ));
 
         app.update();
+    }
+
+    #[test]
+    fn step_climb_aborts_only_for_jump_level_upward_velocity() {
+        // 登り速度の上限ちょうど → 中断しない
+        assert!(!should_abort_step_climb(PLAYER_STEP_CLIMB_MAX_SPEED));
+        // それ未満の登り・下向き速度 → 中断しない
+        assert!(!should_abort_step_climb(1.0));
+        assert!(!should_abort_step_climb(0.0));
+        assert!(!should_abort_step_climb(-2.0));
+        // ジャンプ速度(6.0)やダッシュジャンプ(9.0) → 中断する
+        assert!(should_abort_step_climb(crate::gameplay::constants::JUMP_SPEED));
+        assert!(should_abort_step_climb(
+            crate::gameplay::constants::JUMP_SPEED
+                * crate::gameplay::player::PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER
+        ));
     }
 
     #[test]

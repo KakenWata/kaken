@@ -26,10 +26,12 @@ image = "0.25.10"
 serde = "1.0.228"
 sysinfo = "0.38"
 ron = "0.12"
-winres = "0.1.12"
 bevy_hanabi = { version = "0.19.0", default-features = false, features = ["3d"] }
 time = { version = "0.3.55", features = ["local-offset"] }
-ureq = { version = "3.6.0", features = ["json"] }
+# TLS は OS標準の schannel（native-tls）を使用。
+# rustls+aws-lc-sys の巨大なCビルドを依存ツリーから排除し、
+# フルビルド時間と exe サイズを削減する。
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls", "json", "gzip"] }
 serde_json = "1.0.157"
 
 [build-dependencies]
@@ -37,6 +39,9 @@ embed-resource = "3.0.11"
 
 [profile.dev]
 opt-level = 1
+# デバッグ情報を行番号のみ（PDB生成・リンクを削減しビルドを高速化）。
+# 詳細な変数デバッグが必要なときは debug = true に戻す。
+debug = 1
 
 # Enable a large amount of optimization in the dev profile for dependencies.
 [profile.dev.package."*"]

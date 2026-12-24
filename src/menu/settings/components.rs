@@ -113,6 +113,7 @@ pub enum SettingsToggleTarget {
     FxLandingEnabled,
     FxMeshParticlesEnabled,
     BgmPauseEnabled,
+    SwordBackSheath,
 }
 
 impl SettingsToggleTarget {
@@ -143,6 +144,7 @@ impl SettingsToggleTarget {
             Self::FxLandingEnabled => settings.fx_landing_enabled,
             Self::FxMeshParticlesEnabled => settings.fx_mesh_particles_enabled,
             Self::BgmPauseEnabled => settings.bgm_pause_enabled,
+            Self::SwordBackSheath => settings.sword_back_sheath,
         };
         if on { "オン" } else { "オフ" }
     }
@@ -200,6 +202,9 @@ impl SettingsToggleTarget {
                 settings.fx_mesh_particles_enabled = !settings.fx_mesh_particles_enabled;
             }
             Self::BgmPauseEnabled => settings.bgm_pause_enabled = !settings.bgm_pause_enabled,
+            Self::SwordBackSheath => {
+                settings.sword_back_sheath = !settings.sword_back_sheath;
+            }
         }
     }
 }

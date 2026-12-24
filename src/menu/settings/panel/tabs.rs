@@ -48,6 +48,21 @@ pub(super) fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
                 "画質", "高", ui_font,
             ));
             content.spawn(generic_toggle_row(
+                SettingsToggleTarget::SwordBackSheath,
+                "移動中の背中収納",
+                ui_font,
+            ));
+            content.spawn((
+                Text::new("通常移動中は剣を背中に収納します。攻撃中は抜刀状態になります。"),
+                text_font(14.0, ui_font),
+                TextColor(Color::srgb(0.6, 0.6, 0.68)),
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::horizontal(Val::Px(12.0)),
+                    ..default()
+                },
+            ));
+            content.spawn(generic_toggle_row(
                 SettingsToggleTarget::ShowHpNumbers,
                 "ダメージ数値",
                 ui_font,

@@ -237,7 +237,11 @@ pub(in crate::gameplay) fn measure_walking_bob(
             PLAYER_GROUND_PROBE_DISTANCE,
             true,
             &filter,
-            &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
+            &|collider| {
+                names
+                    .get(collider)
+                    .is_ok_and(super::ground_stick::is_player_walkable_surface)
+            },
         )
         .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
         {
@@ -303,7 +307,11 @@ pub(in crate::gameplay) fn measure_walking_bob(
                     2.5,
                     true,
                     &filter,
-                    &|collider| names.get(collider).is_ok_and(super::super::map::is_floor),
+                    &|collider| {
+                        names
+                            .get(collider)
+                            .is_ok_and(super::ground_stick::is_player_walkable_surface)
+                    },
                 )
                 .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
                 {

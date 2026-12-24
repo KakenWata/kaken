@@ -55,6 +55,9 @@ pub fn save_player_name(name: &str) {
 #[derive(Component)]
 pub struct NameEntryField {
     pub name: String,
+    /// IME の変換中テキスト（Preedit）。確定（Commit）されるまで
+    /// `name` には入れず、入力欄には「変換中」として表示だけする。
+    pub preedit: String,
     /// GameClear の記録済みエントリへ名前を反映するための
     /// (score, clear_time)。ランキングパネルでは None。
     pub record_target: Option<(u32, f32)>,
@@ -64,9 +67,15 @@ pub struct NameEntryField {
 #[derive(Component)]
 pub struct NameEntryValue;
 
-const NAME_ENTRY_BG: Color = Color::srgba(0.03, 0.04, 0.08, 0.9);
+/// 入力欄のルートノード（境界色の更新用）
+#[derive(Component)]
+pub struct NameEntryRoot;
+
+const NAME_ENTRY_BG: Color = Color::srgba(0.03, 0.04, 0.08, 0.95);
 const NAME_ENTRY_FG: Color = Color::srgb(0.9, 0.92, 0.98);
 const NAME_ENTRY_LABEL: Color = Color::srgb(0.6, 0.65, 0.75);
+const NAME_ENTRY_BORDER: Color = Color::srgba(0.4, 0.5, 0.7, 0.6);
+const NAME_ENTRY_BORDER_ACTIVE: Color = Color::srgba(0.7, 0.8, 1.0, 0.9);
 
 /// 名前入力欄を `parent` に追加する。
 /// `record_target` を渡すと、変更時に `leaderboard::rename_recorded_entry`
@@ -81,17 +90,19 @@ pub fn spawn_name_entry(
         .spawn((
             NameEntryField {
                 name: sanitize_player_name(initial_name),
+                preedit: String::new(),
                 record_target,
             },
+            NameEntryRoot,
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-                border: UiRect::all(Val::Px(1.0)),
+                row_gap: Val::Px(6.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
-            BorderColor::all(Color::srgba(0.4, 0.5, 0.7, 0.5)),
+            BorderColor::all(NAME_ENTRY_BORDER_ACTIVE),
             BackgroundColor(NAME_ENTRY_BG),
         ))
         .with_children(|entry| {
@@ -99,29 +110,44 @@ pub fn spawn_name_entry(
                 Text::new("PLAYER NAME"),
                 TextFont {
                     font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(12.0),
+                    font_size: FontSize::Px(13.0),
                     ..default()
                 },
                 TextColor(NAME_ENTRY_LABEL),
+                Node {
+                    margin: UiRect::bottom(Val::Px(2.0)),
+                    ..default()
+                },
             ));
             entry.spawn((
                 NameEntryValue,
                 Text::new(sanitize_player_name(initial_name)),
                 TextFont {
                     font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(20.0),
+                    font_size: FontSize::Px(24.0),
                     ..default()
                 },
                 TextColor(NAME_ENTRY_FG),
+                Node {
+                    min_width: Val::Px(200.0),
+                    min_height: Val::Px(32.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
             ));
             entry.spawn((
-                Text::new("type to edit"),
+                Text::new("Type to edit · Backspace to delete"),
                 TextFont {
                     font: FontSource::Handle(ui_font.0.clone()),
                     font_size: FontSize::Px(11.0),
                     ..default()
                 },
                 TextColor(NAME_ENTRY_LABEL),
+                Node {
+                    margin: UiRect::top(Val::Px(2.0)),
+                    ..default()
+                },
             ));
         });
 }
@@ -135,7 +161,7 @@ pub fn update_name_entry(
     mut ime_events: MessageReader<bevy::window::Ime>,
     buttons: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    mut fields: Query<(&mut NameEntryField, &Children, &InheritedVisibility)>,
+    mut fields: Query<(&mut NameEntryField, &Children, &InheritedVisibility, &mut BorderColor)>,
     mut value_texts: Query<&mut Text, With<NameEntryValue>>,
 ) {
     let backspace = buttons.just_pressed(KeyCode::Backspace);
@@ -147,11 +173,25 @@ pub fn update_name_entry(
         .filter(|c| is_name_char(*c))
         .collect();
     // IME の確定文字列（ひらがな→漢字変換の結果など）を追記する。
-    // Preedit（変換中の未確定文字）は表示しない：確定時だけ反映する
-    // 簡易仕様で、ゲーム中の名前入力には十分。
+    // Preedit（変換中の未確定文字）は `name` には入れず、
+    // 入力欄への表示だけに使う。変換中であることが見えるように
+    // 最新の Preedit を保持し、Commit/Disabled でクリアする。
+    let mut preedit_update: Option<String> = None;
     for event in ime_events.read() {
-        if let bevy::window::Ime::Commit { value, .. } = event {
-            typed.extend(value.chars().filter(|c| is_name_char(*c)));
+        debug!("[NameEntry] IME event: {event:?}");
+        match event {
+            bevy::window::Ime::Commit { value, .. } => {
+                typed.extend(value.chars().filter(|c| is_name_char(*c)));
+                // 確定したので変換中文字列は消す。
+                preedit_update = Some(String::new());
+            }
+            bevy::window::Ime::Preedit { value, .. } => {
+                preedit_update = Some(value.clone());
+            }
+            bevy::window::Ime::Disabled { .. } => {
+                preedit_update = Some(String::new());
+            }
+            _ => {}
         }
     }
 
@@ -160,11 +200,27 @@ pub fn update_name_entry(
     let caret_on = (time.elapsed_secs() * 2.0).floor() as i64 % 2 == 0;
     let caret = if caret_on { "▌" } else { "" };
 
-    for (mut field, children, inherited_visibility) in &mut fields {
+    // 境界の点滅（1秒周期でより目立つ）
+    let border_on = (time.elapsed_secs() * 1.0).floor() as i64 % 2 == 0;
+    let current_border_color = if border_on {
+        NAME_ENTRY_BORDER_ACTIVE
+    } else {
+        NAME_ENTRY_BORDER
+    };
+
+    for (mut field, children, inherited_visibility, mut border_color) in &mut fields {
         // パネル/リザルトが非表示の間は入力を受け付けない
         // （動画再生中やランキングを閉じている間の誤入力を防ぐ）。
         if !inherited_visibility.get() {
             continue;
+        }
+
+        // 境界色を更新（点滅効果）
+        *border_color = BorderColor::all(current_border_color);
+
+        // 変換中テキストを反映（イベントがあったフレームのみ更新）。
+        if let Some(preedit) = &preedit_update {
+            field.preedit = preedit.clone();
         }
 
         let before = field.name.clone();
@@ -182,10 +238,11 @@ pub fn update_name_entry(
                 crate::menu::leaderboard::rename_recorded_entry(score, clear_time, &field.name);
             }
         }
-        // 名前＋キャレットを毎フレーム同期する（点滅のため）。
+        // 名前＋変換中文字列＋キャレットを毎フレーム同期する
+        // （点滅と Preedit の追従のため）。
         for child in children {
             if let Ok(mut text) = value_texts.get_mut(*child) {
-                let display = format!("{}{}", field.name, caret);
+                let display = format!("{}{}{}", field.name, field.preedit, caret);
                 if **text != display {
                     **text = display;
                 }

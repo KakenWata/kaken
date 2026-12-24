@@ -22,8 +22,9 @@ pub const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 pub const SHARED_GROUND_PROBE: bool = true;
 
 /// 足滑り（フットスライド）対策の速度同期モード。
-/// - `true`（標準）: アニメーションの再生速度を実移動速度に合わせる
-///   （`anim_speed = horizontal_speed / 基準速度`）。移動速度は従来通り。
+/// - `true`（標準）: アニメーションの再生速度を実移動速度に比例させる
+///   （`anim_speed = (horizontal_speed / 基準速度)^0.75`。指数で緩和し、
+///   残りの滑りは足IKが補正）。移動速度は従来通り。
 /// - `false`: アニメーションは等速(1.0)のまま、移動速度を
 ///   アニメーション基準速度（`WALK_CLIP_REFERENCE_SPEED`）にクランプする。
 ///   Mixamoクリップの歩幅が遅く、動かすと滑って見える場合の切替用。
@@ -77,6 +78,19 @@ pub const VFX_HERO_CORE: bool = true;
 /// `src/vfx` の装飾 Hanabi レイヤー（火花・結晶・霧）を有効化。
 /// Hero Core のシルエットには使わない二次/三次レイヤー専用。
 pub const VFX_HANABI_DECOR: bool = true;
+
+/// 移動時に剣を背中に固定する（鞘に差す）。
+/// `true` にすると移動中（walk/sprint）にguardアニメーションを強ブレンドして
+/// 武器を後ろに引く。移動中の激しい剣の振れを抑制するための機能。
+pub const SHEATH_SWORD_DURING_MOVEMENT: bool = true;
+
+/// 非戦闘時に剣を背中（Chest ボーン）へ収納し、戦闘時に手へ抜刀する
+/// シースル/ドロー機能全体の ON/OFF。`false` にすると従来通り
+/// 常に右手に装備されたままになる（設定項目は別途
+/// `GameSettings::sword_back_sheath` でユーザーが切替可能）。
+/// 収納ポーズ自体の有効/無効は設定側で制御するため、
+/// この const は機能の根幹を止めたい時の非常用トグル。
+pub const SWORD_BACK_SHEATH: bool = true;
 
 /// `src/vfx` の juice 層（ヒットストップ橋渡し・カメラシェイク・FOVパンチ）を有効化。
 pub const VFX_JUICE: bool = true;

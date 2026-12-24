@@ -12,7 +12,7 @@ use bevy::mesh::Indices;
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 
-use crate::gameplay::player::weapon::HeldSword;
+use crate::gameplay::player::weapon::{HeldSword, SwordSheath};
 use crate::gameplay::{PauseMenuState, Player};
 
 /// 記録する最大サンプル数（時間切れと併用する安全上限）。
@@ -20,7 +20,7 @@ const MAX_SAMPLES: usize = 64;
 /// サンプルがこれ以下しか動いていない場合は記録しない（静止時のゴミ防止）。
 const MIN_SAMPLE_DISTANCE: f32 = 0.004;
 /// リボンの半幅係数（half_len に掛ける。小さいほど細い）。
-const WIDTH_FACTOR: f32 = 0.45;
+const WIDTH_FACTOR: f32 = 0.6; // やや太く
 
 /// ソース側に付ける「トレイル接続済み」マーカー。
 #[derive(Component)]
@@ -38,16 +38,8 @@ impl TrailKind {
     /// サンプルが消えるまでの秒数。
     fn lifetime(self) -> f32 {
         match self {
-            TrailKind::Sword => 0.18,
+            TrailKind::Sword => 0.25, // 長く表示
             TrailKind::Dash => 0.12,
-        }
-    }
-
-    /// マテリアルの不透明度。
-    fn alpha(self) -> f32 {
-        match self {
-            TrailKind::Sword => 0.2,
-            TrailKind::Dash => 0.14,
         }
     }
 }
@@ -82,11 +74,16 @@ pub(crate) struct RibbonTrail {
 }
 
 fn trail_material(kind: TrailKind) -> StandardMaterial {
+    let base_color = match kind {
+        TrailKind::Sword => Color::WHITE, // 頂点色で制御
+        TrailKind::Dash => Color::srgb(0.5, 0.7, 1.0),
+    };
     StandardMaterial {
-        base_color: Color::srgba(1.0, 1.0, 1.0, kind.alpha()),
+        base_color: base_color,
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
+        emissive: LinearRgba::new(0.5, 0.3, 0.1, 1.0), // 全体的に発光
         ..default()
     }
 }
@@ -165,6 +162,8 @@ pub fn update_trails(
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     children: Query<&Children>,
     names: Query<&Name>,
+    // 剣が背中に収納されているか（収納中はトレイルを出さない）。
+    sheathed_swords: Query<&SwordSheath>,
     mut trails: Query<(Entity, &mut RibbonTrail, &mut Visibility)>,
 ) {
     if pause_menu.open {
@@ -186,7 +185,19 @@ pub fn update_trails(
             continue;
         };
 
+        // 剣が背中に収納されている間はサンプルを記録しない
+        // （背中に刺さった剣からトレイルが伸びるのを防ぐ）。
+        // 既存サンプルも消してリボンを即座に消す。
+        let sword_sheathed = trail.kind == TrailKind::Sword
+            && sheathed_swords
+                .get(trail.source)
+                .is_ok_and(|sheath| sheath.state.is_on_back());
+        if sword_sheathed {
+            trail.samples.clear();
+        }
+
         let sample = match trail.kind {
+            TrailKind::Sword if sword_sheathed => None,
             TrailKind::Sword => {
                 // blade_base/blade_tip ソケットがあれば実座標を使う。
                 // glTF ロード完了までは推定値（刃先 -Z 推定）で代用する。
@@ -299,11 +310,12 @@ fn build_ribbon_mesh(samples: &VecDeque<TrailSample>, cam_pos: Vec3) -> Mesh {
     let mut positions = Vec::with_capacity(n * 2);
     let mut normals = Vec::with_capacity(n * 2);
     let mut uvs = Vec::with_capacity(n * 2);
+    let mut colors = Vec::with_capacity(n * 2);
     let mut indices = Vec::with_capacity((n - 1) * 6);
 
     for (i, sample) in samples.iter().enumerate() {
         // 新しいサンプルほど不透明・太い。先頭（最古）は幅0で消える。
-        let envelope = ((i + 1) as f32 / n as f32).powf(1.4);
+        let envelope = ((i + 1) as f32 / n as f32).powf(1.2); // よりゆっくり薄く
         let half_width = sample.half_len * WIDTH_FACTOR * envelope;
 
         let to_cam = (cam_pos - sample.center).normalize_or_zero();
@@ -324,6 +336,14 @@ fn build_ribbon_mesh(samples: &VecDeque<TrailSample>, cam_pos: Vec3) -> Mesh {
         uvs.push([0.0, 0.0]);
         uvs.push([1.0, 0.0]);
 
+        // グラデーション色: 刃先（UV=0）は白/黄色、柄側（UV=1）はオレンジ/赤
+        // 新しいサンプルほど明るく、古いサンプルほど暗く
+        let age_t = (i + 1) as f32 / n as f32; // 0=最古, 1=最新
+        let color0 = trail_color(age_t, 0.0); // 刃先側
+        let color1 = trail_color(age_t, 1.0); // 柄側
+        colors.push(color0);
+        colors.push(color1);
+
         if i > 0 {
             let a = (i - 1) * 2;
             let b = a + 1;
@@ -341,5 +361,29 @@ fn build_ribbon_mesh(samples: &VecDeque<TrailSample>, cam_pos: Vec3) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(indices))
+}
+
+/// トレイルの色を計算: age_tは年齢（0=最古, 1=最新）、width_tは幅方向（0=刃先, 1=柄）
+fn trail_color(age_t: f32, width_t: f32) -> [f32; 4] {
+    // age_t: 新しいほど明るく（白〜黄色）、古いほど暗く（オレンジ〜赤）
+    // width_t: 刃先は白/黄色、柄はオレンジ/赤
+
+    let base = if width_t < 0.5 {
+        // 刃先側: 白〜黄色
+        Vec3::new(1.0, 0.9 + age_t * 0.1, 0.5 + age_t * 0.5)
+    } else {
+        // 柄側: オレンジ〜赤
+        Vec3::new(1.0, 0.3 + age_t * 0.2, 0.1)
+    };
+
+    // 年齢による明度調整
+    let brightness = 0.5 + age_t * 0.5;
+    let color = base * brightness;
+
+    // アルファ: 新しいほど不透明
+    let alpha = 0.2 + age_t * 0.35;
+
+    [color.x, color.y, color.z, alpha]
 }

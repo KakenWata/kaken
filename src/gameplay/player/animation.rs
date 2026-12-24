@@ -8,8 +8,8 @@ use crate::gameplay::combat::CombatState;
 use crate::gameplay::constants::GREAT_SWORD_ATTACK_ANIMS;
 use crate::gameplay::constants::{
     MIN_GROUND_NORMAL_Y, PLAYER_COLLIDER_HALF_HEIGHT, PLAYER_DEATH_ANIMATION,
-    PLAYER_GROUND_PROBE_DISTANCE, PLAYER_HURT_REACTION, SYNC_ANIMATION_SPEED_TO_MOVEMENT,
-    USE_TREADMILL_RUN,
+    PLAYER_GROUND_PROBE_DISTANCE, PLAYER_HURT_REACTION, SHEATH_SWORD_DURING_MOVEMENT,
+    SYNC_ANIMATION_SPEED_TO_MOVEMENT, USE_TREADMILL_RUN,
 };
 use crate::gameplay::scene::PlayerColliderInitialized;
 
@@ -17,7 +17,7 @@ use super::super::ground_probe::PlayerGroundProbe;
 use super::animation_test::PlayerAnimationTest;
 use super::attack::SwordAttack;
 use super::ground_stick::player_ground_ray_origin_with_height;
-use super::weapon::HeldSword;
+use super::weapon::{HeldSword, SwordSheath};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlayerAnimationKind {
@@ -153,7 +153,10 @@ fn animation_speed(
     };
     if let Some(reference) = clip_reference {
         if SYNC_ANIMATION_SPEED_TO_MOVEMENT {
+            // 距離を厳密に一致させると高速域で足が異常に速く見えるため、
+            // べき乗で緩和した同期にする。接地中の滑りは足IKが補正する。
             return (horizontal_speed / reference)
+                .powf(LOCOMOTION_CLIP_SPEED_EXPONENT)
                 .clamp(LOCOMOTION_CLIP_SPEED_MIN, LOCOMOTION_CLIP_SPEED_MAX);
         }
         // 逆モード：アニメは等速のまま、移動側を基準速度に合わせる
@@ -206,6 +209,9 @@ const ATTACK_WEIGHT_SMOOTH_SPEED: f32 = 16.0;
 const MIN_ACTIVE_WEIGHT: f32 = 0.01;
 /// idle が抜ける速度の目安。
 const LOCOMOTION_IDLE_SPEED: f32 = 0.5;
+/// 移動時にguardを微ブレンドして武器を後ろに引く重み。
+/// 値を大きくすると武器がより後ろに引かれる。
+const MOVEMENT_GUARD_BLEND_WEIGHT: f32 = 0.25;
 /// sprint クリップが主役になる速度の目安（locomotion_weights と同じ境界）。
 const LOCOMOTION_SPRINT_SPEED: f32 = 2.5;
 /// walk クリップが基準とする移動速度（m/s）。実速度との比を再生速度に使う。
@@ -232,6 +238,13 @@ const LOCOMOTION_CLIP_SPEED_MIN: f32 = 0.5;
 // 上限を上げるほど速い移動に対応できるが、足の動きが速くなりすぎて
 // 不自然になる。sprint 実測4.0m/s × 3.5 = 14m/s が DASH_SPEED と一致。
 const LOCOMOTION_CLIP_SPEED_MAX: f32 = 3.5;
+/// 実速度→再生速度の同期カーブ指数。
+/// 1.0 で完全な距離一致（従来）。1.0 未満にすると高速域の足の
+/// 刻みが緩和され自然な歩調になる。残りの滑りは足IK
+/// （ik.rs のフットプランティング）が接地足を固定して吸収するため、
+/// 距離を厳密に一致させるより足運びの自然さを優先する。
+/// 0.75 のとき MOVE_SPEED=8m/s で約1.8倍、DASH=12m/s で約2.4倍。
+const LOCOMOTION_CLIP_SPEED_EXPONENT: f32 = 0.75;
 
 /// ボーンのマスクグループ（AnimationMask のビット位置）。
 /// mask_groups では「そのターゲットが属するグループ」のビットを立て、
@@ -376,6 +389,7 @@ fn layered_weights(
     attack: Option<PlayerAnimationKind>,
     parry_active: bool,
     reaction: Option<PlayerAnimationKind>,
+    sword_sheathed: bool,
 ) -> Vec<(AnimationNodeIndex, f32)> {
     let mut weights: Vec<(AnimationNodeIndex, f32)> = [
         animations.idle_node,
@@ -445,16 +459,30 @@ fn layered_weights(
             }
 
             // 上半身オーバーレイ：脚はロコモーションのまま。
-            match combat_state {
-                CombatState::CastingSkillA | CombatState::CastingSkillB => {
-                    set(&mut weights, animations.cast_node, CAST_LAYER_WEIGHT);
-                }
-                _ => {}
+            let cast_weight = match combat_state {
+                CombatState::CastingSkillA | CombatState::CastingSkillB => CAST_LAYER_WEIGHT,
+                _ => 0.0,
+            };
+            if cast_weight > 0.0 {
+                set(&mut weights, animations.cast_node, cast_weight);
             }
             // Parry stance: while the judgement window is open the guard
             // clip plays on the upper body only (locomotion underneath).
             if parry_active {
                 set(&mut weights, animations.guard_node, GUARD_LAYER_WEIGHT);
+            }
+            // 移動時にguardを微ブレンドして武器を後ろに引く。
+            // キャスト中・パリーウィンドウ中は適用しない（既存のレイヤーと競合するため）。
+            // 剣が背中に収納されている間も適用しない（手に何も持っていないのに
+            // guard姿勢で腕を引くと不自然なため）。
+            let is_moving = horizontal_speed > LOCOMOTION_IDLE_SPEED;
+            if SHEATH_SWORD_DURING_MOVEMENT
+                && is_moving
+                && !parry_active
+                && cast_weight == 0.0
+                && !sword_sheathed
+            {
+                set(&mut weights, animations.guard_node, MOVEMENT_GUARD_BLEND_WEIGHT);
             }
         }
     }
@@ -625,8 +653,9 @@ pub(in crate::gameplay) fn player_animation(
     >,
     children_query: Query<&Children>,
     mut animation_players: Query<(Entity, &mut AnimationPlayer, Option<&AnimationGraphHandle>)>,
-    // アニメーション攻撃のコンボ段階を引くための近接攻撃クエリ。
-    melee_attacks: Query<(&SwordAttack, &HeldSword)>,
+    // 剣まわりのクエリ。攻撃のコンボ段階と背中収納状態を1つにまとめて
+    // システムパラメータ数の上限を超えないようにする。
+    swords: Query<(Option<&SwordAttack>, &HeldSword, Option<&SwordSheath>)>,
 ) {
     if pause_menu.open {
         return;
@@ -733,11 +762,13 @@ pub(in crate::gameplay) fn player_animation(
             let attack_info = (GREAT_SWORD_ATTACK_ANIMS
                 && character.combat_state == CombatState::Attacking)
                 .then(|| {
-                    melee_attacks
+                    swords
                         .iter()
-                        .find(|(_, held)| held.player == player_entity)
-                        .map(|(attack, _)| {
-                            (attack_clip_kind(attack.clip), attack.timer.elapsed_secs())
+                        .find(|(_, held, _)| held.player == player_entity)
+                        .and_then(|(attack, _, _)| {
+                            attack.map(|attack| {
+                                (attack_clip_kind(attack.clip), attack.timer.elapsed_secs())
+                            })
                         })
                 })
                 .flatten();
@@ -770,6 +801,11 @@ pub(in crate::gameplay) fn player_animation(
             };
 
             let mut replay_node = None;
+            // このプレイヤーの剣が背中側（収納中/収納トランジション中）か。
+            let sword_sheathed = swords.iter().any(|(_, held, sheath)| {
+                held.player == player_entity
+                    && sheath.is_some_and(|sheath| sheath.state.is_on_back())
+            });
             let weights = if test_active {
                 target_weights(kind, &animations)
             } else {
@@ -791,6 +827,7 @@ pub(in crate::gameplay) fn player_animation(
                     attack_kind,
                     character.parry_window > 0.0,
                     reaction_kind,
+                    sword_sheathed,
                 )
             };
 
@@ -897,6 +934,7 @@ mod tests {
                 Some(kind),
                 false,
                 None,
+                false,
             );
             assert_eq!(weights.len(), 22);
             for (node, w) in &weights {
@@ -1022,13 +1060,14 @@ mod tests {
                 .abs()
                 < f32::EPSILON
         );
-        // 半分の速度なら半分の再生速度。
+        // 半分の速度なら指数カーブに従った再生速度。
+        let expected = 0.5f32.powf(LOCOMOTION_CLIP_SPEED_EXPONENT);
         assert!(
             (animation_speed(
                 PlayerAnimationKind::Walk,
                 CombatState::Idle,
                 WALK_CLIP_REFERENCE_SPEED * 0.5
-            ) - 0.5)
+            ) - expected)
                 .abs()
                 < f32::EPSILON
         );

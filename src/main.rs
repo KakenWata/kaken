@@ -4,7 +4,7 @@ use crate::menu::loading::LoadingPlugin;
 use crate::menu::start::StartMenuPlugin;
 use crate::menu::{hud::HudPlugin, settings::GameSettingsPlugin};
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
+use bevy::window::{PrimaryWindow, WindowCreated};
 #[cfg(feature = "embed-assets")]
 use bevy_embedded_assets::{EmbeddedAssetPlugin, PluginMode};
 #[cfg(feature = "inspector")]
@@ -121,7 +121,8 @@ fn main() {
                 commands.insert_resource(UiFont(font));
             },
         ),
-    );
+    )
+    .add_systems(Update, ensure_ime_allowed);
 
     // Bootステートでアセット読み込みが終わるまでOSウィンドウを
     // 出さない。WindowPlugin がワールドへ直接スポーンした
@@ -134,9 +135,6 @@ fn main() {
         .query_filtered::<&mut Window, With<bevy::window::PrimaryWindow>>();
     if let Ok(mut window) = window_query.single_mut(app.world_mut()) {
         window.visible = false;
-        // 名前入力で日本語 IME を使えるようにする。
-        // Ime::Commit メッセージが name_entry に届くようになる。
-        window.ime_enabled = true;
         // KAKEN_NO_VSYNC=1 で垂直同期を切り、実際のGPU性能限界を計測できる
         // （パフォーマンス計測用。通常プレイでは未設定のままにする）。
         if std::env::var_os("KAKEN_NO_VSYNC").is_some() {
@@ -150,5 +148,52 @@ fn main() {
 fn maximize_window_on_startup(mut windows: Query<&mut Window, With<PrimaryWindow>>) {
     if let Ok(mut window) = windows.single_mut() {
         window.set_maximized(true);
+        // IME 変換候補ウィンドウを画面中央に出す
+        // （既定の (0,0) だと左上隅に出てしまう）。
+        window.ime_position = Vec2::new(window.width() * 0.5, window.height() * 0.5);
+    }
+}
+
+/// 名前入力で日本語 IME を使えるようにする。
+///
+/// bevy_winit は winit ウィンドウ生成時（`Added<Window>` 検知）の
+/// `Window` を `CachedWindow` にコピーし、`changed_windows` は
+/// 差分がある時だけ `set_ime_allowed` を呼ぶ。生成タイミングが
+/// `ime_enabled` を立てるより後だと、true がキャッシュに焼き付いて
+/// 差分が永遠に発生せず IME が有効にならない。
+/// そこで `WindowCreated` メッセージ（winit 窓生成時に必ず発行）を
+/// 待ち、`CachedWindow` のコマンド適用を数フレーム置いてから
+/// false→true とトグルする。キャッシュが true/false どちらでも
+/// 必ず `set_ime_allowed(true)` が最後に呼ばれる。
+fn ensure_ime_allowed(
+    mut windows: Query<&mut Window, With<PrimaryWindow>>,
+    mut window_created: MessageReader<WindowCreated>,
+    mut stage: Local<u8>,
+    mut wait_frames: Local<u8>,
+) {
+    // WindowCreated を見たら CachedWindow コマンドの適用を
+    // 待つため2フレーム休む（メッセージ自体も1フレーム遅れて届く）。
+    if window_created.read().count() > 0 {
+        *wait_frames = 3;
+    } else if *wait_frames > 0 {
+        *wait_frames -= 1;
+    }
+    if *stage >= 2 || *wait_frames > 0 {
+        return;
+    }
+    let Ok(mut window) = windows.single_mut() else {
+        return;
+    };
+    let center = Vec2::new(window.width() * 0.5, window.height() * 0.5);
+    if *stage == 0 {
+        // 1フレーム目: false に倒してキャッシュとの逆方向差分を作る
+        window.ime_enabled = false;
+        window.ime_position = center;
+        *stage = 1;
+    } else {
+        // 2フレーム目: true に戻し、set_ime_allowed(true) を確実に適用する
+        window.ime_enabled = true;
+        window.ime_position = center;
+        *stage = 2;
     }
 }

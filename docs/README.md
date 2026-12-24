@@ -38,6 +38,8 @@ Bevy 0.19 / Rust 2024 の3Dサードパーソン・シューティングアク�
 | [maintenance/player-visual-root-cause.md](maintenance/player-visual-root-cause.md) | プレイヤー見た目不整合（傾き・浮遊・変位不一致）の根本原因分析と恒久対策 |
 | [maintenance/attack-combo-investigation.md](maintenance/attack-combo-investigation.md) | 通常攻撃コンボ接続問題の根本原因分析・恒久対策・コンバットデバッグHUD |
 | [maintenance/silver-palace-parry.md](maintenance/silver-palace-parry.md) | 白銀の城式タイミングパリィへの再設計（黄色/赤テレグラフ・タップ式パリィ・反撃窓・JUST回避スローモーション） |
+| [maintenance/foot-ik.md](maintenance/foot-ik.md) | 足IK（Two-Bone IK + Foot Planting）改善。根本原因・実装・調整定数 |
+| [maintenance/jump-on-steps.md](maintenance/jump-on-steps.md) | 段差・高さ遷移時の水平ジャンプ不能バグ修正（コヨーテ/バッファ・登り中断） |
 
 ルート直下: [THIRDPARTYNOTICES.md](../THIRDPARTYNOTICES.md)（依存・アセットのライセンス一覧）、[PRIVACY.md](../PRIVACY.md)（プライバシーポリシー）
 

@@ -19,6 +19,17 @@ pub struct LocalPlayer;
 #[derive(Component, Default)]
 pub struct PlayerMoveIntent(pub Vec2);
 
+/// ジャンプ入力のコヨーテタイムと入力バッファ。
+/// 段差の縁や段差降りの段境界で接地レイが一瞬外れても
+/// ジャンプが途切れないようにする。
+#[derive(Component, Default)]
+pub struct PlayerJumpState {
+    /// 最後に接地を確認した時点からの猶予残り時間（秒）。
+    pub coyote: f32,
+    /// ジャンプ入力のバッファ残り時間（秒）。
+    pub buffer: f32,
+}
+
 /// ステップアップ登り中の目標高さ（カプセル中心のY座標）。
 /// 登り中は `stabilize_grounded_vertical_motion` の接地スナップを止める。
 #[derive(Component)]

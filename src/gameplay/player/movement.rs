@@ -29,6 +29,13 @@ pub(crate) const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
 pub(crate) const PLAYER_DASH_JUMP_SPEED_MULTIPLIER: f32 = 2.7;
 pub(crate) const PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER: f32 = 1.5;
+/// 接地を外れてからジャンプを許可する猶予時間（コヨーテタイム）。
+/// 段差の縁や段差降りの段境界で接地レイが一瞬外れても
+/// ジャンプ入力が途切れないようにする。
+pub(crate) const PLAYER_JUMP_COYOTE_TIME: f32 = 0.12;
+/// ジャンプキー押下を保持するバッファ時間（秒）。
+/// 接地判定が回復する直前に押した入力を取りこぼさない。
+pub(crate) const PLAYER_JUMP_BUFFER_TIME: f32 = 0.12;
 
 // ダッシュ中に物理衝突で実速度が目標を下回った瞬間だけを記録する診断。
 // KAKEN_DEBUG_MOVE=1 で有効。通常時は一切ログを出さない。
@@ -45,6 +52,27 @@ pub(in crate::gameplay) struct MoveDebugState {
     last_jump_log_at: f32,
     last_heartbeat_at: f32,
     heartbeat_distance: f32,
+}
+
+/// コヨーテタイムと入力バッファを1フレーム進め、
+/// 「接地資格の残り」と「ジャンプ入力が有効か」を返す。
+fn tick_jump_state(
+    state: &mut PlayerJumpState,
+    grounded: bool,
+    jump_pressed: bool,
+    delta_secs: f32,
+) -> (bool, bool) {
+    state.coyote = if grounded {
+        PLAYER_JUMP_COYOTE_TIME
+    } else {
+        (state.coyote - delta_secs).max(0.0)
+    };
+    state.buffer = if jump_pressed {
+        PLAYER_JUMP_BUFFER_TIME
+    } else {
+        (state.buffer - delta_secs).max(0.0)
+    };
+    (state.coyote > 0.0, state.buffer > 0.0)
 }
 
 fn move_debug_enabled() -> bool {
@@ -73,6 +101,7 @@ pub(in crate::gameplay) fn player_move(
             Option<&crate::gameplay::scene::PlayerColliderInitialized>,
             Option<&mut PlayerMoveIntent>,
             Option<&PlayerStepClimb>,
+            Option<&mut PlayerJumpState>,
             Option<&CollidingEntities>,
             Has<crate::gameplay::character::damage::PlayerDeathReaction>,
         ),
@@ -96,6 +125,7 @@ pub(in crate::gameplay) fn player_move(
         collider_info,
         mut move_intent,
         step_climb,
+        mut jump_state,
         colliding_entities,
         is_dying,
     ) in &mut query
@@ -151,15 +181,30 @@ pub(in crate::gameplay) fn player_move(
             Some(&names),
         );
 
+        // コヨーテタイム＋入力バッファ：段差の縁や段差降りで
+        // 接地レイが一瞬外れてもジャンプが途切れないようにする。
+        // ステップ登り中は足が地面を蹴っていないため接地レイが
+        // 外れやすく、登り速度(<=2.5)も残る。登り自体が接地の
+        // 一種なのでジャンプ資格ありとみなし、垂直速度条件は
+        // 登り中のみ免除する（step_up 側が登りを中断して
+        // ジャンプ速度を潰さない）。
+        let (coyote_ok, buffer_ok) = match jump_state.as_deref_mut() {
+            Some(state) => tick_jump_state(state, grounded, input.jump, delta_secs),
+            None => (grounded, input.jump),
+        };
+        let jump_eligible = coyote_ok || step_climb.is_some();
+        let jump_allowed = buffer_ok
+            && jump_eligible
+            && (velocity.y <= 0.0 || step_climb.is_some());
+        let mut jump_consumed = false;
+
         // ダッシュジャンプ：ジャンプ＋ダッシュ＋移動 = ダッシュ速度での高いジャンプ
         // 地上にいる時のみ許可（修正：空中での無限ジャンプを防止）
-        if input.jump
+        if jump_allowed
             && input.dash
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
-            && grounded
-            && velocity.y <= 0.0
         {
             let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
             velocity.y = jump_speed;
@@ -186,15 +231,17 @@ pub(in crate::gameplay) fn player_move(
             let dir = move_dir.normalize_or_zero();
             velocity.x += dir.x * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
             velocity.z += dir.z * MOVE_SPEED * PLAYER_DASH_JUMP_SPEED_MULTIPLIER;
+            jump_consumed = true;
+            if let Some(state) = jump_state.as_deref_mut() {
+                state.buffer = 0.0;
+            }
         }
         // JUST回避：ジャンプ＋移動（ダッシュなし）= ロール
-        else if input.jump
+        else if jump_allowed
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
             && character.parry_recovery <= 0.0
-            && grounded
-            && velocity.y <= 0.0
         {
             character.combat_state = CombatState::Dodging;
             character.dodge_cooldown = 1.0;
@@ -232,6 +279,10 @@ pub(in crate::gameplay) fn player_move(
                 // 弱いホップにならないようにする。
                 velocity.y = JUMP_SPEED;
             }
+            jump_consumed = true;
+            if let Some(state) = jump_state.as_deref_mut() {
+                state.buffer = 0.0;
+            }
         }
 
         // JUST回避分岐の後でも apply_network_input_with_delta を呼び続け、
@@ -262,6 +313,8 @@ pub(in crate::gameplay) fn player_move(
             character.combat_state,
             speed_scale,
             Some(&names),
+            grounded,
+            jump_allowed && !jump_consumed,
         );
         if let Some(intent) = move_intent.as_deref_mut() {
             intent.0 = desired_velocity;
@@ -310,15 +363,22 @@ pub(in crate::gameplay) fn player_move(
                 }
             }
             // ジャンプキーを押したのに上向き速度が出なかった = 拒否された。
-            // 理由(接地判定・残存垂直速度・戦闘状態・回避CD)を記録する。
+            // 通常ジャンプの最低速度は JUMP_SPEED=6.0、登り速度の上限は
+            // 2.5 なので、3.0 を境界に発火/拒否を切り分ける。
+            // 理由(接地判定・コヨーテ・バッファ・残存垂直速度・
+            // 戦闘状態・回避CD)を記録する。
             if input.jump
-                && velocity.y <= 0.05
+                && velocity.y <= 3.0
                 && move_debug.elapsed - move_debug.last_jump_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
             {
                 move_debug.last_jump_log_at = move_debug.elapsed;
                 info!(
-                    "[MoveDebug] jump rejected: grounded={} vy={:.2} combat={:?} dodge_cd={:.2} dash={} moving={} climb={}",
+                    "[MoveDebug] jump rejected: grounded={} coyote={} buffer={} eligible={} allowed={} vy={:.2} combat={:?} dodge_cd={:.2} dash={} moving={} climb={}",
                     grounded,
+                    coyote_ok,
+                    buffer_ok,
+                    jump_eligible,
+                    jump_allowed,
                     velocity.y,
                     character.combat_state,
                     character.dodge_cooldown,
@@ -326,11 +386,25 @@ pub(in crate::gameplay) fn player_move(
                     input.forward || input.backward || input.left || input.right,
                     step_climb.is_some()
                 );
+            } else if input.jump
+                && velocity.y > 3.0
+                && move_debug.elapsed - move_debug.last_jump_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
+            {
+                move_debug.last_jump_log_at = move_debug.elapsed;
+                info!(
+                    "[MoveDebug] jump fired: vy={:.2} coyote={} buffer={} climb={}",
+                    velocity.y,
+                    coyote_ok,
+                    buffer_ok,
+                    step_climb.is_some()
+                );
             }
             // ジャンプ入力が無いのに上向き速度が立った = 勝手な浮上。
             // 物理の跳ね・step_up登り・地形回復のどれが原因かを切り分ける。
+            // 登り中の velocity.y は step_up が毎ティック掛ける既知の値なので除外する。
             if !input.jump
                 && velocity.y > 0.3
+                && step_climb.is_none()
                 && move_debug.elapsed - move_debug.last_jump_log_at >= MOVE_DEBUG_LOG_INTERVAL_SEC
             {
                 move_debug.last_jump_log_at = move_debug.elapsed;
@@ -365,18 +439,20 @@ pub(in crate::gameplay) fn player_move(
 }
 
 fn apply_network_input_with_delta(
-    player_entity: Entity,
-    transform: &mut Transform,
+    _player_entity: Entity,
+    _transform: &mut Transform,
     velocity: &mut LinearVelocity,
     look: &mut LookAngles,
     input: PlayerNetworkInput,
-    spatial_query: &SpatialQuery,
+    _spatial_query: &SpatialQuery,
     delta_secs: f32,
-    half_height: f32,
+    _half_height: f32,
     movement_speed: f32,
     combat_state: CombatState,
     speed_scale: f32,
-    names: Option<&Query<&Name>>,
+    _names: Option<&Query<&Name>>,
+    grounded: bool,
+    jump_allowed: bool,
 ) -> Vec2 {
     if input.look_yaw_delta != 0.0 || input.look_pitch_delta != 0.0 {
         look.yaw -= input.look_yaw_delta;
@@ -440,13 +516,10 @@ fn apply_network_input_with_delta(
     let target_x = move_dir.x * speed;
     let target_z = move_dir.z * speed;
 
-    let grounded = player_is_grounded(
-        player_entity,
-        transform.translation,
-        half_height,
-        spatial_query,
-        names,
-    );
+    // 接地判定は呼び出し側（player_move）で1回だけ行い、
+    // コヨーテタイム・入力バッファ・登り中の免除を含めた
+    // `jump_allowed` を受け取る。ここで再度レイを飛ばすと
+    // 同じ結果を2回計算するだけでなく、猶予判定とずれる。
 
     // 移動入力が無い接地中は減速側を強めてドリフトを抑える。
     // 回避中はロールの勢いを殺さないよう従来の減速率を使う。
@@ -469,7 +542,7 @@ fn apply_network_input_with_delta(
         velocity.z = 0.0;
     }
 
-    if grounded && input.jump && velocity.y <= 0.0 {
+    if jump_allowed {
         let horizontal_speed = if move_dir.length() > 0.0 { speed } else { 0.0 };
         let jump_speed = if horizontal_speed >= PLAYER_MOVING_JUMP_BOOST_THRESHOLD {
             JUMP_SPEED * PLAYER_MOVING_JUMP_BOOST_MULTIPLIER
@@ -846,5 +919,61 @@ mod tests {
             movement_facing_yaw(0.0, PlayerNetworkInput::default()),
             None
         );
+    }
+
+    #[test]
+    fn jump_state_keeps_coyote_and_buffer_windows() {
+        let mut state = PlayerJumpState::default();
+        let dt = 1.0 / 60.0;
+
+        // 接地中はコヨーテが満タンに維持される。
+        let (coyote, buffer) = tick_jump_state(&mut state, true, false, dt);
+        assert!(coyote);
+        assert!(!buffer);
+
+        // 接地中にジャンプ押下 → バッファが立つ。
+        let (_, buffer) = tick_jump_state(&mut state, true, true, dt);
+        assert!(buffer);
+
+        // そのまま空中へ：バッファは減衰するが猶予内は残る。
+        let mut frames_air = 0;
+        loop {
+            let (coyote, buffer) = tick_jump_state(&mut state, false, false, dt);
+            frames_air += 1;
+            if coyote && buffer {
+                break;
+            }
+            assert!(frames_air < 60, "coyote/buffer should overlap briefly");
+        }
+        // コヨーテ(0.12s)より長く空中にいると資格を失う。
+        let mut expired = false;
+        for _ in 0..30 {
+            let (coyote, _) = tick_jump_state(&mut state, false, false, dt);
+            if !coyote {
+                expired = true;
+                break;
+            }
+        }
+        assert!(expired);
+    }
+
+    #[test]
+    fn jump_state_buffer_allows_late_grounded_jump() {
+        let mut state = PlayerJumpState::default();
+        let dt = 1.0 / 60.0;
+
+        // 空中でジャンプを押す（バッファのみ）。
+        let (coyote, buffer) = tick_jump_state(&mut state, false, true, dt);
+        assert!(!coyote);
+        assert!(buffer);
+
+        // 0.1秒後に着地：バッファが残っていればコヨーテと共に
+        // ジャンプ資格が成立する（入力の取りこぼし防止）。
+        for _ in 0..6 {
+            tick_jump_state(&mut state, false, false, dt);
+        }
+        let (coyote, buffer) = tick_jump_state(&mut state, true, false, dt);
+        assert!(coyote);
+        assert!(buffer);
     }
 }

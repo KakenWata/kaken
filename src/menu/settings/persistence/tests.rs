@@ -59,6 +59,7 @@ fn roundtrip_preserves_settings() {
         fx_mesh_particles_enabled: false,
         bgm_pause_enabled: true,
         show_combat_debug: true,
+        sword_back_sheath: false,
     };
 
     let bytes = serialize_settings(&settings);
