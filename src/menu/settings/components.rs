@@ -98,6 +98,7 @@ pub enum SettingsToggleTarget {
     ShowDragonDebug,
     ShowDateTimeDebug,
     ShowCombatDebug,
+    AttackCancelOnRelease,
     ShowHpNumbers,
     BloomEnabled,
     SsaoEnabled,
@@ -129,6 +130,7 @@ impl SettingsToggleTarget {
             Self::ShowDragonDebug => settings.show_dragon_debug,
             Self::ShowDateTimeDebug => settings.show_datetime_debug,
             Self::ShowCombatDebug => settings.show_combat_debug,
+            Self::AttackCancelOnRelease => settings.attack_cancel_on_release,
             Self::ShowHpNumbers => settings.show_hp_numbers,
             Self::BloomEnabled => settings.bloom_enabled,
             Self::SsaoEnabled => settings.ssao_enabled,
@@ -168,6 +170,9 @@ impl SettingsToggleTarget {
             }
             Self::ShowCombatDebug => {
                 settings.show_combat_debug = !settings.show_combat_debug;
+            }
+            Self::AttackCancelOnRelease => {
+                settings.attack_cancel_on_release = !settings.attack_cancel_on_release;
             }
             Self::ShowHpNumbers => {
                 settings.show_hp_numbers = !settings.show_hp_numbers;

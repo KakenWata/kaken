@@ -1,4 +1,4 @@
-//! ドラゴンの現在の行動（状態・技・タイマー）を右上に表示するデバッグHUD。
+//! ドラゴンの現在の行動（状態・技・タイマー・距離・旋回履歴）を右上に表示するデバッグHUD。
 //!
 //! 設定 Dev タブの "Dragon Attack Debug" トグル
 //! （`GameSettings::show_dragon_debug`）で表示/非表示を切り替える。
@@ -8,7 +8,9 @@
 use bevy::prelude::*;
 
 use super::debug_column::DebugOverlayColumn;
-use crate::gameplay::{Dragon, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+use crate::gameplay::{
+    Dragon, DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, Player,
+};
 use crate::menu::settings::GameSettings;
 
 #[derive(Component)]
@@ -93,41 +95,93 @@ fn act_label(state: DragonBehaviorState) -> Option<crate::gameplay::DragonAct> {
     }
 }
 
+fn act_short(act: DragonAct) -> &'static str {
+    match act {
+        DragonAct::Breath => "Breath",
+        DragonAct::Charge => "Charge",
+        DragonAct::TailSweep => "TailSweep",
+        DragonAct::Bite => "Bite",
+        DragonAct::Swoop => "Swoop",
+        DragonAct::Idle => "Idle",
+        DragonAct::Telegraph => "Telegraph",
+        DragonAct::Stagger => "Stagger",
+        DragonAct::Recover => "Recover",
+    }
+}
+
+fn recent_acts_label(recent: [Option<DragonAct>; 2]) -> String {
+    let r0 = recent[0].map(act_short).unwrap_or("--");
+    let r1 = recent[1].map(act_short).unwrap_or("--");
+    format!("{r0} / {r1}")
+}
+
 /// ドラゴンの行動状態をテキストへ反映する。毎フレーム呼ばれるが、
 /// テキストが変わった時だけ書き換える。
+///
+/// 表示項目（拡張版）:
+/// - 状態名・アクション名
+/// - state_timer / cooldown_timer
+/// - フェーズ / grounded_timer
+/// - プレイヤーとの水平距離
+/// - 直近 2 技（recent_acts）
+/// - stagger_cooldown
 pub(crate) fn update_dragon_debug(
     settings: Res<GameSettings>,
     mut text_query: Query<&mut Text, With<DragonDebugText>>,
-    dragon_query: Query<(Option<&DragonBehavior>, Option<&DragonSpawnIntro>), With<Dragon>>,
+    dragon_query: Query<
+        (
+            &Transform,
+            Option<&DragonBehavior>,
+            Option<&DragonSpawnIntro>,
+        ),
+        With<Dragon>,
+    >,
+    player_query: Query<&GlobalTransform, (With<Player>, Without<Dragon>)>,
 ) {
     if !settings.show_dragon_debug {
         return;
     }
 
+    let player_pos = player_query.single().ok().map(|t| t.translation());
+
     let text = match dragon_query.iter().next() {
         None => "Dragon: (none)".to_string(),
-        Some((behavior, intro)) => {
+        Some((dragon_transform, behavior, intro)) => {
             if intro.is_some() {
                 "Dragon: SpawnIntro".to_string()
             } else if let Some(behavior) = behavior {
                 let state_name = match behavior.state {
-                    DragonBehaviorState::Idle => "Idle".to_string(),
-                    DragonBehaviorState::Telegraph(_) => "Telegraph".to_string(),
-                    DragonBehaviorState::Attack(_) => "Attack".to_string(),
-                    DragonBehaviorState::Recover => "Recover".to_string(),
-                    DragonBehaviorState::Stagger => "Stagger".to_string(),
+                    DragonBehaviorState::Idle => "Idle",
+                    DragonBehaviorState::Telegraph(_) => "Telegraph",
+                    DragonBehaviorState::Attack(_) => "Attack",
+                    DragonBehaviorState::Recover => "Recover",
+                    DragonBehaviorState::Stagger => "Stagger",
                 };
                 let act = act_label(behavior.state)
                     .map(|act| format!(" {:?}", act))
                     .unwrap_or_default();
+
+                // プレイヤーとの水平距離（高さを除いた XZ 平面）。
+                let dist_str = player_pos
+                    .map(|p| {
+                        let d = dragon_transform.translation;
+                        let h = Vec2::new(d.x - p.x, d.z - p.z).length();
+                        format!("{h:.1}m")
+                    })
+                    .unwrap_or_else(|| "--".to_string());
+
                 format!(
-                    "Dragon: {}{}\nState T: {:.2}s  CD: {:.2}s\nPhase: {}  Grounded T: {:.2}s",
-                    state_name,
-                    act,
+                    "Dragon: {state_name}{act}\n\
+                     State T: {:.2}s  CD: {:.2}s\n\
+                     Phase: {}  Gnd T: {:.2}s\n\
+                     Dist: {dist_str}  Stgr CD: {:.2}s\n\
+                     Recent: {}",
                     behavior.state_timer,
                     behavior.cooldown_timer,
                     behavior.phase,
                     behavior.grounded_timer,
+                    behavior.stagger_cooldown,
+                    recent_acts_label(behavior.recent_acts),
                 )
             } else {
                 "Dragon: (no behavior)".to_string()

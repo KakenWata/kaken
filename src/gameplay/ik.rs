@@ -4,13 +4,13 @@ use bevy::app::AnimationSystems;
 use bevy::prelude::*;
 use bevy::transform::helper::TransformHelper;
 
-use crate::gameplay::player::ground_stick::is_player_walkable_surface;
 use super::ground_probe::PlayerGroundProbe;
 use super::ray_debug;
 use super::{
     MIN_GROUND_NORMAL_Y, PLAYER_GROUND_PROBE_DISTANCE, PLAYER_GROUND_PROBE_START, Player,
     SHARED_GROUND_PROBE,
 };
+use crate::gameplay::player::ground_stick::is_player_walkable_surface;
 
 const FOOT_RAY_START: f32 = 0.25;
 const FOOT_RAY_DISTANCE: f32 = 2.5;
@@ -486,16 +486,13 @@ pub fn update_foot_grounding(
         .p0()
         .iter()
         .filter_map(|(foot_entity, foot, _, ik_state)| {
-            player_query
-                .get(foot.player)
-                .is_ok()
-                .then_some((
-                    foot_entity,
-                    foot.player,
-                    foot.toe,
-                    ik_state.debug_phase,
-                    ik_state.debug_delta,
-                ))
+            player_query.get(foot.player).is_ok().then_some((
+                foot_entity,
+                foot.player,
+                foot.toe,
+                ik_state.debug_phase,
+                ik_state.debug_delta,
+            ))
         })
         .collect();
 
@@ -935,293 +932,275 @@ pub fn update_foot_ik(
         let (Some(upper), Some(lower)) = (foot.upper_leg, foot.lower_leg) else {
             continue;
         };
-            let Ok((character, ik_state, player_transform, hurt, dying, climbing)) =
-                player_query.get(foot.player)
-            else {
-                continue;
-            };
-            // 段差の降り際は1段ごとに短時間だけ非接地になる。
-            // 猶予期間内は足がまだ地面近くにあるためIKを維持し、
-            // 降り段で足が浮いたり再プラントで飛んだりするのを防ぐ。
-            let grounded = ik_state.grounded || ik_state.airborne_secs <= FOOT_IK_AIRBORNE_GRACE;
-            let allowed = foot_ik_allowed(
-                character.combat_state,
-                grounded,
-                hurt.is_some(),
-                dying,
-                climbing,
-            );
+        let Ok((character, ik_state, player_transform, hurt, dying, climbing)) =
+            player_query.get(foot.player)
+        else {
+            continue;
+        };
+        // 段差の降り際は1段ごとに短時間だけ非接地になる。
+        // 猶予期間内は足がまだ地面近くにあるためIKを維持し、
+        // 降り段で足が浮いたり再プラントで飛んだりするのを防ぐ。
+        let grounded = ik_state.grounded || ik_state.airborne_secs <= FOOT_IK_AIRBORNE_GRACE;
+        let allowed = foot_ik_allowed(
+            character.combat_state,
+            grounded,
+            hurt.is_some(),
+            dying,
+            climbing,
+        );
 
-            // 現在のボーンワールド姿勢（アニメーション評価直後のローカルから計算）。
-            let (Ok(g_upper), Ok(g_lower), Ok(g_foot), Ok(g_toe)) = (
-                transform_helper.compute_global_transform(upper),
-                transform_helper.compute_global_transform(lower),
-                transform_helper.compute_global_transform(foot_entity),
-                transform_helper.compute_global_transform(foot.toe),
-            ) else {
-                continue;
-            };
-            let hip = g_upper.translation();
-            let knee = g_lower.translation();
-            let ankle = g_foot.translation();
-            let toe = g_toe.translation();
+        // 現在のボーンワールド姿勢（アニメーション評価直後のローカルから計算）。
+        let (Ok(g_upper), Ok(g_lower), Ok(g_foot), Ok(g_toe)) = (
+            transform_helper.compute_global_transform(upper),
+            transform_helper.compute_global_transform(lower),
+            transform_helper.compute_global_transform(foot_entity),
+            transform_helper.compute_global_transform(foot.toe),
+        ) else {
+            continue;
+        };
+        let hip = g_upper.translation();
+        let knee = g_lower.translation();
+        let ankle = g_foot.translation();
+        let toe = g_toe.translation();
 
-            let l1 = (knee - hip).length();
-            let l2 = (ankle - knee).length();
-            if l1 < 1e-4 || l2 < 1e-4 {
-                continue;
+        let l1 = (knee - hip).length();
+        let l2 = (ankle - knee).length();
+        if l1 < 1e-4 || l2 < 1e-4 {
+            continue;
+        }
+
+        // ---- プランティング状態機械 ----
+        // IK適用不可（戦闘・空中等）の間はレイキャスト自体を省く。
+        let mut target: Option<Vec3> = None;
+        let mut contact_normal: Option<Vec3> = None;
+        let mut weight_target = 0.0f32;
+
+        if allowed {
+            // アニメーション足首の真下へレイを飛ばし、接地判定と
+            // 遊脚時の高さ補正ターゲットを得る。
+            // 段差の降り際など足首の真下が側面や崖で遮られて
+            // レイが外れた場合は、つま先の真下へフォールバックする。
+            // これがないと段差で遊脚の高さ補正が効かず足が浮く。
+            let filter = SpatialQueryFilter::from_excluded_entities([foot.player]);
+            let ground_ray = |origin: Vec3| {
+                ray_debug::cast_ray_predicate(
+                    &spatial_query,
+                    origin,
+                    Dir3::NEG_Y,
+                    FOOT_IK_RAY_DISTANCE,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+                )
+                .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
+                .map(|hit| (origin.y - hit.distance, hit.normal))
+            };
+            let ankle_ray_origin = ankle + Vec3::Y * FOOT_IK_RAY_START;
+            let ground_a = ground_ray(ankle_ray_origin)
+                .or_else(|| ground_ray(toe + Vec3::Y * FOOT_IK_RAY_START));
+            let ground_y_a = ground_a.map(|(ground_y, _)| ground_y);
+            let ground_normal_a = ground_a.map(|(_, normal)| normal);
+            let clearance_a = ground_y_a.map(|ground_y| ankle.y - ground_y);
+
+            // プランティング中：固定位置の真下の地面へYを追従させる。
+            if let Some(planted) = state.planted {
+                let origin_b = planted + Vec3::Y * FOOT_IK_RAY_START;
+                let hit_b = ray_debug::cast_ray_predicate(
+                    &spatial_query,
+                    origin_b,
+                    Dir3::NEG_Y,
+                    FOOT_IK_RAY_DISTANCE,
+                    true,
+                    &filter,
+                    &|collider| names.get(collider).is_ok_and(is_player_walkable_surface),
+                )
+                .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
+                if let Some(hit_b) = hit_b {
+                    let ground_y_b = origin_b.y - hit_b.distance;
+                    let desired_y = ground_y_b + state.ankle_height;
+                    let y_damp = 1.0 - (-FOOT_IK_PLANTED_Y_DAMP * dt).exp();
+                    state.planted = Some(Vec3::new(
+                        planted.x,
+                        planted.y + (desired_y - planted.y) * y_damp,
+                        planted.z,
+                    ));
+                    contact_normal = Some(hit_b.normal);
+                } else {
+                    // 固定位置の下に地面が無い（縁・崖）→ 解除。
+                    state.planted = None;
+                }
             }
 
-            // ---- プランティング状態機械 ----
-            // IK適用不可（戦闘・空中等）の間はレイキャスト自体を省く。
-            let mut target: Option<Vec3> = None;
-            let mut contact_normal: Option<Vec3> = None;
-            let mut weight_target = 0.0f32;
-
-            if allowed {
-                // アニメーション足首の真下へレイを飛ばし、接地判定と
-                // 遊脚時の高さ補正ターゲットを得る。
-                // 段差の降り際など足首の真下が側面や崖で遮られて
-                // レイが外れた場合は、つま先の真下へフォールバックする。
-                // これがないと段差で遊脚の高さ補正が効かず足が浮く。
-                let filter = SpatialQueryFilter::from_excluded_entities([foot.player]);
-                let ground_ray = |origin: Vec3| {
-                    ray_debug::cast_ray_predicate(
-                        &spatial_query,
-                        origin,
-                        Dir3::NEG_Y,
-                        FOOT_IK_RAY_DISTANCE,
-                        true,
-                        &filter,
-                        &|collider| {
-                            names.get(collider).is_ok_and(is_player_walkable_surface)
-                        },
-                    )
-                    .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y)
-                    .map(|hit| (origin.y - hit.distance, hit.normal))
-                };
-                let ankle_ray_origin = ankle + Vec3::Y * FOOT_IK_RAY_START;
-                let ground_a = ground_ray(ankle_ray_origin).or_else(|| {
-                    ground_ray(toe + Vec3::Y * FOOT_IK_RAY_START)
-                });
-                let ground_y_a = ground_a.map(|(ground_y, _)| ground_y);
-                let ground_normal_a = ground_a.map(|(_, normal)| normal);
-                let clearance_a = ground_y_a.map(|ground_y| ankle.y - ground_y);
-
-                // プランティング中：固定位置の真下の地面へYを追従させる。
-                if let Some(planted) = state.planted {
-                    let origin_b = planted + Vec3::Y * FOOT_IK_RAY_START;
-                    let hit_b = ray_debug::cast_ray_predicate(
-                        &spatial_query,
-                        origin_b,
-                        Dir3::NEG_Y,
-                        FOOT_IK_RAY_DISTANCE,
-                        true,
-                        &filter,
-                        &|collider| {
-                            names.get(collider).is_ok_and(is_player_walkable_surface)
-                        },
-                    )
-                    .filter(|hit| hit.normal.y >= MIN_GROUND_NORMAL_Y);
-                    if let Some(hit_b) = hit_b {
-                        let ground_y_b = origin_b.y - hit_b.distance;
-                        let desired_y = ground_y_b + state.ankle_height;
-                        let y_damp = 1.0 - (-FOOT_IK_PLANTED_Y_DAMP * dt).exp();
-                        state.planted = Some(Vec3::new(
-                            planted.x,
-                            planted.y + (desired_y - planted.y) * y_damp,
-                            planted.z,
-                        ));
-                        contact_normal = Some(hit_b.normal);
-                    } else {
-                        // 固定位置の下に地面が無い（縁・崖）→ 解除。
-                        state.planted = None;
+            if let Some(planted) = state.planted {
+                // 遊脚への遷移判定：アニメーションが足を十分に
+                // 持ち上げたら解除。ドリフト超過・脚のリーチ超過
+                // の場合は足がまだ地面近くにあるため、持ち上がるまで
+                // 再プラントをブロックする（解除→即再プラントの
+                // ワープ防止）。
+                let lifted = clearance_a.is_none_or(|c| c > FOOT_IK_PLANT_EXIT_HEIGHT);
+                let drift = Vec2::new(ankle.x - planted.x, ankle.z - planted.z).length()
+                    > FOOT_IK_MAX_PLANT_DRIFT;
+                // 段差を上がった後など、体だけが先に上がって
+                // プラント位置へ脚が届かなくなった場合、IKは
+                // ターゲットをクランプするため足首が宙に浮く。
+                // ソルバが実際にクランプする境界と同じ条件で
+                // 早期に解除し、遊脚補正へ切り替える。
+                let overextended = (planted - hip).length() > (l1 + l2) - FOOT_IK_REACH_MARGIN;
+                if lifted {
+                    state.planted = None;
+                    state.awaiting_liftoff = false;
+                    state.awaiting_liftoff_timer = 0.0;
+                } else if drift || overextended {
+                    state.planted = None;
+                    state.awaiting_liftoff = true;
+                    state.awaiting_liftoff_timer = 0.0;
+                } else {
+                    target = Some(planted);
+                    weight_target = 1.0;
+                    if contact_normal.is_none() {
+                        contact_normal = ground_normal_a;
                     }
                 }
+            }
 
-                if let Some(planted) = state.planted {
-                    // 遊脚への遷移判定：アニメーションが足を十分に
-                    // 持ち上げたら解除。ドリフト超過・脚のリーチ超過
-                    // の場合は足がまだ地面近くにあるため、持ち上がるまで
-                    // 再プラントをブロックする（解除→即再プラントの
-                    // ワープ防止）。
-                    let lifted = clearance_a.is_none_or(|c| c > FOOT_IK_PLANT_EXIT_HEIGHT);
-                    let drift = Vec2::new(ankle.x - planted.x, ankle.z - planted.z).length()
-                        > FOOT_IK_MAX_PLANT_DRIFT;
-                    // 段差を上がった後など、体だけが先に上がって
-                    // プラント位置へ脚が届かなくなった場合、IKは
-                    // ターゲットをクランプするため足首が宙に浮く。
-                    // ソルバが実際にクランプする境界と同じ条件で
-                    // 早期に解除し、遊脚補正へ切り替える。
-                    let overextended =
-                        (planted - hip).length() > (l1 + l2) - FOOT_IK_REACH_MARGIN;
-                    if lifted {
-                        state.planted = None;
-                        state.awaiting_liftoff = false;
-                        state.awaiting_liftoff_timer = 0.0;
-                    } else if drift || overextended {
-                        state.planted = None;
-                        state.awaiting_liftoff = true;
-                        state.awaiting_liftoff_timer = 0.0;
-                    } else {
+            // ドリフト解除後、アニメーションの足が実際に
+            // 遊脚域まで持ち上がったら再プラント許可を出す。
+            // 低い歩行アニメではクリアランスが EXIT_HEIGHT を
+            // 超えないことがあり、タイムアウトで必ず解除する
+            // （解除しないとIKが永久に外れて足が浮いたまま）。
+            if state.awaiting_liftoff {
+                state.awaiting_liftoff_timer += dt;
+                if state.awaiting_liftoff_timer >= FOOT_IK_LIFTWAIT_TIMEOUT
+                    || clearance_a.is_some_and(|c| c > FOOT_IK_PLANT_EXIT_HEIGHT)
+                {
+                    state.awaiting_liftoff = false;
+                    state.awaiting_liftoff_timer = 0.0;
+                }
+            }
+
+            if state.planted.is_none() {
+                if let (Some(clearance), Some(ground_y)) = (clearance_a, ground_y_a) {
+                    // `awaiting_liftoff` がブロックするのは
+                    // 「接地位置の記録」だけ。解除待ちの間も
+                    // 遊脚の高さ補正は適用する。これがないと
+                    // 解除から再プラントまでIKが完全に外れ、
+                    // アニメーション本来の浮きが残る。
+                    if !state.awaiting_liftoff && clearance < FOOT_IK_PLANT_ENTER_HEIGHT {
+                        // 接地開始：足首高さをリグ形状から算出して
+                        // 固定位置を記録する。
+                        // アニメーションのクリアランスをそのまま使うと
+                        // 「アニメが足を浮かせた分」まで保存されてしまい、
+                        // 一方でクリアランス最小値の追跡はめり込みポーズを
+                        // 拾って足を沈めすぎる。どちらも不正確なため、
+                        // 「足首→つま先の高さ + つま先→足裏の隙間」という
+                        // リグ固有の値で推定する（足裏接地面の補正）。
+                        let rig_height = (ankle.y - toe.y).max(0.0) + FOOT_IK_TOE_SOLE_GAP;
+                        let measured =
+                            rig_height.clamp(FOOT_IK_MIN_ANKLE_HEIGHT, FOOT_IK_MAX_ANKLE_HEIGHT);
+                        // ポーズのピッチで値が揺れるため緩やかに追従させる。
+                        state.ankle_height += (measured - state.ankle_height) * 0.6;
+                        let planted = Vec3::new(ankle.x, ground_y + state.ankle_height, ankle.z);
+                        state.planted = Some(planted);
                         target = Some(planted);
                         weight_target = 1.0;
-                        if contact_normal.is_none() {
-                            contact_normal = ground_normal_a;
-                        }
+                        contact_normal = ground_normal_a;
+                    } else if clearance < FOOT_IK_SWING_HEIGHT {
+                        // 遊脚：XZはアニメーション追従、Yだけ接地面へ補正。
+                        // 未計測（初回）の場合は既定値を使う。
+                        let ankle_height = state.ankle_height;
+                        target = Some(Vec3::new(ankle.x, ground_y + ankle_height, ankle.z));
+                        weight_target = FOOT_IK_SWING_WEIGHT;
+                        contact_normal = ground_normal_a;
                     }
                 }
-
-                // ドリフト解除後、アニメーションの足が実際に
-                // 遊脚域まで持ち上がったら再プラント許可を出す。
-                // 低い歩行アニメではクリアランスが EXIT_HEIGHT を
-                // 超えないことがあり、タイムアウトで必ず解除する
-                // （解除しないとIKが永久に外れて足が浮いたまま）。
-                if state.awaiting_liftoff {
-                    state.awaiting_liftoff_timer += dt;
-                    if state.awaiting_liftoff_timer >= FOOT_IK_LIFTWAIT_TIMEOUT
-                        || clearance_a.is_some_and(|c| c > FOOT_IK_PLANT_EXIT_HEIGHT)
-                    {
-                        state.awaiting_liftoff = false;
-                        state.awaiting_liftoff_timer = 0.0;
-                    }
-                }
-
-                if state.planted.is_none() {
-                    if let (Some(clearance), Some(ground_y)) = (clearance_a, ground_y_a) {
-                        // `awaiting_liftoff` がブロックするのは
-                        // 「接地位置の記録」だけ。解除待ちの間も
-                        // 遊脚の高さ補正は適用する。これがないと
-                        // 解除から再プラントまでIKが完全に外れ、
-                        // アニメーション本来の浮きが残る。
-                        if !state.awaiting_liftoff && clearance < FOOT_IK_PLANT_ENTER_HEIGHT {
-                            // 接地開始：足首高さをリグ形状から算出して
-                            // 固定位置を記録する。
-                            // アニメーションのクリアランスをそのまま使うと
-                            // 「アニメが足を浮かせた分」まで保存されてしまい、
-                            // 一方でクリアランス最小値の追跡はめり込みポーズを
-                            // 拾って足を沈めすぎる。どちらも不正確なため、
-                            // 「足首→つま先の高さ + つま先→足裏の隙間」という
-                            // リグ固有の値で推定する（足裏接地面の補正）。
-                            let rig_height =
-                                (ankle.y - toe.y).max(0.0) + FOOT_IK_TOE_SOLE_GAP;
-                            let measured =
-                                rig_height.clamp(FOOT_IK_MIN_ANKLE_HEIGHT, FOOT_IK_MAX_ANKLE_HEIGHT);
-                            // ポーズのピッチで値が揺れるため緩やかに追従させる。
-                            state.ankle_height += (measured - state.ankle_height) * 0.6;
-                            let planted = Vec3::new(
-                                ankle.x,
-                                ground_y + state.ankle_height,
-                                ankle.z,
-                            );
-                            state.planted = Some(planted);
-                            target = Some(planted);
-                            weight_target = 1.0;
-                            contact_normal = ground_normal_a;
-                        } else if clearance < FOOT_IK_SWING_HEIGHT {
-                            // 遊脚：XZはアニメーション追従、Yだけ接地面へ補正。
-                            // 未計測（初回）の場合は既定値を使う。
-                            let ankle_height = state.ankle_height;
-                            target = Some(Vec3::new(
-                                ankle.x,
-                                ground_y + ankle_height,
-                                ankle.z,
-                            ));
-                            weight_target = FOOT_IK_SWING_WEIGHT;
-                            contact_normal = ground_normal_a;
-                        }
-                    }
-                }
-            } else {
-                state.planted = None;
-                state.awaiting_liftoff = false;
-                state.awaiting_liftoff_timer = 0.0;
             }
-
-            // ---- IK ウェイト平滑化 ----
-            state.weight += (weight_target - state.weight) * weight_blend;
-            state.debug_phase = if state.planted.is_some() {
-                FootIkPhase::Planted
-            } else {
-                FootIkPhase::Swing
-            };
-
-            let Some(mut ik_target) = target else {
-                state.debug_delta = 0.0;
-                continue;
-            };
-            if state.weight < 0.001 {
-                state.debug_delta = 0.0;
-                continue;
-            }
-
-            // 補正量の制限：目標がアニメーション足首から離れすぎる場合は
-            // 足首方向へ引き戻す。
-            let to_target = ik_target - ankle;
-            if to_target.length() > FOOT_IK_MAX_TARGET_OFFSET {
-                ik_target = ankle + to_target.normalize() * FOOT_IK_MAX_TARGET_OFFSET;
-            }
-            state.debug_delta = (ik_target - ankle).length();
-
-            // 膝の向き：プレイヤーの進行方向（水平方け前方）。
-            let pole = (player_transform.rotation * Vec3::NEG_Z)
-                .with_y(0.0)
-                .normalize_or_zero();
-            let pole = if pole.length_squared() > 0.5 {
-                pole
-            } else {
-                Vec3::Z
-            };
-
-            // UpperLeg の親のワールド回転（ローカル変換に必要）。
-            let Ok(upper_parent) =
-                child_of_query.get(upper).map(|child_of| child_of.parent())
-            else {
-                continue;
-            };
-            let Ok(g_upper_parent) = transform_helper.compute_global_transform(upper_parent)
-            else {
-                continue;
-            };
-
-            // 接地中のみ足首を地面へ寝かせる。つま先方向を地面法線に
-            // 垂直な面へ射影したものを目標にする。
-            let flatten_toe_dir = if state.planted.is_some() {
-                contact_normal.and_then(|normal| {
-                    let toe_dir = (toe - ankle).normalize_or_zero();
-                    if toe_dir.length_squared() < 0.5 {
-                        return None;
-                    }
-                    let flat = toe_dir - normal * toe_dir.dot(normal);
-                    (flat.length() > 0.25).then(|| flat.normalize())
-                })
-            } else {
-                None
-            };
-
-            let Some(pose) = solve_leg_ik(
-                hip,
-                knee,
-                ankle,
-                toe,
-                g_upper_parent.rotation(),
-                g_upper.rotation(),
-                g_lower.rotation(),
-                g_foot.rotation(),
-                ik_target,
-                pole,
-                flatten_toe_dir,
-            ) else {
-                continue;
-            };
-
-            state.pending = Some(PendingFootIk {
-                upper_local: pose.upper_local,
-                lower_local: pose.lower_local,
-                foot_local: pose.foot_local,
-                weight: state.weight,
-            });
+        } else {
+            state.planted = None;
+            state.awaiting_liftoff = false;
+            state.awaiting_liftoff_timer = 0.0;
         }
+
+        // ---- IK ウェイト平滑化 ----
+        state.weight += (weight_target - state.weight) * weight_blend;
+        state.debug_phase = if state.planted.is_some() {
+            FootIkPhase::Planted
+        } else {
+            FootIkPhase::Swing
+        };
+
+        let Some(mut ik_target) = target else {
+            state.debug_delta = 0.0;
+            continue;
+        };
+        if state.weight < 0.001 {
+            state.debug_delta = 0.0;
+            continue;
+        }
+
+        // 補正量の制限：目標がアニメーション足首から離れすぎる場合は
+        // 足首方向へ引き戻す。
+        let to_target = ik_target - ankle;
+        if to_target.length() > FOOT_IK_MAX_TARGET_OFFSET {
+            ik_target = ankle + to_target.normalize() * FOOT_IK_MAX_TARGET_OFFSET;
+        }
+        state.debug_delta = (ik_target - ankle).length();
+
+        // 膝の向き：プレイヤーの進行方向（水平方け前方）。
+        let pole = (player_transform.rotation * Vec3::NEG_Z)
+            .with_y(0.0)
+            .normalize_or_zero();
+        let pole = if pole.length_squared() > 0.5 {
+            pole
+        } else {
+            Vec3::Z
+        };
+
+        // UpperLeg の親のワールド回転（ローカル変換に必要）。
+        let Ok(upper_parent) = child_of_query.get(upper).map(|child_of| child_of.parent()) else {
+            continue;
+        };
+        let Ok(g_upper_parent) = transform_helper.compute_global_transform(upper_parent) else {
+            continue;
+        };
+
+        // 接地中のみ足首を地面へ寝かせる。つま先方向を地面法線に
+        // 垂直な面へ射影したものを目標にする。
+        let flatten_toe_dir = if state.planted.is_some() {
+            contact_normal.and_then(|normal| {
+                let toe_dir = (toe - ankle).normalize_or_zero();
+                if toe_dir.length_squared() < 0.5 {
+                    return None;
+                }
+                let flat = toe_dir - normal * toe_dir.dot(normal);
+                (flat.length() > 0.25).then(|| flat.normalize())
+            })
+        } else {
+            None
+        };
+
+        let Some(pose) = solve_leg_ik(
+            hip,
+            knee,
+            ankle,
+            toe,
+            g_upper_parent.rotation(),
+            g_upper.rotation(),
+            g_lower.rotation(),
+            g_foot.rotation(),
+            ik_target,
+            pole,
+            flatten_toe_dir,
+        ) else {
+            continue;
+        };
+
+        state.pending = Some(PendingFootIk {
+            upper_local: pose.upper_local,
+            lower_local: pose.lower_local,
+            foot_local: pose.foot_local,
+            weight: state.weight,
+        });
+    }
 }
 
 /// `update_foot_ik` が FootIkState に積んだIK結果を、
@@ -1244,12 +1223,14 @@ pub fn apply_foot_ik(
             continue;
         };
         if let Ok(mut transform) = transforms.get_mut(upper) {
-            transform.rotation =
-                transform.rotation.slerp(pending.upper_local, pending.weight);
+            transform.rotation = transform
+                .rotation
+                .slerp(pending.upper_local, pending.weight);
         }
         if let Ok(mut transform) = transforms.get_mut(lower) {
-            transform.rotation =
-                transform.rotation.slerp(pending.lower_local, pending.weight);
+            transform.rotation = transform
+                .rotation
+                .slerp(pending.lower_local, pending.weight);
         }
         if let (Some(foot_local), Ok(mut transform)) =
             (pending.foot_local, transforms.get_mut(foot_entity))
@@ -1395,7 +1376,16 @@ mod tests {
         let identity = Quat::IDENTITY;
 
         let pose = solve_leg_ik(
-            hip, knee, ankle, toe, identity, identity, identity, identity, target, Vec3::Z,
+            hip,
+            knee,
+            ankle,
+            toe,
+            identity,
+            identity,
+            identity,
+            identity,
+            target,
+            Vec3::Z,
             None,
         )
         .expect("leg ik should solve for a reachable target");
@@ -1411,13 +1401,55 @@ mod tests {
     #[test]
     fn foot_ik_is_blocked_during_combat_and_airborne() {
         use crate::gameplay::combat::CombatState;
-        assert!(foot_ik_allowed(CombatState::Idle, true, false, false, false));
-        assert!(!foot_ik_allowed(CombatState::Idle, false, false, false, false));
-        assert!(!foot_ik_allowed(CombatState::Idle, true, true, false, false));
-        assert!(!foot_ik_allowed(CombatState::Idle, true, false, true, false));
-        assert!(!foot_ik_allowed(CombatState::Idle, true, false, false, true));
-        assert!(!foot_ik_allowed(CombatState::Attacking, true, false, false, false));
-        assert!(!foot_ik_allowed(CombatState::Dodging, true, false, false, false));
+        assert!(foot_ik_allowed(
+            CombatState::Idle,
+            true,
+            false,
+            false,
+            false
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Idle,
+            false,
+            false,
+            false,
+            false
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Idle,
+            true,
+            true,
+            false,
+            false
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Idle,
+            true,
+            false,
+            true,
+            false
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Idle,
+            true,
+            false,
+            false,
+            true
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Attacking,
+            true,
+            false,
+            false,
+            false
+        ));
+        assert!(!foot_ik_allowed(
+            CombatState::Dodging,
+            true,
+            false,
+            false,
+            false
+        ));
         assert!(!foot_ik_allowed(
             CombatState::CastingSkillA,
             true,

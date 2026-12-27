@@ -6,7 +6,7 @@ pub(crate) const ELEVATOR_START_VISUAL: &str = "elevator";
 pub(crate) const ELEVATOR_END_VISUAL: &str = "goal";
 pub(crate) const ELEVATOR_PLATFORM_COLLIDER: &str = "elevator";
 
-pub(crate) const ELEVATOR_SPEED: f32 = 2.0;
+pub(crate) const ELEVATOR_SPEED: f32 = 4.0;
 pub(crate) const HEIGHT_OFFSET: f32 = 20.0;
 pub(crate) const ARRIVAL_DISTANCE: f32 = 0.25;
 /// 誘導経路の標本化間隔[m]（フォールバック直進パス用）。

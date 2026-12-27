@@ -131,8 +131,8 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
             },
         )
         .collect::<Vec<_>>();
-    let mut step_ups = Vec::new();
-    let mut climbs = Vec::new();
+    let mut step_ups: Vec<(Entity, f32, Vec2)> = Vec::new();
+    let mut climbs: Vec<(Entity, f32)> = Vec::new();
 
     for (
         entity,
@@ -404,7 +404,10 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                     target_y, player_position.y
                 );
             }
-            step_ups.push((entity, target_y));
+            let start_dir = move_intent
+                .filter(|v| v.length_squared() > 1e-6)
+                .unwrap_or(Vec2::new(direction.x, direction.z));
+            step_ups.push((entity, target_y, start_dir));
             *step_up_fail_cooldown = 0.0;
         } else {
             if step_up_debug_enabled() && found_obstacle {
@@ -420,7 +423,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
         }
     }
 
-    for (entity, target_y) in step_ups {
+    for (entity, target_y, start_dir) in step_ups {
         if let Ok((_, mut position, mut transform, mut velocity, _, _, _)) =
             players.p0().get_mut(entity)
         {
@@ -435,6 +438,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 commands.entity(entity).insert(PlayerStepClimb {
                     target_y,
                     elapsed: 0.0,
+                    start_dir,
                 });
                 velocity.y = climb_vel;
             }
@@ -442,7 +446,7 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
     }
 
     for (entity, target_y) in climbs {
-        if let Ok((_, mut position, mut transform, mut velocity, _, _, mut climb)) =
+        if let Ok((_, mut position, mut transform, mut velocity, _, move_intent, mut climb)) =
             players.p0().get_mut(entity)
         {
             let remaining = target_y - position.0.y;
@@ -456,11 +460,31 @@ pub(in crate::gameplay) fn step_up_small_obstacles(
                 .as_ref()
                 .is_some_and(|climb| climb.elapsed > PLAYER_STEP_CLIMB_TIMEOUT_SEC)
                 || remaining > PLAYER_STEP_UP_MAX_HEIGHT + 1.0;
+
+            // 登り中に別方向へ入力した場合は中断する。
+            // これをしないと、段差登りの上昇だけが残って空中を水平移動できてしまう。
+            let changed_direction = climb.as_ref().is_some_and(|climb| {
+                let start = climb.start_dir;
+                let start_len_sq = start.length_squared();
+                if start_len_sq <= 1e-6 {
+                    return false;
+                }
+                let Some(intent) = move_intent.map(|intent| intent.0) else {
+                    return true;
+                };
+                let intent_len_sq = intent.length_squared();
+                if intent_len_sq <= 1e-6 {
+                    return true;
+                }
+                let dot = start.normalize().dot(intent.normalize());
+                dot < 0.25
+            });
+
             // ジャンプ中は登りを中断してジャンプ速度を保持する。
             // このチェックをスナップ分岐より先に行わないと、
             // ジャンプで目標高を超えた瞬間に「残り<=許容誤差」と
             // 判定されて段上へ引き戻され、ジャンプが消える。
-            if give_up {
+            if give_up || changed_direction {
                 velocity.y = 0.0;
                 commands.entity(entity).remove::<PlayerStepClimb>();
             } else if should_abort_step_climb(velocity.y) {
@@ -512,7 +536,9 @@ mod tests {
         assert!(!should_abort_step_climb(0.0));
         assert!(!should_abort_step_climb(-2.0));
         // ジャンプ速度(6.0)やダッシュジャンプ(9.0) → 中断する
-        assert!(should_abort_step_climb(crate::gameplay::constants::JUMP_SPEED));
+        assert!(should_abort_step_climb(
+            crate::gameplay::constants::JUMP_SPEED
+        ));
         assert!(should_abort_step_climb(
             crate::gameplay::constants::JUMP_SPEED
                 * crate::gameplay::player::PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER

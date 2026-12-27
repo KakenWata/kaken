@@ -1,9 +1,9 @@
-//! 戦闘中のスコアHUD。
+﻿//! 謌ｦ髣倅ｸｭ縺ｮ繧ｹ繧ｳ繧｢HUD縲・
 //!
-//! ドラゴン出現後（`RunStats::is_tracking`）だけ、画面上部中央に
-//! 現在のランのスコアをリアルタイム表示する。リザルトと同じ
-//! `calculate_run_score` を使い、経過時間を現在値として
-//! 投影スコアを出す（クリア時の確定値とは一致しない）。
+//! 繝峨Λ繧ｴ繝ｳ蜃ｺ迴ｾ蠕鯉ｼ・RunStats::is_tracking`・峨□縺代∫判髱｢荳企Κ荳ｭ螟ｮ縺ｫ
+//! 迴ｾ蝨ｨ縺ｮ繝ｩ繝ｳ縺ｮ繧ｹ繧ｳ繧｢繧偵Μ繧｢繝ｫ繧ｿ繧､繝陦ｨ遉ｺ縺吶ｋ縲ゅΜ繧ｶ繝ｫ繝医→蜷後§
+//! `calculate_run_score` 繧剃ｽｿ縺・∫ｵ碁℃譎る俣繧堤樟蝨ｨ蛟､縺ｨ縺励※
+//! 謚募ｽｱ繧ｹ繧ｳ繧｢繧貞・縺呻ｼ医け繝ｪ繧｢譎ゅ・遒ｺ螳壼､縺ｨ縺ｯ荳閾ｴ縺励↑縺・ｼ峨・
 
 use bevy::prelude::*;
 
@@ -14,7 +14,7 @@ use crate::gameplay::time_attack::RunTimer;
 #[derive(Component)]
 pub(crate) struct ScoreHudCamera;
 
-/// スコア表示のルート。ドラゴン戦開始まで非表示。
+/// 繧ｹ繧ｳ繧｢陦ｨ遉ｺ縺ｮ繝ｫ繝ｼ繝医ゅラ繝ｩ繧ｴ繝ｳ謌ｦ髢句ｧ九∪縺ｧ髱櫁｡ｨ遉ｺ縲・
 #[derive(Component)]
 pub(crate) struct ScoreHudRoot;
 
@@ -39,7 +39,7 @@ fn rank_color(rank: RunRank) -> Color {
     }
 }
 
-/// 3桁区切り（リーダーボードと同じ表記）。
+/// 3譯∝玄蛻・ｊ・医Μ繝ｼ繝繝ｼ繝懊・繝峨→蜷後§陦ｨ險假ｼ峨・
 fn format_score(score: u32) -> String {
     let digits = score.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -68,15 +68,13 @@ pub(crate) fn setup_score_hud(mut commands: Commands, ui_font: Res<UiFont>) {
             ScoreHudRoot,
             Node {
                 position_type: PositionType::Absolute,
-                // 画面上部・水平中央。ドラゴンHPバー（〜153px）と
-                // コンボ表示（top:180、実効下端〜275px）の下に配置。
-                top: Val::Px(285.0),
-                left: Val::Percent(50.0),
-                width: Val::Px(340.0),
+                top: Val::Px(20.0),
+                right: Val::Px(20.0),
+                width: Val::Px(300.0),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
+                align_items: AlignItems::FlexEnd,
                 row_gap: Val::Px(2.0),
-                padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 ..default()
             },
@@ -110,7 +108,7 @@ pub(crate) fn setup_score_hud(mut commands: Commands, ui_font: Res<UiFont>) {
                         ..default()
                     },
                     TextColor(SCORE_COLOR),
-                    // 暗い背景でも数字が沈まないよう影を落とす。
+                    // 證励＞閭梧勹縺ｧ繧よ焚蟄励′豐医∪縺ｪ縺・ｈ縺・ｽｱ繧定誠縺ｨ縺吶・
                     TextShadow {
                         offset: Vec2::new(0.0, 2.0),
                         color: Color::srgba(0.0, 0.0, 0.0, 0.85),
@@ -134,8 +132,8 @@ pub(crate) fn setup_score_hud(mut commands: Commands, ui_font: Res<UiFont>) {
         });
 }
 
-/// ドラゴン戦中だけスコアを更新・表示する。
-/// 値が変わった時だけテキストを更新して負荷を抑える。
+/// 繝峨Λ繧ｴ繝ｳ謌ｦ荳ｭ縺縺代せ繧ｳ繧｢繧呈峩譁ｰ繝ｻ陦ｨ遉ｺ縺吶ｋ縲・
+/// 蛟､縺悟､峨ｏ縺｣縺滓凾縺縺代ユ繧ｭ繧ｹ繝医ｒ譖ｴ譁ｰ縺励※雋闕ｷ繧呈椛縺医ｋ縲・
 pub(crate) fn update_score_hud(
     stats: Res<RunStats>,
     run_timer: Res<RunTimer>,
@@ -163,8 +161,8 @@ pub(crate) fn update_score_hud(
         return;
     }
 
-    // 経過時間を現在のクリアタイムとして投影スコアを計算する。
-    // リザルト確定値は撃破時の最終タイムで再計算される。
+    // 邨碁℃譎る俣繧堤樟蝨ｨ縺ｮ繧ｯ繝ｪ繧｢繧ｿ繧､繝縺ｨ縺励※謚募ｽｱ繧ｹ繧ｳ繧｢繧定ｨ育ｮ励☆繧九・
+    // 繝ｪ繧ｶ繝ｫ繝育｢ｺ螳壼､縺ｯ謦・ｴ譎ゅ・譛邨ゅち繧､繝縺ｧ蜀崎ｨ育ｮ励＆繧後ｋ縲・
     let score = run_stats::calculate_run_score(&stats, run_timer.elapsed_secs);
     if score == *last_score {
         return;

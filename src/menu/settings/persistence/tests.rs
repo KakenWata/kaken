@@ -60,6 +60,7 @@ fn roundtrip_preserves_settings() {
         bgm_pause_enabled: true,
         show_combat_debug: true,
         sword_back_sheath: false,
+        attack_cancel_on_release: true,
     };
 
     let bytes = serialize_settings(&settings);

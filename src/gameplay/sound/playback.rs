@@ -196,6 +196,20 @@ pub fn play_combat_wind_cut(
         .with_volume(sound_settings.sfx_volume_decibels());
 }
 
+/// ??????????????????????????
+pub fn play_parry_cue(
+    sound_assets: &Res<SoundAssets>,
+    sound_settings: &Res<SoundSettings>,
+    audio: &Res<Audio>,
+) {
+    if !sound_settings.enabled {
+        return;
+    }
+    audio
+        .play(sound_assets.combat_wind_cut.clone())
+        .with_volume(sound_settings.sfx_volume_decibels());
+}
+
 pub fn play_combat_parry(
     sound_assets: &Res<SoundAssets>,
     sound_settings: &Res<SoundSettings>,

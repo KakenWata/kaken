@@ -11,15 +11,25 @@ permissions:
 jobs:
   rust:
     runs-on: windows-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
-
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      # target/ は sccache に任せ、ここでは Cargo registry/git のみキャッシュする。
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: false
 
       # 現状コードベースは rustfmt 未適用のため、いったん警告扱い
       # （continue-on-error）。`cargo fmt` を一括適用したら外すこと。

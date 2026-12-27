@@ -42,6 +42,10 @@ pub fn update_dragon_behavior(
         if behavior.grounded_timer > 0.0 {
             behavior.grounded_timer = (behavior.grounded_timer - dt).max(0.0);
         }
+        // ポーズで止まる orbit_phase タイマー（M-2 修正）。
+        // ポーズ中は update_dragon_behavior 自体が早期リターンするため、
+        // ここに書くだけでポーズ中は進まない。
+        behavior.orbit_phase += dt;
 
         let hp_percent = character.hp as f32 / character.max_hp as f32;
         behavior.phase = if hp_percent <= 0.25 {

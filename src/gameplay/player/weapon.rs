@@ -323,11 +323,7 @@ pub fn update_sword_sheath(
                         .map(|children| children.iter().collect())
                         .unwrap_or_default()
                 },
-                |e, wanted| {
-                    name_query
-                        .get(e)
-                        .is_ok_and(|name| name.as_str() == wanted)
-                },
+                |e, wanted| name_query.get(e).is_ok_and(|name| name.as_str() == wanted),
             );
             if let [chest] = chests.as_slice() {
                 sheath.back_socket = Some(*chest);
@@ -378,7 +374,9 @@ pub fn update_sword_sheath(
             };
             let parent = match target {
                 SwordSheathState::Drawn => sheath.hand_socket,
-                _ => sheath.back_socket.expect("drawn==false implies back_socket"),
+                _ => sheath
+                    .back_socket
+                    .expect("drawn==false implies back_socket"),
             };
             commands.entity(entity).insert(ChildOf(parent));
         }
@@ -413,9 +411,10 @@ pub fn update_sword_sheath(
                     })
                 } else {
                     sheath.back_socket.and_then(|back| {
-                        bone_transforms.get(back).ok().map(|gt| {
-                            gt.compute_transform() * sword_sheath_local_transform()
-                        })
+                        bone_transforms
+                            .get(back)
+                            .ok()
+                            .map(|gt| gt.compute_transform() * sword_sheath_local_transform())
                     })
                 };
                 let Some(end_world) = end_world else {
@@ -554,7 +553,7 @@ mod tests {
 
     use crate::gameplay::character::Character;
     use crate::gameplay::character::damage::Team;
-    use crate::gameplay::{Player, PauseMenuState};
+    use crate::gameplay::{PauseMenuState, Player};
     use crate::menu::settings::GameSettings;
 
     /// プレイヤー＋Hand_R/Chest ボーン＋剣ピボットの最小ワールドを組み立てる。
@@ -645,10 +644,7 @@ mod tests {
 
         let sheath = app.world().get::<SwordSheath>(sword).unwrap();
         assert_eq!(sheath.state, SwordSheathState::Sheathed);
-        assert_eq!(
-            app.world().get::<ChildOf>(sword).unwrap().parent(),
-            chest
-        );
+        assert_eq!(app.world().get::<ChildOf>(sword).unwrap().parent(), chest);
         let transform = app.world().get::<Transform>(sword).unwrap();
         assert!(
             transform
@@ -665,27 +661,25 @@ mod tests {
             transform.rotation
         );
         // 手元には残っていない。
-        assert_ne!(
-            app.world().get::<ChildOf>(sword).unwrap().parent(),
-            hand
-        );
+        assert_ne!(app.world().get::<ChildOf>(sword).unwrap().parent(), hand);
     }
 
     #[test]
     fn attacking_keeps_sword_drawn_on_the_hand() {
         let mut app = App::new();
-        let (_, hand, _, sword) =
-            sheath_test_world(&mut app, SwordSheathState::Sheathed, CombatState::Attacking, true);
+        let (_, hand, _, sword) = sheath_test_world(
+            &mut app,
+            SwordSheathState::Sheathed,
+            CombatState::Attacking,
+            true,
+        );
 
         advance(&mut app, 0.05);
         advance(&mut app, 0.4);
 
         let sheath = app.world().get::<SwordSheath>(sword).unwrap();
         assert_eq!(sheath.state, SwordSheathState::Drawn);
-        assert_eq!(
-            app.world().get::<ChildOf>(sword).unwrap().parent(),
-            hand
-        );
+        assert_eq!(app.world().get::<ChildOf>(sword).unwrap().parent(), hand);
         let transform = app.world().get::<Transform>(sword).unwrap();
         assert_eq!(transform.translation, Vec3::ZERO);
         assert_eq!(transform.rotation, Quat::IDENTITY);
@@ -695,8 +689,12 @@ mod tests {
     fn combat_state_wins_over_movement_sheath() {
         // 攻撃が終わって Idle に戻ると再び背中へ収まる。
         let mut app = App::new();
-        let (player, _, _, sword) =
-            sheath_test_world(&mut app, SwordSheathState::Drawn, CombatState::Attacking, true);
+        let (player, _, _, sword) = sheath_test_world(
+            &mut app,
+            SwordSheathState::Drawn,
+            CombatState::Attacking,
+            true,
+        );
         advance(&mut app, 0.4);
         assert_eq!(
             app.world().get::<SwordSheath>(sword).unwrap().state,
@@ -726,10 +724,7 @@ mod tests {
 
         let sheath = app.world().get::<SwordSheath>(sword).unwrap();
         assert_eq!(sheath.state, SwordSheathState::Drawn);
-        assert_eq!(
-            app.world().get::<ChildOf>(sword).unwrap().parent(),
-            hand
-        );
+        assert_eq!(app.world().get::<ChildOf>(sword).unwrap().parent(), hand);
         // Transform は一切書き換えられない（従来挙動）。
         let transform = app.world().get::<Transform>(sword).unwrap();
         assert_eq!(transform, &Transform::IDENTITY);

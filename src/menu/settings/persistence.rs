@@ -330,6 +330,8 @@ pub struct GameSettings {
     pub show_combat_debug: bool,
     /// 通常移動中に剣を背中へ収納する。攻撃・詠唱・パリィ中は抜刀する。
     pub sword_back_sheath: bool,
+    /// 通常攻撃アニメーション中に左クリックを離すと攻撃をキャンセルする（開発設定・既定ON）
+    pub attack_cancel_on_release: bool,
 }
 
 impl Default for GameSettings {
@@ -380,6 +382,7 @@ impl Default for GameSettings {
             bgm_pause_enabled: true,
             show_combat_debug: false,
             sword_back_sheath: true,
+            attack_cancel_on_release: true,
         }
     }
 }
@@ -455,7 +458,11 @@ pub fn settings_ron_file_path() -> PathBuf {
     PathBuf::from(SETTINGS_RON_FILE_NAME)
 }
 
-pub fn load_settings_from_path(path: &Path) -> GameSettings {
+pub fn default_true() -> bool {
+    true
+}
+
+fn load_settings_from_path(path: &Path) -> GameSettings {
     match fs::File::open(path) {
         Ok(mut file) => {
             let mut bytes = Vec::new();
@@ -547,6 +554,8 @@ struct SettingsFileRepr {
     bgm_pause_enabled: bool,
     show_combat_debug: bool,
     sword_back_sheath: bool,
+    #[serde(default = "default_true")]
+    attack_cancel_on_release: bool,
 }
 
 impl Default for SettingsFileRepr {
@@ -598,6 +607,7 @@ impl Default for SettingsFileRepr {
             show_hp_numbers: settings.show_hp_numbers,
             show_combat_debug: settings.show_combat_debug,
             sword_back_sheath: settings.sword_back_sheath,
+            attack_cancel_on_release: settings.attack_cancel_on_release,
         }
     }
 }
@@ -715,6 +725,7 @@ impl From<SettingsFileRepr> for GameSettings {
             bgm_pause_enabled: repr.bgm_pause_enabled,
             show_combat_debug: repr.show_combat_debug,
             sword_back_sheath: repr.sword_back_sheath,
+            attack_cancel_on_release: repr.attack_cancel_on_release,
         }
     }
 }
@@ -767,6 +778,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             show_hp_numbers: settings.show_hp_numbers,
             show_combat_debug: settings.show_combat_debug,
             sword_back_sheath: settings.sword_back_sheath,
+            attack_cancel_on_release: settings.attack_cancel_on_release,
         }
     }
 }
@@ -1131,6 +1143,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         bgm_pause_enabled,
         show_combat_debug,
         sword_back_sheath,
+        attack_cancel_on_release: true,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {

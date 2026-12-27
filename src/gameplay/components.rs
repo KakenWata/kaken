@@ -38,6 +38,8 @@ pub struct PlayerStepClimb {
     /// 登り開始からの経過秒。物理的に届かない目標を掴んだ場合に
     /// 永遠に登り続けて動けなくなるのを防ぐタイムアウト用。
     pub elapsed: f32,
+    /// 登り開始時の水平移動意図方向。登り中に大きく方向転換したら中断する。
+    pub start_dir: Vec2,
 }
 
 #[derive(Component)]

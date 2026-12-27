@@ -145,4 +145,4 @@ InGameへ自動遷移。計測地点はスポーン直後の静止状態（ド�
 - テストは Bevy `App` をヘッドレスで起動する統合テストを含む
 - `inspector` feature はデフォルト無効。使うときは `--features inspector`
 - bevy は `default-features=false`。音声は bevy_kira_audio（wav/mp3/ogg）に一本化
-- `.cargo/config.toml` の `rustc-wrapper = "sccache"` で依存コンパイルをキャッシュ
+- `.cargo/config.toml` の `rustc-wrapper = "sccache"` で依存コンパイルをキャッシュ（他環境は `.cargo/config.toml.example` をコピーし、`SCCACHE_CACHE_SIZE=30G` 設定を推奨。手順は `docs/maintenance/performance.md`）

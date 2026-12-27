@@ -157,6 +157,10 @@ fn defense_result_label(kind: DefenseResultKind) -> &'static str {
         DefenseResultKind::JustDodge => "ジャスト回避",
         DefenseResultKind::Dodge => "通常回避",
         DefenseResultKind::Hurt => "被弾",
+        DefenseResultKind::StaminaDepleted => "スタミナ枯渇",
+        DefenseResultKind::InterruptSuccess => "中断成功",
+        DefenseResultKind::BreakTriggered => "ブレイク発動",
+        DefenseResultKind::CounterHit => "カウンター",
     }
 }
 
@@ -309,12 +313,12 @@ pub(crate) fn update_combat_debug(
             },
             cancel_at * 100.0
         ));
-        if character.attack_input_buffered {
+        if character.attack_input_buffer_remaining > 0.0 {
             combat_lines.push_str("\nバッファ入力: あり（次攻撃へ予約済み）");
         } else {
             combat_lines.push_str("\nバッファ入力: なし");
         }
-        let chain_now = character.attack_input_buffered || can_cancel_now;
+        let chain_now = character.attack_input_buffer_remaining > 0.0 || can_cancel_now;
         combat_lines.push_str(&format!(
             "\nコンボ継続: {}",
             if chain_now {
@@ -327,7 +331,7 @@ pub(crate) fn update_combat_debug(
         ));
         combat_lines.push_str(&format!(
             "\nアイドル復帰: {}",
-            if character.attack_input_buffered {
+            if character.attack_input_buffer_remaining > 0.0 {
                 "チェイン予定（復帰しない）"
             } else {
                 "終了後に復帰"
@@ -551,7 +555,7 @@ pub(crate) fn update_combat_debug(
     } else {
         match character.combat_state {
             CombatState::Attacking => {
-                if character.attack_input_buffered {
+                if character.attack_input_buffer_remaining > 0.0 {
                     "受付済み: 次攻撃へバッファ"
                 } else if attack_held || attack_edge {
                     "バッファ登録（このフレームで保持）"

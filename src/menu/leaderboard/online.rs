@@ -28,6 +28,11 @@ const GLOBAL_TIMEOUT: Duration = Duration::from_secs(15);
 /// タイムアウト設定済みの共有 Agent。接続プールも再利用される。
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .build(),
+        )
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_global(Some(GLOBAL_TIMEOUT))
         .build()

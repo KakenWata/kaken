@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 
 use super::breakable::BreakableBarrel;
-use super::{Character, Dragon, PauseMenuState, Player};
+use super::{Character, Dragon, GameplayEntity, PauseMenuState, Player};
 
 /// 「歩き回る」クエストの目標水平移動距離[ m ]。
 pub const QUEST_WALK_GOAL_METERS: f32 = 30.0;
@@ -25,6 +25,15 @@ pub const QUEST_DRAGON_ARRIVE_DISTANCE: f32 = 20.0;
 pub const QUEST_DRAGON_ARRIVE_HEIGHT: f32 = 15.0;
 /// クエストのステップ総数（UIの行数と一致させる）。
 pub const QUEST_STEP_COUNT: usize = 5;
+
+/// 樽クエスト未達成時に表示する赤いバリアのマーカー。
+#[derive(Component)]
+pub struct BarrelQuestBarrier;
+
+/// 樽クエスト用バリアの座標（ユーザー指定: 16 -9 -75 から 28 0 -75）。
+const BARREL_BARRIER_MIN: Vec3 = Vec3::new(16.0, -9.0, -75.0);
+const BARREL_BARRIER_MAX: Vec3 = Vec3::new(28.0, 0.0, -75.0);
+const BARREL_BARRIER_THICKNESS: f32 = 0.5;
 
 /// クエストの進行状態。ラン開始時にリセットされる。
 #[derive(Resource, Default)]
@@ -110,6 +119,61 @@ pub fn update_quest_progress(
 /// ラン開始時にクエスト状態をリセットする。
 pub fn reset_quest(mut quest: ResMut<QuestState>) {
     reset_quest_state(&mut quest);
+}
+
+/// 樽クエスト未達成中の赤いバリアをスポーンする。
+pub fn spawn_barrel_quest_barrier(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    existing: Query<Entity, With<BarrelQuestBarrier>>,
+) {
+    if !existing.is_empty() {
+        return;
+    }
+
+    let min = BARREL_BARRIER_MIN;
+    let max = BARREL_BARRIER_MAX;
+    let size = Vec3::new(
+        (max.x - min.x).abs().max(0.1),
+        (max.y - min.y).abs().max(0.1),
+        BARREL_BARRIER_THICKNESS,
+    );
+    let center = (min + max) * 0.5;
+
+    commands.spawn((
+        GameplayEntity,
+        Name::new("barrel_quest_barrier"),
+        BarrelQuestBarrier,
+        Mesh3d(meshes.add(Cuboid::new(size.x, size.y, size.z))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.1, 0.1, 0.35),
+            alpha_mode: AlphaMode::Blend,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        })),
+        Transform::from_translation(center),
+        GlobalTransform::from_translation(center),
+        avian3d::prelude::Position(center),
+        avian3d::prelude::Rotation::IDENTITY,
+        avian3d::prelude::RigidBody::Static,
+        avian3d::prelude::Collider::cuboid(size.x, size.y, size.z),
+    ));
+}
+
+/// 樽クエスト達成時に赤いバリアを撤去する。
+pub fn despawn_barrel_quest_barrier_when_cleared(
+    mut commands: Commands,
+    quest: Res<QuestState>,
+    barriers: Query<Entity, With<BarrelQuestBarrier>>,
+) {
+    if quest.barrels_broken < QUEST_BARREL_GOAL {
+        return;
+    }
+    for entity in &barriers {
+        commands.entity(entity).despawn();
+    }
 }
 
 fn reset_quest_state(quest: &mut QuestState) {

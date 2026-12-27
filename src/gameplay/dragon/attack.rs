@@ -228,6 +228,17 @@ pub struct TelegraphMarker {
     pub glint_lead_secs: f32,
 }
 
+/// パリィ可能予兆のタイミング表示用リング（地面マーカーとは別レイヤー）。
+/// 外側から収束して「今押す」を示す。
+#[derive(Component)]
+pub struct TelegraphTimingRing {
+    pub timer: Timer,
+    pub start_scale: f32,
+    pub end_scale: f32,
+    pub base_z_scale: f32,
+    pub kind: TelegraphKind,
+}
+
 /// Lead time [seconds] before the attack release at which the FIRST
 /// parryable glint fires (default; per-act overrides below).
 /// Synced to the actual parryable impact window: the glint appears
@@ -429,15 +440,8 @@ pub fn spawn_dragon_attacks(
                 let attack_player_position = cues.locked_target.or(player_position);
 
                 if act == DragonAct::Swoop {
-                    // 急降下：ドラゴン自体が「上昇→ピッチ→直線急降下→着地」
-                    // の順で飛ぶ（DragonLunge と同じく Transform/Position を
-                    // 直接書き換える方式）。
-                    // 着地点はロック位置方向へ最大 SWOOP_TRAVEL まで。
                     let (land_root, damage_center) = swoop_landing(origin, attack_player_position);
                     let duration = behavior_attack_duration(behavior, act, 1.1);
-                    // 現在の正面ヨーを引き継ぐ（update_dragon_facing が
-                    // テレグラフ中にロック地点へ向けているため、ほぼ
-                    // 目標ヨーに一致しており、ここからの追従は連続する）。
                     let forward = transform.rotation * Vec3::Z;
                     let yaw = forward.x.atan2(forward.z);
                     commands.entity(entity).insert(DragonSwoop {
@@ -496,8 +500,6 @@ pub fn spawn_dragon_attacks(
                     DragonAct::Breath => sfx!(play_dragon_fire),
                     DragonAct::Charge => {
                         sfx!(play_dragon_footstep);
-                        // 突進中はボディが前方へ往復する（Behavior 側の移動）。
-                        // 向きはテレグラフで固定した地点への方向（追尾しない）。
                         let direction =
                             lunge_direction(origin, cues.locked_target.or(player_position));
                         let duration = behavior_attack_duration(behavior, act, 1.5);
@@ -562,6 +564,32 @@ fn ground_level_center(origin: Vec3, player_position: Option<Vec3>) -> Vec3 {
         .map(|target| target.y)
         .unwrap_or(origin.y - dragon_feet_offset());
     Vec3::new(origin.x, y, origin.z)
+}
+
+/// ドラゴンが突進方向に `max_dist` m 以内で壁に当たるか調べ、
+/// ぶつかる前に止まれる距離を返す。壁がなければ `max_dist` を返す。
+/// レイは原点より少し上（高さ 2m）から撃ち、足元や地面に当たらないようにする。
+fn wall_safe_lunge_distance(
+    spatial_query: &SpatialQuery,
+    excluded: &[Entity],
+    origin: Vec3,
+    direction: Vec3,
+    max_dist: f32,
+) -> f32 {
+    let filter = SpatialQueryFilter::from_excluded_entities(excluded.iter().copied());
+    let ray_origin = origin + Vec3::Y * 2.0;
+    if let Some(hit) = spatial_query.cast_ray(
+        ray_origin,
+        Dir3::new(direction).unwrap_or(Dir3::NEG_Z),
+        max_dist,
+        true,
+        &filter,
+    ) {
+        // 壁の手前 1.5m で止まるよう距離をクランプ（衝突面に刺さらないよう）。
+        (hit.distance - 1.5).max(0.1)
+    } else {
+        max_dist
+    }
 }
 
 /// 指定XZの地面高さを真下へのレイで求める。
@@ -809,16 +837,21 @@ fn spawn_telegraph_marker(
         ..default()
     });
 
+    let mut marker_duration = behavior_telegraph_duration(behavior, act, 1.0);
+    // Breathは予兆終了後に発射遅延があるため、マーカーが先に消えないよう延長する。
+    if act == DragonAct::Breath {
+        marker_duration += super::BREATH_FIRE_DELAY;
+    }
+    let marker_kind = act.telegraph_kind();
+    let marker_center = spec.center;
+
     commands.spawn((
         GameplayEntity,
         TelegraphMarker {
-            timer: Timer::from_seconds(
-                behavior_telegraph_duration(behavior, act, 1.0),
-                TimerMode::Once,
-            ),
+            timer: Timer::from_seconds(marker_duration, TimerMode::Once),
             base_scale: spec.radius,
             stretch: spec.stretch,
-            kind: act.telegraph_kind(),
+            kind: marker_kind,
             glint_stage: 0,
             glint_lead_secs: parry_glint_lead_secs(act),
         },
@@ -826,6 +859,35 @@ fn spawn_telegraph_marker(
         MeshMaterial3d(material),
         ground_disc_transform(&spec),
     ));
+
+    // パリィ可能攻撃のみ: 収束リング（タイミング層）を追加。
+    // 地面の危険範囲表示とは別に「いつ合わせるか」を示す。
+    if marker_kind == TelegraphKind::Parryable {
+        let ring_mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.9, 0.35, 0.55),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        });
+        let ring_start = spec.radius * 1.8;
+        let ring_end = spec.radius * 0.95;
+        commands.spawn((
+            GameplayEntity,
+            TelegraphTimingRing {
+                timer: Timer::from_seconds(marker_duration, TimerMode::Once),
+                start_scale: ring_start,
+                end_scale: ring_end,
+                base_z_scale: spec.stretch,
+                kind: marker_kind,
+            },
+            Mesh3d(meshes.add(Annulus::new(0.78, 1.0))),
+            MeshMaterial3d(ring_mat),
+            Transform::from_translation(marker_center + Vec3::Y * (TELEGRAPH_MARKER_LIFT + 0.05))
+                .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(ring_start, ring_start * spec.stretch, 1.0)),
+        ));
+    }
 }
 
 // ============================================================================
@@ -1540,6 +1602,9 @@ pub fn update_telegraph_markers(
     mut materials: ResMut<Assets<StandardMaterial>>,
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
+    sound_assets: Option<Res<crate::gameplay::sound::SoundAssets>>,
+    sound_settings: Option<Res<crate::gameplay::sound::SoundSettings>>,
+    audio: Option<Res<bevy_kira_audio::Audio>>,
 ) {
     if pause_menu.open {
         return;
@@ -1562,7 +1627,20 @@ pub fn update_telegraph_markers(
         // 予兆の進行に合わせてわずかに広げ「これから来る」ことを示す。
         // stretch を掛けて帯状（Charge）にも対応する。
         let progress = marker.timer.fraction();
-        let grow = 0.9 + 0.1 * progress;
+        let remaining_ratio = (1.0 - progress).clamp(0.0, 1.0);
+        let urgency = (1.0 - remaining_ratio).clamp(0.0, 1.0);
+        let grow = if marker.kind == TelegraphKind::Parryable {
+            // パリィ可能攻撃: 終盤にわずかに収束して「今合わせる」タイミングを示す。
+            let base = 0.92 + 0.10 * progress.min(0.75);
+            let close = if remaining_ratio < 0.35 {
+                1.0 - (0.35 - remaining_ratio) * 0.35
+            } else {
+                1.0
+            };
+            base * close
+        } else {
+            0.9 + 0.1 * progress
+        };
         transform.scale = Vec3::new(
             marker.base_scale * grow,
             marker.base_scale * marker.stretch * grow,
@@ -1581,17 +1659,25 @@ pub fn update_telegraph_markers(
                 // Pulse frequency ramps up as impact approaches: the
                 // telegraph "ticks" faster in the last stretch so the
                 // player can read the remaining window at a glance.
-                let remaining_ratio = 1.0 - marker.timer.fraction();
-                let urgency = (1.0 - remaining_ratio).clamp(0.0, 1.0);
                 let freq = 7.0 + 26.0 * urgency * urgency;
                 let pulse = 0.5 + 0.5 * (time.elapsed_secs() * freq).sin();
-                let (min_a, span) = if marker.kind == TelegraphKind::Parryable {
-                    // Parryable also lifts its alpha floor near impact.
-                    (0.20 + 0.12 * urgency, 0.22)
+                if marker.kind == TelegraphKind::Parryable {
+                    // パリィ可能（黄）: 終盤ほど明るく・速く・はっきり点滅。
+                    // 直前は白金寄りに寄せて「今」が分かるようにする。
+                    let min_a = 0.22 + 0.18 * urgency;
+                    let alpha = min_a + (0.20 + 0.10 * urgency) * pulse;
+                    let hot = (urgency * 1.15).clamp(0.0, 1.0);
+                    material.base_color = Color::srgba(
+                        1.0,
+                        0.88 + 0.10 * hot,
+                        0.20 + 0.35 * hot * (0.6 + 0.4 * pulse),
+                        alpha.clamp(0.18, 0.78),
+                    );
                 } else {
-                    (0.22 + 0.08 * urgency, 0.15)
-                };
-                material.base_color.set_alpha(min_a + span * pulse);
+                    let min_a = 0.22 + 0.08 * urgency;
+                    let span = 0.15;
+                    material.base_color.set_alpha(min_a + span * pulse);
+                }
             }
             _ => {}
         }
@@ -1609,17 +1695,30 @@ pub fn update_telegraph_markers(
             } else {
                 0
             };
-            if next_stage > marker.glint_stage
-                && let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
-                && settings.fx_hit_particles_enabled
-            {
+            if next_stage > marker.glint_stage {
+                let prev_stage = marker.glint_stage;
                 marker.glint_stage = next_stage;
-                crate::gameplay::fx::particles::spawn_effect(
-                    &mut commands,
-                    fx,
-                    crate::gameplay::fx::particles::FxKind::TelegraphGlint,
-                    transform.translation + Vec3::Y * 0.4,
-                );
+                // ??????: ????????????????
+                if next_stage == 2 {
+                    if let (Some(sa), Some(ss), Some(au)) = (
+                        sound_assets.as_ref(),
+                        sound_settings.as_ref(),
+                        audio.as_ref(),
+                    ) {
+                        crate::gameplay::sound::play_parry_cue(sa, ss, au);
+                    }
+                }
+                if let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
+                    && settings.fx_hit_particles_enabled
+                {
+                    crate::gameplay::fx::particles::spawn_effect(
+                        &mut commands,
+                        fx,
+                        crate::gameplay::fx::particles::FxKind::TelegraphGlint,
+                        transform.translation + Vec3::Y * 0.4,
+                    );
+                }
+                let _ = prev_stage;
             }
         }
 
@@ -1656,8 +1755,7 @@ pub(crate) fn update_dragon_fire_blasts(
         // 寿命に沿ってゆっくり膨らませて「噴き出し→拡散」を表現する。
         let t = (blast.elapsed / blast.duration).clamp(0.0, 1.0);
         let grow = 0.7 + 0.6 * t;
-        transform.scale =
-            Vec3::splat(DRAGON_FIRE_SCALE * grow * breath_visual_scale_mult());
+        transform.scale = Vec3::splat(DRAGON_FIRE_SCALE * grow * breath_visual_scale_mult());
 
         if blast.elapsed >= blast.duration {
             commands.entity(entity).despawn();
@@ -1976,5 +2074,41 @@ mod tests {
             player_damage > 0,
             "ドラゴンの攻撃がプレイヤーに一度も当たっていない"
         );
+    }
+}
+
+/// パリィ可能予兆の収束リングを更新する（タイミング層）。
+pub fn update_telegraph_timing_rings(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    mut query: Query<(
+        Entity,
+        &mut TelegraphTimingRing,
+        &mut Transform,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    for (entity, mut ring, mut transform, mat) in &mut query {
+        ring.timer.tick(time.delta());
+        let progress = ring.timer.fraction();
+        let remaining = (1.0 - progress).clamp(0.0, 1.0);
+        let scale = ring.end_scale + (ring.start_scale - ring.end_scale) * remaining;
+        transform.scale = Vec3::new(scale, scale * ring.base_z_scale, 1.0);
+
+        if let Some(mut material) = materials.get_mut(&mat.0) {
+            let urgency = progress.clamp(0.0, 1.0);
+            let alpha = 0.20 + 0.60 * urgency;
+            let g = 0.86 + 0.12 * urgency;
+            material.base_color = Color::srgba(1.0, g, 0.20 + 0.30 * urgency, alpha);
+        }
+
+        if ring.timer.is_finished() {
+            commands.entity(entity).despawn();
+        }
     }
 }

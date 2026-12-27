@@ -3,6 +3,7 @@ use super::super::*;
 use crate::gameplay::character::Character;
 use crate::gameplay::combat::{
     ATTACK_MOVE_SPEED_MULTIPLIER, CAST_MOVE_SPEED_MULTIPLIER, CombatState, DODGE_ACTIVE_SECS,
+    DefenseResultKind,
 };
 use crate::gameplay::constants::{
     DASH_SPEED, JUMP_SPEED, MIN_GROUND_NORMAL_Y, MOVE_SPEED, PLAYER_COLLIDER_HALF_HEIGHT,
@@ -193,18 +194,19 @@ pub(in crate::gameplay) fn player_move(
             None => (grounded, input.jump),
         };
         let jump_eligible = coyote_ok || step_climb.is_some();
-        let jump_allowed = buffer_ok
-            && jump_eligible
-            && (velocity.y <= 0.0 || step_climb.is_some());
+        let jump_allowed =
+            buffer_ok && jump_eligible && (velocity.y <= 0.0 || step_climb.is_some());
         let mut jump_consumed = false;
 
         // ダッシュジャンプ：ジャンプ＋ダッシュ＋移動 = ダッシュ速度での高いジャンプ
         // 地上にいる時のみ許可（修正：空中での無限ジャンプを防止）
+        // 空振り硬直（parry_recovery）中も禁止してパリィ誤魔化しを防ぐ。
         if jump_allowed
             && input.dash
             && (input.forward || input.backward || input.left || input.right)
             && character.combat_state == CombatState::Idle
             && character.dodge_cooldown <= 0.0
+            && character.parry_recovery <= 0.0
         {
             let jump_speed = JUMP_SPEED * PLAYER_DASH_JUMP_HEIGHT_MULTIPLIER;
             velocity.y = jump_speed;
@@ -237,51 +239,70 @@ pub(in crate::gameplay) fn player_move(
             }
         }
         // JUST回避：ジャンプ＋移動（ダッシュなし）= ロール
+        // 共通戦闘スタミナを消費し、不足時はフラッシュ通知して拒否する。
         else if jump_allowed
             && (input.forward || input.backward || input.left || input.right)
-            && character.combat_state == CombatState::Idle
+            && (character.combat_state == CombatState::Idle
+                || (crate::gameplay::combat::ENABLE_PARRY_CANCEL
+                    && character.combat_state == CombatState::Attacking))
+            && character.parry_window <= 0.0
             && character.dodge_cooldown <= 0.0
             && character.parry_recovery <= 0.0
         {
-            character.combat_state = CombatState::Dodging;
-            character.dodge_cooldown = 1.0;
-            character.dodge_timer = DODGE_ACTIVE_SECS;
+            if crate::gameplay::combat::SILVER_PALACE_COMBAT_REWORK
+                && character.parry_stamina < crate::gameplay::combat::DODGE_STAMINA_COST
+            {
+                character.stamina_flash_timer = crate::gameplay::combat::STAMINA_FLASH_SECS;
+                character.stamina_depleted_count =
+                    character.stamina_depleted_count.saturating_add(1);
+                character.last_defense_result = Some(DefenseResultKind::StaminaDepleted);
+                character.last_defense_timer =
+                    crate::gameplay::character::damage::DEFENSE_RESULT_DISPLAY_SECS;
+            } else {
+                if crate::gameplay::combat::SILVER_PALACE_COMBAT_REWORK {
+                    character.parry_stamina = (character.parry_stamina
+                        - crate::gameplay::combat::DODGE_STAMINA_COST)
+                        .max(0.0);
+                    character.parry_stamina_delay =
+                        crate::gameplay::combat::COMBAT_STAMINA_REGEN_DELAY;
+                }
+                character.combat_state = CombatState::Dodging;
+                character.dodge_cooldown = crate::gameplay::combat::DODGE_COOLDOWN_SECS;
+                character.dodge_timer = DODGE_ACTIVE_SECS;
+                character.attack_input_buffer_remaining = 0.0;
+                character.attack_input_buffer_last_event =
+                    crate::gameplay::combat::AttackBufferEvent::Canceled;
 
-            let camera_rotation = Quat::from_rotation_y(look.yaw);
-            let forward = camera_rotation * Vec3::NEG_Z;
-            let right = camera_rotation * Vec3::X;
+                let camera_rotation = Quat::from_rotation_y(look.yaw);
+                let forward = camera_rotation * Vec3::NEG_Z;
+                let right = camera_rotation * Vec3::X;
 
-            let mut dodge_dir = Vec3::ZERO;
+                let mut dodge_dir = Vec3::ZERO;
 
-            if input.forward {
-                dodge_dir += forward;
-            }
-            if input.backward {
-                dodge_dir -= forward;
-            }
-            if input.left {
-                dodge_dir -= right;
-            }
-            if input.right {
-                dodge_dir += right;
-            }
+                if input.forward {
+                    dodge_dir += forward;
+                }
+                if input.backward {
+                    dodge_dir -= forward;
+                }
+                if input.left {
+                    dodge_dir -= right;
+                }
+                if input.right {
+                    dodge_dir += right;
+                }
 
-            character.dodge_direction = Some(dodge_dir.normalize_or_zero());
+                character.dodge_direction = Some(dodge_dir.normalize_or_zero());
 
-            if let Some(dir) = character.dodge_direction {
-                velocity.x = dir.x * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
-
-                velocity.z = dir.z * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
-
-                // JUST回避は意図的な回避入り（ジャンプ＋移動）なので、
-                // ダッシュジャンプとは区別する。通常ジャンプと同じ
-                // 上向きの強さを与え、移動しながらのジャンプが
-                // 弱いホップにならないようにする。
-                velocity.y = JUMP_SPEED;
-            }
-            jump_consumed = true;
-            if let Some(state) = jump_state.as_deref_mut() {
-                state.buffer = 0.0;
+                if let Some(dir) = character.dodge_direction {
+                    velocity.x = dir.x * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
+                    velocity.z = dir.z * DASH_SPEED * PLAYER_DODGE_SPEED_MULTIPLIER;
+                    velocity.y = JUMP_SPEED;
+                }
+                jump_consumed = true;
+                if let Some(state) = jump_state.as_deref_mut() {
+                    state.buffer = 0.0;
+                }
             }
         }
 

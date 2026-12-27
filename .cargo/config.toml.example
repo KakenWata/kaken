@@ -1,0 +1,17 @@
+# for Windows
+# 使い方:
+#   1. sccache をインストール: cargo install sccache
+#   2. このファイルをコピー: Copy-Item .cargo/config.toml.example .cargo/config.toml
+#   3. （推奨）キャッシュ上限を拡張（既定 10 GiB だと複数プロファイルで追い出しが起きやすい）:
+#      [Environment]::SetEnvironmentVariable('SCCACHE_CACHE_SIZE', '30G', 'User')
+#
+# ※ .cargo/config.toml は .gitignore で管理外になっています。
+[build]
+# 依存クレートのコンパイル結果をキャッシュし、check/build/プロファイル切替・
+# cargo clean 後の再ビルドを高速化する。
+rustc-wrapper = "sccache"
+
+[target.x86_64-pc-windows-msvc]
+# MSVC link.exe より高速な rust-lld をリンクに使用。
+# 比較計測の結果は docs/test.md の「ビルド時間の計測記録」節を参照。
+linker = "rust-lld.exe"

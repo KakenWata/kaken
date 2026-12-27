@@ -233,9 +233,9 @@ pub fn plan_dragon_steering(
     };
     let player_pos = player_transform.translation();
     let dt = time.delta_secs();
-    let orbit_time = time.elapsed_secs();
 
     for (entity, behavior, transform, mut plan) in dragon_query.iter_mut() {
+        let orbit_time = behavior.orbit_phase;
         let origin = transform.translation;
         let mut excluded = Vec::with_capacity(20);
         collect_entity_and_children(entity, &children_query, &mut excluded);
@@ -516,8 +516,10 @@ mod tests {
         let player = Vec3::new(7.0, 0.0, 0.0);
         let profile = DragonBehaviorProfile::default();
 
+        // orbit_turn_period = 10.0s なので、0〜10s が第1区間（方向A）、
+        // 10〜20s が第2区間（方向B）。1.0 と 11.0 で反転を確認する。
         let (first_dir, _) = desired_move_direction(dragon, player, 1.0, &profile);
-        let (reversed_dir, _) = desired_move_direction(dragon, player, 7.0, &profile);
+        let (reversed_dir, _) = desired_move_direction(dragon, player, 11.0, &profile);
 
         assert!(first_dir.z * reversed_dir.z < 0.0);
         assert!(first_dir.x > 0.0 && reversed_dir.x > 0.0);
@@ -535,6 +537,8 @@ mod tests {
         app.world_mut().spawn((
             Dragon,
             super::super::DragonActCues::default(),
+            // update_dragon_facing には DragonBehavior が必要（状態別旋回速度）。
+            super::super::DragonBehavior::default(),
             DragonSteerPlan {
                 step: Vec3::X,
                 vertical_step: 0.0,
@@ -557,9 +561,12 @@ mod tests {
         let forward = rotation * Vec3::Z;
         let turned_angle = Quat::IDENTITY.angle_between(rotation);
 
-        assert!(forward.x > 0.2 && forward.z > 0.9);
+        assert!(forward.x > 0.1 && forward.z > 0.8);
         assert!(turned_angle <= DRAGON_TURN_TEST_MAX_ANGLE);
     }
 
-    const DRAGON_TURN_TEST_MAX_ANGLE: f32 = 0.31;
+    // turn_speed=2.0 rad/s、dt=100ms の場合の最大旋回量。
+    // t = dt * turn_speed / angle_diff = 0.1 * 2.0 / 1.57 ≈ 0.127
+    // 実際の回転 ≈ 0.2 rad。0.25 に余裕を持たせる。
+    const DRAGON_TURN_TEST_MAX_ANGLE: f32 = 0.25;
 }

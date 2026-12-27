@@ -266,6 +266,12 @@ pub struct DragonBehaviorProfile {
     pub obstacle_probe_half_angle: f32,
     pub arena_edge_lookahead: f32,
     pub phase_aggression: [f32; 3],
+    /// 待機・移動中の旋回速度[rad/s]。緩やかな自然な方向変化に使う。
+    pub turn_speed: f32,
+    /// テレグラフ・攻撃中の旋回速度[rad/s]。的確な攻撃照準に使う。
+    pub turn_speed_combat: f32,
+    /// 回復・怯み中の旋回速度[rad/s]。急な方向転換を避ける。
+    pub turn_speed_recover: f32,
 }
 
 impl Default for DragonBehaviorProfile {
@@ -276,7 +282,7 @@ impl Default for DragonBehaviorProfile {
             approach_speed: 7.0,
             orbit_speed: 2.6,
             retreat_speed: 3.2,
-            orbit_turn_period: 6.0,
+            orbit_turn_period: 10.0,
             orbit_inward_bias: 0.25,
             orbit_inward_variation: 0.2,
             preferred_flight_height: 5.0,
@@ -289,6 +295,12 @@ impl Default for DragonBehaviorProfile {
             obstacle_probe_half_angle: 0.7,
             arena_edge_lookahead: 6.0,
             phase_aggression: [1.0, 1.15, 1.3],
+            // 状態別旋回速度。
+            // Idle/Recover は緩やかに、Telegraph/Attack は素早く照準、
+            // Stagger/Recover 末期は不必要な急旋転を避ける。
+            turn_speed: 2.0,
+            turn_speed_combat: 3.5,
+            turn_speed_recover: 1.5,
         }
     }
 }
@@ -323,6 +335,10 @@ pub struct DragonBehavior {
     /// 毎フレーム減算する。残っている間は Idle/Recover でも接地を維持する
     /// （steering.rs の高度目標が参照）。ブレス選択時は 0。
     pub grounded_timer: f32,
+    /// 軌道周回の位相タイマー[秒]。
+    /// `time.elapsed_secs()` の代わりに使い、ポーズ中は進まない。
+    /// これにより、ポーズ解除後も旋回方向が突然切り替わらない。
+    pub orbit_phase: f32,
 }
 
 /// 1つのアクションにつき「テレグラフ」「攻撃の実体」を1回だけ出すためのフラグ。
@@ -377,6 +393,7 @@ impl Default for DragonBehavior {
             last_hp: 0,
             stagger_cooldown: STAGGER_WARMUP,
             grounded_timer: 0.0,
+            orbit_phase: 0.0,
         }
     }
 }

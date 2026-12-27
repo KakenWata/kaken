@@ -358,6 +358,13 @@ pub struct SwordAttack {
     /// この振りでコンボを進め済みか（1振りにつき1回だけ）。
     /// 空振りではコンボが増えないよう、実際にダメージが入った時だけ立てる。
     pub combo_registered: bool,
+
+    /// パリィ／JUST回避後のカウンター攻撃フラグ（演出・ログ・統計用）。
+    pub is_counter_strike: bool,
+    /// ???????????????/?????????????????????
+    pub started_while_lmb_held: bool,
+    /// ???????????????????????????????????
+    pub release_cancel_armed: bool,
 }
 
 /// 近接攻撃のヒットゾーン `(中心, 半径)` を返す。無効区間は None。
@@ -700,6 +707,7 @@ pub fn update_homing_swords(
 /// 左クリックで剣を前方に振り、正面の敵を斬る。
 pub fn handle_normal_attack(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
+    time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
     mut query: Query<
@@ -729,10 +737,25 @@ pub fn handle_normal_attack(
         return;
     }
 
+    // ??????????????????????
+    let dt = time.delta_secs();
+
     // 検証用の強制クリップ指定（attack_capture が全パターンを順に再生）。
     let forced_clip = forced_clip.and_then(|forced| forced.0);
 
     for (player, mut character, velocity, ik_state, player_transform) in &mut query {
+        if character.attack_input_buffer_remaining > 0.0 {
+            character.attack_input_buffer_remaining =
+                (character.attack_input_buffer_remaining - dt).max(0.0);
+            if character.attack_input_buffer_remaining == 0.0
+                && character.attack_input_buffer_last_event
+                    == crate::gameplay::combat::AttackBufferEvent::Buffered
+            {
+                character.attack_input_buffer_last_event =
+                    crate::gameplay::combat::AttackBufferEvent::Expired;
+            }
+        }
+
         let attack_pressed = mouse_buttons.just_pressed(MouseButton::Left);
         let attack_held = mouse_buttons.pressed(MouseButton::Left);
 
@@ -743,23 +766,55 @@ pub fn handle_normal_attack(
             // 高速タップでは pressed() が false になり、エッジだけの
             // 入力がこぼれてコンボが切れていた（フレームタイミング依存の
             // 入力ロスト）。
+            // ??????: just_pressed??????????????????????????????????
+            // ??????: pressed/just_pressed ??????????????????
+            // ????? tick ? 160ms ???????????????
             if attack_pressed || attack_held {
-                character.attack_input_buffered = true;
+                let was_active = character.attack_input_buffer_remaining > 0.0;
+                character.attack_input_buffer_remaining =
+                    crate::gameplay::combat::ATTACK_INPUT_BUFFER_SECS;
+                if attack_pressed {
+                    character.attack_input_buffer_last_event = if was_active {
+                        crate::gameplay::combat::AttackBufferEvent::Replaced
+                    } else {
+                        crate::gameplay::combat::AttackBufferEvent::Buffered
+                    };
+                } else if !was_active {
+                    character.attack_input_buffer_last_event =
+                        crate::gameplay::combat::AttackBufferEvent::Buffered;
+                }
             }
             continue;
         }
-        if character.combat_state != CombatState::Idle || character.parry_recovery > 0.0 {
-            // ガード・回避・詠唱中、またはパリィの空振り硬直中は
-            // バッファを破棄し、意図しない追撃を防ぐ。
-            character.attack_input_buffered = false;
+        if character.combat_state != CombatState::Idle
+            || character.parry_recovery > 0.0
+            || (character.parry_window > 0.0 && character.parry_counter_timer <= 0.0)
+        {
+            // ガード・回避・詠唱中、またはパリィ窓中／空振り硬直中は
+            // バッファを破棄し、意図しない追撃やパリィ上書きを防ぐ。
+            character.attack_input_buffer_remaining = 0.0;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Canceled;
+            continue;
+        }
+
+        // スheath状態の時は攻撃不可（スラッシュが出ない）。
+        // 手動で「納刀状態」フラグが立っているときだけ攻撃不可。
+        // 通常の背面シース（自動収納）は攻撃入力時に抜刀されるため、ここではブロックしない。
+        if character.sheathed_sword {
+            character.attack_input_buffer_remaining = 0.0;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Canceled;
             continue;
         }
 
         // バッファ済み入力の消化＝連撃の継続。
         // 通常攻撃にクールタイムや連撃回数の上限は設けない。
-        let chained = character.attack_input_buffered;
+        let chained = character.attack_input_buffer_remaining > 0.0;
         if chained {
-            character.attack_input_buffered = false;
+            character.attack_input_buffer_remaining = 0.0;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Consumed;
             character.attack_chain_count = character.attack_chain_count.saturating_add(1);
         } else if attack_pressed {
             // 新規の攻撃開始で連撃カウントをリセット。
@@ -804,14 +859,28 @@ pub fn handle_normal_attack(
             SWORD_ATTACK_DURATION
         };
 
-        // パリィ成功後の反撃窓：白銀の城の「パリィ→追撃ボーナス」。
-        // 窓の間は近接攻撃のダメージが上昇する。
-        let counter_bonus = if character.parry_counter_timer > 0.0 {
+        // パリィ成功／JUST回避成功後の反撃窓：
+        // - パリィ反撃: ×1.6（初撃 counter_strike_ready 消費で専用演出）
+        // - 回避反撃: ×1.4（ENABLE_DODGE_COUNTER 有効時）
+        let parry_counter = character.parry_counter_timer > 0.0;
+        let dodge_counter =
+            crate::gameplay::combat::ENABLE_DODGE_COUNTER && character.dodge_counter_timer > 0.0;
+        let is_counter_strike = (parry_counter || dodge_counter) && character.counter_strike_ready;
+        let counter_bonus = if parry_counter {
+            if character.counter_strike_ready {
+                character.counter_strike_ready = false;
+            }
             super::super::combat::PARRY_COUNTER_DAMAGE_MULTIPLIER
+        } else if dodge_counter {
+            if character.counter_strike_ready {
+                character.counter_strike_ready = false;
+            }
+            super::super::combat::DODGE_COUNTER_DAMAGE_MULTIPLIER
         } else {
             1.0
         };
 
+        let lmb_held_now = attack_pressed || attack_held;
         commands.entity(sword).insert(SwordAttack {
             timer: Timer::from_seconds(duration, TimerMode::Once),
             damage: (combo_attack_damage(next_step) as f32 * counter_bonus).round() as i32,
@@ -821,6 +890,9 @@ pub fn handle_normal_attack(
                 targets: Vec::new(),
             },
             combo_registered: false,
+            is_counter_strike,
+            started_while_lmb_held: lmb_held_now,
+            release_cancel_armed: false,
         });
 
         // Hero Core slash: crescent ribbon arc swung across the facing
@@ -830,14 +902,17 @@ pub fn handle_normal_attack(
         // for the behind-the-shoulder camera.
         let forward = player_transform.rotation * Vec3::NEG_Z;
         let slash_pos = player_transform.translation + Vec3::Y * 1.25 + forward * 1.35;
+        let slash_scale = if is_counter_strike {
+            1.35
+        } else if next_step >= COMBO_MAX_STEP {
+            1.25
+        } else {
+            1.0
+        };
         vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Slash {
             position: slash_pos,
             rotation: player_transform.rotation * Quat::from_rotation_y(std::f32::consts::PI),
-            scale: if next_step >= COMBO_MAX_STEP {
-                1.25
-            } else {
-                1.0
-            },
+            scale: slash_scale,
         });
     }
 }
@@ -851,6 +926,8 @@ pub fn update_sword_attacks(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<crate::gameplay::PauseMenuState>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    settings: Res<crate::menu::settings::GameSettings>,
     difficulty: Res<Difficulty>,
     mut attack_query: Query<
         (
@@ -884,6 +961,52 @@ pub fn update_sword_attacks(
     for (entity, mut sword_transform, sword_global, mut attack, held_sword) in
         attack_query.iter_mut()
     {
+        // パリィ／回避キャンセル等で Attacking から抜けていたら
+        // 残存ヒットゾーンを即座に破棄する。
+        if let Ok((_, character, _)) = characters.get(held_sword.player)
+            && character.combat_state != CombatState::Attacking
+        {
+            sword_transform.rotation = Quat::IDENTITY;
+            commands.entity(entity).remove::<SwordAttack>();
+            continue;
+        }
+
+        // 開発設定: 通常攻撃アニメーション中に左クリックを離すとキャンセル（既定ON）。
+        // タップ攻撃を潰さないよう開始直後の猶予を設ける。
+        // 次段コンボがバッファ済みの場合はキャンセルしない（既存コンボ連携を優先）。
+        // ????: ???????????????ON??
+        // - ??????LMB??????????????????????????????????
+        // - ?????????????arm??????????????????
+        // - ??????????????????????????
+        // - ??????????????????????
+        const ATTACK_CANCEL_ARM_SECS: f32 = 0.12;
+        if settings.attack_cancel_on_release && attack.started_while_lmb_held {
+            let lmb_pressed = mouse_buttons.pressed(MouseButton::Left);
+            if lmb_pressed && attack.timer.elapsed_secs() >= ATTACK_CANCEL_ARM_SECS {
+                attack.release_cancel_armed = true;
+            }
+            if attack.release_cancel_armed && !lmb_pressed {
+                let progress = attack.timer.fraction();
+                let (hit_start, hit_end) = attack.clip.hit_window();
+                let in_hit_window = progress >= hit_start && progress <= hit_end;
+                let buffered = characters
+                    .get(held_sword.player)
+                    .map(|(_, c, _)| c.attack_input_buffer_remaining > 0.0)
+                    .unwrap_or(false);
+                if !in_hit_window && !buffered {
+                    if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
+                        character.combat_state = CombatState::Idle;
+                        character.attack_input_buffer_remaining = 0.0;
+                        character.attack_input_buffer_last_event =
+                            crate::gameplay::combat::AttackBufferEvent::Canceled;
+                    }
+                    sword_transform.rotation = Quat::IDENTITY;
+                    commands.entity(entity).remove::<SwordAttack>();
+                    continue;
+                }
+            }
+        }
+
         attack.timer.tick(time.delta());
 
         let progress = attack.timer.fraction();
@@ -957,6 +1080,12 @@ pub fn update_sword_attacks(
                 if let Ok((_, mut character, _)) = characters.get_mut(held_sword.player) {
                     character.combo_step = (character.combo_step + 1).min(COMBO_MAX_STEP);
                     character.combo_timer = COMBO_WINDOW;
+                    if attack.is_counter_strike {
+                        character.last_defense_result =
+                            Some(crate::gameplay::combat::DefenseResultKind::CounterHit);
+                        character.last_defense_timer =
+                            crate::gameplay::character::damage::DEFENSE_RESULT_DISPLAY_SECS;
+                    }
                     if let Some(stats) = run_stats.as_deref_mut() {
                         stats.record_max_combo(character.combo_step);
                     }
@@ -973,7 +1102,7 @@ pub fn update_sword_attacks(
         // 通常通り最後まで再生する。
         let chain_ready = characters
             .get(held_sword.player)
-            .map(|(_, character, _)| character.attack_input_buffered)
+            .map(|(_, character, _)| character.attack_input_buffer_remaining > 0.0)
             .unwrap_or(false);
         let cancel_early = GREAT_SWORD_ATTACK_ANIMS
             && chain_ready
@@ -1317,6 +1446,9 @@ mod sword_attack_tests {
                         targets: Vec::new(),
                     },
                     combo_registered: false,
+                    is_counter_strike: false,
+                    started_while_lmb_held: false,
+                    release_cancel_armed: false,
                 },
                 super::super::weapon::HeldSword { player },
                 Transform::default(),
@@ -1349,6 +1481,11 @@ mod sword_attack_tests {
         let mut app = App::new();
         app.init_resource::<Time<()>>()
             .insert_resource(PauseMenuState::default())
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(crate::menu::settings::GameSettings {
+                attack_cancel_on_release: false,
+                ..Default::default()
+            })
             .init_resource::<Difficulty>()
             .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             .add_systems(Update, update_sword_attacks);
@@ -1384,6 +1521,9 @@ mod sword_attack_tests {
                         targets: Vec::new(),
                     },
                     combo_registered: false,
+                    is_counter_strike: false,
+                    started_while_lmb_held: false,
+                    release_cancel_armed: false,
                 },
                 super::super::weapon::HeldSword { player },
                 ChildOf(hand),
@@ -1506,7 +1646,8 @@ mod sword_attack_tests {
             app.world()
                 .get::<Character>(player)
                 .unwrap()
-                .attack_input_buffered
+                .attack_input_buffer_remaining
+                > 0.0
         };
 
         // --- 1回目：普通にクリックすると攻撃が始まる ---
@@ -1544,7 +1685,10 @@ mod sword_attack_tests {
         finish_attack(&mut app);
         {
             let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
-            character.attack_input_buffered = true;
+            character.attack_input_buffer_remaining =
+                crate::gameplay::combat::ATTACK_INPUT_BUFFER_SECS;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Buffered;
             character.attack_chain_count = u8::MAX;
         }
         neutral_frame(&mut app);
@@ -1591,6 +1735,11 @@ mod sword_attack_tests {
         app.init_resource::<Time<()>>()
             .insert_resource(PauseMenuState::default())
             .insert_resource(crate::gameplay::CaptureInputLock::default())
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(crate::menu::settings::GameSettings {
+                attack_cancel_on_release: false,
+                ..Default::default()
+            })
             .init_resource::<Difficulty>()
             .add_message::<crate::vfx::bridge::StylizedVfxEvent>()
             .add_systems(Update, update_sword_attacks);
@@ -1606,7 +1755,10 @@ mod sword_attack_tests {
         {
             let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
             character.combat_state = CombatState::Attacking;
-            character.attack_input_buffered = true;
+            character.attack_input_buffer_remaining =
+                crate::gameplay::combat::ATTACK_INPUT_BUFFER_SECS;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Buffered;
             character.attack_chain_count = 1;
         }
 
@@ -1628,6 +1780,9 @@ mod sword_attack_tests {
                         targets: Vec::new(),
                     },
                     combo_registered: false,
+                    is_counter_strike: false,
+                    started_while_lmb_held: false,
+                    release_cancel_armed: false,
                 },
                 super::super::weapon::HeldSword { player },
                 Transform::default(),
@@ -1642,13 +1797,15 @@ mod sword_attack_tests {
         let character = app.world().get::<Character>(player).unwrap();
         assert_eq!(character.combat_state, CombatState::Idle);
         // バッファは次の攻撃へ引き継ぐため残る。
-        assert!(character.attack_input_buffered);
+        assert!(character.attack_input_buffer_remaining > 0.0);
 
         // --- バッファが無ければ同じ進行度でも最後まで再生される ---
         {
             let mut character = app.world_mut().get_mut::<Character>(player).unwrap();
             character.combat_state = CombatState::Attacking;
-            character.attack_input_buffered = false;
+            character.attack_input_buffer_remaining = 0.0;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Canceled;
         }
         let mut timer = Timer::from_seconds(AttackClip::Slash1.duration(), TimerMode::Once);
         timer.tick(std::time::Duration::from_secs_f32(
@@ -1666,6 +1823,9 @@ mod sword_attack_tests {
                         targets: Vec::new(),
                     },
                     combo_registered: false,
+                    is_counter_strike: false,
+                    started_while_lmb_held: false,
+                    release_cancel_armed: false,
                 },
                 super::super::weapon::HeldSword { player },
                 Transform::default(),
@@ -1693,7 +1853,8 @@ pub fn handle_parry(
     pause_menu: Res<crate::gameplay::PauseMenuState>,
     capture_lock: Res<crate::gameplay::CaptureInputLock>,
     mut commands: Commands,
-    mut query: Query<(&mut Character, &Transform), With<crate::gameplay::Player>>,
+    mut query: Query<(Entity, &mut Character, &Transform), With<crate::gameplay::Player>>,
+    active_attacks: Query<(&SwordAttack, &super::weapon::HeldSword)>,
     sound_assets: Res<crate::gameplay::sound::SoundAssets>,
     sound_settings: Res<crate::gameplay::sound::SoundSettings>,
     audio: Res<bevy_kira_audio::Audio>,
@@ -1708,24 +1869,61 @@ pub fn handle_parry(
         return;
     }
 
-    for (mut character, transform) in query.iter_mut() {
-        // Parry is only available from a neutral stance and only when
-        // neither the re-input cooldown nor the whiff recovery is active.
-        if character.combat_state != CombatState::Idle
-            || character.parry_cooldown > 0.0
+    for (player_entity, mut character, transform) in query.iter_mut() {
+        if character.parry_cooldown > 0.0
             || character.parry_recovery > 0.0
             || !mouse_buttons.just_pressed(MouseButton::Right)
         {
             continue;
         }
 
-        // Anti-mash gate: each attempt costs stamina. A depleted bar
-        // simply rejects the input (no penalty, no window).
-        if character.parry_stamina < super::super::combat::PARRY_STAMINA_COST {
+        // 白銀の城式：攻撃中・詠唱中の終盤からパリィで割り込み可能にする。
+        let can_cancel = if crate::gameplay::combat::ENABLE_PARRY_CANCEL {
+            match character.combat_state {
+                CombatState::Idle => true,
+                CombatState::Attacking => active_attacks
+                    .iter()
+                    .find(|(_, held)| held.player == player_entity)
+                    .is_some_and(|(atk, _)| {
+                        atk.timer.fraction()
+                            >= crate::gameplay::combat::ATTACK_PARRY_CANCEL_PROGRESS
+                    }),
+                CombatState::CastingSkillA | CombatState::CastingSkillB => {
+                    character.skill_condition.time
+                        >= crate::gameplay::combat::SKILL_PARRY_CANCEL_SECS as f64
+                }
+                CombatState::Dodging => false,
+            }
+        } else {
+            character.combat_state == CombatState::Idle
+        };
+        if !can_cancel {
             continue;
         }
-        character.parry_stamina -= super::super::combat::PARRY_STAMINA_COST;
-        character.parry_stamina_delay = super::super::combat::PARRY_STAMINA_REGEN_DELAY;
+
+        // Anti-mash gate: each attempt costs unified combat stamina.
+        if character.parry_stamina < super::super::combat::PARRY_STAMINA_COST {
+            character.stamina_flash_timer = crate::gameplay::combat::STAMINA_FLASH_SECS;
+            character.stamina_depleted_count = character.stamina_depleted_count.saturating_add(1);
+            character.last_defense_result =
+                Some(crate::gameplay::combat::DefenseResultKind::StaminaDepleted);
+            character.last_defense_timer =
+                crate::gameplay::character::damage::DEFENSE_RESULT_DISPLAY_SECS;
+            continue;
+        }
+
+        // キャンセル発動時は Idle へ戻し、攻撃バッファを破棄する
+        // （SwordAttack の破棄は update_sword_attacks が自動実行）。
+        if character.combat_state != CombatState::Idle {
+            character.combat_state = CombatState::Idle;
+            character.attack_input_buffer_remaining = 0.0;
+            character.attack_input_buffer_last_event =
+                crate::gameplay::combat::AttackBufferEvent::Canceled;
+        }
+
+        character.parry_stamina =
+            (character.parry_stamina - super::super::combat::PARRY_STAMINA_COST).max(0.0);
+        character.parry_stamina_delay = super::super::combat::COMBAT_STAMINA_REGEN_DELAY;
 
         // Count the attempt for the result-screen success rate.
         if let Some(stats) = run_stats.as_deref_mut() {
@@ -1735,8 +1933,8 @@ pub fn handle_parry(
         character.parry_window = super::super::combat::PARRY_WINDOW_SECS;
         character.parry_cooldown = super::super::combat::PARRY_COOLDOWN_SECS;
 
-        // Instant feedback on the press: weapon-draw whoosh plus a small
-        // spark so a parry reads differently from any other input.
+        // 入力受付フィードバック（成功演出とは別物）。
+        // 成功時の大きな金色衝撃波/ PARRY! /スローパルスとは区別するため控えめにする。
         crate::gameplay::sound::play_combat_wind_cut(&sound_assets, &sound_settings, &audio);
         if let (Some(fx), Some(settings)) = (fx_assets.as_deref(), settings.as_deref())
             && settings.fx_parry_effect_enabled
@@ -1747,17 +1945,6 @@ pub fn handle_parry(
                 FxKind::Guard,
                 transform.translation + Vec3::Y * 1.2,
             );
-        }
-        // Hero Core guard ring at the player so the parry press reads
-        // even before (or without) a successful parry.
-        if settings
-            .as_deref()
-            .is_some_and(|s| s.fx_parry_effect_enabled)
-        {
-            vfx_events.write(crate::vfx::bridge::StylizedVfxEvent::Ring {
-                position: transform.translation + Vec3::Y * 1.0,
-                radius: 1.1,
-            });
         }
     }
 }

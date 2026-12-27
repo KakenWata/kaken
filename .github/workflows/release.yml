@@ -16,17 +16,27 @@ env:
 jobs:
   release-windows:
     runs-on: windows-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: ${{ env.use_git_lfs }}
 
-      - name: Rust Cache
-        uses: Swatinem/rust-cache@v2
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      # target/ は sccache に任せ、ここでは Cargo registry/git のみキャッシュする。
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: false
 
       # タグ名 (vX.Y.Z) と Cargo.toml の version が一致することを確認する。
       # release.ps1 のタグ運用とズレたリリースを防ぐ。

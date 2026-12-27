@@ -482,7 +482,11 @@ fn layered_weights(
                 && cast_weight == 0.0
                 && !sword_sheathed
             {
-                set(&mut weights, animations.guard_node, MOVEMENT_GUARD_BLEND_WEIGHT);
+                set(
+                    &mut weights,
+                    animations.guard_node,
+                    MOVEMENT_GUARD_BLEND_WEIGHT,
+                );
             }
         }
     }
@@ -744,11 +748,13 @@ pub(in crate::gameplay) fn player_animation(
                 continue;
             }
 
-            // 回避アニメーションが終わったら状態を戻す。
+            // 回避アニメーション終了、またはタイマー満了で安全に Idle へ戻す。
+            // （クリップ未ロードでも Dodging に閉じ込められない二重ガード）
+            let roll_finished = player
+                .animation(animations.roll_node)
+                .is_some_and(|animation| animation.is_finished());
             if character.combat_state == CombatState::Dodging
-                && player
-                    .animation(animations.roll_node)
-                    .is_some_and(|animation| animation.is_finished())
+                && (roll_finished || character.dodge_timer <= 0.0)
             {
                 character.combat_state = CombatState::Idle;
                 character.dodge_direction = None;

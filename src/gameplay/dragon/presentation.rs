@@ -331,9 +331,6 @@ pub(crate) fn apply_dragon_skinned_mesh_clearance(
 /// モデルが逆を向いている場合は `PI` にする。
 const DRAGON_MODEL_YAW_OFFSET: f32 = 0.0;
 
-/// 向きの最大旋回速度[rad/s]。急な方向転換で姿勢が跳ねないよう制限する。
-const DRAGON_FACING_TURN_SPEED: f32 = 3.0;
-
 /// ドラゴンの正面（yaw）を状況に応じたターゲットへ滑らかに向ける。
 ///
 /// アニメーション無しでも「実際と同じ向きの変化」をさせるための
@@ -351,6 +348,7 @@ pub fn update_dragon_facing(
     mut dragon_query: Query<
         (
             &DragonActCues,
+            &DragonBehavior,
             Option<&DragonLunge>,
             Option<&DragonSwoop>,
             Option<&DragonSteerPlan>,
@@ -366,7 +364,7 @@ pub fn update_dragon_facing(
     let dt = time.delta_secs();
     let player_position = player_query.single().ok().map(|t| t.translation());
 
-    for (cues, lunge, swoop, steer_plan, mut transform) in dragon_query.iter_mut() {
+    for (cues, behavior, lunge, swoop, steer_plan, mut transform) in dragon_query.iter_mut() {
         // 急降下中は update_dragon_swoop がヨー＋ピッチを直接制御する。
         // ここで yaw のみへ slerp するとピッチが消えるためスキップする。
         if swoop.is_some() {
@@ -402,12 +400,25 @@ pub fn update_dragon_facing(
         // 既に目標へ十分近い場合は書き込まない。slerp は収束後も微小な
         // 回転を書き続け、Transform の change detection 経由でボーン配下へ
         // 伝播コストが毎フレーム発生するのを防ぐ。
-        if transform.rotation.angle_between(target_rotation) < 0.001 {
+        let angle_diff = transform.rotation.angle_between(target_rotation);
+        if angle_diff < 0.001 {
             continue;
         }
-        let t = ((dt * DRAGON_FACING_TURN_SPEED)
-            / transform.rotation.angle_between(target_rotation))
-        .clamp(0.0, 1.0);
+
+        // 状態別旋回速度（M-1 修正）。
+        // Idle/移動中は緩やかに、テレグラフ/攻撃中は素早く照準、
+        // Stagger/Recover は不要な急旋転を避ける。
+        let turn_speed = match behavior.state {
+            DragonBehaviorState::Telegraph(_) | DragonBehaviorState::Attack(_) => {
+                behavior.profile.turn_speed_combat
+            }
+            DragonBehaviorState::Stagger | DragonBehaviorState::Recover => {
+                behavior.profile.turn_speed_recover
+            }
+            _ => behavior.profile.turn_speed,
+        };
+
+        let t = (dt * turn_speed / angle_diff).clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target_rotation, t);
     }
 }

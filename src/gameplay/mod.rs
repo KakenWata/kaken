@@ -8,6 +8,7 @@ pub mod character;
 pub use character::Character;
 pub(crate) mod breakable;
 mod combat;
+pub use combat::{AttackBufferEvent, DefenseResultKind};
 mod combat_selftest;
 mod constants;
 pub use constants::*;
@@ -17,7 +18,8 @@ pub use difficulty::Difficulty;
 mod debug_flags;
 mod difficulty;
 mod dragon;
-pub use dragon::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro};
+pub use dragon::attack::TelegraphMarker;
+pub use dragon::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, TelegraphKind};
 // コンバットデバッグHUD（menu::hud::combat_debug）用の内部参照。
 pub(crate) use dragon::attack::{DragonAttack, DragonSwoop};
 pub(crate) use dragon::get_pattern_by_act;
@@ -222,10 +224,17 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 Update,
-                quest::update_quest_progress.run_if(in_state(AppState::InGame)),
+                (
+                    quest::update_quest_progress,
+                    quest::despawn_barrel_quest_barrier_when_cleared,
+                )
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(OnEnter(AppState::InGame), pause::setup_pause_menu)
-            .add_systems(OnEnter(AppState::InGame), quest::reset_quest)
+            .add_systems(
+                OnEnter(AppState::InGame),
+                (quest::reset_quest, quest::spawn_barrel_quest_barrier),
+            )
             .add_systems(
                 OnEnter(AppState::InGame),
                 player::ground_stick::reset_island_kill_plane,
@@ -355,7 +364,11 @@ impl Plugin for GameplayPlugin {
                 (
                     // ドラゴン出現シーケンス（空からの滑空・着地）。
                     scene::update_dragon_spawn_intro.run_if(in_state(AppState::InGame)),
-                    dragon::attack::update_telegraph_markers.run_if(in_state(AppState::InGame)),
+                    (
+                        dragon::attack::update_telegraph_markers,
+                        dragon::attack::update_telegraph_timing_rings,
+                    )
+                        .run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_facing
                         .run_if(in_state(AppState::InGame))
                         .after(dragon::plan_dragon_steering),
@@ -473,6 +486,8 @@ impl Plugin for GameplayPlugin {
                         .after(player::attack::update_sword_attacks),
                     player::attack::handle_parry,
                     player::guard_shield::update_guard_shield.after(player::attack::handle_parry),
+                    player::parry_glow::update_player_parry_body_glow
+                        .after(player::attack::handle_parry),
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -484,7 +499,18 @@ impl Plugin for GameplayPlugin {
             )
             .add_systems(
                 Update,
-                character::damage::damage_detection.run_if(in_state(AppState::InGame)),
+                character::damage::damage_detection
+                    .run_if(in_state(AppState::InGame))
+                    .after(player::player_move)
+                    .after(player::attack::handle_normal_attack)
+                    .after(player::attack::handle_parry)
+                    .after(player::attack::update_sword_attacks)
+                    .after(player::attack::update_homing_swords)
+                    .after(player::skill::act_player_skill)
+                    .after(player::skill::update_ice_cone_attacks)
+                    .after(dragon::attack::update_dragon_attacks)
+                    .after(dragon::attack::update_dragon_swoop)
+                    .after(dragon::attack::update_dragon_fire_blasts),
             )
             .add_systems(
                 Update,
@@ -579,7 +605,10 @@ impl Plugin for GameplayPlugin {
                 Update,
                 (pause::pause_settings_back_button,).run_if(in_state(AppState::InGame)),
             )
-            .add_systems(Update, player::skill::decrease_cooltimes)
+            .add_systems(
+                Update,
+                player::skill::decrease_cooltimes.run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 OnExit(AppState::InGame),
                 (

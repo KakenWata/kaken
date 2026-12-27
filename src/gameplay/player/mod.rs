@@ -4,6 +4,7 @@ pub mod attack;
 pub mod footsteps;
 pub mod ground_stick;
 pub mod guard_shield;
+pub mod parry_glow;
 pub mod input;
 pub mod look;
 pub mod movement;

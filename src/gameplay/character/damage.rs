@@ -78,11 +78,21 @@ fn world_position(
 }
 
 /// 回避中（`CombatState::Dodging`）の敵攻撃を無効化する判定。
-/// ロール全体が回避判定を持つ（既存仕様：回避＝無敵）。
+/// `SILVER_PALACE_COMBAT_REWORK` 有効時はロール前半の
+/// `DODGE_IFRAME_SECS` のみ無敵（過剰な全身無敵を避け、
+/// タイミング重視の回避体験にする）。
 fn is_evading(team: Team, character: &Character) -> bool {
-    team == Team::Enemy
-        && character.team == Team::Player
-        && character.combat_state == super::CombatState::Dodging
+    if team != Team::Enemy
+        || character.team != Team::Player
+        || character.combat_state != super::CombatState::Dodging
+    {
+        return false;
+    }
+    if crate::gameplay::combat::SILVER_PALACE_COMBAT_REWORK {
+        character.dodge_timer > super::DODGE_ACTIVE_SECS - super::DODGE_IFRAME_SECS
+    } else {
+        true
+    }
 }
 
 /// JUST回避：回避判定に加えて「ロール開始から
@@ -143,6 +153,36 @@ pub fn apply_zone_damage(
     parryable: Option<bool>,
     characters: &mut Query<(Entity, &mut Character, &GlobalTransform)>,
 ) -> u32 {
+    apply_zone_damage_with_source(
+        hits,
+        center,
+        radius,
+        damage,
+        team,
+        facing,
+        only_target,
+        parryable,
+        None,
+        characters,
+    )
+}
+
+/// `apply_zone_damage` に攻撃元エンティティ `source` を渡せる版。
+/// 敵→プレイヤーのヒット時に `last_hit_source` を記録し、
+/// パリィ反射が攻撃元へ正確に飛ぶようにする。
+#[allow(clippy::too_many_arguments)]
+pub fn apply_zone_damage_with_source(
+    hits: &mut AttackHits,
+    center: Vec3,
+    radius: f32,
+    damage: i32,
+    team: Team,
+    facing: Option<ZoneFacing>,
+    only_target: Option<Entity>,
+    parryable: Option<bool>,
+    source: Option<Entity>,
+    characters: &mut Query<(Entity, &mut Character, &GlobalTransform)>,
+) -> u32 {
     let radius_sq = radius * radius;
     let mut just_dodge_count = 0;
 
@@ -169,12 +209,18 @@ pub fn apply_zone_damage(
         if distance_sq <= radius_sq && facing_ok {
             if is_evading(team, &character) {
                 hits.targets.push(entity);
-                // JUST回避は「ロール開始直後の回避」だけに限定する。
-                // ロール後半の回避は通常回避としてダメージを無効化するが
-                // ボーナス（スローモーション・スコア）は付けない。
                 let just = is_just_dodge(team, &character);
                 if just {
                     just_dodge_count += 1;
+                    if character.team == Team::Player {
+                        character.just_dodge_success_count =
+                            character.just_dodge_success_count.saturating_add(1);
+                        if crate::gameplay::combat::ENABLE_DODGE_COUNTER {
+                            character.dodge_counter_timer = super::DODGE_COUNTER_WINDOW_SECS;
+                            character.counter_strike_ready = true;
+                        }
+                        character.reactor_gauge += super::JUST_DODGE_REACTOR_GAIN;
+                    }
                 }
                 if character.team == Team::Player {
                     character.last_defense_result = Some(if just {
@@ -212,6 +258,9 @@ pub fn apply_zone_damage(
             hits.targets.push(entity);
             character.damage_detection_total += damage;
             character.damage_detection_position = Some(transform.translation() + closest);
+            if source.is_some() {
+                character.last_hit_source = source;
+            }
             // 敵の「パリィ不可」攻撃がプレイヤーへ当たった記録。
             // パリィ可能な攻撃と混在した場合も安全側（失敗）に倒す。
             if team == Team::Enemy && character.team == Team::Player && parryable == Some(false) {
@@ -289,7 +338,8 @@ pub struct DamageNumber {
 #[derive(Component)]
 pub struct HitFlash {
     pub timer: Timer,
-    pub base_scale: Vec3,
+    /// 前フレームに掛けたスケール倍率（他アニメータの基準スケールを壊さない）。
+    pub last_factor: f32,
 }
 
 /// 被弾フリンチアニメーションの再生タイマー（`PLAYER_HURT_REACTION`）。
@@ -349,29 +399,47 @@ pub enum Team {
 /// コライダーが接触した敵対キャラクターにダメージを与える。
 pub fn damage_detection_collision_start(
     event: On<collision_events::CollisionStart>,
+    pause_menu: Res<crate::gameplay::PauseMenuState>,
     mut characters: Query<(&mut Character, Option<&GlobalTransform>, Option<&Transform>)>,
     damage_areas: Query<(&DamageArea, Option<&GlobalTransform>, Option<&Transform>)>,
 ) {
+    if pause_menu.open {
+        return;
+    }
     let entity1 = event.collider1;
     let entity2 = event.collider2;
 
     if let Ok((mut character, character_global, character_local)) = characters.get_mut(entity1) {
         if let Ok((damage_area, damage_global, damage_local)) = damage_areas.get(entity2) {
-            if character.team != damage_area.team {
-                info!(
-                    "[COLLISION DAMAGE] target={:?}, team={:?}, \
-                     damage={}, accumulated_before={}",
-                    entity1, character.team, damage_area.damage, character.damage_detection_total,
-                );
+            if character.team != damage_area.team && !is_evading(damage_area.team, &character) {
+                // 無敵中は持ち越さない
+                if character.invincibility_timer.remaining_secs() > 0.0 {
+                    // 何もしない
+                } else {
+                    info!(
+                        "[COLLISION DAMAGE] target={:?}, team={:?}, \
+                         damage={}, accumulated_before={}",
+                        entity1,
+                        character.team,
+                        damage_area.damage,
+                        character.damage_detection_total,
+                    );
 
-                character.damage_detection_total += damage_area.damage;
-                if let (Some(target_pos), Some(area_pos)) = (
-                    world_position(character_global, character_local),
-                    world_position(damage_global, damage_local),
-                ) {
-                    let half_size = hit_half_size(&character);
-                    let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
-                    character.damage_detection_position = Some(target_pos + contact_offset);
+                    character.damage_detection_total += damage_area.damage;
+                    character.last_hit_source = Some(entity2);
+                    // Collision経路は攻撃属性を持たないため、プレイヤーへの敵攻撃は
+                    // パリィ可否不明として扱わず「不可」寄りにする（誤パリィ成功防止）。
+                    if damage_area.team == Team::Enemy && character.team == Team::Player {
+                        character.pending_unparryable = true;
+                    }
+                    if let (Some(target_pos), Some(area_pos)) = (
+                        world_position(character_global, character_local),
+                        world_position(damage_global, damage_local),
+                    ) {
+                        let half_size = hit_half_size(&character);
+                        let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
+                        character.damage_detection_position = Some(target_pos + contact_offset);
+                    }
                 }
             }
         }
@@ -379,21 +447,32 @@ pub fn damage_detection_collision_start(
 
     if let Ok((mut character, character_global, character_local)) = characters.get_mut(entity2) {
         if let Ok((damage_area, damage_global, damage_local)) = damage_areas.get(entity1) {
-            if character.team != damage_area.team {
-                info!(
-                    "[COLLISION DAMAGE] target={:?}, team={:?}, \
-                     damage={}, accumulated_before={}",
-                    entity2, character.team, damage_area.damage, character.damage_detection_total,
-                );
+            if character.team != damage_area.team && !is_evading(damage_area.team, &character) {
+                if character.invincibility_timer.remaining_secs() > 0.0 {
+                    // 何もしない
+                } else {
+                    info!(
+                        "[COLLISION DAMAGE] target={:?}, team={:?}, \
+                         damage={}, accumulated_before={}",
+                        entity2,
+                        character.team,
+                        damage_area.damage,
+                        character.damage_detection_total,
+                    );
 
-                character.damage_detection_total += damage_area.damage;
-                if let (Some(target_pos), Some(area_pos)) = (
-                    world_position(character_global, character_local),
-                    world_position(damage_global, damage_local),
-                ) {
-                    let half_size = hit_half_size(&character);
-                    let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
-                    character.damage_detection_position = Some(target_pos + contact_offset);
+                    character.damage_detection_total += damage_area.damage;
+                    character.last_hit_source = Some(entity1);
+                    if damage_area.team == Team::Enemy && character.team == Team::Player {
+                        character.pending_unparryable = true;
+                    }
+                    if let (Some(target_pos), Some(area_pos)) = (
+                        world_position(character_global, character_local),
+                        world_position(damage_global, damage_local),
+                    ) {
+                        let half_size = hit_half_size(&character);
+                        let contact_offset = (area_pos - target_pos).clamp(-half_size, half_size);
+                        character.damage_detection_position = Some(target_pos + contact_offset);
+                    }
                 }
             }
         }
@@ -431,6 +510,7 @@ pub fn damage_detection(
     }
 
     let mut reflected_damage = 0;
+    let mut reflect_source: Option<Entity> = None;
     let dt = time.delta_secs();
 
     for (entity, mut character, transform, global_transform, is_dragon, is_dying) in
@@ -442,26 +522,35 @@ pub fn damage_detection(
         character.parry_window = (character.parry_window - dt).max(0.0);
         character.parry_cooldown = (character.parry_cooldown - dt).max(0.0);
         character.parry_counter_timer = (character.parry_counter_timer - dt).max(0.0);
+        character.dodge_counter_timer = (character.dodge_counter_timer - dt).max(0.0);
+        if character.parry_counter_timer <= 0.0 && character.dodge_counter_timer <= 0.0 {
+            character.counter_strike_ready = false;
+        }
         character.parry_recovery = (character.parry_recovery - dt).max(0.0);
         character.dodge_timer = (character.dodge_timer - dt).max(0.0);
+        character.stamina_flash_timer = (character.stamina_flash_timer - dt).max(0.0);
+        if is_dragon && character.dragon_broken_timer > 0.0 {
+            character.dragon_broken_timer = (character.dragon_broken_timer - dt).max(0.0);
+        }
 
-        // Parry stamina: regeneration resumes after a short delay once
-        // the bar has been spent.
-        if character.parry_stamina_delay > 0.0 {
-            character.parry_stamina_delay = (character.parry_stamina_delay - dt).max(0.0);
-        } else if character.parry_stamina < super::PARRY_STAMINA_MAX {
-            character.parry_stamina = (character.parry_stamina
-                + super::PARRY_STAMINA_REGEN_PER_SEC * dt)
-                .min(super::PARRY_STAMINA_MAX);
+        // 共通戦闘スタミナ: プレイヤーのみ回復させる（敵側は不要）。
+        if character.team == Team::Player {
+            if character.parry_stamina_delay > 0.0 {
+                character.parry_stamina_delay = (character.parry_stamina_delay - dt).max(0.0);
+            } else if character.parry_stamina < super::COMBAT_STAMINA_MAX {
+                character.parry_stamina = (character.parry_stamina
+                    + super::COMBAT_STAMINA_REGEN_PER_SEC * dt)
+                    .min(super::COMBAT_STAMINA_MAX);
+            }
         }
 
         // Whiff: a parry window that expired unused grants brief
         // recovery frames, which lock out attacks/dodges/skills/parries
-        // and prevent blind R_Click mashing. A quiet whoosh sells the
-        // failed read without competing with the parry chime.
+        // and prevent blind R_Click mashing.
         if parry_window_was_open && character.parry_window <= 0.0 && character.team == Team::Player
         {
             character.parry_recovery = super::PARRY_WHIFF_RECOVERY_SECS;
+            character.parry_fail_count = character.parry_fail_count.saturating_add(1);
             character.last_defense_result = Some(super::DefenseResultKind::ParryWhiff);
             character.last_defense_timer = DEFENSE_RESULT_DISPLAY_SECS;
             play_parry_whiff(&sound_assets, &sound_settings, &audio);
@@ -495,57 +584,83 @@ pub fn damage_detection(
             continue;
         }
 
+        // バグ修正: 無敵中の保留ダメージは完全に破棄する（無敵明けに
+        // 過去ダメージが持ち越されて誤被弾する問題を防止）。
         if invincibility_remaining > 0.0 {
             info!(
                 "[DAMAGE SKIPPED: INVINCIBLE] entity={:?}, \
                  team={:?}, pending_damage={}, remaining={:.3}s",
                 entity, character.team, incoming_damage, invincibility_remaining,
             );
-
+            character.damage_detection_total = 0;
+            character.damage_detection_position = None;
+            character.pending_unparryable = false;
+            character.last_hit_source = None;
             continue;
         }
-
-        play_combat_sword_hit(&sound_assets, &sound_settings, &audio);
 
         // Silver Palace style parry: the judgement window opened by the
         // R_Click edge only succeeds when a PARRYABLE attack lands
         // before it closes. Unparryable (red) and interruptible (blue)
         // attacks set `pending_unparryable` and always beat the parry.
-        let is_perfect_parry = character.team == Team::Player
-            && character.parry_window > 0.0
-            && !character.pending_unparryable;
+        let parry_window_active = character.team == Team::Player && character.parry_window > 0.0;
+        let parry_blocked_by_unparryable = parry_window_active && character.pending_unparryable;
+        let is_perfect_parry = parry_window_active && !character.pending_unparryable;
 
-        // Parry success: consume the window and open the counter window.
+        // パリィ成功／被弾の音源分離：敵への通常命中時のみ剣ヒットSEを鳴らす。
+        if character.team == Team::Enemy && !is_perfect_parry {
+            play_combat_sword_hit(&sound_assets, &sound_settings, &audio);
+        }
+
+        // Parry success: consume window, refund part of stamina, open counter window.
         if is_perfect_parry {
             character.parry_window = 0.0;
             character.parry_counter_timer = super::PARRY_COUNTER_WINDOW_SECS;
-            // Reactor gauge reward: successful parries charge the gauge
-            // used to empower the next skill cast.
+            character.counter_strike_ready = true;
+            character.parry_success_count = character.parry_success_count.saturating_add(1);
+            character.parry_stamina = (character.parry_stamina + super::PARRY_STAMINA_REFUND)
+                .min(super::COMBAT_STAMINA_MAX);
             character.reactor_gauge += super::PARRY_REACTOR_GAIN;
-            // Metallic deflection chime synced to the impact frame.
+            reflect_source = character.last_hit_source;
             play_combat_parry(&sound_assets, &sound_settings, &audio);
+        } else if parry_blocked_by_unparryable {
+            // バグ修正: パリィ不可攻撃で被弾した時は即座に窓を閉じ、
+            // 後からの空振り硬直 / ParryWhiff 上書き二重ペナルティを防ぐ。
+            character.parry_window = 0.0;
+            character.parry_fail_count = character.parry_fail_count.saturating_add(1);
+            character.dodge_fail_count = character.dodge_fail_count.saturating_add(1);
         }
 
         // パリィ反射ダメージの予約フラグを消費する。
-        // 反射ダメージは攻撃側（敵）に次フレーム適用されるため、
-        // 敵側のダメージ数値を「パリィ」スタイルにする目印になる。
         let was_parry_reflect = std::mem::take(&mut character.parry_reflect_pending);
 
-        let (applied_damage, parried_damage) = calculate_damage(incoming_damage, is_perfect_parry);
+        // ブレイク弱体中のドラゴンへの致命（Execution）ボーナス。
+        let execution_boost = crate::gameplay::combat::ENABLE_EXECUTION_BONUS
+            && is_dragon
+            && character.dragon_broken_timer > 0.0
+            && !was_parry_reflect;
+        let effective_incoming = if execution_boost {
+            (incoming_damage as f32 * super::EXECUTION_DAMAGE_MULTIPLIER).round() as i32
+        } else {
+            incoming_damage
+        };
+
+        let (applied_damage, parried_damage) =
+            calculate_damage(effective_incoming, is_perfect_parry);
         if parried_damage > 0 {
             reflected_damage = parried_damage;
         }
 
-        // 防御判定結果を記録（デバッグHUDの「最後の判定と理由」用）。
-        // 優先順位: パリィ成功 > パリィ不可による失敗 > 被弾。
-        // パリィ不可攻撃が窓のある状態で着弾した場合は「ブロックされた」
-        // ことが分かるよう ParryBlocked を優先する（被弾も同時に起きる）。
+        // 防御判定結果を記録（デバッグHUD用）。
         if character.team == Team::Player {
             let kind = if is_perfect_parry {
                 Some(super::DefenseResultKind::ParrySuccess)
-            } else if character.parry_window > 0.0 && character.pending_unparryable {
+            } else if parry_blocked_by_unparryable {
                 Some(super::DefenseResultKind::ParryBlocked)
             } else if applied_damage > 0 {
+                if character.combat_state == super::CombatState::Dodging {
+                    character.dodge_fail_count = character.dodge_fail_count.saturating_add(1);
+                }
                 Some(super::DefenseResultKind::Hurt)
             } else {
                 None
@@ -771,6 +886,7 @@ pub fn damage_detection(
         character.damage_detection_total = 0;
         character.damage_detection_position = None;
         character.pending_unparryable = false;
+        character.last_hit_source = None;
 
         if character.hp <= 0 && character.team == Team::Enemy {
             info!(
@@ -837,27 +953,47 @@ pub fn damage_detection(
     }
 
     if reflected_damage > 0 {
-        for (entity, mut character, _, global_transform, is_dragon, _) in characters.iter_mut() {
-            if character.team == Team::Enemy {
-                info!(
-                    "[PARRY REFLECT] target={:?}, reflected_damage={}, \
-                     accumulated_before={}",
-                    entity, reflected_damage, character.damage_detection_total,
-                );
-
-                character.damage_detection_total += reflected_damage;
-                // Break gauge reward: each reflected parry hit fills the
-                // dragon's poise gauge; a full gauge forces Stagger.
-                if is_dragon {
-                    character.break_gauge = (character.break_gauge + super::PARRY_BREAK_GAIN)
-                        .min(super::BREAK_GAUGE_MAX);
+        let mut applied = false;
+        if let Some(source_entity) = reflect_source
+            && let Ok((entity, mut character, _, global_transform, is_dragon, _)) =
+                characters.get_mut(source_entity)
+            && character.team == Team::Enemy
+        {
+            info!(
+                "[PARRY REFLECT] target={:?} (source), reflected_damage={}, \
+                 accumulated_before={}",
+                entity, reflected_damage, character.damage_detection_total,
+            );
+            character.damage_detection_total += reflected_damage;
+            if is_dragon {
+                character.break_gauge =
+                    (character.break_gauge + super::PARRY_BREAK_GAIN).min(super::BREAK_GAUGE_MAX);
+            }
+            character.damage_detection_position = global_transform
+                .map(|transform| transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT);
+            character.parry_reflect_pending = true;
+            applied = true;
+        }
+        if !applied {
+            for (entity, mut character, _, global_transform, is_dragon, _) in characters.iter_mut()
+            {
+                if character.team == Team::Enemy {
+                    info!(
+                        "[PARRY REFLECT] target={:?} (fallback), reflected_damage={}, \
+                         accumulated_before={}",
+                        entity, reflected_damage, character.damage_detection_total,
+                    );
+                    character.damage_detection_total += reflected_damage;
+                    if is_dragon {
+                        character.break_gauge = (character.break_gauge + super::PARRY_BREAK_GAIN)
+                            .min(super::BREAK_GAUGE_MAX);
+                    }
+                    character.damage_detection_position = global_transform.map(|transform| {
+                        transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT
+                    });
+                    character.parry_reflect_pending = true;
+                    break;
                 }
-                character.damage_detection_position = global_transform.map(|transform| {
-                    transform.translation() + Vec3::Y * DAMAGE_NUMBER_WORLD_HEIGHT
-                });
-                // 次フレームのダメージ数値をパリィ風にする予約フラグ。
-                character.parry_reflect_pending = true;
-                break;
             }
         }
     }
@@ -1049,10 +1185,10 @@ fn spawn_damage_number(
     }
 }
 
-fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, base_scale: Vec3) {
+fn spawn_hit_flash(commands: &mut Commands, target_entity: Entity, _base_scale: Vec3) {
     commands.entity(target_entity).insert(HitFlash {
         timer: Timer::from_seconds(0.2, TimerMode::Once),
-        base_scale,
+        last_factor: 1.0,
     });
 }
 
@@ -1070,6 +1206,7 @@ fn damage_number_scale(progress: f32) -> f32 {
 /// 旧実装はText2dをワールド座標の40倍に置いていたため画面に表示されなかった。
 pub fn update_damage_numbers(
     time: Res<Time>,
+    pause_menu: Option<Res<crate::gameplay::PauseMenuState>>,
     mut commands: Commands,
     mut numbers: Query<
         (
@@ -1085,6 +1222,9 @@ pub fn update_damage_numbers(
     anchors: Query<&GlobalTransform, Without<DamageNumber>>,
     camera: Query<(&Camera, &GlobalTransform), With<crate::gameplay::camera::TpsCamera>>,
 ) {
+    if pause_menu.is_some_and(|p| p.open) {
+        return;
+    }
     let Ok((camera, camera_transform)) = camera.single() else {
         return;
     };
@@ -1158,22 +1298,30 @@ pub fn cleanup_damage_numbers(
 }
 
 /// ヒット時のスケールパルスをアニメーションさせ、終了時に元に戻す。
+/// 相対倍率（`new_factor / last_factor`）で適用するため、
+/// `PlaceholderAnimator` 等が基準スケールを更新しても競合しない。
 pub fn update_hit_flashes(
     time: Res<Time>,
+    pause_menu: Option<Res<crate::gameplay::PauseMenuState>>,
     mut commands: Commands,
     mut query: Query<(Entity, &mut HitFlash, &mut Transform)>,
 ) {
+    if pause_menu.is_some_and(|p| p.open) {
+        return;
+    }
     for (entity, mut hit_flash, mut transform) in query.iter_mut() {
         hit_flash.timer.tick(time.delta());
+        let prev = hit_flash.last_factor.max(0.001);
 
         if hit_flash.timer.is_finished() {
-            transform.scale = hit_flash.base_scale;
+            transform.scale /= prev;
             commands.entity(entity).remove::<HitFlash>();
         } else {
             let progress = hit_flash.timer.fraction();
             let pulse = (std::f32::consts::PI * progress).sin() * 0.12;
-
-            transform.scale = hit_flash.base_scale * (1.0 + pulse);
+            let new_factor = 1.0 + pulse;
+            transform.scale *= new_factor / prev;
+            hit_flash.last_factor = new_factor;
         }
     }
 }
@@ -1237,9 +1385,10 @@ mod tests {
         // ロール終了間際・タイマー0：回避状態でなければ両方false。
         player.dodge_timer = 0.0;
         assert!(!is_just_dodge(Team::Enemy, &player));
-        // combat_state が Dodging のままなら回避判定自体はタイマーに
-        // 依存しない（タイマーはHUD/ジャスト判定専用）。
-        assert!(is_evading(Team::Enemy, &player));
+        // combat_state が Dodging のままでも dodge_timer = 0 なら
+        // SILVER_PALACE_COMBAT_REWORK 下では i-frame が切れているため
+        // 回避判定は false になる（タイマーはHUD/ジャスト判定専用）。
+        assert!(!is_evading(Team::Enemy, &player));
     }
 
     // ------------------------------------------------------------------

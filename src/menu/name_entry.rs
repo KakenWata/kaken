@@ -161,7 +161,12 @@ pub fn update_name_entry(
     mut ime_events: MessageReader<bevy::window::Ime>,
     buttons: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    mut fields: Query<(&mut NameEntryField, &Children, &InheritedVisibility, &mut BorderColor)>,
+    mut fields: Query<(
+        &mut NameEntryField,
+        &Children,
+        &InheritedVisibility,
+        &mut BorderColor,
+    )>,
     mut value_texts: Query<&mut Text, With<NameEntryValue>>,
 ) {
     let backspace = buttons.just_pressed(KeyCode::Backspace);

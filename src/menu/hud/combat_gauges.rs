@@ -16,7 +16,7 @@ use crate::gameplay::character::{
     BREAK_GAUGE_MAX, Character, CombatState, DODGE_ACTIVE_SECS, PARRY_WINDOW_SECS,
     REACTOR_SKILL_COST,
 };
-use crate::gameplay::{Dragon, Player, SHOW_COMBAT_TIMING_BAR};
+use crate::gameplay::{Dragon, Player, SHOW_COMBAT_TIMING_BAR, TelegraphKind, TelegraphMarker};
 
 const GAUGE_WIDTH: f32 = 260.0;
 const GAUGE_HEIGHT: f32 = 9.0;
@@ -51,6 +51,17 @@ pub(crate) struct BreakGaugeRow;
 
 #[derive(Component)]
 pub(crate) struct CounterBadge;
+
+/// パリィ可能攻撃の予兆中に表示するタイミング示唆プロンプト。
+#[derive(Component)]
+pub(crate) struct ParryPromptText;
+
+#[derive(Component)]
+pub(crate) struct DefenseResultHudText;
+
+/// パリィ可能攻撃の予兆中に表示するRクリック案内アイコン。
+#[derive(Component)]
+pub(crate) struct ParryPromptIcon;
 
 /// タイミングバー全体（パリィ窓／回避無敵の残り時間表示）。
 #[derive(Component)]
@@ -116,7 +127,11 @@ fn spawn_gauge_row(
     });
 }
 
-pub(crate) fn setup_combat_gauges(mut commands: Commands, ui_font: Res<UiFont>) {
+pub(crate) fn setup_combat_gauges(
+    mut commands: Commands,
+    ui_font: Res<UiFont>,
+    asset_server: Res<AssetServer>,
+) {
     commands.spawn((
         CombatGaugesCamera,
         Camera2d,
@@ -197,6 +212,47 @@ pub(crate) fn setup_combat_gauges(mut commands: Commands, ui_font: Res<UiFont>) 
                     ..default()
                 },
                 TextColor(PARRY_WINDOW_COLOR),
+            ));
+            // 予兆中の入力案内（パリィ時はRクリック画像 + テキスト）
+            root.spawn((Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                ..default()
+            },))
+                .with_children(|row| {
+                    row.spawn((
+                        ParryPromptIcon,
+                        ImageNode::new(asset_server.load("hud/buttons/after/r_click.png")),
+                        Node {
+                            width: Val::Px(44.0),
+                            height: Val::Px(44.0),
+                            ..default()
+                        },
+                        Visibility::Hidden,
+                    ));
+                    row.spawn((
+                        ParryPromptText,
+                        Text::new(""),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(18.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgba(1.0, 0.9, 0.35, 0.95)),
+                        Visibility::Hidden,
+                    ));
+                });
+            // ??????????/?????
+            root.spawn((
+                DefenseResultHudText,
+                Text::new(""),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(Color::srgba(1.0, 1.0, 1.0, 0.0)),
             ));
             root.spawn((
                 Node {
@@ -338,15 +394,52 @@ pub(crate) fn update_combat_gauges(
 pub(crate) fn update_timing_bar(
     time: Res<Time>,
     player_query: Query<&Character, With<Player>>,
+    telegraphs: Query<&TelegraphMarker>,
     mut roots: Query<&mut Visibility, With<TimingBarRoot>>,
-    mut labels: Query<(&mut Text, &mut TextColor), With<TimingBarLabel>>,
-    mut fills: Query<(&mut Node, &mut BackgroundColor), With<TimingBarFill>>,
+    mut labels: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<TimingBarLabel>,
+            Without<ParryPromptText>,
+            Without<DefenseResultHudText>,
+        ),
+    >,
+    mut fills: Query<
+        (&mut Node, &mut BackgroundColor),
+        (With<TimingBarFill>, Without<ParryPromptText>),
+    >,
+    mut prompt_texts: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<ParryPromptText>,
+            Without<TimingBarLabel>,
+            Without<DefenseResultHudText>,
+        ),
+    >,
+    mut prompt_icons: Query<&mut Visibility, (With<ParryPromptIcon>, Without<TimingBarRoot>)>,
+    mut defense_result_texts: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<DefenseResultHudText>,
+            Without<TimingBarLabel>,
+            Without<ParryPromptText>,
+        ),
+    >,
 ) {
     if !SHOW_COMBAT_TIMING_BAR {
         for mut visibility in &mut roots {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
+        }
+        for mut vis in &mut prompt_icons {
+            *vis = Visibility::Hidden;
+        }
+        for (mut text, mut c) in &mut defense_result_texts {
+            if !text.0.is_empty() {
+                *text = Text::new("");
+            }
+            *c = TextColor(Color::NONE);
         }
         return;
     }
@@ -355,31 +448,189 @@ pub(crate) fn update_timing_bar(
         return;
     };
 
+    // 予兆種別ごとの最短残り時間（パリィ可を優先）。
+    let mut parryable_remaining: Option<f32> = None;
+    let mut interrupt_remaining: Option<f32> = None;
+    let mut dodge_remaining: Option<f32> = None;
+    for marker in &telegraphs {
+        let remaining = marker.timer.remaining_secs();
+        if remaining <= 0.0 {
+            continue;
+        }
+        match marker.kind {
+            TelegraphKind::Parryable => {
+                parryable_remaining =
+                    Some(parryable_remaining.map_or(remaining, |c| c.min(remaining)));
+            }
+            TelegraphKind::Interruptible => {
+                interrupt_remaining =
+                    Some(interrupt_remaining.map_or(remaining, |c| c.min(remaining)));
+            }
+            TelegraphKind::Unparryable => {
+                dodge_remaining = Some(dodge_remaining.map_or(remaining, |c| c.min(remaining)));
+            }
+        }
+    }
+
     // (ラベル, 残り比率, 色)。パリィ窓を優先表示する。
-    let (label, ratio, base_color) = if player.parry_window > 0.0 {
-        (
+    let timing = if player.parry_window > 0.0 {
+        Some((
             "PARRY",
             (player.parry_window / PARRY_WINDOW_SECS).clamp(0.0, 1.0),
             PARRY_WINDOW_COLOR,
-        )
+        ))
     } else if player.combat_state == CombatState::Dodging && player.dodge_timer > 0.0 {
-        (
+        Some((
             "DODGE",
             (player.dodge_timer / DODGE_ACTIVE_SECS).clamp(0.0, 1.0),
             DODGE_ACTIVE_COLOR,
-        )
+        ))
     } else {
+        None
+    };
+
+    let show_parry_prompt = parryable_remaining.is_some() && player.parry_window <= 0.0;
+    let show_interrupt_prompt = !show_parry_prompt && interrupt_remaining.is_some();
+    let show_dodge_prompt =
+        !show_parry_prompt && !show_interrupt_prompt && dodge_remaining.is_some();
+    let show_prompt = show_parry_prompt || show_interrupt_prompt || show_dodge_prompt;
+    let defense_result_active =
+        player.last_defense_timer > 0.0 && player.last_defense_result.is_some();
+    let show_root = timing.is_some() || show_prompt || defense_result_active;
+
+    if !show_root {
         for mut visibility in &mut roots {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
         }
+        for mut vis in &mut prompt_icons {
+            *vis = Visibility::Hidden;
+        }
+        for (mut text, mut c) in &mut defense_result_texts {
+            if !text.0.is_empty() {
+                *text = Text::new("");
+            }
+            *c = TextColor(Color::NONE);
+        }
+        return;
+    }
+
+    for mut visibility in &mut roots {
+        if *visibility != Visibility::Inherited {
+            *visibility = Visibility::Inherited;
+        }
+    }
+
+    // 予兆プロンプト（色で行動を示す）
+    let icon_vis = if show_parry_prompt {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    let _text_vis = if show_prompt {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut prompt_icons {
+        if *vis != icon_vis {
+            *vis = icon_vis;
+        }
+    }
+    // text visibility is controlled by setting empty/visible via query below; we also need to set Visibility on text nodes.
+    // (ParryPromptText nodes don't carry Visibility in query; we set text content/color only.)
+
+    let (msg, color) = if show_parry_prompt {
+        let remaining = parryable_remaining.unwrap_or(1.0);
+        let urgent = remaining <= 0.45;
+        let msg = if urgent { "PARRY!" } else { "PARRY" };
+        let pulse = if urgent {
+            0.65 + 0.35 * (time.elapsed_secs() * 18.0).sin().abs()
+        } else {
+            0.75 + 0.25 * (time.elapsed_secs() * 6.0).sin().abs()
+        };
+        (msg, Color::srgba(1.0, 0.88, 0.28, pulse))
+    } else if show_interrupt_prompt {
+        let pulse = 0.7 + 0.3 * (time.elapsed_secs() * 7.0).sin().abs();
+        ("INTERRUPT", Color::srgba(0.45, 0.78, 1.0, pulse))
+    } else if show_dodge_prompt {
+        let remaining = dodge_remaining.unwrap_or(1.0);
+        let urgent = remaining <= 0.35;
+        let msg = if urgent { "DODGE!" } else { "DODGE" };
+        let pulse = if urgent {
+            0.7 + 0.3 * (time.elapsed_secs() * 14.0).sin().abs()
+        } else {
+            0.75 + 0.25 * (time.elapsed_secs() * 6.0).sin().abs()
+        };
+        (msg, Color::srgba(1.0, 0.45, 0.35, pulse))
+    } else {
+        ("", Color::NONE)
+    };
+    for (mut text, mut c) in &mut prompt_texts {
+        if text.0 != msg {
+            *text = Text::new(msg);
+        }
+        *c = TextColor(color);
+    }
+
+    // ???????????
+    {
+        let (msg, color) = if defense_result_active {
+            match player.last_defense_result {
+                Some(crate::gameplay::DefenseResultKind::ParrySuccess) => {
+                    ("PARRY!", Color::srgba(1.0, 0.95, 0.35, 0.98))
+                }
+                Some(crate::gameplay::DefenseResultKind::ParryBlocked) => {
+                    ("UNPARRYABLE", Color::srgba(1.0, 0.45, 0.35, 0.95))
+                }
+                Some(crate::gameplay::DefenseResultKind::ParryWhiff) => {
+                    ("MISS", Color::srgba(0.9, 0.75, 0.35, 0.90))
+                }
+                Some(crate::gameplay::DefenseResultKind::StaminaDepleted) => {
+                    ("NO STAMINA", Color::srgba(0.6, 0.85, 1.0, 0.95))
+                }
+                Some(crate::gameplay::DefenseResultKind::JustDodge) => {
+                    ("JUST DODGE", Color::srgba(0.5, 1.0, 0.9, 0.95))
+                }
+                Some(crate::gameplay::DefenseResultKind::CounterHit) => {
+                    ("COUNTER", Color::srgba(1.0, 0.75, 0.2, 0.95))
+                }
+                Some(crate::gameplay::DefenseResultKind::Hurt) => {
+                    ("HIT", Color::srgba(1.0, 0.35, 0.35, 0.85))
+                }
+                _ => ("", Color::NONE),
+            }
+        } else {
+            ("", Color::NONE)
+        };
+        for (mut text, mut c) in &mut defense_result_texts {
+            if text.0 != msg {
+                *text = Text::new(msg);
+            }
+            *c = TextColor(color);
+        }
+    }
+
+    let Some((label, ratio, base_color)) = timing else {
+        // 予兆はあるがパリィ窓/回避窓はない：バーは空で待機表示
+        for (mut text, mut color) in &mut labels {
+            if text.0 != "PARRY READY" {
+                *text = Text::new("PARRY READY");
+            }
+            let pulse = 0.55 + 0.25 * (time.elapsed_secs() * 4.0).sin().abs();
+            color.0 = Color::srgba(1.0, 0.85, 0.3, pulse);
+        }
+        for (mut node, mut color) in &mut fills {
+            if node.width != Val::Percent(0.0) {
+                node.width = Val::Percent(0.0);
+            }
+            color.0 = Color::srgba(1.0, 0.85, 0.3, 0.15);
+        }
         return;
     };
 
     // 短い窓ほど点滅を速くして「今がタイミング」を強調する。
-    // パリィ窓は0.22sしかないので、明滅は緩急を付けず常時点灯に近い
-    // 強さで出し、残り時間の減りそのもので読み取らせる。
     let pulse = if player.parry_window > 0.0 {
         0.8 + 0.2 * (time.elapsed_secs() * 30.0).sin()
     } else {
@@ -392,11 +643,6 @@ pub(crate) fn update_timing_bar(
         pulse,
     );
 
-    for mut visibility in &mut roots {
-        if *visibility != Visibility::Inherited {
-            *visibility = Visibility::Inherited;
-        }
-    }
     for (mut text, mut color) in &mut labels {
         if text.0 != label {
             *text = Text::new(label);

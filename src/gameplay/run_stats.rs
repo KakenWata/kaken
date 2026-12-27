@@ -101,13 +101,9 @@ pub fn start_run_stats_tracking(
 // スコア（暫定バランス。実プレイ計測後に調整する）
 // ============================================================================
 
-const SCORE_BASE_POINTS: i64 = 8_000;
+const SCORE_BASE_POINTS: i64 = 0;
 const SCORE_TIME_TARGET_SECS: f32 = 180.0;
 const SCORE_TIME_BONUS_MAX: i64 = 4_000;
-const SCORE_TIME_PENALTY_PER_SEC: i64 = 15;
-const SCORE_TIME_PENALTY_MAX: i64 = 4_000;
-const SCORE_DAMAGE_PENALTY_PER_POINT: i64 = 20;
-const SCORE_DAMAGE_PENALTY_MAX: i64 = 3_000;
 const SCORE_MAX_COMBO_POINTS: [i64; 4] = [0, 400, 800, 1_200];
 /// 4段目以降は1段ごとに加算するコンボスコア。
 const SCORE_COMBO_STEP_BONUS: i64 = 150;
@@ -123,7 +119,7 @@ const SCORE_DODGE_POINTS: i64 = 40;
 const SCORE_DODGE_MAX_COUNT: u32 = 20;
 const SCORE_PARRY_POINTS: i64 = 120;
 const SCORE_PARRY_MAX_COUNT: u32 = 10;
-const SCORE_MAX_POINTS: i64 = 20_000;
+const SCORE_MAX_POINTS: i64 = 99_999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunRank {
@@ -149,29 +145,23 @@ impl RunRank {
 /// ベースポイントに、目標タイム(180秒)との差分ボーナス/ペナルティ、
 /// 被ダメージペナルティ、最大コンボ・回避・パリィのボーナスを加える。
 pub fn calculate_run_score(stats: &RunStats, clear_time_secs: f32) -> u32 {
+    // 加算方式: 行動ボーナスを積み上げる（被ダメージ/時間超過で減点しない）
     let clear_time = clear_time_secs.max(0.0);
-    let time_component = if clear_time <= SCORE_TIME_TARGET_SECS {
+    let time_bonus = if clear_time <= SCORE_TIME_TARGET_SECS {
         let ratio = 1.0 - clear_time / SCORE_TIME_TARGET_SECS;
         (SCORE_TIME_BONUS_MAX as f32 * ratio).round() as i64
     } else {
-        let overtime = clear_time - SCORE_TIME_TARGET_SECS;
-        let penalty = ((overtime * SCORE_TIME_PENALTY_PER_SEC as f32).round() as i64)
-            .min(SCORE_TIME_PENALTY_MAX);
-        -penalty
+        0
     };
 
-    let damage_penalty = (stats.damage_taken.max(0) as i64)
-        .saturating_mul(SCORE_DAMAGE_PENALTY_PER_POINT)
-        .min(SCORE_DAMAGE_PENALTY_MAX);
     let dodge_bonus = i64::from(stats.dodge_count.min(SCORE_DODGE_MAX_COUNT)) * SCORE_DODGE_POINTS;
     let parry_bonus = i64::from(stats.parry_count.min(SCORE_PARRY_MAX_COUNT)) * SCORE_PARRY_POINTS;
 
     let score = SCORE_BASE_POINTS
-        + time_component
+        + time_bonus
         + combo_score_points(stats.max_combo)
         + dodge_bonus
-        + parry_bonus
-        - damage_penalty;
+        + parry_bonus;
 
     score.clamp(0, SCORE_MAX_POINTS) as u32
 }
@@ -179,9 +169,9 @@ pub fn calculate_run_score(stats: &RunStats, clear_time_secs: f32) -> u32 {
 /// スコアをS/A/B/Cの4段階に変換する。
 pub fn rank_for_score(score: u32) -> RunRank {
     match score {
-        11_000.. => RunRank::S,
-        8_000..=10_999 => RunRank::A,
-        5_500..=7_999 => RunRank::B,
+        5_000.. => RunRank::S,
+        3_000..=4_999 => RunRank::A,
+        1_500..=2_999 => RunRank::B,
         _ => RunRank::C,
     }
 }
@@ -243,27 +233,36 @@ mod tests {
     }
 
     #[test]
-    fn score_rewards_fast_low_damage_high_aggression_runs() {
+    fn score_rewards_fast_aggressive_runs_additively() {
         let mut stats = tracked_stats();
         stats.max_combo = 3;
         stats.dodge_count = 20;
         stats.parry_count = 10;
 
-        assert_eq!(calculate_run_score(&stats, SCORE_TIME_TARGET_SECS), 11_200);
+        // 目標タイムちょうど: 時間ボーナス0 + コンボ1200 + 回避800 + パリィ1200 = 3200
+        assert_eq!(calculate_run_score(&stats, SCORE_TIME_TARGET_SECS), 3_200);
         assert_eq!(
             rank_for_score(calculate_run_score(&stats, SCORE_TIME_TARGET_SECS)),
+            RunRank::A
+        );
+
+        // 速いクリア(90s): 時間ボーナス2000 + 3200 = 5200
+        assert_eq!(calculate_run_score(&stats, 90.0), 5_200);
+        assert_eq!(
+            rank_for_score(calculate_run_score(&stats, 90.0)),
             RunRank::S
         );
 
-        assert_eq!(calculate_run_score(&stats, 420.0), 7_600);
+        // 時間超過でも減点しない（加算方式）: 3200のまま
+        assert_eq!(calculate_run_score(&stats, 420.0), 3_200);
         assert_eq!(
             rank_for_score(calculate_run_score(&stats, 420.0)),
-            RunRank::B
+            RunRank::A
         );
     }
 
     #[test]
-    fn damage_taken_lowers_score() {
+    fn damage_taken_does_not_reduce_additive_score() {
         let mut stats = tracked_stats();
         stats.max_combo = 3;
         stats.dodge_count = 20;
@@ -273,17 +272,18 @@ mod tests {
         stats.damage_taken = 200;
         let damaged = calculate_run_score(&stats, SCORE_TIME_TARGET_SECS);
 
-        assert_eq!(no_damage - damaged, 3_000);
+        // 加算方式なので被ダメージでスコアは減らない
+        assert_eq!(no_damage, damaged);
         assert_eq!(rank_for_score(damaged), RunRank::A);
     }
 
     #[test]
     fn rank_boundaries_are_s_a_b_c() {
-        assert_eq!(rank_for_score(10_999), RunRank::A);
-        assert_eq!(rank_for_score(11_000), RunRank::S);
-        assert_eq!(rank_for_score(7_999), RunRank::B);
-        assert_eq!(rank_for_score(8_000), RunRank::A);
-        assert_eq!(rank_for_score(5_499), RunRank::C);
-        assert_eq!(rank_for_score(5_500), RunRank::B);
+        assert_eq!(rank_for_score(4_999), RunRank::A);
+        assert_eq!(rank_for_score(5_000), RunRank::S);
+        assert_eq!(rank_for_score(2_999), RunRank::B);
+        assert_eq!(rank_for_score(3_000), RunRank::A);
+        assert_eq!(rank_for_score(1_499), RunRank::C);
+        assert_eq!(rank_for_score(1_500), RunRank::B);
     }
 }
