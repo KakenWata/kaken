@@ -67,6 +67,7 @@ Remove-Item Env:KAKEN_COMBAT_SELFTEST -ErrorAction SilentlyContinue
 | `KAKEN_PARRY_CAPTURE` / `KAKEN_ATTACK_CAPTURE` / `KAKEN_CAPTURE` | パリィ/攻撃/画面・移動キャプチャ |
 | `KAKEN_CAPTURE_TAG` | キャプチャ出力名に付ける識別子（`dragon_<tag>_<技名>.mp4`） |
 | `KAKEN_FLAME_METHOD` | ドラゴン炎方式を起動時に上書き（0-7 または方式名。比較キャプチャ用） |
+| `KAKEN_FX_PARTICLES` / `KAKEN_FX_PARRY` | ヒットパーティクル／パリィ演出を起動時に上書き（1/0。検証キャプチャ用） |
 
 炎方式の比較動画は `tools/capture_flame_comparison.ps1` で全8方式を
 一括撮影できる（出力: `captures/dragon_flame_<方式>_breath.mp4`）。

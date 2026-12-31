@@ -61,6 +61,7 @@ fn roundtrip_preserves_settings() {
         show_combat_debug: true,
         sword_back_sheath: false,
         attack_cancel_on_release: true,
+        player_colorful_meshes: true,
     };
 
     let bytes = serialize_settings(&settings);

@@ -9,10 +9,18 @@ use avian3d::collision::*;
 /// `SystemParam` because `damage_detection` sits at Bevy's 16-param
 /// system limit.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct CombatFeedback<'w> {
+pub struct CombatFeedback<'w, 's> {
     pub hit_stop: ResMut<'w, crate::gameplay::fx::hit_stop::HitStop>,
     pub vfx: MessageWriter<'w, crate::vfx::bridge::StylizedVfxEvent>,
     pub juice: MessageWriter<'w, crate::vfx::juice::HitJuiceEvent>,
+    /// パリィ接触リング生成要求（damage_detection の引数上限対策で
+    /// CombatFeedback に同居させている）。
+    pub parry_impact: MessageWriter<'w, crate::gameplay::fx::parry_impact::ParryImpactEvent>,
+    /// パリィ接触面法線の推定用。`last_hit_source`（攻撃側エンティティ）の
+    /// 位置を読み、接触点→攻撃者方向を法線とする。
+    /// `GlobalTransform` の読み取り専用なので `characters` クエリの
+    /// `&mut Transform` とは競合しない。
+    pub attacker_transforms: Query<'w, 's, &'static GlobalTransform>,
 }
 
 #[derive(Component)]
@@ -209,7 +217,9 @@ pub fn apply_zone_damage_with_source(
         if distance_sq <= radius_sq && facing_ok {
             if is_evading(team, &character) {
                 hits.targets.push(entity);
-                let just = is_just_dodge(team, &character);
+                let just = is_just_dodge(team, &character)
+                    || (character.team == Team::Player
+                        && crate::gameplay::debug_flags::force_just_dodge_enabled());
                 if just {
                     just_dodge_count += 1;
                     if character.team == Team::Player {
@@ -819,12 +829,62 @@ pub fn damage_detection(
             let contact = character
                 .damage_detection_position
                 .unwrap_or_else(|| transform.translation + Vec3::Y * 1.0);
+
+            // 接触面の法線：最優先は「接触点→攻撃側エンティティ」の方向。
+            // `last_hit_source` はこのフレームでまだクリアされていない
+            // （クリアは 931 行目の反射処理後）。取れない場合は
+            // プレイヤー中心→接触点、それも駄目ならプレイヤー正面、
+            // 最後にワールドZへフォールバックする。
+            let mut contact_normal = character
+                .last_hit_source
+                .and_then(|src| combat_fx.attacker_transforms.get(src).ok())
+                .map(|gt| {
+                    (gt.translation() + Vec3::Y - contact).normalize_or_zero()
+                })
+                .filter(|n| n.length_squared() > 0.04)
+                .unwrap_or_default();
+            if contact_normal.length_squared() < 0.04 {
+                let to_contact = contact - transform.translation;
+                contact_normal = to_contact.normalize_or_zero();
+            }
+            if contact_normal.length_squared() < 0.04 {
+                contact_normal = (transform.rotation * Vec3::NEG_Z)
+                    .normalize_or_zero();
+            }
+            if contact_normal.length_squared() < 0.04 {
+                contact_normal = Vec3::Z;
+            }
+
+            // 接触面に沿ったメッシュリング（エネルギーリング T+0.00 /
+            // 衝撃波 T+0.08）。法線方向へ Annulus の面を向ける。
+            if crate::gameplay::constants::PARRY_IMPACT_RINGS {
+                combat_fx.parry_impact.write(
+                    crate::gameplay::fx::parry_impact::ParryImpactEvent {
+                        contact,
+                        normal: contact_normal,
+                    },
+                );
+            }
+
             crate::gameplay::fx::particles::spawn_effect(
                 &mut commands,
                 &fx_assets,
                 crate::gameplay::fx::particles::FxKind::Parry,
                 contact,
             );
+
+            // T+0.20s: 余韻の残光粒。勢いのある本体系とは時間をずらし、
+            // パリィ成功の余韻として静かに漂わせる。
+            if crate::gameplay::constants::PARRY_AFTERGLOW_MOTES {
+                crate::gameplay::fx::particles::spawn_effect_delayed(
+                    &mut commands,
+                    crate::gameplay::fx::particles::FxKind::ParryMotes,
+                    contact + contact_normal * 0.35,
+                    Quat::IDENTITY,
+                    0.20,
+                    1.4,
+                );
+            }
             // Ground dust: low, soft, desaturated — grounds the impact.
             let dust_pos = Vec3::new(contact.x, (contact.y - 1.1).max(0.12), contact.z);
             crate::gameplay::fx::particles::spawn_effect(

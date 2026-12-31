@@ -51,8 +51,19 @@ const BARREL_HIT_RADIUS: f32 = 0.65;
 const BARREL_COLLIDER_SIZE: Vec3 = Vec3::new(0.95, 1.06, 0.95);
 /// コライダー中心の高さ（底面原点から見た中心）。
 const BARREL_COLLIDER_CENTER_Y: f32 = 0.53;
-/// 破壊後の破片が残る秒数。経過後にルートごと despawn される。
-const BREAKABLE_LIFETIME_SEC: f32 = 6.0;
+/// 破壊後に不可視のルートが残る秒数。破片の残像フェード
+/// （`BARREL_DEBRIS_VISIBLE_SEC`）より少し長く取り、
+/// フェード完了後にルートごと despawn される。
+const BREAKABLE_LIFETIME_SEC: f32 = 1.7;
+/// 破壊後に破片メッシュ（半身2つ＋フタ）を残す秒数。
+/// 当たり判定は破壊と同時に消えるが、見た目はこの間だけ残して
+/// 「壊れた」ことが視認できるようにする。
+const BARREL_DEBRIS_VISIBLE_SEC: f32 = 1.4;
+/// 破片がヒット方向と反対へ逃げる距離の最大値[m]。
+const DEBRIS_SLIDE_MAX: f32 = 0.35;
+/// true で従来どおり破片へ物理を与えて弾ませる。
+/// false なら破壊と同時に全て消える（パーティクルの破片バーストは残る）。
+const BREAKABLE_PHYSICS_DEBRIS: bool = false;
 /// 破片に与える水平速度の範囲。
 const DEBRIS_SPEED_MIN: f32 = 3.0;
 const DEBRIS_SPEED_MAX: f32 = 5.5;
@@ -104,6 +115,24 @@ pub struct BreakableBarrel {
 #[derive(Component)]
 pub struct BreakableLifetime {
     pub timer: Timer,
+}
+
+/// 破壊後に残る破片メッシュのフェードアウト状態。
+/// 破片エンティティ（半身2つ＋フタ）に挿入され、
+/// `tick_barrel_debris_fade` がスライド＋透明度フェードを進める。
+#[derive(Component)]
+pub struct BarrelDebrisFade {
+    pub timer: Timer,
+    /// フェード開始時のローカル座標（スライドの基準点）。
+    pub base_position: Vec3,
+    /// ヒット方向と反対へ滑る総距離 [m]。
+    pub slide: Vec3,
+    /// 初回ティックで複製した専用マテリアル群（他の木箱と共有しない）。
+    pub materials: Vec<Handle<StandardMaterial>>,
+    /// 複製前の各マテリアルの元のアルファ値。
+    pub base_alphas: Vec<f32>,
+    /// マテリアル複製が済んだか（初回ティックで一度だけ行う）。
+    pub resolved: bool,
 }
 
 /// GLTF子ノードの分類結果。初期化システムが埋める。
@@ -550,56 +579,95 @@ fn break_barrel(
         commands.entity(entity).insert(Visibility::Hidden);
     }
 
-    let mut rng = rand::thread_rng();
+    if BREAKABLE_PHYSICS_DEBRIS {
+        // 物理デブリ経路：破片を弾ませる（フェード残像は使わない）。
+        for debris in &pieces.debris {
+            commands.entity(debris.entity).insert(Visibility::Hidden);
+        }
+    } else {
+        // 物理なし経路：破片メッシュを残してフェードアウトさせる。
+        // 当たり判定（組立コライダー）は上で除去済みなので、
+        // 見た目だけがしばらく残る。
+        let mut rng = rand::thread_rng();
+        for debris in &pieces.debris {
+            let piece_pos = barrel_pos + debris.local_offset;
+            let away = Vec3::new(piece_pos.x - hit_center.x, 0.0, piece_pos.z - hit_center.z);
+            let dir = if away.length_squared() > 1e-4 {
+                away.normalize()
+            } else {
+                Vec3::X
+            };
+            // 真上のフタは少し浮いて落ちる見た目にする。
+            let lift = if debris.local_offset.y > 0.8 { 0.12 } else { 0.0 };
+            let slide = dir * (DEBRIS_SLIDE_MAX * rng.gen_range(0.6..1.0))
+                + Vec3::Y * lift
+                + Vec3::new(rng.gen_range(-0.05..0.05), 0.0, rng.gen_range(-0.05..0.05));
+            commands.entity(debris.entity).insert((
+                Visibility::Visible,
+                BarrelDebrisFade {
+                    timer: Timer::from_seconds(BARREL_DEBRIS_VISIBLE_SEC, TimerMode::Once),
+                    base_position: debris.local_offset,
+                    slide,
+                    materials: Vec::new(),
+                    base_alphas: Vec::new(),
+                    resolved: false,
+                },
+            ));
+        }
+    }
 
-    // 各破片を物理デブリ化する。
-    // ヒット地点から遠い破片ほど強く・外側へ飛ばす。
-    for debris in &pieces.debris {
-        let piece_pos = barrel_pos + debris.local_offset;
+    if BREAKABLE_PHYSICS_DEBRIS {
+        let mut rng = rand::thread_rng();
 
-        // ヒット地点→破片への水平方向＋上向きの初速。
-        let away = Vec3::new(piece_pos.x - hit_center.x, 0.0, piece_pos.z - hit_center.z);
-        let away_dir = if away.length_squared() > 1e-4 {
-            away.normalize()
-        } else {
-            Vec3::X
-        };
-        let speed = rng.gen_range(DEBRIS_SPEED_MIN..DEBRIS_SPEED_MAX);
-        let up = rng.gen_range(DEBRIS_UP_MIN..DEBRIS_UP_MAX);
-        let velocity = away_dir * speed
-            + Vec3::Y * up
-            + Vec3::new(rng.gen_range(-0.8..0.8), 0.0, rng.gen_range(-0.8..0.8));
-        let spin = Vec3::new(
-            rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
-            rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
-            rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
-        );
+        // 各破片を物理デブリ化する。
+        // ヒット地点から遠い破片ほど強く・外側へ飛ばす。
+        for debris in &pieces.debris {
+            let piece_pos = barrel_pos + debris.local_offset;
 
-        // 破片は剛体ボディ(body)の子孫なので、そのまま RigidBody を足すと
-        // 剛体の入れ子になり無効。ルート(root)直下へ付け替えてから物理化する。
-        // Transform はルート原点基準のローカル座標に戻す。
-        commands.entity(debris.entity).insert((
-            ChildOf(root_entity),
-            Transform::from_translation(debris.local_offset),
-            Visibility::Visible,
-            RigidBody::Dynamic,
-            Mass(debris.mass),
-            LinearVelocity(velocity),
-            AngularVelocity(spin),
-        ));
+            // ヒット地点→破片への水平方向＋上向きの初速。
+            let away = Vec3::new(piece_pos.x - hit_center.x, 0.0, piece_pos.z - hit_center.z);
+            let away_dir = if away.length_squared() > 1e-4 {
+                away.normalize()
+            } else {
+                Vec3::X
+            };
+            let speed = rng.gen_range(DEBRIS_SPEED_MIN..DEBRIS_SPEED_MAX);
+            let up = rng.gen_range(DEBRIS_UP_MIN..DEBRIS_UP_MAX);
+            let velocity = away_dir * speed
+                + Vec3::Y * up
+                + Vec3::new(rng.gen_range(-0.8..0.8), 0.0, rng.gen_range(-0.8..0.8));
+            let spin = Vec3::new(
+                rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
+                rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
+                rng.gen_range(-DEBRIS_SPIN_MAX..DEBRIS_SPIN_MAX),
+            );
 
-        // メッシュ底面原点に合わせるため、コライダーは中心Y分だけ上げた子に付ける。
-        commands.spawn((
-            Collider::cuboid(
-                debris.collider_size.x,
-                debris.collider_size.y,
-                debris.collider_size.z,
-            ),
-            Visibility::Inherited,
-            Transform::from_xyz(0.0, debris.collider_center_y, 0.0),
-            GlobalTransform::default(),
-            ChildOf(debris.entity),
-        ));
+            // 破片は剛体ボディ(body)の子孫なので、そのまま RigidBody を足すと
+            // 剛体の入れ子になり無効。ルート(root)直下へ付け替えてから物理化する。
+            // Transform はルート原点基準のローカル座標に戻す。
+            commands.entity(debris.entity).insert((
+                ChildOf(root_entity),
+                Transform::from_translation(debris.local_offset),
+                Visibility::Visible,
+                RigidBody::Dynamic,
+                Mass(debris.mass),
+                LinearVelocity(velocity),
+                AngularVelocity(spin),
+            ));
+
+            // メッシュ底面原点に合わせるため、コライダーは中心Y分だけ上げた子に付ける。
+            commands.spawn((
+                Collider::cuboid(
+                    debris.collider_size.x,
+                    debris.collider_size.y,
+                    debris.collider_size.z,
+                ),
+                Visibility::Inherited,
+                Transform::from_xyz(0.0, debris.collider_center_y, 0.0),
+                GlobalTransform::default(),
+                ChildOf(debris.entity),
+            ));
+        }
     }
 
     // 寿命タイマーをルートに付ける。終了時にルートごと despawn され、
@@ -680,5 +748,179 @@ pub fn tick_breakable_lifetime(
         if lifetime.timer.is_finished() {
             commands.entity(entity).despawn();
         }
+    }
+}
+
+/// 破壊後の破片メッシュをスライド＋透明度フェードさせる。
+/// 当たり判定（組立コライダー）は破壊時に除去済みなので、
+/// ここでは見た目だけを処理する。ルートの `BreakableLifetime`
+/// が寿命を管理し、最後にルートごと消える。
+pub fn tick_barrel_debris_fade(
+    mut commands: Commands,
+    time: Res<Time>,
+    pause_menu: Res<PauseMenuState>,
+    children_query: Query<&Children>,
+    mesh_material_query: Query<&MeshMaterial3d<StandardMaterial>>,
+    mut debris_query: Query<(
+        Entity,
+        &mut Transform,
+        &mut Visibility,
+        &mut BarrelDebrisFade,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    for (entity, mut transform, mut visibility, mut fade) in &mut debris_query {
+        fade.timer.tick(time.delta());
+        let t = fade.timer.fraction().clamp(0.0, 1.0);
+
+        // スライドは序盤に集中する ease-out。
+        let e = 1.0 - (1.0 - t).powi(2);
+        transform.translation = fade.base_position + fade.slide * e;
+
+        if !fade.resolved {
+            fade.resolved = true;
+            // 自身＋子孫のマテリアルを複製して専有化する
+            // （共有マテリアルを書き換えると他の木箱まで透ける）。
+            let mut stack: Vec<Entity> = Vec::new();
+            if let Ok(children) = children_query.get(entity) {
+                stack.extend(children.iter());
+            }
+            let mut targets: Vec<Entity> = vec![entity];
+            while let Some(e) = stack.pop() {
+                targets.push(e);
+                if let Ok(children) = children_query.get(e) {
+                    stack.extend(children.iter());
+                }
+            }
+            for target in targets {
+                let Ok(mesh_material) = mesh_material_query.get(target) else {
+                    continue;
+                };
+                let Some(source) = materials.get(&mesh_material.0) else {
+                    continue;
+                };
+                let mut clone = source.clone();
+                clone.alpha_mode = AlphaMode::Blend;
+                let base_alpha = clone.base_color.alpha();
+                let handle = materials.add(clone);
+                fade.base_alphas.push(base_alpha);
+                fade.materials.push(handle.clone());
+                commands.entity(target).insert(MeshMaterial3d(handle));
+            }
+        }
+
+        // 序盤 45% は不透明のまま滑り、残りでフェードアウト。
+        let fade_t = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
+        for (i, handle) in fade.materials.iter().enumerate() {
+            let base = fade.base_alphas.get(i).copied().unwrap_or(1.0);
+            if let Some(mut material) = materials.get_mut(handle) {
+                material
+                    .base_color
+                    .set_alpha(base * (1.0 - fade_t));
+            }
+        }
+
+        if fade.timer.is_finished() {
+            *visibility = Visibility::Hidden;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 破片フェード：スライド・マテリアル複製・アルファ減衰・
+    /// 寿命終了時の非表示化までを ECS ごと検証する。
+    /// （実機での木箱破壊は GLTF 依存のため、ここではフェード系だけを
+    ///  再現してパニックや透明度破綻がないことを保証する。）
+    #[test]
+    fn debris_fade_slides_fades_and_hides() {
+        let mut app = App::new();
+        app.add_plugins((
+            bevy::asset::AssetPlugin::default(),
+            bevy::time::TimePlugin,
+        ))
+        .init_asset::<StandardMaterial>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<PauseMenuState>()
+        .add_systems(Update, tick_barrel_debris_fade);
+
+        // 不透明な共有マテリアルを1つ用意し、破片エンティティに載せる。
+        let material_handle = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial {
+                base_color: Color::srgba(0.6, 0.4, 0.2, 1.0),
+                ..default()
+            });
+
+        let debris = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(0.0, 0.5, 0.0),
+                Visibility::Visible,
+                MeshMaterial3d(material_handle.clone()),
+                BarrelDebrisFade {
+                    timer: Timer::from_seconds(0.4, TimerMode::Once),
+                    base_position: Vec3::new(0.0, 0.5, 0.0),
+                    slide: Vec3::new(0.3, 0.0, -0.2),
+                    materials: Vec::new(),
+                    base_alphas: Vec::new(),
+                    resolved: false,
+                },
+            ))
+            .id();
+
+        // フェード完了（0.4s）＋余裕を持って実時間で回す。
+        for _ in 0..120 {
+            app.update();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        // スライドが適用されている。
+        let transform = app
+            .world()
+            .get::<Transform>(debris)
+            .expect("debris transform");
+        assert!(
+            transform.translation.x > 0.2,
+            "slide x not applied: {:?}",
+            transform.translation
+        );
+
+        // 寿命終了で非表示化されている。
+        let visibility = app.world().get::<Visibility>(debris).expect("visibility");
+        assert!(
+            matches!(visibility, Visibility::Hidden),
+            "debris should be hidden after fade"
+        );
+
+        // マテリアルが複製され、アルファが 0 まで落ちている
+        // （共有マテリアル本体は不透明のまま残ることも確認する）。
+        let fade = app.world().get::<BarrelDebrisFade>(debris).expect("fade");
+        assert!(!fade.materials.is_empty(), "materials should be cloned");
+        let faded = fade
+            .materials
+            .first()
+            .and_then(|h| app.world().resource::<Assets<StandardMaterial>>().get(h))
+            .expect("faded material");
+        assert!(
+            faded.base_color.alpha() < 0.05,
+            "faded alpha should reach ~0, got {}",
+            faded.base_color.alpha()
+        );
+        let shared = app
+            .world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(&material_handle)
+            .expect("shared material");
+        assert!(
+            (shared.base_color.alpha() - 1.0).abs() < 0.01,
+            "shared material must stay opaque"
+        );
     }
 }

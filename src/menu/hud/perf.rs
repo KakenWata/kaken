@@ -124,7 +124,9 @@ pub(crate) fn update_perf_overlay(
     mut monitor: ResMut<PerfMonitor>,
     mut text_query: Query<&mut Text, With<PerfOverlayText>>,
 ) {
-    if !settings.show_perf_overlay {
+    // KAKEN_FPS_LOG=1 の計測時はオーバーレイ非表示でもメトリクスを更新する。
+    let log_enabled = std::env::var_os("KAKEN_FPS_LOG").is_some();
+    if !settings.show_perf_overlay && !log_enabled {
         return;
     }
 
@@ -138,11 +140,6 @@ pub(crate) fn update_perf_overlay(
     monitor.fps = monitor.frame_count as f32 / interval;
     monitor.elapsed_seconds = 0.0;
     monitor.frame_count = 0;
-
-    // KAKEN_FPS_LOG=1 で計測用にFPSをログへ出す（perf_measure 系スクリプト用）。
-    if std::env::var_os("KAKEN_FPS_LOG").is_some() {
-        info!("[Perf] fps={:.1}", monitor.fps);
-    }
 
     let pid = monitor.pid;
     monitor
@@ -164,6 +161,23 @@ pub(crate) fn update_perf_overlay(
     }
     if monitor.gpu_name.is_empty() {
         monitor.gpu_name = adapter_info.0.name.clone();
+    }
+
+    // KAKEN_FPS_LOG=1 で計測用にメトリクスをログへ出す（perf_measure 系用）。
+    // cpu/mem/gpu はこの時点で最新値が入っている。
+    if log_enabled {
+        info!(
+            "[Perf] fps={:.1} frame_ms={:.2} cpu={:.1}% proc_mem={:.0}MiB gpu_alloc={:.0}MiB",
+            monitor.fps,
+            1000.0 / monitor.fps.max(0.001),
+            monitor.cpu_percent,
+            mebibytes(monitor.process_memory_bytes),
+            mebibytes(monitor.gpu_allocated_bytes),
+        );
+    }
+
+    if !settings.show_perf_overlay {
+        return;
     }
 
     let gpu_line = if monitor.gpu_name.is_empty() {

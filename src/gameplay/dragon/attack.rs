@@ -32,12 +32,14 @@ use super::{
     DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, TelegraphKind,
 };
 use crate::gameplay::character::Character;
-use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage};
+use crate::gameplay::character::damage::{
+    AttackHits, Team, apply_zone_damage_with_source,
+};
 use crate::gameplay::player::animation::collect_descendants;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
     play_combat_wind_cut, play_dragon_breath, play_dragon_fire, play_dragon_footstep,
-    play_dragon_roar,
+    play_dragon_roar, play_sword_swing,
 };
 use crate::gameplay::{Dragon, GameplayEntity, PauseMenuState, Player};
 use avian3d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
@@ -239,6 +241,18 @@ pub struct TelegraphTimingRing {
     pub kind: TelegraphKind,
 }
 
+/// パリィ可能予兆の外周をなぞるエネルギーリム。
+/// 地面マーカーの 縁に沿って明滅し、収束タイミングリングと併せて
+/// 「どこを・いつ合わせるか」を二重に読ませる補助レイヤー。
+#[derive(Component)]
+pub struct TelegraphEnergyRim {
+    pub timer: Timer,
+    /// マーカー半径（scale.x の基準値）。
+    pub radius: f32,
+    /// 帯状攻撃の伸縮率（scale.y 係数）。
+    pub stretch: f32,
+}
+
 /// Lead time [seconds] before the attack release at which the FIRST
 /// parryable glint fires (default; per-act overrides below).
 /// Synced to the actual parryable impact window: the glint appears
@@ -249,6 +263,10 @@ pub const PARRY_GLINT_LEAD_SECS: f32 = 0.35;
 /// 第1段グリントからさらに攻撃開始が近づいた時点で2段目を出し、
 /// 「今がパリィタイミング」を明確にする。
 pub const PARRY_GLINT_FINAL_LEAD_SECS: f32 = 0.12;
+
+/// テレグラフ終盤、攻撃発動のこの秒数前に剣の振り音を予告として鳴らす。
+/// 予兆音（咆哮・ブレス等）とは別に「今まさに来る」を聴覚で示す層。
+const DRAGON_ATTACK_CUE_LEAD_SECS: f32 = 0.30;
 
 /// パリィ可能技ごとのグリント・リードタイム[秒]。
 /// Bite は予兆(0.55s)+判定(0.45s)が最も短く緊張感が必要なため
@@ -264,9 +282,11 @@ fn parry_glint_lead_secs(act: DragonAct) -> f32 {
 }
 
 /// Telegraph/zone tint per color class (alpha applied by caller).
+/// パリィ可能の地面表示は赤系に統一（ユーザー要望）。
+/// パリィ可否の判別は収束タイミングリングとグリントが担う。
 fn telegraph_color(kind: TelegraphKind) -> Color {
     match kind {
-        TelegraphKind::Parryable => Color::srgba(1.0, 0.85, 0.25, 1.0),
+        TelegraphKind::Parryable => Color::srgba(1.0, 0.30, 0.16, 1.0),
         TelegraphKind::Unparryable => Color::srgba(1.0, 0.18, 0.12, 1.0),
         TelegraphKind::Interruptible => Color::srgba(0.35, 0.65, 1.0, 1.0),
     }
@@ -378,40 +398,64 @@ pub fn spawn_dragon_attacks(
 
         match behavior.state {
             DragonBehaviorState::Telegraph(act) => {
-                if cues.telegraph_done {
-                    continue;
-                }
-                cues.telegraph_done = true;
+                if !cues.telegraph_done {
+                    cues.telegraph_done = true;
 
-                // 全アクションでテレグラフ開始時のプレイヤー位置を固定する。
-                // 攻撃の照準・予兆マーカー・正面追従はこの値だけを使い、
-                // テレグラフ中にプレイヤーが動けば攻撃は空振りする
-                // （＝回避可能性の担保。ホーミングしない）。
-                cues.locked_target = player_position;
-                spawn_telegraph_marker(
-                    &mut commands,
-                    &mut meshes,
-                    &mut materials,
-                    act,
-                    behavior,
-                    origin,
-                    cues.locked_target,
-                );
-                // 予兆はアニメーション非依存の手段で出す（[C1]）: 地面マーカー＋音。
-                match act {
-                    DragonAct::Breath => sfx!(play_dragon_breath),
-                    DragonAct::Charge => {
-                        // 突進直前は咆哮に地響きを重ねる。
-                        sfx!(play_dragon_roar);
-                        sfx!(play_dragon_footstep);
+                    // 全アクションでテレグラフ開始時のプレイヤー位置を固定する。
+                    // 攻撃の照準・予兆マーカー・正面追従はこの値だけを使い、
+                    // テレグラフ中にプレイヤーが動けば攻撃は空振りする
+                    // （＝回避可能性の担保。ホーミングしない）。
+                    cues.locked_target = player_position;
+                    spawn_telegraph_marker(
+                        &mut commands,
+                        &mut meshes,
+                        &mut materials,
+                        act,
+                        behavior,
+                        origin,
+                        cues.locked_target,
+                    );
+                    // 攻撃発生パーツ（頭・尾先端・脚など）に追従する
+                    // 起点グロー。地面マーカーと寿命を揃える。
+                    let mut glow_duration =
+                        behavior_telegraph_duration(behavior, act, 1.0);
+                    if act == DragonAct::Breath {
+                        glow_duration += super::BREATH_FIRE_DELAY;
                     }
-                    // 急降下：咆哮と風切り音を予兆にする。
-                    DragonAct::Swoop => {
-                        sfx!(play_dragon_roar);
-                        sfx!(play_combat_wind_cut);
+                    super::origin_glow::spawn_attack_origin_glow(
+                        &mut commands,
+                        &mut meshes,
+                        &mut materials,
+                        entity,
+                        act,
+                        origin,
+                        glow_duration,
+                    );
+                    // 予兆はアニメーション非依存の手段で出す（[C1]）: 地面マーカー＋音。
+                    match act {
+                        DragonAct::Breath => sfx!(play_dragon_breath),
+                        DragonAct::Charge => {
+                            // 突進直前は咆哮に地響きを重ねる。
+                            sfx!(play_dragon_roar);
+                            sfx!(play_dragon_footstep);
+                        }
+                        // 急降下：咆哮と風切り音を予兆にする。
+                        DragonAct::Swoop => {
+                            sfx!(play_dragon_roar);
+                            sfx!(play_combat_wind_cut);
+                        }
+                        // 尻尾払いは足音（地響き）を予兆にする。
+                        _ => sfx!(play_dragon_footstep),
                     }
-                    // 尻尾払いは足音（地響き）を予兆にする。
-                    _ => sfx!(play_dragon_footstep),
+                }
+
+                // 攻撃発動の少し前に剣の振り音を重ね、
+                // 「今まさに来る」を聴覚で予告する（視覚マーカーとは別層）。
+                if !cues.attack_cue_done
+                    && behavior.state_timer <= DRAGON_ATTACK_CUE_LEAD_SECS
+                {
+                    cues.attack_cue_done = true;
+                    sfx!(play_sword_swing);
                 }
             }
             DragonBehaviorState::Attack(act) => {
@@ -864,7 +908,7 @@ fn spawn_telegraph_marker(
     // 地面の危険範囲表示とは別に「いつ合わせるか」を示す。
     if marker_kind == TelegraphKind::Parryable {
         let ring_mat = materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 0.9, 0.35, 0.55),
+            base_color: Color::srgba(1.0, 0.42, 0.28, 0.55),
             unlit: true,
             alpha_mode: AlphaMode::Blend,
             cull_mode: None,
@@ -886,6 +930,33 @@ fn spawn_telegraph_marker(
             Transform::from_translation(marker_center + Vec3::Y * (TELEGRAPH_MARKER_LIFT + 0.05))
                 .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
                 .with_scale(Vec3::new(ring_start, ring_start * spec.stretch, 1.0)),
+        ));
+
+        // エネルギーリム：マーカー外周をなぞる細い発光帯。
+        // 終盤ほど速く明滅して「今」のタイミングを補強する。
+        let rim_mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.82, 0.45, 0.0),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            cull_mode: None,
+            ..default()
+        });
+        commands.spawn((
+            GameplayEntity,
+            TelegraphEnergyRim {
+                timer: Timer::from_seconds(marker_duration, TimerMode::Once),
+                radius: spec.radius,
+                stretch: spec.stretch,
+            },
+            Mesh3d(meshes.add(Annulus::new(0.90, 1.0))),
+            MeshMaterial3d(rim_mat),
+            Transform::from_translation(marker_center + Vec3::Y * (TELEGRAPH_MARKER_LIFT + 0.09))
+                .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(
+                    spec.radius * 1.06,
+                    spec.radius * spec.stretch * 1.06,
+                    1.0,
+                )),
         ));
     }
 }
@@ -1024,6 +1095,10 @@ fn spawn_attack_entity(
                                 DRAGON_FIRE_SCALE * breath_visual_scale_mult(),
                             )),
                         GlobalTransform::default(),
+                        // 炎カード等の可視子を正しく継承させるためのアンカー。
+                        // Visibility が無いと子の InheritedVisibility が
+                        // 親を辿れず B0004 警告になる。
+                        Visibility::Inherited,
                     ))
                     .id();
                 match flame_method {
@@ -1261,10 +1336,13 @@ pub fn update_dragon_attacks(
         .map(|(entity, transform, lunge)| {
             excluded.push(entity);
             (
+                entity,
                 transform.translation,
                 lunge.map(|lunge| lunge.direction).unwrap_or(Vec3::NEG_Z),
             )
         });
+    // パリィ反射・接触面法線の推定に使う攻撃元（ドラゴン本体）。
+    let dragon_entity = dragon_pose.map(|(entity, _, _)| entity);
 
     for (entity, mut attack, mut transform) in attack_query.iter_mut() {
         attack.timer.tick(time.delta());
@@ -1276,7 +1354,7 @@ pub fn update_dragon_attacks(
             }
             DragonAttackKind::Charge => {
                 // 突進ゾーンはドラゴンの足元に追従する（ボディアタック）。
-                if let Some((dragon_translation, direction)) = dragon_pose {
+                if let Some((_, dragon_translation, direction)) = dragon_pose {
                     transform.translation =
                         ground_level_center(dragon_translation, player_position)
                             + direction * CHARGE_FOLLOW_OFFSET;
@@ -1308,7 +1386,7 @@ pub fn update_dragon_attacks(
         // 1つの攻撃が敵1体に与えるヒットは1回だけ（AttackHits が管理）。
         let (hit_radius, damage) = (attack.hit_radius, attack.damage);
         let parryable = attack.kind.is_parryable();
-        let just_dodges = apply_zone_damage(
+        let just_dodges = apply_zone_damage_with_source(
             &mut attack.hit,
             center,
             hit_radius,
@@ -1317,6 +1395,7 @@ pub fn update_dragon_attacks(
             None,
             None,
             Some(parryable),
+            dragon_entity,
             &mut characters,
         );
         if let Some(stats) = run_stats.as_deref_mut() {
@@ -1328,10 +1407,7 @@ pub fn update_dragon_attacks(
             && settings.as_deref().is_none_or(|s| s.fx_hitstop_enabled)
             && let Some(hit_stop) = hit_stop.as_deref_mut()
         {
-            crate::gameplay::fx::hit_stop::trigger_hit_stop(
-                hit_stop,
-                crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
-            );
+            crate::gameplay::fx::hit_stop::trigger_just_dodge(hit_stop);
         }
         // JUST回避の専用フィードバック：頭上ポップアップ＋小さな衝撃リング。
         // 通常回避（ロール後半）では出ないので「ジャスト成功」が一目で分かる。
@@ -1397,6 +1473,35 @@ pub fn update_dragon_lunge(
 
         if progress >= 1.0 {
             commands.entity(entity).remove::<DragonLunge>();
+        }
+    }
+}
+
+/// 突進開始直後（`elapsed == 0` の最初のティック）に、壁へめり込まないよう
+/// `DragonLunge::distance` を進行方向の安全距離へクランプする。
+///
+/// `update_dragon_lunge` とは別システムにしている：`SpatialQuery` が内部で
+/// 物理コンポーネントを読むため、`Position`/`Transform` を可変で触る
+/// クエリと同じシステムに置くと B0001 の競合になる。
+/// 予兆マーカーは最大射程を示す上限表示なので、実距離が縮んでも
+/// プレイヤーに不利にはならない（予告より実際の攻撃範囲が狭くなるだけ）。
+pub fn clamp_dragon_lunge_distance(
+    pause_menu: Res<PauseMenuState>,
+    spatial_query: SpatialQuery,
+    mut query: Query<(Entity, &mut DragonLunge), With<Dragon>>,
+) {
+    if pause_menu.open {
+        return;
+    }
+    for (entity, mut lunge) in query.iter_mut() {
+        if lunge.elapsed == 0.0 {
+            lunge.distance = wall_safe_lunge_distance(
+                &spatial_query,
+                &[entity],
+                lunge.origin,
+                lunge.direction,
+                lunge.distance,
+            );
         }
     }
 }
@@ -1525,7 +1630,7 @@ pub fn update_dragon_swoop(
             let center = swoop.damage_center;
             let damage = swoop.damage;
             let radius = swoop.hit_radius;
-            let just_dodges = apply_zone_damage(
+            let just_dodges = apply_zone_damage_with_source(
                 &mut swoop.hit,
                 center,
                 radius,
@@ -1535,6 +1640,7 @@ pub fn update_dragon_swoop(
                 None,
                 // 急降下の着地衝撃は範囲攻撃＝パリィ不可（赤）。
                 Some(false),
+                Some(entity),
                 &mut characters,
             );
             if let Some(stats) = run_stats.as_deref_mut() {
@@ -1545,10 +1651,7 @@ pub fn update_dragon_swoop(
                 && settings.as_deref().is_none_or(|s| s.fx_hitstop_enabled)
                 && let Some(hit_stop) = hit_stop.as_deref_mut()
             {
-                crate::gameplay::fx::hit_stop::trigger_hit_stop(
-                    hit_stop,
-                    crate::gameplay::fx::hit_stop::HIT_STOP_ON_DODGE_SECS,
-                );
+                crate::gameplay::fx::hit_stop::trigger_just_dodge(hit_stop);
             }
             // JUST回避ポップアップ＋リング（update_dragon_attacks と同じ）。
             // 着地点の被害者はほぼプレイヤーなので、着地点基準で出す。
@@ -1662,15 +1765,15 @@ pub fn update_telegraph_markers(
                 let freq = 7.0 + 26.0 * urgency * urgency;
                 let pulse = 0.5 + 0.5 * (time.elapsed_secs() * freq).sin();
                 if marker.kind == TelegraphKind::Parryable {
-                    // パリィ可能（黄）: 終盤ほど明るく・速く・はっきり点滅。
-                    // 直前は白金寄りに寄せて「今」が分かるようにする。
+                    // パリィ可能（赤系）: 終盤ほど明るく・速く・はっきり点滅。
+                    // 直前は明るい橙寄りに寄せて「今」が分かるようにする。
                     let min_a = 0.22 + 0.18 * urgency;
                     let alpha = min_a + (0.20 + 0.10 * urgency) * pulse;
                     let hot = (urgency * 1.15).clamp(0.0, 1.0);
                     material.base_color = Color::srgba(
                         1.0,
-                        0.88 + 0.10 * hot,
-                        0.20 + 0.35 * hot * (0.6 + 0.4 * pulse),
+                        0.30 + 0.35 * hot * (0.6 + 0.4 * pulse),
+                        0.14 + 0.22 * hot * (0.6 + 0.4 * pulse),
                         alpha.clamp(0.18, 0.78),
                     );
                 } else {
@@ -1698,8 +1801,11 @@ pub fn update_telegraph_markers(
             if next_stage > marker.glint_stage {
                 let prev_stage = marker.glint_stage;
                 marker.glint_stage = next_stage;
-                // ??????: ????????????????
-                if next_stage == 2 {
+                // パリィ予測音は第1段グリント（攻撃開始の
+                // glint_lead_secs 前）で鳴らす。直前フラッシュ(0.12s)では
+                // 着弾SEに埋もれて「鳴っていない」ように聞こえるため、
+                // 反応時間を確保できる早い段階を聴覚キューにする。
+                if prev_stage < 1 && next_stage >= 1 {
                     if let (Some(sa), Some(ss), Some(au)) = (
                         sound_assets.as_ref(),
                         sound_settings.as_ref(),
@@ -2034,6 +2140,7 @@ mod tests {
             app.world_mut()
                 .run_system_once(spawn_dragon_attacks)
                 .expect("spawn_dragon_attacks failed");
+            let _ = app.world_mut().run_system_once(clamp_dragon_lunge_distance);
             let _ = app.world_mut().run_system_once(update_dragon_lunge);
             let _ = app.world_mut().run_system_once(update_dragon_swoop);
             let _ = app.world_mut().run_system_once(update_dragon_attacks);
@@ -2082,12 +2189,26 @@ pub fn update_telegraph_timing_rings(
     mut commands: Commands,
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
-    mut query: Query<(
-        Entity,
-        &mut TelegraphTimingRing,
-        &mut Transform,
-        &MeshMaterial3d<StandardMaterial>,
-    )>,
+    // B0001 回避: 両クエリとも &mut Transform を触るため
+    // Without で互いを排他にする。
+    mut query: Query<
+        (
+            Entity,
+            &mut TelegraphTimingRing,
+            &mut Transform,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<TelegraphEnergyRim>,
+    >,
+    mut rims: Query<
+        (
+            Entity,
+            &mut TelegraphEnergyRim,
+            &mut Transform,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<TelegraphTimingRing>,
+    >,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     if pause_menu.open {
@@ -2103,11 +2224,43 @@ pub fn update_telegraph_timing_rings(
         if let Some(mut material) = materials.get_mut(&mat.0) {
             let urgency = progress.clamp(0.0, 1.0);
             let alpha = 0.20 + 0.60 * urgency;
-            let g = 0.86 + 0.12 * urgency;
-            material.base_color = Color::srgba(1.0, g, 0.20 + 0.30 * urgency, alpha);
+            material.base_color =
+                Color::srgba(1.0, 0.30 + 0.15 * urgency, 0.15 + 0.12 * urgency, alpha);
         }
 
         if ring.timer.is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+
+    // エネルギーリム：脈動しながらマーカー外周をなぞる。
+    // 予兆終盤ほど明滅が速く・明るくなる（タイミングリングと同じ
+    // urgency カーブを共有する）。
+    for (entity, mut rim, mut transform, mat) in &mut rims {
+        rim.timer.tick(time.delta());
+        let progress = rim.timer.fraction();
+        let urgency = progress.clamp(0.0, 1.0);
+
+        let freq = 6.0 + 30.0 * urgency * urgency;
+        let pulse = 0.5 + 0.5 * (rim.timer.elapsed_secs() * freq).sin();
+        let breathe = 1.0 + 0.045 * pulse;
+        transform.scale = Vec3::new(
+            rim.radius * 1.06 * breathe,
+            rim.radius * rim.stretch * 1.06 * breathe,
+            1.0,
+        );
+
+        if let Some(mut material) = materials.get_mut(&mat.0) {
+            let alpha = (0.12 + 0.50 * urgency) * (0.55 + 0.45 * pulse);
+            material.base_color = Color::srgba(
+                1.0,
+                0.80 + 0.12 * pulse,
+                0.42 + 0.18 * urgency,
+                alpha.clamp(0.0, 0.85),
+            );
+        }
+
+        if rim.timer.is_finished() {
             commands.entity(entity).despawn();
         }
     }

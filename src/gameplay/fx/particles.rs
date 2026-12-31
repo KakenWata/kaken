@@ -52,6 +52,9 @@ pub struct FxAssets {
     pub fog: Handle<EffectAsset>,
     /// ヒット/スキル/パリィ共通の白い閃光コア（一瞬で立ち消える大きな柔らかい球）。
     pub flash: Handle<EffectAsset>,
+    /// ヒット/スキルの余韻となる暗い煙ワイスプ（Blend・低彩度）。
+    /// 火花の余熱を受けて立ち上る煙で衝撃の「重さ」を出す。
+    pub hit_smoke: Handle<EffectAsset>,
     /// ヒット時の小さな衝撃波リング（Add合成の細い輪）。
     pub impact_ring: Handle<EffectAsset>,
     /// スキル発動時の大きな衝撃波リング。
@@ -67,6 +70,10 @@ pub struct FxAssets {
     pub flame_ember_stream: Handle<EffectAsset>,
     /// Parryable telegraph impact glint (small synced sparkle).
     pub telegraph_glint: Handle<EffectAsset>,
+    /// パリィ成功の余韻：接触点からゆっくり漂う微細な残光粒。
+    /// T+0.2s 頃に遅延スポーンされ、勢いよく消える本体とは
+    /// 時間軸をずらして「成功の余韻」を作る。
+    pub parry_motes: Handle<EffectAsset>,
     /// ソフトな円形パーティクルテクスチャ（バースト系エフェクト共通）。
     pub soft_particle: Handle<Image>,
     /// 速度方向に伸ばす火花ストリーク。
@@ -113,6 +120,9 @@ pub enum FxKind {
     Dust,
     /// Parryable telegraph impact glint (small synced sparkle).
     TelegraphGlint,
+    /// パリィ成功の余韻の残光粒（`PARRY_AFTERGLOW_MOTES` で制御）。
+    /// 単体ではなく `spawn_effect_delayed` で T+遅延発生させる想定。
+    ParryMotes,
     /// パリィ成功時の専用リング（`fx_parry_effect_enabled` で制御）。
     ParryRing,
     /// パリィ成功時の複合VFX（Cross Flare＋Ribbon Wave＋Spark Burst
@@ -327,6 +337,19 @@ fn color_gradient(stops: &[(f32, Vec4)]) -> HanabiGradient<Vec4> {
         gradient.add_key(ratio, color);
     }
     gradient
+}
+
+/// HDR 発色のグローバル輝度ブースト。
+/// `Bloom::NATURAL` が光彩として拾う閾値を確実に超えるよう、
+/// パーティクルのピーク発色（rgb）を底上げする。alpha はそのまま。
+const FX_HDR_BOOST: f32 = 1.45;
+
+/// HDR 発色補助。rgb に 1.0 を超える値を入れると Bloom::NATURAL
+/// （`menu/settings/handlers/apply.rs` で `Hdr`+`Bloom` を付与済み）
+/// が光彩として拾い、「白熱→固有色→暗転」のグラデーションが
+/// 商用アクション級の発光感になる。alpha は 0..=1 の不透明度。
+fn hdr(r: f32, g: f32, b: f32, a: f32) -> Vec4 {
+    Vec4::new(r * FX_HDR_BOOST, g * FX_HDR_BOOST, b * FX_HDR_BOOST, a)
 }
 
 fn size_gradient(stops: &[(f32, Vec3)]) -> HanabiGradient<Vec3> {
@@ -873,51 +896,27 @@ pub fn build_fx_assets(
     let debris_shard = meshes.add(debris_shard_mesh());
 
     // 敵ヒット: 速度方向に伸びる氷の火花ストリーク。
+    // HDR: 白熱コア(〜14)→シアン(〜6)→深い青へ。drag 5.5 で
+    // 「弾けて即減速」、重力で尾を引く。
     let hit_ice = effect_assets.add(burst_effect(
         "hit_ice",
-        512,
-        56,
-        (4.0, 11.0),
-        (0.3, 0.6),
-        3.8,
-        Vec3::new(0.0, -2.5, 0.0),
+        640,
+        72,
+        (6.5, 15.0),
+        (0.2, 0.45),
+        5.5,
+        Vec3::new(0.0, -3.5, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.18, Vec4::new(0.55, 0.92, 1.0, 1.0)),
-            (0.55, Vec4::new(0.25, 0.65, 1.0, 0.75)),
-            (1.0, Vec4::new(0.1, 0.35, 0.8, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.1, hdr(13.0, 14.0, 16.0, 1.0)),
+            (0.32, hdr(5.0, 8.5, 12.0, 0.95)),
+            (0.65, hdr(1.4, 3.2, 6.0, 0.7)),
+            (1.0, hdr(0.15, 0.5, 1.4, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(0.42, 0.05, 1.0)),
-            (0.4, Vec3::new(0.26, 0.04, 1.0)),
-            (1.0, Vec3::new(0.06, 0.02, 1.0)),
-        ],
-        AlphaMode::Add,
-        0.15,
-        ParticleLook::Spark,
-        OrientMode::AlongVelocity,
-        0.12,
-    ));
-
-    // プレイヤーヒット: 熱い火花ストリーク。
-    let hit_player = effect_assets.add(burst_effect(
-        "hit_player",
-        512,
-        60,
-        (4.5, 12.0),
-        (0.35, 0.65),
-        3.2,
-        Vec3::new(0.0, -5.0, 0.0),
-        &[
-            (0.0, Vec4::new(1.0, 1.0, 0.85, 1.0)),
-            (0.15, Vec4::new(1.0, 0.7, 0.2, 1.0)),
-            (0.5, Vec4::new(1.0, 0.28, 0.05, 0.9)),
-            (1.0, Vec4::new(0.45, 0.05, 0.02, 0.0)),
-        ],
-        &[
-            (0.0, Vec3::new(0.48, 0.06, 1.0)),
-            (0.5, Vec3::new(0.3, 0.04, 1.0)),
-            (1.0, Vec3::new(0.08, 0.02, 1.0)),
+            (0.0, Vec3::new(0.55, 0.07, 1.0)),
+            (0.3, Vec3::new(0.4, 0.05, 1.0)),
+            (1.0, Vec3::new(0.04, 0.015, 1.0)),
         ],
         AlphaMode::Add,
         0.15,
@@ -926,102 +925,144 @@ pub fn build_fx_assets(
         0.14,
     ));
 
-    // スキル: コアの閃光＋広がるシアンオーラ。
-    let skill = effect_assets.add(burst_effect(
-        "skill",
-        1024,
-        96,
-        (2.2, 7.5),
-        (0.45, 1.0),
-        1.8,
-        Vec3::new(0.0, 1.2, 0.0),
+    // プレイヤーヒット: 熱い火花ストリーク。
+    // HDR: 白熱(〜15)→橙(〜6)→残り火の赤へ急減速。
+    let hit_player = effect_assets.add(burst_effect(
+        "hit_player",
+        640,
+        76,
+        (7.5, 16.0),
+        (0.18, 0.4),
+        5.2,
+        Vec3::new(0.0, -6.5, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.0)),
-            (0.08, Vec4::new(0.85, 1.0, 1.0, 1.0)),
-            (0.35, Vec4::new(0.35, 0.85, 1.0, 0.75)),
-            (1.0, Vec4::new(0.15, 0.4, 0.9, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.1, hdr(15.0, 13.0, 9.0, 1.0)),
+            (0.3, hdr(7.0, 3.2, 0.6, 0.95)),
+            (0.62, hdr(2.6, 0.7, 0.1, 0.7)),
+            (1.0, hdr(0.35, 0.06, 0.01, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.18)),
-            (0.35, Vec3::splat(0.42)),
-            (1.0, Vec3::splat(0.72)),
+            (0.0, Vec3::new(0.6, 0.08, 1.0)),
+            (0.35, Vec3::new(0.38, 0.05, 1.0)),
+            (1.0, Vec3::new(0.04, 0.015, 1.0)),
+        ],
+        AlphaMode::Add,
+        0.15,
+        ParticleLook::Spark,
+        OrientMode::AlongVelocity,
+        0.16,
+    ));
+
+    // スキル: コアの閃光＋広がるシアンオーラ。
+    // 発生直後に大きく膨らみ、尻尾で 0 に収束するサイズ曲線。
+    let skill = effect_assets.add(burst_effect(
+        "skill",
+        1280,
+        120,
+        (3.0, 9.5),
+        (0.4, 0.9),
+        2.4,
+        Vec3::new(0.0, 1.4, 0.0),
+        &[
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.08, hdr(14.0, 16.0, 18.0, 1.0)),
+            (0.3, hdr(4.0, 8.0, 10.0, 0.9)),
+            (0.65, hdr(1.0, 2.6, 4.2, 0.55)),
+            (1.0, hdr(0.15, 0.5, 1.1, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.15)),
+            (0.18, Vec3::splat(0.55)),
+            (0.55, Vec3::splat(0.85)),
+            (1.0, Vec3::splat(1.15)),
         ],
         AlphaMode::Add,
         1.0,
         ParticleLook::Soft,
         OrientMode::FaceCameraPosition,
-        0.35,
+        0.4,
     ));
 
     // ブレス: 縦長の炎＋明るいコア。
+    // 白熱→橙→赤→燻り黒の5段グラデーションで熱量を出す。
     let breath = effect_assets.add(burst_effect(
         "breath",
-        1024,
-        80,
-        (5.0, 11.0),
-        (0.28, 0.7),
-        1.2,
-        Vec3::new(0.0, 1.2, 0.0),
+        1280,
+        96,
+        (6.5, 14.0),
+        (0.24, 0.6),
+        1.8,
+        Vec3::new(0.0, 1.6, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 0.95, 0.7, 0.0)),
-            (0.1, Vec4::new(1.0, 0.85, 0.25, 1.0)),
-            (0.4, Vec4::new(1.0, 0.4, 0.05, 0.9)),
-            (0.75, Vec4::new(0.7, 0.12, 0.02, 0.45)),
-            (1.0, Vec4::new(0.15, 0.02, 0.01, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.1, hdr(16.0, 12.0, 6.0, 1.0)),
+            (0.32, hdr(8.0, 3.4, 0.5, 0.95)),
+            (0.62, hdr(3.2, 0.7, 0.08, 0.7)),
+            (0.85, hdr(1.0, 0.18, 0.02, 0.35)),
+            (1.0, hdr(0.2, 0.03, 0.005, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(0.28, 0.55, 1.0)),
-            (0.4, Vec3::new(0.45, 0.85, 1.0)),
-            (1.0, Vec3::new(0.22, 0.35, 1.0)),
+            (0.0, Vec3::new(0.3, 0.6, 1.0)),
+            (0.35, Vec3::new(0.5, 1.0, 1.0)),
+            (1.0, Vec3::new(0.18, 0.3, 1.0)),
         ],
         AlphaMode::Add,
         0.35,
         ParticleLook::Flame,
         OrientMode::AlongVelocity,
-        0.2,
+        0.24,
     ));
 
     // 砂埃: 柔らかい煙ブロブがゆっくり拡がる。
+    // Blend 合成なので HDR は控えめ（2.0 まで）に留める。
     let dust = effect_assets.add(burst_effect(
         "dust",
-        512,
-        28,
-        (0.5, 1.6),
-        (0.55, 1.1),
-        2.8,
-        Vec3::new(0.0, 0.6, 0.0),
+        640,
+        34,
+        (0.6, 2.0),
+        (0.5, 1.0),
+        2.4,
+        Vec3::new(0.0, 0.7, 0.0),
         &[
-            (0.0, Vec4::new(0.82, 0.72, 0.55, 0.0)),
-            (0.2, Vec4::new(0.78, 0.68, 0.5, 0.55)),
-            (1.0, Vec4::new(0.55, 0.48, 0.38, 0.0)),
+            (0.0, Vec4::new(0.9, 0.78, 0.58, 0.0)),
+            (0.15, Vec4::new(1.1, 0.95, 0.7, 0.5)),
+            (0.5, Vec4::new(0.85, 0.72, 0.52, 0.4)),
+            (1.0, Vec4::new(0.5, 0.44, 0.34, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.28)), (1.0, Vec3::splat(0.95))],
+        &[
+            (0.0, Vec3::splat(0.24)),
+            (0.4, Vec3::splat(0.7)),
+            (1.0, Vec3::splat(1.15)),
+        ],
         AlphaMode::Blend,
         1.0,
         ParticleLook::Smoke,
         OrientMode::FaceCameraPosition,
-        0.2,
+        0.24,
     ));
 
     // パリィ: 外へ弾ける火花リング＋瞬間の閃光感（暖色系に統一）。
+    // HDR 金色: 白熱(〜15)→金(〜6)→残り火へ。
     let parry_ring = effect_assets.add(ring_burst_effect(
         "parry_ring",
-        512,
-        84,
+        640,
+        96,
         0.2,
-        (8.0, 14.0),
-        (0.3, 0.5),
-        4.5,
-        Vec3::new(0.0, 0.8, 0.0),
+        (9.0, 17.0),
+        (0.24, 0.45),
+        5.0,
+        Vec3::new(0.0, 0.9, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.2, Vec4::new(1.0, 0.9, 0.55, 0.95)),
-            (1.0, Vec4::new(1.0, 0.55, 0.15, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(15.0, 14.0, 9.0, 1.0)),
+            (0.4, hdr(6.0, 4.0, 1.2, 0.9)),
+            (1.0, hdr(1.0, 0.4, 0.05, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(0.38, 0.05, 1.0)),
-            (0.5, Vec3::new(0.22, 0.04, 1.0)),
-            (1.0, Vec3::new(0.05, 0.02, 1.0)),
+            (0.0, Vec3::new(0.45, 0.06, 1.0)),
+            (0.4, Vec3::new(0.26, 0.04, 1.0)),
+            (1.0, Vec3::new(0.04, 0.015, 1.0)),
         ],
         AlphaMode::Add,
     ));
@@ -1032,20 +1073,20 @@ pub fn build_fx_assets(
         "parry_flare_v",
         64,
         3,
-        (0.02, 0.15),
-        (0.16, 0.26),
+        (0.02, 0.18),
+        (0.16, 0.3),
         0.0,
         Vec3::ZERO,
         &[
-            (0.0, Vec4::new(1.0, 0.98, 0.85, 0.0)),
-            (0.15, Vec4::new(1.0, 0.95, 0.6, 1.0)),
-            (0.55, Vec4::new(1.0, 0.75, 0.3, 0.85)),
-            (1.0, Vec4::new(0.9, 0.45, 0.1, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(16.0, 15.0, 11.0, 1.0)),
+            (0.5, hdr(6.0, 4.5, 1.8, 0.9)),
+            (1.0, hdr(1.2, 0.5, 0.1, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(0.10, 0.4, 1.0)),
-            (0.3, Vec3::new(0.16, 2.4, 1.0)),
-            (1.0, Vec3::new(0.05, 3.4, 1.0)),
+            (0.0, Vec3::new(0.1, 0.4, 1.0)),
+            (0.28, Vec3::new(0.18, 2.6, 1.0)),
+            (1.0, Vec3::new(0.05, 3.8, 1.0)),
         ],
         AlphaMode::Add,
         0.5,
@@ -1060,19 +1101,19 @@ pub fn build_fx_assets(
         "parry_flare_h",
         64,
         3,
-        (0.02, 0.12),
-        (0.12, 0.2),
+        (0.02, 0.14),
+        (0.12, 0.22),
         0.0,
         Vec3::ZERO,
         &[
-            (0.0, Vec4::new(1.0, 0.98, 0.85, 0.0)),
-            (0.2, Vec4::new(1.0, 0.9, 0.55, 0.9)),
-            (1.0, Vec4::new(0.9, 0.45, 0.1, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(15.0, 13.0, 9.0, 0.95)),
+            (1.0, hdr(1.4, 0.6, 0.12, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.4, 0.09, 1.0)),
-            (0.4, Vec3::new(2.6, 0.13, 1.0)),
-            (1.0, Vec3::new(3.6, 0.04, 1.0)),
+            (0.4, Vec3::new(2.8, 0.14, 1.0)),
+            (1.0, Vec3::new(3.8, 0.04, 1.0)),
         ],
         AlphaMode::Add,
         0.5,
@@ -1086,18 +1127,18 @@ pub fn build_fx_assets(
     // 「うねりながら伸びる帯」を近似する。
     let parry_ribbon = effect_assets.add(ring_burst_effect(
         "parry_ribbon",
-        256,
-        30,
+        320,
+        38,
         0.14,
-        (4.0, 9.0),
-        (0.3, 0.55),
-        3.2,
-        Vec3::new(0.0, 0.9, 0.0),
+        (5.5, 12.0),
+        (0.26, 0.5),
+        4.0,
+        Vec3::new(0.0, 1.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 0.95, 0.6, 0.0)),
-            (0.15, Vec4::new(1.0, 0.85, 0.35, 1.0)),
-            (0.6, Vec4::new(0.95, 0.55, 0.15, 0.6)),
-            (1.0, Vec4::new(0.7, 0.3, 0.05, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(14.0, 11.0, 4.0, 1.0)),
+            (0.55, hdr(5.0, 2.4, 0.4, 0.75)),
+            (1.0, hdr(0.8, 0.3, 0.05, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.7, 0.07, 1.0)),
@@ -1110,17 +1151,17 @@ pub fn build_fx_assets(
     // パリィ Spark Burst: 反射法線方向へ高速に伸びる火花＋細かい残り火。
     let parry_sparks = effect_assets.add(burst_effect(
         "parry_sparks",
-        512,
-        42,
-        (9.0, 18.0),
-        (0.18, 0.42),
-        4.0,
-        Vec3::new(0.0, -5.0, 0.0),
+        640,
+        52,
+        (11.0, 21.0),
+        (0.15, 0.38),
+        5.5,
+        Vec3::new(0.0, -6.5, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 0.9, 1.0)),
-            (0.2, Vec4::new(1.0, 0.85, 0.35, 1.0)),
-            (0.6, Vec4::new(1.0, 0.5, 0.12, 0.7)),
-            (1.0, Vec4::new(0.6, 0.15, 0.02, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(16.0, 15.0, 11.0, 1.0)),
+            (0.4, hdr(7.0, 4.5, 1.4, 0.9)),
+            (1.0, hdr(1.2, 0.35, 0.03, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.55, 0.05, 1.0)),
@@ -1140,11 +1181,11 @@ pub fn build_fx_assets(
         "parry_edge",
         64,
         1,
-        (0.26, 0.4),
+        (0.26, 0.42),
         &[
-            (0.0, Vec4::new(0.65, 0.85, 1.0, 0.0)),
-            (0.2, Vec4::new(0.6, 0.8, 1.0, 0.55)),
-            (1.0, Vec4::new(0.35, 0.55, 0.95, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(4.0, 6.0, 9.0, 0.85)),
+            (1.0, hdr(0.6, 1.2, 2.4, 0.0)),
         ],
         &[
             (0.0, Vec3::splat(0.6)),
@@ -1157,16 +1198,17 @@ pub fn build_fx_assets(
     // ガード: 淡いシアンの粒子が立ち上る。
     let guard = effect_assets.add(burst_effect(
         "guard",
-        384,
-        28,
-        (0.35, 1.4),
-        (0.45, 0.9),
-        2.2,
-        Vec3::new(0.0, 1.8, 0.0),
+        480,
+        36,
+        (0.4, 1.7),
+        (0.45, 0.95),
+        2.0,
+        Vec3::new(0.0, 2.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.95)),
-            (0.35, Vec4::new(0.45, 0.85, 1.0, 0.7)),
-            (1.0, Vec4::new(0.2, 0.45, 0.95, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.2, hdr(5.0, 8.0, 10.0, 0.9)),
+            (0.6, hdr(1.6, 3.4, 5.0, 0.6)),
+            (1.0, hdr(0.3, 0.8, 1.6, 0.0)),
         ],
         &[
             (0.0, Vec3::splat(0.1)),
@@ -1185,11 +1227,12 @@ pub fn build_fx_assets(
         "landing_ring",
         64,
         3,
-        (0.4, 0.55),
+        (0.4, 0.6),
         &[
-            (0.0, Vec4::new(0.92, 0.84, 0.68, 0.0)),
-            (0.15, Vec4::new(0.9, 0.8, 0.6, 0.7)),
-            (1.0, Vec4::new(0.55, 0.48, 0.36, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(3.0, 2.4, 1.6, 0.85)),
+            (0.6, hdr(1.2, 0.9, 0.55, 0.5)),
+            (1.0, hdr(0.4, 0.3, 0.2, 0.0)),
         ],
         &[
             (0.0, Vec3::splat(0.6)),
@@ -1247,19 +1290,19 @@ pub fn build_fx_assets(
         64,
         1,
         (0.05, 0.2),
-        (0.13, 0.2),
+        (0.13, 0.22),
         0.0,
         Vec3::ZERO,
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.0)),
-            (0.18, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.55, Vec4::new(0.9, 0.96, 1.0, 0.85)),
-            (1.0, Vec4::new(0.75, 0.85, 1.0, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(20.0, 20.0, 22.0, 1.0)),
+            (0.45, hdr(6.0, 6.5, 7.5, 0.9)),
+            (1.0, hdr(1.0, 1.2, 1.6, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.35)),
-            (0.3, Vec3::splat(1.5)),
-            (1.0, Vec3::splat(2.1)),
+            (0.0, Vec3::splat(0.3)),
+            (0.25, Vec3::splat(1.6)),
+            (1.0, Vec3::splat(2.4)),
         ],
         AlphaMode::Add,
         1.0,
@@ -1273,16 +1316,17 @@ pub fn build_fx_assets(
         "impact_ring",
         32,
         1,
-        (0.35, 0.55),
+        (0.35, 0.6),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.0)),
-            (0.15, Vec4::new(0.95, 0.98, 1.0, 0.9)),
-            (1.0, Vec4::new(0.6, 0.8, 1.0, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(12.0, 13.0, 15.0, 1.0)),
+            (0.5, hdr(3.0, 4.5, 7.0, 0.75)),
+            (1.0, hdr(0.4, 0.8, 1.6, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.5)),
-            (0.5, Vec3::splat(1.9)),
-            (1.0, Vec3::splat(2.8)),
+            (0.0, Vec3::splat(0.45)),
+            (0.45, Vec3::splat(2.1)),
+            (1.0, Vec3::splat(3.2)),
         ],
         AlphaMode::Add,
     ));
@@ -1292,17 +1336,17 @@ pub fn build_fx_assets(
         "skill_ring",
         48,
         1,
-        (0.5, 0.7),
+        (0.5, 0.75),
         &[
-            (0.0, Vec4::new(0.9, 1.0, 1.0, 0.0)),
-            (0.12, Vec4::new(0.8, 0.98, 1.0, 0.95)),
-            (0.6, Vec4::new(0.35, 0.75, 1.0, 0.5)),
-            (1.0, Vec4::new(0.2, 0.5, 0.95, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.1, hdr(12.0, 14.0, 16.0, 1.0)),
+            (0.45, hdr(3.5, 6.5, 10.0, 0.8)),
+            (1.0, hdr(0.5, 1.2, 2.4, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.9)),
-            (0.45, Vec3::splat(3.2)),
-            (1.0, Vec3::splat(5.2)),
+            (0.0, Vec3::splat(0.8)),
+            (0.4, Vec3::splat(3.6)),
+            (1.0, Vec3::splat(5.8)),
         ],
         AlphaMode::Add,
     ));
@@ -1311,15 +1355,16 @@ pub fn build_fx_assets(
     let glint = effect_assets.add(burst_effect(
         "glint",
         96,
-        6,
-        (2.5, 6.5),
-        (0.3, 0.6),
-        3.2,
-        Vec3::new(0.0, 0.8, 0.0),
+        8,
+        (3.0, 8.0),
+        (0.25, 0.55),
+        4.0,
+        Vec3::new(0.0, 1.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.3, Vec4::new(0.85, 0.95, 1.0, 0.9)),
-            (1.0, Vec4::new(0.5, 0.7, 1.0, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(12.0, 13.0, 15.0, 1.0)),
+            (0.55, hdr(3.5, 5.0, 8.0, 0.8)),
+            (1.0, hdr(0.6, 1.0, 2.0, 0.0)),
         ],
         &[
             (0.0, Vec3::splat(0.55)),
@@ -1336,19 +1381,19 @@ pub fn build_fx_assets(
     // ブレスを包む暗い煙の外層（炎より一回り大きく立ち上る）。
     let breath_smoke = effect_assets.add(burst_effect(
         "breath_smoke",
-        256,
-        22,
-        (0.8, 2.6),
-        (0.7, 1.3),
-        1.6,
-        Vec3::new(0.0, 1.1, 0.0),
+        320,
+        30,
+        (0.8, 2.8),
+        (0.7, 1.4),
+        1.4,
+        Vec3::new(0.0, 1.2, 0.0),
         &[
-            (0.0, Vec4::new(0.4, 0.16, 0.05, 0.0)),
-            (0.25, Vec4::new(0.45, 0.18, 0.05, 0.6)),
-            (0.7, Vec4::new(0.3, 0.12, 0.04, 0.35)),
-            (1.0, Vec4::new(0.12, 0.05, 0.02, 0.0)),
+            (0.0, Vec4::new(0.5, 0.2, 0.06, 0.0)),
+            (0.2, Vec4::new(0.6, 0.24, 0.07, 0.6)),
+            (0.6, Vec4::new(0.42, 0.16, 0.05, 0.4)),
+            (1.0, Vec4::new(0.15, 0.06, 0.02, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.5)), (1.0, Vec3::splat(1.7))],
+        &[(0.0, Vec3::splat(0.45)), (0.5, Vec3::splat(1.3)), (1.0, Vec3::splat(2.1))],
         AlphaMode::Blend,
         1.0,
         ParticleLook::Smoke,
@@ -1359,20 +1404,22 @@ pub fn build_fx_assets(
     // ブレスの火の粉。放射状に散る小さな火花ストリーク。
     let breath_ember = effect_assets.add(burst_effect(
         "breath_ember",
-        128,
-        20,
-        (1.5, 4.5),
-        (0.35, 0.8),
-        1.4,
-        Vec3::new(0.0, -0.5, 0.0),
+        160,
+        26,
+        (2.0, 6.0),
+        (0.3, 0.7),
+        2.2,
+        Vec3::new(0.0, -1.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 0.75, 0.25, 1.0)),
-            (0.4, Vec4::new(1.0, 0.4, 0.05, 0.9)),
-            (1.0, Vec4::new(0.6, 0.1, 0.02, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(14.0, 9.0, 3.0, 1.0)),
+            (0.45, hdr(6.0, 2.4, 0.4, 0.85)),
+            (1.0, hdr(1.0, 0.25, 0.03, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(0.3, 0.05, 1.0)),
-            (1.0, Vec3::new(0.08, 0.02, 1.0)),
+            (0.0, Vec3::new(0.32, 0.06, 1.0)),
+            (0.5, Vec3::new(0.18, 0.04, 1.0)),
+            (1.0, Vec3::new(0.04, 0.015, 1.0)),
         ],
         AlphaMode::Add,
         0.2,
@@ -1388,15 +1435,16 @@ pub fn build_fx_assets(
     let flame_ember_stream = effect_assets.add(particle_effect(
         "flame_ember_stream",
         256,
-        SpawnerSettings::rate(CpuValue::Single(70.0)),
-        (0.3, 1.1),
-        (0.9, 1.7),
-        0.8,
-        Vec3::new(0.0, 0.9, 0.0),
+        SpawnerSettings::rate(CpuValue::Single(90.0)),
+        (0.35, 1.3),
+        (0.8, 1.6),
+        0.7,
+        Vec3::new(0.0, 1.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 0.9, 0.55, 1.0)),
-            (0.35, Vec4::new(1.0, 0.55, 0.1, 0.95)),
-            (1.0, Vec4::new(0.55, 0.12, 0.03, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(12.0, 8.0, 2.5, 1.0)),
+            (0.5, hdr(5.0, 2.0, 0.3, 0.9)),
+            (1.0, hdr(0.9, 0.2, 0.03, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.35, 0.12, 1.0)),
@@ -1415,15 +1463,16 @@ pub fn build_fx_assets(
     let telegraph_glint = effect_assets.add(burst_effect(
         "telegraph_glint",
         64,
-        6,
-        (0.4, 1.6),
-        (0.22, 0.4),
-        2.0,
-        Vec3::new(0.0, 0.8, 0.0),
+        8,
+        (0.5, 2.0),
+        (0.2, 0.38),
+        3.0,
+        Vec3::new(0.0, 1.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 0.98, 0.75, 0.0)),
-            (0.2, Vec4::new(1.0, 0.9, 0.4, 1.0)),
-            (1.0, Vec4::new(1.0, 0.6, 0.15, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.15, hdr(14.0, 12.0, 5.0, 1.0)),
+            (0.55, hdr(6.0, 4.0, 1.2, 0.8)),
+            (1.0, hdr(1.2, 0.5, 0.1, 0.0)),
         ],
         &[
             (0.0, Vec3::new(0.5, 0.08, 1.0)),
@@ -1437,25 +1486,54 @@ pub fn build_fx_assets(
         0.08,
     ));
 
+    // パリィ余韻の残光粒：少数・小さく・ゆっくり漂って長めに残る。
+    // 白熱の本体とは対照的に、クールな青白さと低輝度で「静けさ」を出す。
+    let parry_motes = effect_assets.add(burst_effect(
+        "parry_motes",
+        96,
+        14,
+        (0.35, 1.1),
+        (0.7, 1.3),
+        1.6,
+        Vec3::new(0.0, 0.5, 0.0),
+        &[
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.2, hdr(6.0, 8.0, 10.0, 0.8)),
+            (0.6, hdr(2.0, 3.4, 5.0, 0.5)),
+            (1.0, hdr(0.4, 0.8, 1.6, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.16)),
+            (0.4, Vec3::splat(0.12)),
+            (1.0, Vec3::splat(0.03)),
+        ],
+        AlphaMode::Add,
+        1.0,
+        ParticleLook::Soft,
+        OrientMode::FaceCameraPosition,
+        0.18,
+    ));
+
     // ヒットの鋭い菱形シャード。丸い粒とは別質感の破片が弾ける。
     // 色は白〜淡シアンの無彩色寄りにして氷/火どちらのヒットにも使い回す。
     let shard = effect_assets.add(burst_effect(
         "shard",
-        256,
-        24,
-        (5.0, 13.0),
-        (0.25, 0.5),
-        4.2,
-        Vec3::new(0.0, -3.0, 0.0),
+        320,
+        30,
+        (6.0, 15.0),
+        (0.22, 0.48),
+        5.0,
+        Vec3::new(0.0, -4.0, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 1.0)),
-            (0.25, Vec4::new(0.8, 0.95, 1.0, 0.95)),
-            (1.0, Vec4::new(0.4, 0.7, 1.0, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(14.0, 15.0, 17.0, 1.0)),
+            (0.4, hdr(4.5, 6.5, 10.0, 0.9)),
+            (1.0, hdr(0.7, 1.2, 2.4, 0.0)),
         ],
         &[
-            (0.0, Vec3::splat(0.5)),
-            (0.4, Vec3::splat(0.36)),
-            (1.0, Vec3::splat(0.07)),
+            (0.0, Vec3::splat(0.55)),
+            (0.35, Vec3::splat(0.4)),
+            (1.0, Vec3::splat(0.06)),
         ],
         AlphaMode::Add,
         0.1,
@@ -1467,26 +1545,56 @@ pub fn build_fx_assets(
     // スキルに走る弧状の斬撃ストリーク。速度方向へ伸びる三日月の帯。
     let slash_streak = effect_assets.add(burst_effect(
         "slash_streak",
-        256,
-        14,
-        (7.0, 15.0),
-        (0.14, 0.3),
-        5.5,
-        Vec3::new(0.0, 0.5, 0.0),
+        320,
+        18,
+        (9.0, 19.0),
+        (0.12, 0.28),
+        6.5,
+        Vec3::new(0.0, 0.6, 0.0),
         &[
-            (0.0, Vec4::new(1.0, 1.0, 1.0, 0.0)),
-            (0.15, Vec4::new(0.9, 0.98, 1.0, 0.95)),
-            (1.0, Vec4::new(0.5, 0.8, 1.0, 0.0)),
+            (0.0, hdr(0.0, 0.0, 0.0, 0.0)),
+            (0.12, hdr(15.0, 15.0, 17.0, 1.0)),
+            (0.5, hdr(5.0, 6.5, 10.0, 0.85)),
+            (1.0, hdr(0.9, 1.4, 2.6, 0.0)),
         ],
         &[
-            (0.0, Vec3::new(1.0, 0.14, 1.0)),
-            (1.0, Vec3::new(0.35, 0.05, 1.0)),
+            (0.0, Vec3::new(1.2, 0.16, 1.0)),
+            (0.5, Vec3::new(0.7, 0.09, 1.0)),
+            (1.0, Vec3::new(0.2, 0.04, 1.0)),
         ],
         AlphaMode::Add,
         0.1,
         ParticleLook::Spark,
         OrientMode::AlongVelocity,
         0.1,
+    ));
+
+    // ヒット/スキルの余韻煙。火花が消えた後に立ち上る暗い煙で
+    // 「衝撃の重さ・空気のゆらぎ」を足す（Blend 合成・低彩度）。
+    let hit_smoke = effect_assets.add(burst_effect(
+        "hit_smoke",
+        192,
+        7,
+        (0.7, 2.4),
+        (0.6, 1.1),
+        1.8,
+        Vec3::new(0.0, 1.2, 0.0),
+        &[
+            (0.0, Vec4::new(0.16, 0.14, 0.13, 0.0)),
+            (0.22, Vec4::new(0.24, 0.2, 0.18, 0.5)),
+            (0.65, Vec4::new(0.18, 0.15, 0.14, 0.35)),
+            (1.0, Vec4::new(0.09, 0.08, 0.07, 0.0)),
+        ],
+        &[
+            (0.0, Vec3::splat(0.28)),
+            (0.45, Vec3::splat(0.75)),
+            (1.0, Vec3::splat(1.3)),
+        ],
+        AlphaMode::Blend,
+        1.0,
+        ParticleLook::Smoke,
+        OrientMode::FaceCameraPosition,
+        0.18,
     ));
 
     commands.insert_resource(FxAssets {
@@ -1506,6 +1614,7 @@ pub fn build_fx_assets(
         debris,
         fog,
         flash,
+        hit_smoke,
         impact_ring,
         skill_ring,
         glint,
@@ -1513,6 +1622,7 @@ pub fn build_fx_assets(
         breath_ember,
         flame_ember_stream,
         telegraph_glint,
+        parry_motes,
         shard,
         slash_streak,
         soft_particle,
@@ -1592,6 +1702,7 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.impact_ring, Ring),
             layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
+            layer(&fx.hit_smoke, Smoke),
         ],
         FxKind::HitPlayer => vec![
             layer(&fx.flash, Soft),
@@ -1599,6 +1710,7 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.impact_ring, Ring),
             layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
+            layer(&fx.hit_smoke, Smoke),
         ],
         FxKind::Skill => vec![
             layer(&fx.flash, Soft),
@@ -1607,6 +1719,7 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
             layer(&fx.slash_streak, Crescent),
             layer(&fx.shard, Diamond),
             layer(&fx.glint, Star),
+            layer(&fx.hit_smoke, Smoke),
         ],
         FxKind::Breath => vec![
             layer_at(&fx.breath_smoke, Smoke, Vec3::new(0.0, -0.2, 0.0)),
@@ -1618,6 +1731,7 @@ fn fx_layers<'a>(fx: &'a FxAssets, kind: FxKind) -> Vec<FxLayer<'a>> {
         FxKind::FlameEmber => vec![layer(&fx.flame_ember_stream, Spark)],
         FxKind::Dust => vec![layer(&fx.dust, Smoke)],
         FxKind::TelegraphGlint => vec![layer(&fx.telegraph_glint, Spark), layer(&fx.glint, Star)],
+        FxKind::ParryMotes => vec![layer(&fx.parry_motes, Soft)],
         FxKind::ParryRing => vec![
             layer(&fx.flash, Soft),
             layer(&fx.parry_ring, Spark),
@@ -1666,13 +1780,36 @@ pub fn spawn_effect_lifetime(
     position: Vec3,
     lifetime_secs: f32,
 ) -> Entity {
+    spawn_effect_lifetime_oriented(
+        commands,
+        fx,
+        kind,
+        position,
+        Quat::IDENTITY,
+        lifetime_secs,
+    )
+}
+
+/// `spawn_effect_lifetime` に root 回転を加えた版。
+/// 接触面の法線などでエフェクトの基準軸を傾けたい場合に使う。
+/// Hanabi の重力・速度はエフェクトのローカル空間で評価されるため、
+/// 回転は発生位置と放射形状にのみ影響し、重力方向はローカルYに
+/// 追従する点に注意（ワールド重力を維持したい場合は IDENTIFY を渡す）。
+pub fn spawn_effect_lifetime_oriented(
+    commands: &mut Commands,
+    fx: &FxAssets,
+    kind: FxKind,
+    position: Vec3,
+    rotation: Quat,
+    lifetime_secs: f32,
+) -> Entity {
     // root は Visibility/GlobalTransform を明示する。
     // 子の ParticleEffect は Visibility を必須コンポーネントとして持ち、
     // 可視性・Transform は親から伝播されるため、root 側が欠けていると
     // B0004 警告が出て子が正しく描画/カリングされない。
     let root = commands
         .spawn((
-            Transform::from_translation(position),
+            Transform::from_translation(position).with_rotation(rotation),
             GlobalTransform::default(),
             Visibility::Inherited,
             FxLifetime(Timer::from_seconds(lifetime_secs, TimerMode::Once)),
@@ -1709,6 +1846,66 @@ pub fn despawn_expired_effects(
     for (entity, mut lifetime) in &mut effects {
         lifetime.0.tick(time.delta());
         if lifetime.0.is_finished() {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// 遅延スポーン予約。T=0 のインパクトとは時間軸をずらして
+/// リング・余韻粒子などを後追いで出すためのマーカー。
+#[derive(Component)]
+pub struct DelayedEffect {
+    pub timer: Timer,
+    pub kind: FxKind,
+    pub position: Vec3,
+    pub rotation: Quat,
+    pub lifetime_secs: f32,
+}
+
+/// `delay_secs` 後に `spawn_effect_lifetime_oriented` を実行する予約を作る。
+/// パリィの「T+直後リング / T+後半余韻」の時間設計に使う。
+pub fn spawn_effect_delayed(
+    commands: &mut Commands,
+    kind: FxKind,
+    position: Vec3,
+    rotation: Quat,
+    delay_secs: f32,
+    lifetime_secs: f32,
+) -> Entity {
+    commands
+        .spawn(DelayedEffect {
+            timer: Timer::from_seconds(delay_secs.max(0.0), TimerMode::Once),
+            kind,
+            position,
+            rotation,
+            lifetime_secs,
+        })
+        .id()
+}
+
+/// 期限が来た [`DelayedEffect`] を実際のパーティクルとして発生させる。
+pub fn tick_delayed_effects(
+    mut commands: Commands,
+    time: Res<Time>,
+    fx: Option<Res<FxAssets>>,
+    pause: Option<Res<crate::gameplay::PauseMenuState>>,
+    mut delayed: Query<(Entity, &mut DelayedEffect)>,
+) {
+    if pause.is_some_and(|p| p.open) {
+        return;
+    }
+    let Some(fx) = fx else { return };
+    for (entity, mut effect) in &mut delayed {
+        effect.timer.tick(time.delta());
+        if effect.timer.is_finished() {
+            spawn_effect_lifetime_oriented(
+                &mut commands,
+                &fx,
+                effect.kind,
+                effect.position,
+                effect.rotation,
+                effect.lifetime_secs,
+            );
             commands.entity(entity).despawn();
         }
     }
@@ -1775,6 +1972,7 @@ mod tests {
             &fx.debris,
             &fx.fog,
             &fx.flash,
+            &fx.hit_smoke,
             &fx.impact_ring,
             &fx.skill_ring,
             &fx.glint,
@@ -1782,6 +1980,7 @@ mod tests {
             &fx.breath_ember,
             &fx.flame_ember_stream,
             &fx.telegraph_glint,
+            &fx.parry_motes,
             &fx.shard,
             &fx.slash_streak,
         ] {

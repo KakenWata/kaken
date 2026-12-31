@@ -85,26 +85,7 @@ pub fn update_dragon_behavior(
                                 pattern.cooldown * cooldown_scale(behavior.phase)
                             );
                         }
-                        behavior.state = super::DragonBehaviorState::Telegraph(act);
-                        behavior.state_timer = pattern.telegraph_duration;
-                        behavior.recent_acts[1] = behavior.recent_acts[0];
-                        behavior.recent_acts[0] = Some(act);
-                        // 地上に留まる時間を確保する。ブレスは飛行し続ける
-                        // ため 0、その他の技は「テレグラフ〜回復の全工程＋
-                        // 余韻」の時間だけ接地タイマーを積む。
-                        // Swoop は攻撃末尾で着地するため同じ扱いでよい
-                        // （飛行中は altitude_target_offset が高度を握る）。
-                        behavior.grounded_timer = if act == DragonAct::Breath {
-                            0.0
-                        } else {
-                            pattern.telegraph_duration
-                                + pattern.attack_duration
-                                + pattern.recover_duration
-                                + behavior.profile.grounded_dwell
-                        };
-                        cues.telegraph_done = false;
-                        cues.attack_done = false;
-                        cues.locked_target = None;
+                        begin_telegraph(&mut behavior, &mut cues, &pattern, act);
                     }
                 }
             }
@@ -113,6 +94,7 @@ pub fn update_dragon_behavior(
                 if behavior.state_timer <= 0.0 {
                     behavior.state = super::DragonBehaviorState::Attack(act);
                     cues.attack_done = false;
+                    cues.attack_cue_done = false;
                     behavior.state_timer = get_pattern_by_act(&behavior, act)
                         .map(|pattern| pattern.attack_duration)
                         .unwrap_or(1.0);
@@ -138,9 +120,50 @@ pub fn update_dragon_behavior(
                 }
             }
             super::DragonBehaviorState::Recover | super::DragonBehaviorState::Stagger => {
+                let was_recover = matches!(behavior.state, super::DragonBehaviorState::Recover);
                 behavior.state_timer -= dt;
                 if behavior.state_timer <= 0.0 {
                     behavior.state = super::DragonBehaviorState::Idle;
+
+                    // コンボチェイン（Phase2/3）: Recover 明けに確率で
+                    // クールダウンを無視した連続攻撃へ直行する。
+                    // 攻撃自体は必ずテレグラフから始まるため、
+                    // プレイヤーには常に予告がある（公平性を維持）。
+                    // Stagger（怯み）明けはチェインしない。
+                    if was_recover
+                        && crate::gameplay::combat::ENABLE_DRAGON_COMBO_CHAINS
+                        && behavior.phase >= 2
+                    {
+                        let chance = if behavior.phase >= 3 {
+                            COMBO_CHAIN_CHANCE_PHASE3
+                        } else {
+                            COMBO_CHAIN_CHANCE_PHASE2
+                        };
+                        if rand::thread_rng().gen_range(0.0..1.0) < chance {
+                            let distance_to_player = player_state.map(|(player, _)| {
+                                let delta = transform.translation - player;
+                                Vec2::new(delta.x, delta.z).length()
+                            });
+                            let height_delta =
+                                player_state.map(|(player, _)| player.y - transform.translation.y);
+                            let player_speed =
+                                player_state.map(|(_, speed)| speed).unwrap_or(0.0);
+                            if let Some((pattern, act)) = select_attack_pattern(
+                                &behavior,
+                                distance_to_player,
+                                height_delta,
+                                player_speed,
+                            )
+                            .map(|(pattern, act)| (pattern.clone(), act))
+                            {
+                                info!(
+                                    "dragon: combo chain -> {} (phase {})",
+                                    pattern.name, behavior.phase
+                                );
+                                begin_telegraph(&mut behavior, &mut cues, &pattern, act);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -218,6 +241,7 @@ pub fn update_dragon_stagger(
         character.break_gauge = 0.0;
         cues.telegraph_done = false;
         cues.attack_done = false;
+        cues.attack_cue_done = false;
         cues.locked_target = None;
         commands
             .entity(entity)
@@ -348,6 +372,42 @@ fn attack_weights(
         weights[act_index] *= if index == 0 { 0.35 } else { 0.65 };
     }
     weights
+}
+
+/// Recover 明けのコンボチェイン発動確率。
+/// Phase2 は抑えめ、Phase3（瀕死）でやや積極的にする。
+const COMBO_CHAIN_CHANCE_PHASE2: f32 = 0.30;
+const COMBO_CHAIN_CHANCE_PHASE3: f32 = 0.45;
+
+/// テレグラフ状態へ遷移し、攻撃に必要なタイマーとキューを初期化する。
+/// 通常の Idle→Telegraph と コンボチェインの Recover→Telegraph で共用。
+fn begin_telegraph(
+    behavior: &mut DragonBehavior,
+    cues: &mut DragonActCues,
+    pattern: &AttackPattern,
+    act: DragonAct,
+) {
+    behavior.state = super::DragonBehaviorState::Telegraph(act);
+    behavior.state_timer = pattern.telegraph_duration;
+    behavior.recent_acts[1] = behavior.recent_acts[0];
+    behavior.recent_acts[0] = Some(act);
+    // 地上に留まる時間を確保する。ブレスは飛行し続ける
+    // ため 0、その他の技は「テレグラフ〜回復の全工程＋
+    // 余韻」の時間だけ接地タイマーを積む。
+    // Swoop は攻撃末尾で着地するため同じ扱いでよい
+    // （飛行中は altitude_target_offset が高度を握る）。
+    behavior.grounded_timer = if act == DragonAct::Breath {
+        0.0
+    } else {
+        pattern.telegraph_duration
+            + pattern.attack_duration
+            + pattern.recover_duration
+            + behavior.profile.grounded_dwell
+    };
+    cues.telegraph_done = false;
+    cues.attack_done = false;
+    cues.attack_cue_done = false;
+    cues.locked_target = None;
 }
 
 fn act_of(pattern: &AttackPattern) -> DragonAct {

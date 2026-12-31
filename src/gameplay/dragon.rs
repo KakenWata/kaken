@@ -4,6 +4,7 @@ pub mod animation;
 pub mod attack;
 mod behavior;
 pub mod crystal;
+pub mod origin_glow;
 pub mod presentation;
 pub mod procedural_animation;
 mod steering;
@@ -354,6 +355,8 @@ pub struct DragonActCues {
     pub telegraph_done: bool,
     /// この Attack で攻撃エンティティ・攻撃音を出したか。
     pub attack_done: bool,
+    /// テレグラフ終盤（攻撃発動の少し前）に予告音を出したか。
+    pub attack_cue_done: bool,
     /// テレグラフ開始時点で固定した対象位置。
     /// 全アクション共通: 攻撃の照準・予兆マーカー・正面追従はこの値を使い、
     /// プレイヤーがテレグラフ中に動いても誘導しない（回避可能性の担保）。

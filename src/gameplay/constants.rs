@@ -95,6 +95,24 @@ pub const SWORD_BACK_SHEATH: bool = true;
 /// `src/vfx` の juice 層（ヒットストップ橋渡し・カメラシェイク・FOVパンチ）を有効化。
 pub const VFX_JUICE: bool = true;
 
+/// パリィ成功時、接触面の法線に沿って展開するメッシュリング群
+/// （エネルギーリング＋遅延衝撃波リング）を出すか。
+/// `false` にすると Hanabi 複合エフェクトのみになる。
+pub const PARRY_IMPACT_RINGS: bool = true;
+
+/// パリィ成功の余韻として、接触点から漂う微細な残光粒子
+/// （ParryMotes）を遅延発生させるか。
+pub const PARRY_AFTERGLOW_MOTES: bool = true;
+
+/// Contact Debug（設定のデバッグ表示）中に、パリィ接触点と
+/// 接触面法線をガイド線で可視化するか。
+pub const PARRY_CONTACT_DEBUG_LINES: bool = true;
+
+/// ドラゴンの攻撃テレグラフ中、攻撃を出すボーン（頭・尾先端・脚・胸）
+/// に追従する「起点グロー」（黄金のジャイロリング＋ポイントライト）
+/// を表示するか。`false` にすると従来の地面マーカーのみになる。
+pub const DRAGON_ATTACK_ORIGIN_GLOW: bool = true;
+
 /// `src/blender_pipeline` のカメラ既定値（Exposure::BLENDER 挿入）を有効化。
 /// Tonemapping は BLENDER_AGX_TONEMAPPING が担当するため別トグル。
 pub const BLENDER_PARITY_CAMERA_DEFAULTS: bool = true;
@@ -102,6 +120,16 @@ pub const BLENDER_PARITY_CAMERA_DEFAULTS: bool = true;
 /// 戦闘タイミングバー（パリィ判定窓・回避無敵時間の残り表示、
 /// 画面下部中央）を出すか。`false` にすると非表示に戻る。
 pub const SHOW_COMBAT_TIMING_BAR: bool = true;
+
+/// パリィ可能攻撃の予兆SE（カメラシャッター音）に上乗せする
+/// 追加ゲイン[dB]。テレグラフは「押すべきタイミング」の最重要情報なので、
+/// BGM・咆哮・剣振り音に埋もれないよう SFX 基準より持ち上げる。
+pub const PARRY_CUE_EXTRA_GAIN_DB: f32 = 4.0;
+
+/// head.glb の髪・ポニテ（NURBSパス系オブジェクト）を
+/// 移動加速度と頭の回転に合わせて揺らすか。
+/// `false` にすると揺れを行わず静止したままになる。
+pub const PLAYER_HAIR_SWAY: bool = true;
 
 /// 通常攻撃（左クリック）を GreatSwordPack のスラッシュアニメーションで
 /// 再生するか。`true` で3段コンボ（slash1→slash5→heavy）の実クリップを使い、

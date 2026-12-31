@@ -29,6 +29,8 @@ pub struct SoundAssets {
     pub combat_ice: Handle<KiraAudioSource>,
     pub combat_wind_cut: Handle<KiraAudioSource>,
     pub combat_parry: Vec<Handle<KiraAudioSource>>,
+    /// パリィ可能攻撃の予兆（インパクト直前）に鳴らす専用SE。
+    pub parry_cue: Handle<KiraAudioSource>,
 
     // 環境音
     pub environment_grass_field: Vec<Handle<KiraAudioSource>>,
@@ -61,6 +63,7 @@ impl Default for SoundAssets {
             combat_ice: Handle::default(),
             combat_wind_cut: Handle::default(),
             combat_parry: Vec::new(),
+            parry_cue: Handle::default(),
             environment_grass_field: Vec::new(),
             ui_menu_decide: Handle::default(),
             ui_menu_back: Handle::default(),
@@ -125,6 +128,7 @@ pub fn load_sounds(mut commands: Commands, asset_server: Res<AssetServer>) {
             asset_server.load("sound/combat_parry_2.wav"),
             asset_server.load("sound/combat_parry_3.wav"),
         ],
+        parry_cue: asset_server.load("sound/kauasilbershlachparodes-camera-flash-494027.wav"),
 
         // 環境音
         environment_grass_field: vec![

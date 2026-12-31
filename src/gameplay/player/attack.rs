@@ -1861,7 +1861,6 @@ pub fn handle_parry(
     fx_assets: Option<Res<crate::gameplay::fx::particles::FxAssets>>,
     settings: Option<Res<crate::menu::settings::GameSettings>>,
     mut run_stats: Option<ResMut<crate::gameplay::run_stats::RunStats>>,
-    mut vfx_events: MessageWriter<crate::vfx::bridge::StylizedVfxEvent>,
 ) {
     // Parry state uses game world time, so pause menu stops it ([B3]).
     // User input is ignored during capture.

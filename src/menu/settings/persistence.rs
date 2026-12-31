@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 pub const SETTINGS_FILE_NAME: &str = "settings.dat";
 pub const SETTINGS_RON_FILE_NAME: &str = "settings.ron";
 const MAGIC: &[u8; 4] = b"KAKN";
-const FORMAT_VERSION: u32 = 24;
+const FORMAT_VERSION: u32 = 25;
 
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 120.0;
@@ -255,6 +255,29 @@ pub fn apply_fx_particles_env_override(settings: &mut GameSettings) {
     }
 }
 
+/// `KAKEN_FX_PARRY` 環境変数で `fx_parry_effect_enabled` を上書きする。
+/// settings.ron でパリィ演出を切っていても検証キャプチャで
+/// パリィVFXを確認できるようにするための検証用スイッチ。
+/// `1`/`on`/`true` で有効、`0`/`off`/`false` で無効。未設定・不正値はそのまま。
+pub fn apply_fx_parry_env_override(settings: &mut GameSettings) {
+    let Some(raw) = std::env::var_os("KAKEN_FX_PARRY") else {
+        return;
+    };
+    let value = raw.to_string_lossy().trim().to_ascii_lowercase();
+    let enabled = match value.as_str() {
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => None,
+    };
+    match enabled {
+        Some(enabled) => {
+            info!("KAKEN_FX_PARRY={} → {}", value, enabled);
+            settings.fx_parry_effect_enabled = enabled;
+        }
+        None => warn!("KAKEN_FX_PARRY={} は不正な値です（1/0 を指定）", value),
+    }
+}
+
 #[derive(Resource, Clone, Debug, PartialEq, Reflect)]
 pub struct GameSettings {
     pub show_fps: bool,
@@ -332,6 +355,8 @@ pub struct GameSettings {
     pub sword_back_sheath: bool,
     /// 通常攻撃アニメーション中に左クリックを離すと攻撃をキャンセルする（開発設定・既定ON）
     pub attack_cancel_on_release: bool,
+    /// プレイヤーのメッシュごとに固有色を割り当てるデバッグ表示（既定OFF）
+    pub player_colorful_meshes: bool,
 }
 
 impl Default for GameSettings {
@@ -383,6 +408,7 @@ impl Default for GameSettings {
             show_combat_debug: false,
             sword_back_sheath: true,
             attack_cancel_on_release: true,
+            player_colorful_meshes: false,
         }
     }
 }
@@ -556,6 +582,7 @@ struct SettingsFileRepr {
     sword_back_sheath: bool,
     #[serde(default = "default_true")]
     attack_cancel_on_release: bool,
+    player_colorful_meshes: bool,
 }
 
 impl Default for SettingsFileRepr {
@@ -608,6 +635,7 @@ impl Default for SettingsFileRepr {
             show_combat_debug: settings.show_combat_debug,
             sword_back_sheath: settings.sword_back_sheath,
             attack_cancel_on_release: settings.attack_cancel_on_release,
+            player_colorful_meshes: settings.player_colorful_meshes,
         }
     }
 }
@@ -726,6 +754,7 @@ impl From<SettingsFileRepr> for GameSettings {
             show_combat_debug: repr.show_combat_debug,
             sword_back_sheath: repr.sword_back_sheath,
             attack_cancel_on_release: repr.attack_cancel_on_release,
+            player_colorful_meshes: repr.player_colorful_meshes,
         }
     }
 }
@@ -779,6 +808,7 @@ impl From<&GameSettings> for SettingsFileRepr {
             show_combat_debug: settings.show_combat_debug,
             sword_back_sheath: settings.sword_back_sheath,
             attack_cancel_on_release: settings.attack_cancel_on_release,
+            player_colorful_meshes: settings.player_colorful_meshes,
         }
     }
 }
@@ -871,6 +901,8 @@ pub fn serialize_settings(settings: &GameSettings) -> Vec<u8> {
     bytes.push(u8::from(settings.show_combat_debug));
     // v24: 移動中の背中収納。末尾に追加して旧版との互換を保つ。
     bytes.push(u8::from(settings.sword_back_sheath));
+    // v25: プレイヤーメッシュのカラフル表示。末尾に追加して旧版との互換を保つ。
+    bytes.push(u8::from(settings.player_colorful_meshes));
     bytes
 }
 
@@ -1096,6 +1128,13 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
     } else {
         defaults.sword_back_sheath
     };
+    let player_colorful_meshes = if version >= 25 {
+        read_u8(bytes, &mut cursor)
+            .map(|v| v != 0)
+            .unwrap_or(defaults.player_colorful_meshes)
+    } else {
+        defaults.player_colorful_meshes
+    };
 
     Some(GameSettings {
         show_fps,
@@ -1144,6 +1183,7 @@ pub fn deserialize_settings(bytes: &[u8]) -> Option<GameSettings> {
         show_combat_debug,
         sword_back_sheath,
         attack_cancel_on_release: true,
+        player_colorful_meshes,
     })
 }
 pub fn key_code_to_name(key: KeyCode) -> &'static str {

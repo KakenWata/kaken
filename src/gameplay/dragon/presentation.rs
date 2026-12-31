@@ -169,6 +169,11 @@ pub(crate) fn ensure_dragon_skinned_mesh_bounds(
         (With<SkinnedMesh>, Without<DragonSkinnedBoundsReady>),
     >,
 ) {
+    // 初期化済みなら階層走査自体をスキップする（毎フレームの無駄な
+    // Vec確保とChildren走査を避ける）。
+    if skinned_meshes.is_empty() {
+        return;
+    }
     for (dragon, children, lift) in &dragons {
         if lift.is_none() {
             commands.entity(dragon).insert(DragonGroundLift::default());
@@ -197,6 +202,7 @@ pub(crate) fn ensure_dragon_skinned_mesh_bounds(
 
 /// アニメーション評価後のスキンメッシュ全体を囲うboundsから、必要な持ち上げ量を求める。
 pub(crate) fn probe_dragon_skinned_mesh_clearance(
+    time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
     spatial_query: SpatialQuery,
     inverse_bindposes_assets: Res<Assets<SkinnedMeshInverseBindposes>>,
@@ -209,8 +215,21 @@ pub(crate) fn probe_dragon_skinned_mesh_clearance(
         (&Children, &mut DragonGroundLift),
         (With<Dragon>, Without<DragonSpawnIntro>),
     >,
+    mut probe_timer: Local<Option<Timer>>,
 ) {
     if pause_menu.open {
+        return;
+    }
+
+    // このプローブは全ジョイント×8コーナーのグローバルトランスフォーム計算と
+    // 9本の地面レイを毎フレーム行うため重い。リフトは一方向（単調増加）で
+    // 姿勢変化も滑らかなので、毎フレームではなく 10Hz で十分。
+    // 適用側 (`apply_dragon_skinned_mesh_clearance`) は毎フレーム動く。
+    let probe_timer = probe_timer.get_or_insert_with(|| {
+        Timer::from_seconds(0.1, TimerMode::Repeating)
+    });
+    probe_timer.tick(time.delta());
+    if !probe_timer.just_finished() {
         return;
     }
 

@@ -77,6 +77,8 @@ impl Plugin for GameSettingsPlugin {
         persistence::apply_flame_method_env_override(&mut loaded_settings);
         // KAKEN_FX_PARTICLES でパーティクル演出を上書き（同上）。
         persistence::apply_fx_particles_env_override(&mut loaded_settings);
+        // KAKEN_FX_PARRY でパリィ演出を上書き（同上）。
+        persistence::apply_fx_parry_env_override(&mut loaded_settings);
         app.insert_resource(loaded_settings)
             .init_resource::<SettingsTab>()
             .init_resource::<KeyRebindState>()
@@ -127,6 +129,14 @@ fn hot_reload_settings_file(
     let modified = std::fs::metadata(&path)
         .and_then(|metadata| metadata.modified())
         .ok();
+    // 初回ポーリングは基準値の記録だけ行う。ここで読み込むと
+    // 起動時に適用した KAKEN_* 環境変数オーバーライド
+    // （KAKEN_FX_PARTICLES / KAKEN_FX_PARRY / KAKEN_FLAME_METHOD）を
+    // ディスク上の値で即座に上書きしてしまう。
+    if watcher.last_modified.is_none() {
+        watcher.last_modified = modified;
+        return;
+    }
     if modified == watcher.last_modified {
         return;
     }

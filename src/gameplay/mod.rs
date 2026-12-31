@@ -8,7 +8,7 @@ pub mod character;
 pub use character::Character;
 pub(crate) mod breakable;
 mod combat;
-pub use combat::{AttackBufferEvent, DefenseResultKind};
+pub use combat::DefenseResultKind;
 mod combat_selftest;
 mod constants;
 pub use constants::*;
@@ -17,6 +17,7 @@ pub use components::*;
 pub use difficulty::Difficulty;
 mod debug_flags;
 mod difficulty;
+mod hierarchy_debug;
 mod dragon;
 pub use dragon::attack::TelegraphMarker;
 pub use dragon::{DragonAct, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, TelegraphKind};
@@ -154,6 +155,7 @@ impl Plugin for GameplayPlugin {
             .init_resource::<Difficulty>()
             .init_resource::<dragon::DragonFlightCeiling>()
             .init_resource::<victory::PendingVictory>()
+            .init_resource::<player::head::HairSwayMemory>()
             .init_resource::<character::damage::PendingPlayerGameOver>()
             .init_resource::<ground_probe::PlayerGroundProbe>()
             .init_resource::<quest::QuestState>()
@@ -315,9 +317,15 @@ impl Plugin for GameplayPlugin {
             // タプル上限（20システム）対策で火炎モデル更新は別登録。
             .add_systems(
                 Update,
-                dragon::attack::update_dragon_fire_blasts
-                    .run_if(in_state(AppState::InGame))
-                    .after(dragon::attack::update_dragon_attacks),
+                (
+                    dragon::attack::clamp_dragon_lunge_distance
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::attack::spawn_dragon_attacks)
+                        .before(dragon::attack::update_dragon_lunge),
+                    dragon::attack::update_dragon_fire_blasts
+                        .run_if(in_state(AppState::InGame))
+                        .after(dragon::attack::update_dragon_attacks),
+                ),
             )
             // 炎シェーダー素材のロード監視＋プレーンへのマテリアル割当＋時間進行。
             .add_systems(
@@ -367,6 +375,7 @@ impl Plugin for GameplayPlugin {
                     (
                         dragon::attack::update_telegraph_markers,
                         dragon::attack::update_telegraph_timing_rings,
+                        dragon::origin_glow::update_attack_origin_glows,
                     )
                         .run_if(in_state(AppState::InGame)),
                     dragon::update_dragon_facing
@@ -486,7 +495,11 @@ impl Plugin for GameplayPlugin {
                         .after(player::attack::update_sword_attacks),
                     player::attack::handle_parry,
                     player::guard_shield::update_guard_shield.after(player::attack::handle_parry),
+                    player::mesh_colors::update_player_mesh_colors
+                        .before(player::parry_glow::update_player_parry_body_glow),
                     player::parry_glow::update_player_parry_body_glow
+                        .after(player::attack::handle_parry),
+                    player::parry_counter_ring::update_parry_counter_ring
                         .after(player::attack::handle_parry),
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -522,6 +535,7 @@ impl Plugin for GameplayPlugin {
                     breakable::initialize_barrel_pieces,
                     breakable::snap_barrels_to_ground,
                     breakable::tick_breakable_lifetime,
+                    breakable::tick_barrel_debris_fade,
                 )
                     .run_if(in_state(AppState::InGame)),
             )
@@ -610,6 +624,16 @@ impl Plugin for GameplayPlugin {
                 player::skill::decrease_cooltimes.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
+                Update,
+                (
+                    player::head::attach_head_to_player,
+                    player::head::align_attached_head,
+                    player::head::setup_head_sway_nodes,
+                    player::head::update_head_sway,
+                )
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
                 OnExit(AppState::InGame),
                 (
                     pause::cleanup_gameplay,
@@ -650,6 +674,8 @@ impl Plugin for GameplayPlugin {
                 .after(bevy::app::AnimationSystems)
                 .before(TransformSystems::Propagate),
         );
+        // B0004（ChildOf の親に GlobalTransform 無し）の発生源特定用診断。
+        app.add_systems(Last, hierarchy_debug::diagnose_broken_childof);
         // 任意の自動戦闘検証。
         if combat_selftest::selftest_enabled() {
             let selftest = combat_selftest::CombatSelfTest::from_env();

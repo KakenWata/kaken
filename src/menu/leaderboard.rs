@@ -163,7 +163,7 @@ fn rank_label(index: usize) -> &'static str {
 }
 
 /// ランキング1行分のコンテナ幅。
-const ENTRY_ROW_WIDTH: f32 = 460.0;
+const ENTRY_ROW_WIDTH: f32 = 480.0;
 const ENTRY_NAME_WIDTH: f32 = 190.0;
 const ENTRY_SCORE_WIDTH: f32 = 110.0;
 const ENTRY_TIME_WIDTH: f32 = 90.0;
@@ -250,7 +250,8 @@ fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     });
 }
 
-/// エントリ1行。順位色・等幅カラムで整列させ、TOP3 は背景を強調する。
+/// エントリ1行。TOP3 はメダル色のバッジ＋強調行、4位以降は
+/// 細い区切り線つきのコンパクト行で「表彰台→順位表」の階層を作る。
 fn spawn_entry_row(
     list: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
@@ -263,41 +264,77 @@ fn spawn_entry_row(
     let is_top3 = index < 3;
     let rank_color = RANK_COLORS.get(index).copied().unwrap_or(HEADER_COLOR);
     let row_bg = if is_top3 {
-        BackgroundColor(rank_color.with_alpha(0.08))
+        BackgroundColor(rank_color.with_alpha(0.10))
     } else {
         BackgroundColor(Color::NONE)
+    };
+    // 4位以降は行間を細いラインで区切る（表彰台の下の一覧らしく）。
+    let row_border = if is_top3 {
+        BorderColor::all(Color::NONE)
+    } else {
+        BorderColor {
+            bottom: Color::srgba(0.7, 0.78, 0.9, 0.12),
+            ..BorderColor::all(Color::NONE)
+        }
     };
     let rank_text = if is_top3 {
         rank_label(index).to_string()
     } else {
         format!("{:02}", index + 1)
     };
+    // TOP3 は一段大きく見せて順位の格差を視覚化する。
+    let name_size = if is_top3 { 17.0 } else { 14.0 };
+    let score_size = if is_top3 { 17.0 } else { 14.0 };
 
     list.spawn((
         Node {
             width: Val::Px(ENTRY_ROW_WIDTH),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(if is_top3 { 6.0 } else { 4.0 })),
+            border: UiRect::bottom(Val::Px(1.0)),
             ..default()
         },
         row_bg,
+        row_border,
     ))
     .with_children(|row| {
-        // RANK
-        row.spawn((
-            Text::new(rank_text),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(15.0),
-                ..default()
-            },
-            TextColor(rank_color),
-            Node {
-                width: Val::Px(40.0),
-                ..default()
-            },
-        ));
+        // RANK：TOP3 は金・銀・銅のメダルバッジ、以降は番号テキスト。
+        row.spawn(Node {
+            width: Val::Px(40.0),
+            height: Val::Px(26.0),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|rank_cell| {
+            if is_top3 {
+                rank_cell
+                    .spawn((
+                        Node {
+                            width: Val::Px(38.0),
+                            height: Val::Px(24.0),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border_radius: BorderRadius::all(Val::Px(12.0)),
+                            ..default()
+                        },
+                        BackgroundColor(rank_color),
+                    ))
+                    .with_child((
+                        Text::new(rank_text),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(0.06, 0.07, 0.1)),
+                    ));
+            } else {
+                let (font, color) = entry_text_style(ui_font, 13.0, HEADER_COLOR);
+                rank_cell.spawn((Text::new(rank_text), font, color));
+            }
+        });
         // NAME（長い名前は末尾を省略）
         let name = display_name(name);
         let name = if name.chars().count() > 14 {
@@ -311,7 +348,7 @@ fn spawn_entry_row(
             Text::new(name),
             TextFont {
                 font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(15.0),
+                font_size: FontSize::Px(name_size),
                 ..default()
             },
             TextColor(if is_top3 { Color::WHITE } else { base_color }),
@@ -325,7 +362,7 @@ fn spawn_entry_row(
             Text::new(format_score(score)),
             TextFont {
                 font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(15.0),
+                font_size: FontSize::Px(score_size),
                 ..default()
             },
             TextColor(if is_top3 { rank_color } else { base_color }),
@@ -340,7 +377,7 @@ fn spawn_entry_row(
             Text::new(time_attack::format_time(clear_time_secs)),
             TextFont {
                 font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(14.0),
+                font_size: FontSize::Px(if is_top3 { 15.0 } else { 13.0 }),
                 ..default()
             },
             TextColor(HEADER_COLOR),
@@ -379,22 +416,26 @@ pub fn spawn_panel(
             panel
                 .spawn((
                     Node {
-                        width: Val::Px(560.0),
+                        width: Val::Px(600.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(10.0),
                         padding: UiRect::all(Val::Px(26.0)),
                         border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(14.0)),
                         ..default()
                     },
                     BorderColor::all(PANEL_BORDER),
+                    // 他メニューのパネルと差別化するため、
+                    // 濃紺のガラス調カード＋金の縁取りにする。
+                    BackgroundColor(Color::srgba(0.03, 0.045, 0.08, 0.94)),
                 ))
                 .with_children(|content| {
                     content.spawn((
                         Text::new("RANKING"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(26.0),
+                            font_size: FontSize::Px(28.0),
                             ..default()
                         },
                         TextColor(TITLE_COLOR),
@@ -407,6 +448,16 @@ pub fn spawn_panel(
                             ..default()
                         },
                         TextColor(HEADER_COLOR),
+                    ));
+                    // タイトル下の金のアクセントバー。
+                    content.spawn((
+                        Node {
+                            width: Val::Px(240.0),
+                            height: Val::Px(2.0),
+                            margin: UiRect::vertical(Val::Px(4.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.85, 0.65, 0.25, 0.85)),
                     ));
 
                     spawn_section_header(content, ui_font, "LOCAL TOP 10", TITLE_COLOR);

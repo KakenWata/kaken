@@ -1044,6 +1044,9 @@ pub fn setup_game(
             // コライダーの底面をスポーン地点のアリーナ床に合わせる。
             Transform::from_translation(player_spawn_position),
             GlobalTransform::default(), // 攻撃判定ゾーンのチェック用ワールド座標
+            // プレイヤーモデル等の可視子が InheritedVisibility を
+            // 正しく継承できるようにする（B0004警告の解消）。
+            Visibility::Inherited,
             // キネマティック化：動的剛体+ソルバーだと、でこぼこした
             // 地形メッシュの接触法線が毎ステップ水平速度を削り、
             // 草地でダッシュが効かなくなっていた。移動は

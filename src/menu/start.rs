@@ -57,6 +57,10 @@ const DIFF_IDLE: Color = Color::srgba(0.05, 0.05, 0.06, 0.88);
 const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
 const DIFF_FRAME_SELECTED: Color = Color::BLACK;
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
+/// RANKINGボタン専用の金色。表彰台的な「特別な項目」の格差を出す。
+const MENU_GOLD: Color = Color::srgb(0.95, 0.78, 0.38);
+const MENU_GOLD_IDLE: Color = Color::srgba(0.85, 0.68, 0.35, 0.95);
+const MENU_GOLD_BG: Color = Color::srgba(0.95, 0.78, 0.38, 0.07);
 
 pub struct StartMenuPlugin;
 
@@ -354,6 +358,8 @@ fn setup_start_menu(
                             .into_iter()
                             .enumerate()
                         {
+                            // RANKING(=index 2)だけ金のアクセントを持つ特別枠。
+                            let is_ranking = index == 2;
                             buttons
                                 .spawn((
                                     MainMenuButton { index },
@@ -365,7 +371,11 @@ fn setup_start_menu(
                                         align_items: AlignItems::Center,
                                         ..default()
                                     },
-                                    BackgroundColor(MENU_BUTTON_BACKGROUND),
+                                    BackgroundColor(if is_ranking {
+                                        MENU_GOLD_BG
+                                    } else {
+                                        MENU_BUTTON_BACKGROUND
+                                    }),
                                 ))
                                 .with_children(|button| {
                                     // 選択プレート（背面）。選択時のみ可視化。
@@ -395,13 +405,31 @@ fn setup_start_menu(
                                             font_size: FontSize::Px(26.0),
                                             ..default()
                                         },
-                                        TextColor(MENU_TEXT_IDLE),
+                                        TextColor(if is_ranking {
+                                            MENU_GOLD
+                                        } else {
+                                            MENU_TEXT_IDLE
+                                        }),
                                         // プレート下線と被らないよう少し上へ。
                                         Node {
                                             margin: UiRect::bottom(Val::Px(8.0)),
                                             ..default()
                                         },
                                     ));
+                                    if is_ranking {
+                                        // 常時表示の金の下線で他3項目と差別化する。
+                                        button.spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: Val::Percent(20.0),
+                                                bottom: Val::Px(10.0),
+                                                width: Val::Percent(60.0),
+                                                height: Val::Px(2.0),
+                                                ..default()
+                                            },
+                                            BackgroundColor(MENU_GOLD),
+                                        ));
+                                    }
                                     // プレート側に下線があるので追加バーは出さない。
                                 });
                         }
@@ -692,6 +720,9 @@ fn update_main_menu_buttons(
                     MENU_TEXT_SELECTED
                 } else if hovered {
                     MENU_TEXT_HOVER
+                } else if button.index == 2 {
+                    // RANKINGは非選択時も金色を維持して特別感を出す。
+                    MENU_GOLD_IDLE
                 } else {
                     MENU_TEXT_IDLE
                 };

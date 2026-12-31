@@ -9,18 +9,18 @@ use crate::gameplay::{PauseMenuState, Player};
 #[derive(Component)]
 pub struct ParryGlowOriginalMaterial(pub Handle<StandardMaterial>);
 
-fn is_descendant_of(entity: Entity, ancestor: Entity, parents: &Query<&ChildOf>) -> bool {
-    let mut cur = entity;
-    for _ in 0..32 {
-        let Ok(child_of) = parents.get(cur) else {
-            return false;
-        };
-        if child_of.parent() == ancestor {
-            return true;
-        }
-        cur = child_of.parent();
+fn collect_descendants(
+    entity: Entity,
+    children_query: &Query<&Children>,
+    out: &mut Vec<Entity>,
+) {
+    let Ok(children) = children_query.get(entity) else {
+        return;
+    };
+    for child in children.iter() {
+        out.push(child);
+        collect_descendants(child, children_query, out);
     }
-    false
 }
 
 /// ???????????????????????????????
@@ -31,7 +31,7 @@ pub fn update_player_parry_body_glow(
     mut commands: Commands,
     mut materials: ResMut<Assets<StandardMaterial>>,
     players: Query<(Entity, &Character), With<Player>>,
-    parents: Query<&ChildOf>,
+    children_query: Query<&Children>,
     mut meshes: Query<(
         Entity,
         &mut MeshMaterial3d<StandardMaterial>,
@@ -41,46 +41,53 @@ pub fn update_player_parry_body_glow(
     if pause.open {
         return;
     }
-    let enabled = settings
-        .as_deref()
-        .is_none_or(|s| s.fx_parry_effect_enabled);
-
     let Some((player_entity, character)) = players.iter().next() else {
         return;
     };
 
-    let active = enabled && character.parry_window > 0.0;
+    let enabled = settings
+        .as_deref()
+        .is_none_or(|s| s.fx_parry_effect_enabled);
+    // パリィ「実行中」全体をオレンジで包む（成功・空振り・被弾を問わない）:
+    // - parry_cooldown: 試行のたびに必ずセットされる再入力ロック（0.72秒）。
+    //   パリィ不可攻撃で窓が即閉じられた場合でもここでカバーされる。
+    // - parry_window / parry_recovery: 判定窓と空振り硬直（クールダウンより短い保険）。
+    // - parry_counter_timer: 成功後のカウンター窓（2.5秒）。
+    let active = enabled
+        && (character.parry_cooldown > 0.0
+            || character.parry_window > 0.0
+            || character.parry_recovery > 0.0
+            || character.parry_counter_timer > 0.0);
+    // 白銀の城のパリィ再現: 影・テクスチャを潰してオレンジ一色で覆う。
+    // unlit にしてライティングの影響を受けないシルエットにし、
+    // 明度だけを脈動させる。
     let pulse = (time.elapsed_secs() * 18.0).sin() * 0.5 + 0.5;
-    let emissive_strength = 1.8 + pulse * 2.2;
-    let base_tint = Color::srgb(1.0, 0.52, 0.12);
+    let brightness = 0.82 + pulse * 0.18;
+    let base_tint = Color::srgb(brightness, brightness * 0.45, brightness * 0.06);
 
-    for (entity, mut mat, original) in &mut meshes {
-        if !is_descendant_of(entity, player_entity, &parents) {
+    // ?????????????
+    let mut descendants = Vec::new();
+    descendants.push(player_entity);
+    collect_descendants(player_entity, &children_query, &mut descendants);
+
+    for entity in descendants {
+        let Ok((entity, mut mat, original)) = meshes.get_mut(entity) else {
             continue;
-        }
+        };
 
         if active {
             if original.is_some() {
-                // ????????????
                 if let Some(mut m) = materials.get_mut(&mat.0) {
                     m.base_color = base_tint;
-                    m.emissive = LinearRgba::new(
-                        1.0 * emissive_strength,
-                        0.35 * emissive_strength,
-                        0.05 * emissive_strength,
-                        1.0,
-                    );
+                    m.unlit = true;
+                    m.emissive = LinearRgba::BLACK;
                 }
             } else {
                 let original_handle = mat.0.clone();
                 let mut cloned = materials.get(&original_handle).cloned().unwrap_or_default();
                 cloned.base_color = base_tint;
-                cloned.emissive = LinearRgba::new(
-                    1.0 * emissive_strength,
-                    0.35 * emissive_strength,
-                    0.05 * emissive_strength,
-                    1.0,
-                );
+                cloned.emissive = LinearRgba::BLACK;
+                cloned.unlit = true;
                 cloned.alpha_mode = AlphaMode::Opaque;
                 let glow_handle = materials.add(cloned);
                 mat.0 = glow_handle;

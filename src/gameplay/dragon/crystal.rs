@@ -145,6 +145,8 @@ fn spawn_crystal(
             },
             Transform::from_translation(position),
             GlobalTransform::default(),
+            // GLB ビジュアル子の InheritedVisibility が親を辿れるようにする。
+            Visibility::Inherited,
         ))
         .id();
 

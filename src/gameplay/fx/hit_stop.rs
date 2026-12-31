@@ -47,6 +47,21 @@ pub fn trigger_slow_mo(hit_stop: &mut HitStop, duration_secs: f32, speed: f32) {
     }
 }
 
+/// JUST回避成功時の時間効果を発動する。
+/// `ENABLE_SLOWMO_ON_JUST_DODGE` が有効なら完全停止ではなく
+/// スローモーション（白銀の城式）を使い、無効なら従来のヒットストップに倒す。
+pub fn trigger_just_dodge(hit_stop: &mut HitStop) {
+    if crate::gameplay::combat::ENABLE_SLOWMO_ON_JUST_DODGE {
+        info!(
+            "[HitStop] just-dodge slow-mo: {:.2}s @ {:.2}x",
+            JUST_DODGE_SLOWMO_SECS, JUST_DODGE_SLOWMO_SPEED
+        );
+        trigger_slow_mo(hit_stop, JUST_DODGE_SLOWMO_SECS, JUST_DODGE_SLOWMO_SPEED);
+    } else {
+        trigger_hit_stop(hit_stop, HIT_STOP_ON_DODGE_SECS);
+    }
+}
+
 /// 残り時間がある間 `Time<Virtual>` を停止/減速し、実時間でカウントダウンする。
 /// ポーズ中はカウントダウンを止め、復帰後に自然に再開する。
 pub fn apply_hit_stop(
@@ -105,5 +120,18 @@ mod tests {
         trigger_slow_mo(&mut hit_stop, 0.35, 0.2);
         assert_eq!(hit_stop.slowmo_remaining_secs, 0.35);
         assert_eq!(hit_stop.slowmo_speed, 0.2);
+    }
+
+    #[test]
+    fn just_dodge_uses_slow_mo_when_enabled() {
+        let mut hit_stop = HitStop::default();
+        trigger_just_dodge(&mut hit_stop);
+        if crate::gameplay::combat::ENABLE_SLOWMO_ON_JUST_DODGE {
+            assert!(hit_stop.slowmo_remaining_secs > 0.0);
+            assert_eq!(hit_stop.slowmo_speed, JUST_DODGE_SLOWMO_SPEED);
+            assert_eq!(hit_stop.remaining_secs, 0.0);
+        } else {
+            assert_eq!(hit_stop.remaining_secs, HIT_STOP_ON_DODGE_SECS);
+        }
     }
 }

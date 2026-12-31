@@ -2,6 +2,7 @@ pub mod blob_shadow;
 pub mod flame;
 pub mod hit_stop;
 pub mod landing;
+pub mod parry_impact;
 pub mod particles;
 pub mod screen_pulse;
 pub mod slash_arc;
@@ -19,6 +20,7 @@ impl Plugin for FxPlugin {
         app.init_resource::<hit_stop::HitStop>()
             .init_resource::<screen_pulse::ParryScreenPulse>()
             .init_resource::<slash_arc::SlashArcAssets>()
+            .add_message::<parry_impact::ParryImpactEvent>()
             .add_systems(Update, hit_stop::apply_hit_stop)
             .add_systems(
                 Update,
@@ -29,6 +31,15 @@ impl Plugin for FxPlugin {
                 hit_stop::reset_hit_stop_on_exit,
             )
             .add_systems(Startup, particles::build_fx_assets)
+            .add_systems(
+                Update,
+                (
+                    particles::tick_delayed_effects,
+                    parry_impact::update_parry_impact_rings,
+                    parry_impact::consume_parry_impact_events,
+                )
+                    .run_if(in_state(crate::AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 slash_arc::sync_slash_arcs

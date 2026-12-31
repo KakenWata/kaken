@@ -383,6 +383,11 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
                 ui_font,
             ));
             content.spawn(generic_toggle_row(
+                SettingsToggleTarget::PlayerColorfulMeshes,
+                "カラフルメッシュ",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
                 SettingsToggleTarget::DebugMoveLog,
                 "移動ログ",
                 ui_font,

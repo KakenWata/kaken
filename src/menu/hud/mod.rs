@@ -85,9 +85,10 @@ impl Plugin for HudPlugin {
                 combat_gauges::update_combat_gauges.run_if(in_state(AppState::InGame)),
                 combat_gauges::update_timing_bar.run_if(in_state(AppState::InGame)),
                 damage_direction::update_damage_direction.run_if(in_state(AppState::InGame)),
-                objective::update_objective_indicator.run_if(in_state(AppState::InGame)),
                 quest::update_quest_log.run_if(in_state(AppState::InGame)),
                 tutorial::dismiss_controls_tutorial.run_if(in_state(AppState::InGame)),
+                tutorial::update_barrel_attack_prompt
+                    .run_if(in_state(AppState::InGame)),
                 score::update_score_hud.run_if(in_state(AppState::InGame)),
             ),
         )

@@ -115,6 +115,7 @@ pub enum SettingsToggleTarget {
     FxMeshParticlesEnabled,
     BgmPauseEnabled,
     SwordBackSheath,
+    PlayerColorfulMeshes,
 }
 
 impl SettingsToggleTarget {
@@ -147,6 +148,7 @@ impl SettingsToggleTarget {
             Self::FxMeshParticlesEnabled => settings.fx_mesh_particles_enabled,
             Self::BgmPauseEnabled => settings.bgm_pause_enabled,
             Self::SwordBackSheath => settings.sword_back_sheath,
+            Self::PlayerColorfulMeshes => settings.player_colorful_meshes,
         };
         if on { "オン" } else { "オフ" }
     }
@@ -209,6 +211,9 @@ impl SettingsToggleTarget {
             Self::BgmPauseEnabled => settings.bgm_pause_enabled = !settings.bgm_pause_enabled,
             Self::SwordBackSheath => {
                 settings.sword_back_sheath = !settings.sword_back_sheath;
+            }
+            Self::PlayerColorfulMeshes => {
+                settings.player_colorful_meshes = !settings.player_colorful_meshes;
             }
         }
     }

@@ -257,6 +257,8 @@ pub fn attach_sword_to_right_hand(
                 },
                 initial_transform,
                 GlobalTransform::default(),
+                // 剣 GLB 子の InheritedVisibility が親を辿れるようにする。
+                Visibility::Inherited,
                 ChildOf(socket),
             ))
             .id();
@@ -619,6 +621,7 @@ mod tests {
                 },
                 transform,
                 GlobalTransform::default(),
+                Visibility::Inherited,
                 ChildOf(parent),
             ))
             .id();

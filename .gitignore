@@ -72,3 +72,8 @@ tmp_anim/GreatSwordPack/
 # supabase cli
 supabase/.temp/
 supabase/.branches/
+
+# ローカルVLM（llama.cpp バイナリ・GGUFモデルは大容量のため除外）
+tools/vision/llama.cpp/
+tools/vision/models/
+tools/vision_mcp/test_frames/

@@ -205,9 +205,16 @@ pub fn play_parry_cue(
     if !sound_settings.enabled {
         return;
     }
+    info!("[SFX] parry_cue play");
+    // テレグラフSEは戦闘中の他音声に埋もれやすいため、
+    // SFX基準に専用ゲインを上乗せして聴覚キューとして明確にする。
+    // クリップ防止に +3dB で頭打ち（素材のピークが -1dB のため）。
+    let volume_db = (sound_settings.sfx_volume_decibels()
+        + crate::gameplay::constants::PARRY_CUE_EXTRA_GAIN_DB)
+    .min(3.0);
     audio
-        .play(sound_assets.combat_wind_cut.clone())
-        .with_volume(sound_settings.sfx_volume_decibels());
+        .play(sound_assets.parry_cue.clone())
+        .with_volume(volume_db);
 }
 
 pub fn play_combat_parry(
