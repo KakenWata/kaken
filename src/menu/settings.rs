@@ -18,6 +18,11 @@ pub use panel::create_settings_panel;
 
 use bevy::prelude::*;
 
+/// DEV（開発者向け）カテゴリを設定画面に表示するか。
+/// `false` にするとナビ項目とコンテンツの両方が spawn されない。
+/// DEV 専用の設定項目自体は削除しない。
+pub const ENABLE_DEV_SETTINGS: bool = true;
+
 #[derive(Resource, Default, PartialEq, Eq, Clone, Copy)]
 pub enum SettingsTab {
     #[default]
@@ -94,6 +99,9 @@ impl Plugin for GameSettingsPlugin {
             .register_type::<persistence::DragonFlameMethod>()
             .add_systems(Startup, apply_initial_window_mode)
             .add_systems(Update, hot_reload_settings_file)
+            // 左ナビの選択ハイライト。パネルが無い画面では
+            // 対象エンティティが存在しないため実質ノーコスト。
+            .add_systems(Update, update_settings_nav_style)
             .add_systems(
                 Update,
                 (

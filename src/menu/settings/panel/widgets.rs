@@ -19,15 +19,13 @@ pub(super) fn setting_row(label: &str, value: &str, ui_font: &UiFont) -> impl Bu
     (
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -54,15 +52,13 @@ pub(super) fn toggle_row<B: Component + DefaultMarker, V: Component + DefaultMar
         Button,
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -90,15 +86,13 @@ pub(super) fn generic_toggle_row(
         Button,
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -132,15 +126,13 @@ pub(super) fn volume_slider_row(
     (
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -169,8 +161,8 @@ pub(super) fn volume_slider_row(
                             border: UiRect::all(Val::Px(1.0)),
                             ..default()
                         },
-                        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-                        BackgroundColor(Color::srgb(0.08, 0.08, 0.12)),
+                        BorderColor::all(Color::srgba(0.6, 0.65, 0.78, 0.35)),
+                        BackgroundColor(Color::srgba(0.07, 0.08, 0.12, 0.9)),
                         children![
                             (
                                 VolumeSliderFill,
@@ -182,7 +174,7 @@ pub(super) fn volume_slider_row(
                                     width: Val::Px(0.0),
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgb(0.3, 0.5, 0.9)),
+                                BackgroundColor(Color::srgb(0.55, 0.68, 0.95)),
                             ),
                             (
                                 SliderThumb,
@@ -195,8 +187,8 @@ pub(super) fn volume_slider_row(
                                     border: UiRect::all(Val::Px(1.0)),
                                     ..default()
                                 },
-                                BorderColor::all(Color::srgb(0.5, 0.55, 0.7)),
-                                BackgroundColor(Color::srgb(0.88, 0.88, 0.94)),
+                                BorderColor::all(Color::srgba(0.65, 0.7, 0.82, 0.6)),
+                                BackgroundColor(Color::srgb(0.9, 0.92, 0.97)),
                             ),
                         ],
                     ),
@@ -229,15 +221,13 @@ pub(super) fn stepper_row<
     (
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -261,7 +251,7 @@ pub(super) fn stepper_row<
                             align_items: AlignItems::Center,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                        BackgroundColor(Color::srgba(0.14, 0.15, 0.21, 0.9)),
                         children![(Text::new("-"), f(18.0), TextColor(Color::WHITE),)],
                     ),
                     (
@@ -284,7 +274,7 @@ pub(super) fn stepper_row<
                             align_items: AlignItems::Center,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                        BackgroundColor(Color::srgba(0.14, 0.15, 0.21, 0.9)),
                         children![(Text::new("+"), f(18.0), TextColor(Color::WHITE),)],
                     ),
                 ],
@@ -298,15 +288,13 @@ pub(super) fn keybind_row(action: KeyBindingAction, label: &str, ui_font: &UiFon
     (
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(36.0),
+            height: Val::Px(52.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::horizontal(Val::Px(12.0)),
-            border: UiRect::all(Val::Px(1.0)),
+            padding: UiRect::horizontal(Val::Px(20.0)),
             ..default()
         },
-        BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-        BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+        BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         children![
             (
                 Text::new(label),
@@ -324,7 +312,7 @@ pub(super) fn keybind_row(action: KeyBindingAction, label: &str, ui_font: &UiFon
                     padding: UiRect::horizontal(Val::Px(8.0)),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+                BackgroundColor(Color::srgba(0.14, 0.15, 0.21, 0.9)),
                 children![(
                     KeybindValueText(action),
                     Text::new("..."),
@@ -341,40 +329,19 @@ pub(super) fn menu_button<T: DefaultMarker>(label: &str, ui_font: &UiFont) -> im
         T::default_marker(),
         Button,
         Node {
-            width: Val::Px(140.0),
-            height: Val::Px(44.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
-        children![(
-            Text::new(label),
-            text_font(22.0, ui_font),
-            TextColor(Color::WHITE),
-        )],
-    )
-}
-
-pub(super) fn tab_button<T: Component + DefaultMarker>(
-    label: &str,
-    ui_font: &UiFont,
-) -> impl Bundle {
-    (
-        T::default_marker(),
-        Button,
-        Node {
-            width: Val::Px(108.0),
+            width: Val::Px(150.0),
             height: Val::Px(40.0),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            border: UiRect::all(Val::Px(1.0)),
             ..default()
         },
-        BackgroundColor(Color::srgb(0.2, 0.2, 0.3)),
+        BorderColor::all(Color::srgba(0.6, 0.65, 0.75, 0.35)),
+        BackgroundColor(Color::srgba(0.12, 0.13, 0.18, 0.85)),
         children![(
             Text::new(label),
-            text_font(18.0, ui_font),
-            TextColor(Color::WHITE),
+            text_font(16.0, ui_font),
+            TextColor(Color::srgb(0.85, 0.88, 0.94)),
         )],
     )
 }

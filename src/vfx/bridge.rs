@@ -29,6 +29,10 @@ pub enum StylizedVfxEvent {
     /// Flat expanding shockwave ring — the "time stops" parry/guard
     /// read (`spawn_parry_ring`). Lighter than `Explosion`.
     Ring { position: Vec3, radius: f32 },
+    /// Orange energy pulse dome centered on the player — the parry
+    /// success "body burst" (`spawn_parry_burst`). Restrained radial
+    /// shockwave that complements the contact-point Ring/Explosion.
+    ParryBurst { position: Vec3, radius: f32 },
     /// Crossed fire cards with `BlenderFireMaterial`
     /// (`spawn_blender_fire`). `mode` selects procedural vs VAT path.
     /// `duration` is the effect lifetime; `attach_to` parents the fire

@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 use crate::UiFont;
-use crate::gameplay::time_attack;
 
 pub mod online;
 
@@ -30,11 +29,12 @@ impl Leaderboard {
     fn normalize(&mut self) {
         self.entries
             .retain(|entry| entry.clear_time_secs.is_finite() && entry.clear_time_secs >= 0.0);
+        // タイムアタック: クリアタイム昇順が主キー。
+        // 同タイム時は既存のスコア降順タイブレークを維持する。
         self.entries.sort_by(|left, right| {
-            right
-                .score
-                .cmp(&left.score)
-                .then_with(|| left.clear_time_secs.total_cmp(&right.clear_time_secs))
+            left.clear_time_secs
+                .total_cmp(&right.clear_time_secs)
+                .then_with(|| right.score.cmp(&left.score))
         });
         self.entries.truncate(LEADERBOARD_LIMIT);
     }
@@ -125,48 +125,49 @@ pub struct LeaderboardEntryList;
 pub struct OnlineLeaderboardList;
 
 const PANEL_BG: Color = Color::srgba(0.02, 0.03, 0.06, 0.97);
-const PANEL_BORDER: Color = Color::srgba(0.85, 0.65, 0.25, 0.8);
+/// 機械式時計の文字盤を思わせる銀白の縁取り（金色は使わない）。
+const PANEL_BORDER: Color = Color::srgba(0.78, 0.83, 0.92, 0.55);
+const CARD_BG: Color = Color::srgba(0.04, 0.06, 0.10, 0.94);
 const ENTRY_COLOR: Color = Color::srgb(0.82, 0.85, 0.91);
-const ONLINE_COLOR: Color = Color::srgb(0.55, 0.75, 0.95);
-const HEADER_COLOR: Color = Color::srgb(0.55, 0.6, 0.72);
-const TITLE_COLOR: Color = Color::srgb(0.95, 0.8, 0.35);
-const DIVIDER_COLOR: Color = Color::srgba(0.85, 0.65, 0.25, 0.35);
-/// TOP3 の順位色（金・銀・銅）。4位以降は通常色。
+const ONLINE_COLOR: Color = Color::srgb(0.62, 0.78, 0.95);
+const HEADER_COLOR: Color = Color::srgb(0.52, 0.58, 0.70);
+const TITLE_COLOR: Color = Color::srgb(0.92, 0.94, 0.99);
+const SUBTITLE_COLOR: Color = Color::srgb(0.58, 0.63, 0.74);
+const DIVIDER_COLOR: Color = Color::srgba(0.78, 0.83, 0.92, 0.30);
+const ROW_DIVIDER_COLOR: Color = Color::srgba(0.78, 0.83, 0.92, 0.12);
+/// TOP3 の順位アクセント色（金・銀・氷）。4位以降は通常色。
 const RANK_COLORS: [Color; 3] = [
-    Color::srgb(1.0, 0.84, 0.3),
-    Color::srgb(0.85, 0.87, 0.92),
-    Color::srgb(0.85, 0.55, 0.3),
+    Color::srgb(0.95, 0.78, 0.40),
+    Color::srgb(0.85, 0.88, 0.94),
+    Color::srgb(0.62, 0.85, 0.95),
 ];
+/// 自分の記録行の強調色。
+const SELF_COLOR: Color = Color::srgb(0.95, 0.90, 0.70);
+const YOU_TAG_COLOR: Color = Color::srgb(0.10, 0.11, 0.14);
 
-/// スコアを 3桁区切りで表示する（例: 12,345）。
-fn format_score(score: u32) -> String {
-    let digits = score.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
+/// タイムアタックのクリアタイム表記 `MM:SS.cc`（分は2桁ゼロ埋め）。
+/// 例: 58.42秒 → "00:58.42"。
+fn format_clear_time(secs: f32) -> String {
+    let total = secs.max(0.0);
+    let minutes = (total / 60.0) as u32;
+    let seconds = total - minutes as f32 * 60.0;
+    format!("{minutes:02}:{seconds:05.2}")
 }
 
-/// 順位テキスト。TOP3 は数字ではなく記号で格を表す
-/// （コロッセオの表彰台イメージ）。
-fn rank_label(index: usize) -> &'static str {
+/// 順位テキスト。TOP3 はローマ数字、4位以降はゼロ埋め数字。
+fn rank_label(index: usize) -> String {
     match index {
-        0 => "1ST",
-        1 => "2ND",
-        2 => "3RD",
-        _ => "",
+        0 => "I".to_string(),
+        1 => "II".to_string(),
+        2 => "III".to_string(),
+        _ => format!("{:02}", index + 1),
     }
 }
 
-/// ランキング1行分のコンテナ幅。
-const ENTRY_ROW_WIDTH: f32 = 480.0;
-const ENTRY_NAME_WIDTH: f32 = 190.0;
-const ENTRY_SCORE_WIDTH: f32 = 110.0;
-const ENTRY_TIME_WIDTH: f32 = 90.0;
+/// ランキング一覧の行幅と列幅。
+const ENTRY_ROW_WIDTH: f32 = 560.0;
+const ENTRY_RANK_WIDTH: f32 = 56.0;
+const ENTRY_TIME_WIDTH: f32 = 120.0;
 
 /// セクション見出し（ローカル/グローバル共通）。
 fn spawn_section_header(
@@ -212,21 +213,21 @@ fn spawn_section_header(
         });
 }
 
-/// 列見出し行（RANK / NAME / SCORE / TIME）。
+/// 列見出し行（RANK / PLAYER / CLEAR TIME）。
+/// タイムアタック専用: SCORE などの項目は表示しない。
 fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     list.spawn(Node {
         width: Val::Px(ENTRY_ROW_WIDTH),
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
-        padding: UiRect::horizontal(Val::Px(8.0)),
+        padding: UiRect::horizontal(Val::Px(10.0)),
         ..default()
     })
     .with_children(|row| {
         for (width, text, align_end) in [
-            (40.0, "RANK", false),
-            (ENTRY_NAME_WIDTH, "NAME", false),
-            (ENTRY_SCORE_WIDTH, "SCORE", true),
-            (ENTRY_TIME_WIDTH, "TIME", true),
+            (ENTRY_RANK_WIDTH, "RANK", false),
+            (0.0, "PLAYER", false),
+            (ENTRY_TIME_WIDTH, "CLEAR TIME", true),
         ] {
             row.spawn((
                 Text::new(text),
@@ -237,7 +238,12 @@ fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
                 },
                 TextColor(HEADER_COLOR),
                 Node {
-                    width: Val::Px(width),
+                    width: if width > 0.0 {
+                        Val::Px(width)
+                    } else {
+                        Val::Percent(100.0)
+                    },
+                    flex_grow: if width > 0.0 { 0.0 } else { 1.0 },
                     justify_content: if align_end {
                         JustifyContent::FlexEnd
                     } else {
@@ -250,48 +256,168 @@ fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     });
 }
 
-/// エントリ1行。TOP3 はメダル色のバッジ＋強調行、4位以降は
-/// 細い区切り線つきのコンパクト行で「表彰台→順位表」の階層を作る。
+/// 表示用の1エントリ（ローカル/オンライン共通の最小情報）。
+struct RankEntry<'a> {
+    name: &'a str,
+    clear_time_secs: f32,
+}
+
+/// TOP3 を「記録プレート」として横並びにする表彰台。
+/// 順位そのものを主役にし、1位は一段高く・二重縁、2位は細い銀縁、
+/// 3位は氷の装飾線で形状・装飾・サイズを差別化する。
+fn spawn_podium(
+    list: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    entries: &[RankEntry<'_>],
+) {
+    let top3: Vec<&RankEntry<'_>> = entries.iter().take(3).collect();
+    if top3.is_empty() {
+        return;
+    }
+    list.spawn(Node {
+        width: Val::Px(ENTRY_ROW_WIDTH),
+        flex_direction: FlexDirection::Row,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::FlexEnd,
+        column_gap: Val::Px(14.0),
+        margin: UiRect::vertical(Val::Px(10.0)),
+        ..default()
+    })
+    .with_children(|podium| {
+        for (index, entry) in top3.iter().enumerate() {
+            let rank_color = RANK_COLORS[index];
+            // 1位は一段高い中央プレート、2・3位は一段低い側面プレート。
+            let plate_height = if index == 0 { 168.0 } else { 138.0 };
+            let plate_width = if index == 0 { 210.0 } else { 180.0 };
+            // プレート上端の小さな「栓」装飾（機械式プレートの意匠）。
+            let finial_color = rank_color.with_alpha(0.8);
+            // 1位は二重縁の特別感、2位は銀の細縁、3位は氷色の細縁。
+            let border_alpha = if index == 0 { 0.9 } else { 0.55 };
+            podium
+                .spawn((
+                    Node {
+                        width: Val::Px(plate_width),
+                        height: Val::Px(plate_height),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::FlexEnd,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(4.0),
+                        padding: UiRect::new(
+                            Val::Px(12.0),
+                            Val::Px(12.0),
+                            Val::Px(16.0),
+                            Val::Px(14.0),
+                        ),
+                        border: UiRect::all(Val::Px(if index == 0 { 2.0 } else { 1.0 })),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BorderColor::all(rank_color.with_alpha(border_alpha)),
+                    BackgroundColor(if index == 0 {
+                        Color::srgba(0.10, 0.09, 0.07, 0.95)
+                    } else {
+                        Color::srgba(0.05, 0.07, 0.11, 0.92)
+                    }),
+                ))
+                .with_children(|plate| {
+                    let rank_size = if index == 0 { 34.0 } else { 26.0 };
+                    plate.spawn((
+                        Text::new(rank_label(index)),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(rank_size),
+                            ..default()
+                        },
+                        TextColor(rank_color),
+                    ));
+                    // プレイヤー名（12文字制限済みだが保険で短縮）。
+                    let name = display_name(entry.name);
+                    let name: String = name.chars().take(12).collect();
+                    plate.spawn((
+                        Text::new(name),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(15.0),
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                        Node {
+                            max_width: Val::Px(plate_width - 24.0),
+                            ..default()
+                        },
+                    ));
+                    // クリアタイムを最も大きく見せる。
+                    plate.spawn((
+                        Text::new(format_clear_time(entry.clear_time_secs)),
+                        TextFont {
+                            font: FontSource::Handle(ui_font.0.clone()),
+                            font_size: FontSize::Px(20.0),
+                            ..default()
+                        },
+                        TextColor(if index == 0 {
+                            Color::WHITE
+                        } else {
+                            ENTRY_COLOR
+                        }),
+                    ));
+                    // 下端の小さな区切り＋栓モチーフ。
+                    plate
+                        .spawn(Node {
+                            width: Val::Px(46.0),
+                            height: Val::Px(2.0),
+                            margin: UiRect::top(Val::Px(6.0)),
+                            ..default()
+                        })
+                        .with_children(|divider| {
+                            divider.spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    height: Val::Percent(100.0),
+                                    ..default()
+                                },
+                                BackgroundColor(finial_color.with_alpha(0.5)),
+                            ));
+                        });
+                });
+        }
+    });
+}
+
+/// 4位以降の通常一覧行。RANK / PLAYER / CLEAR TIME の3列のみ。
+/// `is_self` の行は薄い強調背景＋「YOU」タグで識別する。
 fn spawn_entry_row(
     list: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
     index: usize,
     name: &str,
-    score: u32,
     clear_time_secs: f32,
     base_color: Color,
+    is_self: bool,
 ) {
-    let is_top3 = index < 3;
-    let rank_color = RANK_COLORS.get(index).copied().unwrap_or(HEADER_COLOR);
-    let row_bg = if is_top3 {
-        BackgroundColor(rank_color.with_alpha(0.10))
+    let row_bg = if is_self {
+        BackgroundColor(SELF_COLOR.with_alpha(0.08))
     } else {
         BackgroundColor(Color::NONE)
     };
-    // 4位以降は行間を細いラインで区切る（表彰台の下の一覧らしく）。
-    let row_border = if is_top3 {
-        BorderColor::all(Color::NONE)
-    } else {
-        BorderColor {
-            bottom: Color::srgba(0.7, 0.78, 0.9, 0.12),
-            ..BorderColor::all(Color::NONE)
-        }
+    let row_border = BorderColor {
+        bottom: ROW_DIVIDER_COLOR,
+        ..BorderColor::all(Color::NONE)
     };
-    let rank_text = if is_top3 {
-        rank_label(index).to_string()
+    // 自分の行は左端に細いアクセントバーを出す。
+    let accent_bar = if is_self {
+        Some(SELF_COLOR)
     } else {
-        format!("{:02}", index + 1)
+        None
     };
-    // TOP3 は一段大きく見せて順位の格差を視覚化する。
-    let name_size = if is_top3 { 17.0 } else { 14.0 };
-    let score_size = if is_top3 { 17.0 } else { 14.0 };
+    let name_color = if is_self { SELF_COLOR } else { base_color };
+    let time_color = if is_self { Color::WHITE } else { ENTRY_COLOR };
 
     list.spawn((
         Node {
             width: Val::Px(ENTRY_ROW_WIDTH),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(if is_top3 { 6.0 } else { 4.0 })),
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
             border: UiRect::bottom(Val::Px(1.0)),
             ..default()
         },
@@ -299,45 +425,39 @@ fn spawn_entry_row(
         row_border,
     ))
     .with_children(|row| {
-        // RANK：TOP3 は金・銀・銅のメダルバッジ、以降は番号テキスト。
-        row.spawn(Node {
-            width: Val::Px(40.0),
-            height: Val::Px(26.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|rank_cell| {
-            if is_top3 {
-                rank_cell
-                    .spawn((
-                        Node {
-                            width: Val::Px(38.0),
-                            height: Val::Px(24.0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(rank_color),
-                    ))
-                    .with_child((
-                        Text::new(rank_text),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(12.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgb(0.06, 0.07, 0.1)),
-                    ));
-            } else {
-                let (font, color) = entry_text_style(ui_font, 13.0, HEADER_COLOR);
-                rank_cell.spawn((Text::new(rank_text), font, color));
-            }
-        });
-        // NAME（長い名前は末尾を省略）
+        if let Some(accent) = accent_bar {
+            row.spawn(Node {
+                width: Val::Px(3.0),
+                height: Val::Px(22.0),
+                margin: UiRect::right(Val::Px(8.0)),
+                ..default()
+            })
+            .with_child((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                BackgroundColor(accent),
+            ));
+        }
+        // RANK：ゼロ埋め数字。
+        row.spawn((
+            Text::new(rank_label(index)),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(HEADER_COLOR),
+            Node {
+                width: Val::Px(ENTRY_RANK_WIDTH),
+                ..default()
+            },
+        ));
+        // PLAYER（長い名前は末尾を省略）。
         let name = display_name(name);
-        let name = if name.chars().count() > 14 {
+        let name: String = if name.chars().count() > 14 {
             let mut shortened: String = name.chars().take(13).collect();
             shortened.push('…');
             shortened
@@ -348,39 +468,47 @@ fn spawn_entry_row(
             Text::new(name),
             TextFont {
                 font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(name_size),
+                font_size: FontSize::Px(15.0),
                 ..default()
             },
-            TextColor(if is_top3 { Color::WHITE } else { base_color }),
+            TextColor(name_color),
             Node {
-                width: Val::Px(ENTRY_NAME_WIDTH),
+                flex_grow: 1.0,
                 ..default()
             },
         ));
-        // SCORE（3桁区切り・アクセント色）
+        // 自分の行には小さな YOU タグ。
+        if is_self {
+            row.spawn((
+                Node {
+                    width: Val::Px(34.0),
+                    height: Val::Px(18.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    margin: UiRect::right(Val::Px(8.0)),
+                    ..default()
+                },
+                BackgroundColor(SELF_COLOR.with_alpha(0.85)),
+            ))
+            .with_child((
+                Text::new("YOU"),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(10.0),
+                    ..default()
+                },
+                TextColor(YOU_TAG_COLOR),
+            ));
+        }
+        // CLEAR TIME：右揃え・等幅で桁を揃える。
         row.spawn((
-            Text::new(format_score(score)),
+            Text::new(format_clear_time(clear_time_secs)),
             TextFont {
                 font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(score_size),
+                font_size: FontSize::Px(15.0),
                 ..default()
             },
-            TextColor(if is_top3 { rank_color } else { base_color }),
-            Node {
-                width: Val::Px(ENTRY_SCORE_WIDTH),
-                justify_content: JustifyContent::FlexEnd,
-                ..default()
-            },
-        ));
-        // TIME
-        row.spawn((
-            Text::new(time_attack::format_time(clear_time_secs)),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(if is_top3 { 15.0 } else { 13.0 }),
-                ..default()
-            },
-            TextColor(HEADER_COLOR),
+            TextColor(time_color),
             Node {
                 width: Val::Px(ENTRY_TIME_WIDTH),
                 justify_content: JustifyContent::FlexEnd,
@@ -416,49 +544,70 @@ pub fn spawn_panel(
             panel
                 .spawn((
                     Node {
-                        width: Val::Px(600.0),
+                        width: Val::Px(720.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: Val::Px(10.0),
-                        padding: UiRect::all(Val::Px(26.0)),
+                        row_gap: Val::Px(8.0),
+                        padding: UiRect::axes(Val::Px(28.0), Val::Px(22.0)),
                         border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(14.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
                         ..default()
                     },
                     BorderColor::all(PANEL_BORDER),
-                    // 他メニューのパネルと差別化するため、
-                    // 濃紺のガラス調カード＋金の縁取りにする。
-                    BackgroundColor(Color::srgba(0.03, 0.045, 0.08, 0.94)),
+                    // 機械式時計の文字盤を思わせる濃紺ガラス調カード＋銀の縁取り。
+                    BackgroundColor(CARD_BG),
                 ))
                 .with_children(|content| {
                     content.spawn((
                         Text::new("RANKING"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(28.0),
+                            font_size: FontSize::Px(30.0),
                             ..default()
                         },
                         TextColor(TITLE_COLOR),
                     ));
                     content.spawn((
-                        Text::new("COLISEUM RECORDS"),
+                        Text::new("TIME ATTACK // COLISEUM RECORDS"),
                         TextFont {
                             font: FontSource::Handle(ui_font.0.clone()),
                             font_size: FontSize::Px(11.0),
                             ..default()
                         },
-                        TextColor(HEADER_COLOR),
+                        TextColor(SUBTITLE_COLOR),
                     ));
-                    // タイトル下の金のアクセントバー。
-                    content.spawn((
-                        Node {
-                            width: Val::Px(240.0),
-                            height: Val::Px(2.0),
+                    // タイトル下の機械的な装飾ライン：細線＋中央の小さな栓。
+                    content
+                        .spawn(Node {
+                            width: Val::Px(320.0),
+                            height: Val::Px(8.0),
                             margin: UiRect::vertical(Val::Px(4.0)),
                             ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.85, 0.65, 0.25, 0.85)),
-                    ));
+                        })
+                        .with_children(|divider| {
+                            divider.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Percent(50.0),
+                                    width: Val::Percent(100.0),
+                                    height: Val::Px(1.0),
+                                    margin: UiRect::top(Val::Px(-0.5)),
+                                    ..default()
+                                },
+                                BackgroundColor(DIVIDER_COLOR),
+                            ));
+                            divider.spawn((
+                                Node {
+                                    width: Val::Px(7.0),
+                                    height: Val::Px(7.0),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(DIVIDER_COLOR),
+                                BackgroundColor(Color::NONE),
+                            ));
+                        });
 
                     spawn_section_header(content, ui_font, "LOCAL TOP 10", TITLE_COLOR);
                     // ローカル行のコンテナ（refresh で中身を作り直す）。
@@ -473,7 +622,12 @@ pub fn spawn_panel(
                             },
                         ))
                         .with_children(|list| {
-                            spawn_local_entry_rows(list, ui_font, leaderboard);
+                            spawn_local_entry_rows(
+                                list,
+                                ui_font,
+                                leaderboard,
+                                &crate::menu::name_entry::load_player_name(),
+                            );
                         });
 
                     spawn_section_header(content, ui_font, "GLOBAL TOP 10", ONLINE_COLOR);
@@ -571,28 +725,45 @@ fn display_name(name: &str) -> &str {
     if name.is_empty() { "-" } else { name }
 }
 
+/// ローカルTOP10を「表彰台（TOP3）＋一覧（4-10位）」で描画する。
+/// `player_name` が一致する行には YOU タグと強調を付ける。
 fn spawn_local_entry_rows(
     list: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
     leaderboard: &Leaderboard,
+    player_name: &str,
 ) {
-    spawn_column_header(list, ui_font);
     if leaderboard.entries.is_empty() {
         let (font, color) = entry_text_style(ui_font, 16.0, ENTRY_COLOR);
         list.spawn((Text::new("No clear records yet"), font, color));
         return;
     }
-    for (index, entry) in leaderboard.entries.iter().enumerate() {
+    let rank_entries: Vec<RankEntry<'_>> = leaderboard
+        .entries
+        .iter()
+        .map(|entry| RankEntry {
+            name: &entry.name,
+            clear_time_secs: entry.clear_time_secs,
+        })
+        .collect();
+    spawn_podium(list, ui_font, &rank_entries);
+    spawn_column_header(list, ui_font);
+    for (index, entry) in leaderboard.entries.iter().enumerate().skip(3) {
         spawn_entry_row(
             list,
             ui_font,
             index,
-            display_name(&entry.name),
-            entry.score,
+            &entry.name,
             entry.clear_time_secs,
             ENTRY_COLOR,
+            is_self_entry(&entry.name, player_name),
         );
     }
+}
+
+/// オンライン側の名前が自分の記録かどうか。
+fn is_self_entry(entry_name: &str, player_name: &str) -> bool {
+    !player_name.is_empty() && entry_name == player_name
 }
 
 fn spawn_online_status_row(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont, text: &str) {
@@ -604,17 +775,26 @@ fn spawn_online_entry_rows(
     list: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
     entries: &[online::OnlineEntry],
+    player_name: &str,
 ) {
+    let rank_entries: Vec<RankEntry<'_>> = entries
+        .iter()
+        .map(|entry| RankEntry {
+            name: &entry.name,
+            clear_time_secs: entry.clear_time_secs,
+        })
+        .collect();
+    spawn_podium(list, ui_font, &rank_entries);
     spawn_column_header(list, ui_font);
-    for (index, entry) in entries.iter().enumerate() {
+    for (index, entry) in entries.iter().enumerate().skip(3) {
         spawn_entry_row(
             list,
             ui_font,
             index,
-            display_name(&entry.name),
-            entry.score,
+            &entry.name,
             entry.clear_time_secs,
             ONLINE_COLOR,
+            is_self_entry(&entry.name, player_name),
         );
     }
 }
@@ -662,12 +842,13 @@ pub fn refresh_leaderboard_lists(
 
     // ローカル一覧はファイルから読み直す（record_clear/rename 反映）。
     let leaderboard = load();
+    let player_name = crate::menu::name_entry::load_player_name();
     for (entity, children) in &local_lists {
         for child in children.iter() {
             commands.entity(child).despawn();
         }
         commands.entity(entity).with_children(|list| {
-            spawn_local_entry_rows(list, &ui_font, &leaderboard);
+            spawn_local_entry_rows(list, &ui_font, &leaderboard, &player_name);
         });
     }
 
@@ -678,7 +859,7 @@ pub fn refresh_leaderboard_lists(
                     commands.entity(child).despawn();
                 }
                 commands.entity(entity).with_children(|list| {
-                    spawn_online_entry_rows(list, &ui_font, entries);
+                    spawn_online_entry_rows(list, &ui_font, entries, &player_name);
                 });
             }
         }
@@ -743,7 +924,7 @@ mod tests {
     }
 
     #[test]
-    fn leaderboard_orders_by_score_then_clear_time_and_keeps_ten() {
+    fn leaderboard_orders_by_clear_time_then_score_and_keeps_ten() {
         let mut leaderboard = Leaderboard {
             entries: (0..12)
                 .map(|index| entry(100 - index, 100.0 - index as f32))
@@ -756,10 +937,26 @@ mod tests {
         leaderboard.normalize();
 
         assert_eq!(leaderboard.entries.len(), LEADERBOARD_LIMIT);
+        // クリアタイム昇順が主キー: 最速3件（同スコア105）はタイム順に並ぶ。
         assert_eq!(
             &leaderboard.entries[..3],
             &[entry(105, 40.0), entry(105, 45.0), entry(105, 50.0)]
         );
+        // 4位以降もタイム昇順（89.0→99.0 のうち上位7件）。
+        assert!(leaderboard.entries.windows(2).all(|pair| {
+            pair[0].clear_time_secs <= pair[1].clear_time_secs
+        }));
+    }
+
+    #[test]
+    fn faster_time_outranks_higher_score() {
+        // タイムアタック: スコアが高くてもタイムが遅ければ下位。
+        let mut leaderboard = Leaderboard {
+            entries: vec![entry(999, 90.0), entry(1, 30.0)],
+        };
+        leaderboard.normalize();
+        assert_eq!(leaderboard.entries[0], entry(1, 30.0));
+        assert_eq!(leaderboard.entries[1], entry(999, 90.0));
     }
 
     #[test]

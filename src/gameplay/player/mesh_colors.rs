@@ -3,15 +3,15 @@
 //! `GameSettings::player_colorful_meshes` が有効な間、プレイヤー配下の
 //! すべての `MeshMaterial3d<StandardMaterial>` を、エンティティごとに
 //! 安定した色相（黄金比ハッシュ）を持つ複製マテリアルへ差し替える。
-//! 無効化すると元のマテリアルへ戻す。パリィ発光中のエンティティは
-//! `ParryGlowOriginalMaterial` を持つため触らず、パリィ終了後に再適用される。
+//! 無効化すると元のマテリアルへ戻す。
+//!
+//! パリィ・オーラは本体マテリアルを変更しない外殻方式
+//! （`parry_aura`）のため、パリィ中でも本システムは干渉しない。
 
 use bevy::prelude::*;
 
 use crate::gameplay::{PauseMenuState, Player};
 use crate::menu::settings::GameSettings;
-
-use super::parry_glow::ParryGlowOriginalMaterial;
 
 /// カラフル化前の元マテリアル。
 #[derive(Component)]
@@ -49,7 +49,6 @@ pub fn update_player_mesh_colors(
     mut materials: ResMut<Assets<StandardMaterial>>,
     players: Query<Entity, With<Player>>,
     children_query: Query<&Children>,
-    parry_owned: Query<(), With<ParryGlowOriginalMaterial>>,
     mut meshes: Query<(
         Entity,
         &mut MeshMaterial3d<StandardMaterial>,
@@ -75,10 +74,6 @@ pub fn update_player_mesh_colors(
         let Ok((entity, mut mat, original, colorful)) = meshes.get_mut(entity) else {
             continue;
         };
-        // パリィ発光がマテリアルを専有している間は触らない。
-        if parry_owned.get(entity).is_ok() {
-            continue;
-        }
 
         if enabled {
             if let Some(colorful) = colorful {

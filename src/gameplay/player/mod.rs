@@ -7,7 +7,7 @@ pub mod guard_shield;
 pub mod head;
 pub mod mesh_colors;
 pub mod parry_counter_ring;
-pub mod parry_glow;
+pub mod parry_aura;
 pub mod input;
 pub mod look;
 pub mod movement;

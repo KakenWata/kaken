@@ -18,6 +18,14 @@ pub struct SettingsSaveButton;
 #[derive(Component)]
 pub struct SettingsTabContent(pub super::SettingsTab);
 
+/// 左ナビゲーション項目のラベル文字。
+#[derive(Component)]
+pub struct SettingsNavLabel;
+
+/// 左ナビゲーション項目の選択インジケーター（左の小さな矢印バー）。
+#[derive(Component)]
+pub struct SettingsNavArrow;
+
 #[derive(Component)]
 pub struct VideoTab;
 
@@ -397,6 +405,8 @@ macro_rules! impl_default_marker {
 }
 
 impl_default_marker!(
+    FpsToggleButton,
+    FpsToggleValueText,
     QualityCycleButton,
     QualityValueText,
     FullscreenToggleButton,

@@ -5,6 +5,72 @@ use super::super::persistence::{
 use super::super::{DebugAmbientBrightness, GameSettings, SettingsTab};
 use bevy::prelude::*;
 
+/// 左ナビゲーションの配色（panel/mod.rs と共有する意匠）。
+const NAV_TEXT_IDLE: Color = Color::srgb(0.48, 0.52, 0.60);
+const NAV_TEXT_SELECTED: Color = Color::srgb(0.96, 0.97, 1.0);
+const NAV_BG_SELECTED: Color = Color::srgba(0.85, 0.90, 1.0, 0.07);
+
+/// 設定画面左ナビの選択状態を `SettingsTab` リソースへ同期する。
+/// 矢印インジケーターの表示/非表示・ラベル色・背景を更新する。
+/// 値が変わる時だけ書き込むため毎フレーム呼んでも変更検知は立たない。
+pub fn update_settings_nav_style(
+    tab: Res<SettingsTab>,
+    mut items: Query<
+        (
+            &Children,
+            Option<&VideoTab>,
+            Option<&AudioTab>,
+            Option<&KeybindTab>,
+            Option<&DeveloperTab>,
+            Option<&CreditTab>,
+            &mut BackgroundColor,
+        ),
+        With<Button>,
+    >,
+    mut arrows: Query<&mut Visibility, With<SettingsNavArrow>>,
+    mut labels: Query<&mut TextColor, With<SettingsNavLabel>>,
+) {
+    for (children, video, audio, keybind, dev, credit, mut bg) in &mut items {
+        let selected = (video.is_some() && *tab == SettingsTab::VideoSettings)
+            || (audio.is_some() && *tab == SettingsTab::AudioSettings)
+            || (keybind.is_some() && *tab == SettingsTab::Keybind)
+            || (dev.is_some() && *tab == SettingsTab::Developer)
+            || (credit.is_some() && *tab == SettingsTab::Credit);
+
+        let desired_bg = if selected {
+            NAV_BG_SELECTED
+        } else {
+            Color::NONE
+        };
+        if bg.0 != desired_bg {
+            bg.0 = desired_bg;
+        }
+
+        for child in children.iter() {
+            if let Ok(mut visibility) = arrows.get_mut(child) {
+                let desired = if selected {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+                if *visibility != desired {
+                    *visibility = desired;
+                }
+            }
+            if let Ok(mut color) = labels.get_mut(child) {
+                let desired = if selected {
+                    NAV_TEXT_SELECTED
+                } else {
+                    NAV_TEXT_IDLE
+                };
+                if color.0 != desired {
+                    color.0 = desired;
+                }
+            }
+        }
+    }
+}
+
 pub fn settings_tab_buttons(
     mut tab: ResMut<SettingsTab>,
     mut query: Query<
@@ -100,10 +166,10 @@ pub fn fps_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_fps = !settings.show_fps;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -119,10 +185,10 @@ pub fn cooldown_debug_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_cooldown_debug = !settings.show_cooldown_debug;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -138,10 +204,10 @@ pub fn player_position_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_player_position = !settings.show_player_position;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -157,10 +223,10 @@ pub fn ik_debug_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_ik_debug = !settings.show_ik_debug;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -176,10 +242,10 @@ pub fn ray_debug_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_ray_debug = !settings.show_ray_debug;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -195,10 +261,10 @@ pub fn terrain_colors_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_terrain_colors = !settings.show_terrain_colors;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -214,10 +280,10 @@ pub fn collider_debug_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.show_collider_debug = !settings.show_collider_debug;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -235,10 +301,10 @@ pub fn settings_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 button.0.toggle(&mut settings);
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -287,10 +353,10 @@ pub fn quality_cycle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.graphics_quality = settings.graphics_quality.next();
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -306,10 +372,10 @@ pub fn flame_method_cycle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.dragon_flame_method = settings.dragon_flame_method.next();
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }
@@ -325,10 +391,10 @@ pub fn fullscreen_toggle_button(
         match *interaction {
             Interaction::Pressed => {
                 settings.fullscreen = !settings.fullscreen;
-                *color = BackgroundColor(Color::srgb(0.14, 0.5, 0.2));
+                *color = BackgroundColor(Color::srgb(0.15, 0.42, 0.24));
             }
-            Interaction::Hovered => *color = BackgroundColor(Color::srgb(0.28, 0.28, 0.4)),
-            Interaction::None => *color = BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
+            Interaction::Hovered => *color = BackgroundColor(Color::srgba(0.17, 0.19, 0.26, 0.9)),
+            Interaction::None => *color = BackgroundColor(Color::srgba(0.10, 0.11, 0.15, 0.72)),
         }
     }
 }

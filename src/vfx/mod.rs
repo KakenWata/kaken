@@ -20,8 +20,8 @@ pub mod spawner;
 use bevy::prelude::*;
 
 use materials::{
-    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ShockwaveMaterial, SlashMaterial,
-    VfxAssets, dummy_vat_image,
+    BlenderFireMaterial, FireMode, ImpactFlareMaterial, ParryAuraMaterial, ShockwaveMaterial,
+    SlashMaterial, VfxAssets, dummy_vat_image,
 };
 use meshes as vfx_meshes;
 
@@ -34,6 +34,7 @@ impl Plugin for VfxPlugin {
         use crate::gameplay::{VFX_HANABI_DECOR, VFX_HERO_CORE, VFX_JUICE};
 
         app.init_resource::<VfxAssets>()
+            .init_asset::<ParryAuraMaterial>()
             .add_message::<juice::HitJuiceEvent>()
             .add_message::<bridge::StylizedVfxEvent>();
 
@@ -149,6 +150,15 @@ fn consume_stylized_vfx(
             }
             bridge::StylizedVfxEvent::Ring { position, radius } => {
                 spawner::spawn_parry_ring(
+                    &mut commands,
+                    &vfx,
+                    &mut mats,
+                    Transform::from_translation(position),
+                    radius,
+                );
+            }
+            bridge::StylizedVfxEvent::ParryBurst { position, radius } => {
+                spawner::spawn_parry_burst(
                     &mut commands,
                     &vfx,
                     &mut mats,

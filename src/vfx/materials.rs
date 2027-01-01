@@ -206,6 +206,80 @@ impl Material for ImpactFlareMaterial {
 }
 
 // ---------------------------------------------------------------------------
+// ParryAuraMaterial -> assets/shaders/parry_aura.wgsl
+// ---------------------------------------------------------------------------
+
+/// Parry energy-shell material. Applied to duplicated *skinned* player
+/// meshes so the aura follows the skeleton without touching the
+/// character's original materials.
+///
+/// `params` = (intensity, time, inflate_distance, noise_scale)
+/// `aura_shape` = (fresnel_power, flow_speed, noise_amount, vertical_fade)
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct ParryAuraMaterial {
+    #[uniform(0)]
+    pub params: Vec4,
+    #[uniform(1)]
+    pub hdr_core_color: LinearRgba,
+    #[uniform(2)]
+    pub hdr_edge_color: LinearRgba,
+    #[uniform(3)]
+    pub aura_shape: Vec4,
+}
+
+impl ParryAuraMaterial {
+    /// Default premium orange/gold parry aura (HDR, linear space).
+    pub fn parry() -> Self {
+        Self {
+            // intensity, time, inflate, noise_scale
+            params: Vec4::new(0.0, 0.0, 0.07, 2.6),
+            // 白熱コア → 橙エッジ
+            // KAKEN_AURA_DEBUG=1 のとき検証用にマゼンタへ染める
+            // （ドラゴンの火炎・オレンジ系エフェクトと区別するため）。
+            hdr_core_color: if std::env::var_os("KAKEN_AURA_DEBUG").is_some() {
+                LinearRgba::new(2.6, 0.2, 2.8, 1.0)
+            } else {
+                LinearRgba::new(2.6, 1.7, 0.7, 1.0)
+            },
+            hdr_edge_color: if std::env::var_os("KAKEN_AURA_DEBUG").is_some() {
+                LinearRgba::new(1.8, 0.1, 2.2, 1.0)
+            } else {
+                LinearRgba::new(1.5, 0.42, 0.05, 1.0)
+            },
+            // fresnel_power, flow_speed, noise_amount, vertical_fade
+            aura_shape: Vec4::new(1.5, 0.55, 0.5, 0.55),
+        }
+    }
+}
+
+impl Material for ParryAuraMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/parry_aura.wgsl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "shaders/parry_aura.wgsl".into()
+    }
+    fn alpha_mode(&self) -> bevy::material::AlphaMode {
+        // KAKEN_AURA_DEBUG=1: 加算だと明背景で白飛びして判別不能なため
+        // αブレンド＋不透明寄りにして発色を確認しやすくする。
+        if std::env::var_os("KAKEN_AURA_DEBUG").is_some() {
+            bevy::material::AlphaMode::Blend
+        } else {
+            bevy::material::AlphaMode::Add
+        }
+    }
+    fn specialize(
+        pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        let _ = (pipeline, layout, key);
+        specialize_transparent_fx(descriptor)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // BlenderFireMaterial -> assets/shaders/stylized_fire_vat.wgsl
 // ---------------------------------------------------------------------------
 

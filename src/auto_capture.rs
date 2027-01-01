@@ -3,7 +3,7 @@
 //! `KAKEN_CAPTURE` 環境変数・`--capture` 系のコマンドライン引数、
 //! または実行中に `1` キーを押すと、以下を順に `captures/` へ保存する：
 //!
-//! - `screens/`     : タイトル・バトル・ポーズ・設定の各画面 PNG
+//! - `screens/`     : タイトル・ランキング・バトル・ポーズ・設定の各画面 PNG
 //! - `particles/`   : 各種パーティクルエフェクト発生中の PNG と mp4
 //!                   （誘導モート `guide_motes.mp4` を含む）
 //! - `skill_frames/`: スキル使用の連続フレーム PNG（動画化用）
@@ -31,6 +31,7 @@ use crate::menu::hud::objective::ObjectiveIndicatorRoot;
 use crate::menu::hud::quest::QuestLogRoot;
 use crate::menu::hud::skill::{ComboDisplayRoot, SkillHudRoot};
 use crate::menu::hud::tutorial::{ControlsTutorialRoot, TutorialCamera};
+use crate::menu::leaderboard::LeaderboardPanel;
 use crate::menu::settings::GameSettings;
 use crate::menu::settings::components::SettingsPanel;
 
@@ -109,6 +110,10 @@ enum CapturePhase {
     WaitTitle,
     /// タイトル撮影待ち。
     Title,
+    /// ランキングパネルを開く。
+    ToLeaderboard,
+    /// ランキング画面撮影待ち。
+    Leaderboard,
     /// スタートボタン相当で Loading→InGame へ進める。
     ToBattle,
     /// バトル画面撮影待ち。
@@ -317,10 +322,16 @@ fn auto_capture_trigger(
     // まとめて扱う（&mut Visibility を取るクエリは disjoint 証明の
     // ため1本に集約する）。Has<> で種別を判別する。
     mut overlay_visibilities: Query<
-        (&mut Visibility, Has<PauseMenuRoot>, Has<SettingsPanel>),
+        (
+            &mut Visibility,
+            Has<PauseMenuRoot>,
+            Has<SettingsPanel>,
+            Has<LeaderboardPanel>,
+        ),
         Or<(
             With<PauseMenuRoot>,
             With<SettingsPanel>,
+            With<LeaderboardPanel>,
             With<SkillHudRoot>,
             With<ComboDisplayRoot>,
             With<QuestLogRoot>,
@@ -335,8 +346,8 @@ fn auto_capture_trigger(
             pause_menu.open = false;
             // ポーズメニュー・設定パネルは閉じ、隠したHUDは表示に戻す
             // （pause_menu.open=false と表示状態を一致させる）。
-            for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                *v = if is_pause || is_settings {
+            for (mut v, is_pause, is_settings, is_leaderboard) in &mut overlay_visibilities {
+                *v = if is_pause || is_settings || is_leaderboard {
                     Visibility::Hidden
                 } else {
                     Visibility::Inherited
@@ -432,10 +443,16 @@ fn capture_director(
     app_state: Res<State<AppState>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut overlay_visibilities: Query<
-        (&mut Visibility, Has<PauseMenuRoot>, Has<SettingsPanel>),
+        (
+            &mut Visibility,
+            Has<PauseMenuRoot>,
+            Has<SettingsPanel>,
+            Has<LeaderboardPanel>,
+        ),
         Or<(
             With<PauseMenuRoot>,
             With<SettingsPanel>,
+            With<LeaderboardPanel>,
             With<SkillHudRoot>,
             With<ComboDisplayRoot>,
             With<QuestLogRoot>,
@@ -479,10 +496,51 @@ fn capture_director(
         CapturePhase::Title => {
             if director.frames >= TITLE_SETTLE_FRAMES {
                 queue_screenshot(&mut commands, "screens/01_title.png");
-                // スタートボタンと同じ遷移：StartMenu → Loading → InGame。
-                next_state.set(AppState::Loading);
-                director.phase = CapturePhase::ToBattle;
+                // ランキング画面を実際の開閉と同じ Visibility 経路で撮る。
+                director.phase = CapturePhase::ToLeaderboard;
                 director.frames = 0;
+            }
+        }
+        CapturePhase::ToLeaderboard => {
+            // 実際のオープン処理（handle_buttons）と同じく
+            // Inherited/Hidden で切り替える。
+            let mut matched = 0usize;
+            for (mut v, _, _, is_leaderboard) in &mut overlay_visibilities {
+                if is_leaderboard {
+                    *v = Visibility::Inherited;
+                    matched += 1;
+                }
+            }
+            info!("[AutoCapture] leaderboard panels matched: {matched}");
+            director.phase = CapturePhase::Leaderboard;
+            director.frames = 0;
+            director.shot_taken = false;
+            director.post_shot_wait = 0;
+        }
+        CapturePhase::Leaderboard => {
+            // スクリーンショットはキューしたフレームの描画結果を非同期で
+            // 保存するため、同フレームでパネルを閉じると写り込まない。
+            // ポーズ/設定と同じく SHOT_FLUSH_FRAMES 待ってから閉じる。
+            if director.frames >= SETTLE_FRAMES {
+                if !director.shot_taken {
+                    queue_screenshot(&mut commands, "screens/05_leaderboard.png");
+                    director.shot_taken = true;
+                    director.post_shot_wait = SHOT_FLUSH_FRAMES;
+                } else if director.post_shot_wait > 0 {
+                    director.post_shot_wait -= 1;
+                } else {
+                    for (mut v, _, _, is_leaderboard) in &mut overlay_visibilities {
+                        if is_leaderboard {
+                            *v = Visibility::Hidden;
+                        }
+                    }
+                    // スタートボタンと同じ遷移：StartMenu → Loading → InGame。
+                    next_state.set(AppState::Loading);
+                    director.phase = CapturePhase::ToBattle;
+                    director.frames = 0;
+                    director.shot_taken = false;
+                    director.post_shot_wait = 0;
+                }
             }
         }
         CapturePhase::ToBattle => {
@@ -522,7 +580,7 @@ fn capture_director(
                     // ポーズメニューを隠し、設定パネルを表示する。
                     // （スクリーンショット保存を待ってから切り替え、
                     //   03_pause.png に設定画面が写り込まないようにする）
-                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    for (mut v, is_pause, is_settings, _) in &mut overlay_visibilities {
                         if is_pause {
                             *v = Visibility::Hidden;
                         } else if is_settings {
@@ -546,7 +604,7 @@ fn capture_director(
                     director.post_shot_wait -= 1;
                 } else {
                     // 設定を閉じてポーズメニューへ戻す。
-                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
+                    for (mut v, is_pause, is_settings, _) in &mut overlay_visibilities {
                         if is_pause {
                             *v = Visibility::Visible;
                         } else if is_settings {
@@ -567,8 +625,10 @@ fn capture_director(
             if director.frames >= SETTLE_FRAMES {
                 // パーティクル/連写ではHUDを全て隠してエフェクトを見やすくする
                 // （ポーズ/設定パネルは Esc トグル側で既に非表示）。
-                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                    if !(is_pause || is_settings) {
+                for (mut v, is_pause, is_settings, is_leaderboard) in
+                    &mut overlay_visibilities
+                {
+                    if !(is_pause || is_settings || is_leaderboard) {
                         *v = Visibility::Hidden;
                     }
                 }
@@ -596,8 +656,10 @@ fn capture_director(
             if director.frames == 1 {
                 // 念のためHUD非表示を維持する
                 // （ルートの Visibility を書き換えるシステムはないが保険）。
-                for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                    if !(is_pause || is_settings) {
+                for (mut v, is_pause, is_settings, is_leaderboard) in
+                    &mut overlay_visibilities
+                {
+                    if !(is_pause || is_settings || is_leaderboard) {
                         *v = Visibility::Hidden;
                     }
                 }
@@ -899,8 +961,10 @@ fn capture_director(
                     director.skill_cast_seen = false;
                 } else {
                     // HUDを元に戻してから完了。
-                    for (mut v, is_pause, is_settings) in &mut overlay_visibilities {
-                        if !(is_pause || is_settings) {
+                    for (mut v, is_pause, is_settings, is_leaderboard) in
+                        &mut overlay_visibilities
+                    {
+                        if !(is_pause || is_settings || is_leaderboard) {
                             *v = Visibility::Inherited;
                         }
                     }

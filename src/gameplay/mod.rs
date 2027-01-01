@@ -496,8 +496,8 @@ impl Plugin for GameplayPlugin {
                     player::attack::handle_parry,
                     player::guard_shield::update_guard_shield.after(player::attack::handle_parry),
                     player::mesh_colors::update_player_mesh_colors
-                        .before(player::parry_glow::update_player_parry_body_glow),
-                    player::parry_glow::update_player_parry_body_glow
+                        .before(player::parry_aura::update_player_parry_aura),
+                    player::parry_aura::update_player_parry_aura
                         .after(player::attack::handle_parry),
                     player::parry_counter_ring::update_parry_counter_ring
                         .after(player::attack::handle_parry),

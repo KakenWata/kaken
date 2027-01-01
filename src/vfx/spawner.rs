@@ -496,6 +496,7 @@ pub fn spawn_parry_ring(
     let ring_node = commands
         .spawn((
             Transform::from_scale(Vec3::new(1.0, 0.22, 1.0)),
+            Visibility::Inherited,
             ChildOf(root),
         ))
         .id();
@@ -524,6 +525,52 @@ pub fn spawn_parry_ring(
             VfxAnimator::new(0.18, VfxEasing::EaseOutCubic, VfxAnimTarget::Flare(handle))
                 .with_scale_end(radius * 0.5),
             Transform::from_scale(Vec3::splat(radius * 0.55)),
+            ChildOf(root),
+        ));
+    }
+
+    root
+}
+
+/// Parry success body-burst: a restrained orange energy dome that
+/// expands from the player's center (`StylizedVfxEvent::ParryBurst`).
+/// Unlike `spawn_parry_ring` (flat ground ring at the contact point)
+/// this is a full spherical pulse reading as "the aura detonates".
+pub fn spawn_parry_burst(
+    commands: &mut Commands,
+    vfx: &VfxAssets,
+    mats: &mut VfxMaterialWriter,
+    transform: Transform,
+    radius: f32,
+) -> Entity {
+    let root = commands
+        .spawn((
+            transform,
+            GlobalTransform::default(),
+            Visibility::Inherited,
+            VfxLifetime::secs(0.45),
+        ))
+        .id();
+
+    if let (Some(mesh), Some(mat)) = (vfx.shockwave_mesh.clone(), vfx.shockwave_material.clone())
+    {
+        let mut m = mat;
+        // オレンジ/金のパリィ・バースト色（HDR, linear space）。
+        m.hdr_core_color = LinearRgba::new(3.0, 1.5, 0.35, 1.0);
+        m.hdr_edge_color = LinearRgba::new(1.6, 0.5, 0.05, 1.0);
+        m.dissolve_edge_color = LinearRgba::new(1.2, 0.3, 0.02, 1.0);
+        m.params.z = 2.4; // intensity
+        let handle = mats.shockwave(&m);
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d::<ShockwaveMaterial>(handle.clone()),
+            VfxAnimator::new(
+                0.4,
+                VfxEasing::EaseOutExpo,
+                VfxAnimTarget::Shockwave(handle),
+            )
+            .with_scale_end(radius * 1.8),
+            Transform::from_scale(Vec3::splat(radius * 0.5)),
             ChildOf(root),
         ));
     }

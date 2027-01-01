@@ -97,41 +97,8 @@ pub(super) fn spawn_video_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
                 "被写界深度",
                 ui_font,
             ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxHitstopEnabled,
-                "ヒットストップ",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxScreenShakeEnabled,
-                "画面シェイク",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxHitFlashEnabled,
-                "ヒットフラッシュ",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxHitParticlesEnabled,
-                "ヒットパーティクル",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxParryEffectEnabled,
-                "パリィエフェクト",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxLandingEnabled,
-                "着地エフェクト",
-                ui_font,
-            ));
-            content.spawn(generic_toggle_row(
-                SettingsToggleTarget::FxMeshParticlesEnabled,
-                "メッシュパーティクル",
-                ui_font,
-            ));
+            // ヒットストップ〜メッシュパーティクルの fx_* トグルは
+            // KAKEN_FX_* 環境変数による検証用途が主のため DEV タブへ移動。
         });
 }
 
@@ -139,6 +106,8 @@ pub(super) fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
     parent
         .spawn((
             SettingsTabContent(SettingsTab::AudioSettings),
+            SettingsScrollArea,
+            RelativeCursorPosition::default(),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
@@ -149,6 +118,10 @@ pub(super) fn spawn_audio_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFon
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
+                overflow: Overflow {
+                    y: OverflowAxis::Scroll,
+                    ..Overflow::DEFAULT
+                },
                 ..default()
             },
         ))
@@ -196,6 +169,8 @@ pub(super) fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiF
     parent
         .spawn((
             SettingsTabContent(SettingsTab::Keybind),
+            SettingsScrollArea,
+            RelativeCursorPosition::default(),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
@@ -206,6 +181,10 @@ pub(super) fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiF
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
+                overflow: Overflow {
+                    y: OverflowAxis::Scroll,
+                    ..Overflow::DEFAULT
+                },
                 ..default()
             },
         ))
@@ -217,7 +196,6 @@ pub(super) fn spawn_keybind_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiF
 }
 
 pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFont) {
-    let f = |s| text_font(s, ui_font);
     parent
         .spawn((
             SettingsTabContent(SettingsTab::Developer),
@@ -241,62 +219,14 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
             },
         ))
         .with_children(|content| {
-            content.spawn((
+            content.spawn(toggle_row::<
                 FpsToggleButton,
-                Button,
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(36.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::horizontal(Val::Px(12.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
-                children![
-                    (
-                        Text::new("FPS表示"),
-                        f(20.0),
-                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
-                    ),
-                    (
-                        FpsToggleValueText,
-                        Text::new("オフ"),
-                        f(20.0),
-                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
-                    ),
-                ],
-            ));
-            content.spawn((
+                FpsToggleValueText,
+            >("FPS表示", "オフ", ui_font));
+            content.spawn(toggle_row::<
                 CooldownDebugToggleButton,
-                Button,
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(36.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::horizontal(Val::Px(12.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgb(0.3, 0.3, 0.38)),
-                BackgroundColor(Color::srgba(0.12, 0.12, 0.16, 0.9)),
-                children![
-                    (
-                        Text::new("クールダウンデバッグ"),
-                        f(20.0),
-                        TextColor(Color::srgb(0.85, 0.85, 0.9)),
-                    ),
-                    (
-                        CooldownDebugToggleValueText,
-                        Text::new("オフ"),
-                        f(20.0),
-                        TextColor(Color::srgb(0.65, 0.75, 0.95)),
-                    ),
-                ],
-            ));
+                CooldownDebugToggleValueText,
+            >("クールダウンデバッグ", "オフ", ui_font));
             content.spawn(toggle_row::<
                 PlayerPositionToggleButton,
                 PlayerPositionToggleValueText,
@@ -377,6 +307,44 @@ pub(super) fn spawn_developer_tab(parent: &mut ChildSpawnerCommands, ui_font: &U
                 ui_font,
             ));
 
+            // Video タブから移動したエフェクト系トグル
+            // （KAKEN_FX_* 環境変数による検証用途が主）。
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitstopEnabled,
+                "ヒットストップ",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxScreenShakeEnabled,
+                "画面シェイク",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitFlashEnabled,
+                "ヒットフラッシュ",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxHitParticlesEnabled,
+                "ヒットパーティクル",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxParryEffectEnabled,
+                "パリィエフェクト",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxLandingEnabled,
+                "着地エフェクト",
+                ui_font,
+            ));
+            content.spawn(generic_toggle_row(
+                SettingsToggleTarget::FxMeshParticlesEnabled,
+                "メッシュパーティクル",
+                ui_font,
+            ));
+
             content.spawn(generic_toggle_row(
                 SettingsToggleTarget::AttackCancelOnRelease,
                 "???????(???????)",
@@ -405,6 +373,8 @@ pub(super) fn spawn_credit_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFo
     parent
         .spawn((
             SettingsTabContent(SettingsTab::Credit),
+            SettingsScrollArea,
+            RelativeCursorPosition::default(),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
@@ -415,6 +385,10 @@ pub(super) fn spawn_credit_tab(parent: &mut ChildSpawnerCommands, ui_font: &UiFo
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
+                overflow: Overflow {
+                    y: OverflowAxis::Scroll,
+                    ..Overflow::DEFAULT
+                },
                 ..default()
             },
         ))

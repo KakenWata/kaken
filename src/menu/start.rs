@@ -57,10 +57,22 @@ const DIFF_IDLE: Color = Color::srgba(0.05, 0.05, 0.06, 0.88);
 const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
 const DIFF_FRAME_SELECTED: Color = Color::BLACK;
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
-/// RANKINGボタン専用の金色。表彰台的な「特別な項目」の格差を出す。
-const MENU_GOLD: Color = Color::srgb(0.95, 0.78, 0.38);
-const MENU_GOLD_IDLE: Color = Color::srgba(0.85, 0.68, 0.35, 0.95);
-const MENU_GOLD_BG: Color = Color::srgba(0.95, 0.78, 0.38, 0.07);
+
+// RANKING プレート専用の銀・白・グレー系パレット。
+// メインメニュー（金属プレート＋黒選択板）とは異なる
+// 「記録装置」の意匠にするため、金色ではなく銀色系で統一する。
+const RANKING_FRAME_IDLE: Color = Color::srgba(0.60, 0.65, 0.75, 0.38);
+const RANKING_FRAME_HOVER: Color = Color::srgba(0.72, 0.77, 0.86, 0.60);
+const RANKING_FRAME_SELECTED: Color = Color::srgb(0.88, 0.91, 0.96);
+const RANKING_BG_IDLE: Color = Color::srgba(0.07, 0.08, 0.11, 0.55);
+const RANKING_BG_HOVER: Color = Color::srgba(0.11, 0.12, 0.16, 0.65);
+const RANKING_BG_SELECTED: Color = Color::srgba(0.55, 0.60, 0.70, 0.14);
+const RANKING_TEXT_IDLE: Color = Color::srgba(0.62, 0.66, 0.74, 0.85);
+const RANKING_TEXT_HOVER: Color = Color::srgb(0.82, 0.85, 0.91);
+const RANKING_TEXT_SELECTED: Color = Color::srgb(0.97, 0.98, 1.0);
+const RANKING_ORNAMENT_IDLE: Color = Color::srgba(0.60, 0.65, 0.75, 0.55);
+const RANKING_ORNAMENT_HOVER: Color = Color::srgba(0.75, 0.80, 0.88, 0.75);
+const RANKING_ORNAMENT_SELECTED: Color = Color::srgb(0.85, 0.89, 0.95);
 
 pub struct StartMenuPlugin;
 
@@ -127,10 +139,14 @@ impl Plugin for StartMenuPlugin {
                 )
                     .run_if(in_state(AppState::StartMenu)),
             )
-            // システムタプルの上限（20）対策で難易度UIは別登録にする。
+            // システムタプルの上限（20）対策で難易度UIとRANKING装飾は別登録にする。
             .add_systems(
                 Update,
-                (difficulty_button_input, update_difficulty_buttons)
+                (
+                    difficulty_button_input,
+                    update_difficulty_buttons,
+                    update_ranking_menu_button,
+                )
                     .run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(OnExit(AppState::StartMenu), cleanup_start_menu);
@@ -161,6 +177,21 @@ struct MenuButtonLabel;
 struct DifficultyButton {
     level: Difficulty,
 }
+
+/// RANKING 専用ボタン。メインメニュー項目とは別デザインの
+/// 「記録装置」プレート。`MainMenuButton{index}` を併記して
+/// 既存の選択・入力系をそのまま利用する。
+#[derive(Component)]
+struct RankingMenuButton;
+
+/// RANKING プレート内の文字ラベル。
+#[derive(Component)]
+struct RankingMenuLabel;
+
+/// RANKING プレートの装飾要素（メダル・時計文字盤）。
+/// 選択状態に合わせて色を更新する。
+#[derive(Component)]
+struct RankingOrnament;
 
 /// 難易度の切り替え順。
 const DIFFICULTY_ORDER: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
@@ -354,12 +385,12 @@ fn setup_start_menu(
                         ..default()
                     })
                     .with_children(|buttons| {
-                        for (index, label) in ["START", "CONFIG", "RANKING", "QUIT"]
+                        // START / CONFIG / QUIT は従来デザインのまま。
+                        // RANKING はこの列には含めず、下で独立プレートとして spawn する。
+                        for (index, label) in ["START", "CONFIG", "QUIT"]
                             .into_iter()
                             .enumerate()
                         {
-                            // RANKING(=index 2)だけ金のアクセントを持つ特別枠。
-                            let is_ranking = index == 2;
                             buttons
                                 .spawn((
                                     MainMenuButton { index },
@@ -371,11 +402,7 @@ fn setup_start_menu(
                                         align_items: AlignItems::Center,
                                         ..default()
                                     },
-                                    BackgroundColor(if is_ranking {
-                                        MENU_GOLD_BG
-                                    } else {
-                                        MENU_BUTTON_BACKGROUND
-                                    }),
+                                    BackgroundColor(MENU_BUTTON_BACKGROUND),
                                 ))
                                 .with_children(|button| {
                                     // 選択プレート（背面）。選択時のみ可視化。
@@ -405,42 +432,145 @@ fn setup_start_menu(
                                             font_size: FontSize::Px(26.0),
                                             ..default()
                                         },
-                                        TextColor(if is_ranking {
-                                            MENU_GOLD
-                                        } else {
-                                            MENU_TEXT_IDLE
-                                        }),
+                                        TextColor(MENU_TEXT_IDLE),
                                         // プレート下線と被らないよう少し上へ。
                                         Node {
                                             margin: UiRect::bottom(Val::Px(8.0)),
                                             ..default()
                                         },
                                     ));
-                                    if is_ranking {
-                                        // 常時表示の金の下線で他3項目と差別化する。
-                                        button.spawn((
-                                            Node {
-                                                position_type: PositionType::Absolute,
-                                                left: Val::Percent(20.0),
-                                                bottom: Val::Px(10.0),
-                                                width: Val::Percent(60.0),
-                                                height: Val::Px(2.0),
-                                                ..default()
-                                            },
-                                            BackgroundColor(MENU_GOLD),
-                                        ));
-                                    }
                                     // プレート側に下線があるので追加バーは出さない。
                                 });
                         }
+
+                        // RANKING: メインメニューとは別デザインの
+                        // 「記録装置」プレート。QUIT から十分な余白を取り、
+                        // 左にメダル装飾・中央に文字・右に時計文字盤モチーフ。
+                        buttons
+                            .spawn((
+                                MainMenuButton { index: 3 },
+                                RankingMenuButton,
+                                Button,
+                                Node {
+                                    width: Val::Px(320.0),
+                                    height: Val::Px(56.0),
+                                    flex_direction: FlexDirection::Row,
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(16.0),
+                                    padding: UiRect::horizontal(Val::Px(20.0)),
+                                    border: UiRect::all(Val::Px(1.0)),
+                                    margin: UiRect::top(Val::Px(30.0)),
+                                    ..default()
+                                },
+                                BorderColor::all(RANKING_FRAME_IDLE),
+                                BackgroundColor(RANKING_BG_IDLE),
+                            ))
+                            .with_children(|plate| {
+                                // 左: 順位メダル（リング＋中のドット）。
+                                plate
+                                    .spawn((
+                                        RankingOrnament,
+                                        Node {
+                                            width: Val::Px(22.0),
+                                            height: Val::Px(22.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(
+                                                Val::Percent(50.0),
+                                            ),
+                                            ..default()
+                                        },
+                                        BorderColor::all(RANKING_ORNAMENT_IDLE),
+                                        BackgroundColor(Color::NONE),
+                                    ))
+                                    .with_child((
+                                        RankingOrnament,
+                                        Node {
+                                            width: Val::Px(8.0),
+                                            height: Val::Px(8.0),
+                                            border_radius: BorderRadius::all(
+                                                Val::Percent(50.0),
+                                            ),
+                                            ..default()
+                                        },
+                                        BorderColor::all(Color::NONE),
+                                        BackgroundColor(RANKING_ORNAMENT_IDLE),
+                                    ));
+
+                                // 中央: RANKING 文字。
+                                plate.spawn((
+                                    RankingMenuLabel,
+                                    Text::new("RANKING"),
+                                    TextFont {
+                                        font: FontSource::Handle(ui_font.0.clone()),
+                                        font_size: FontSize::Px(24.0),
+                                        ..default()
+                                    },
+                                    TextColor(RANKING_TEXT_IDLE),
+                                ));
+
+                                // 右: 時計文字盤モチーフ（円輪郭＋十字の針）。
+                                plate
+                                    .spawn((
+                                        RankingOrnament,
+                                        Node {
+                                            width: Val::Px(18.0),
+                                            height: Val::Px(18.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(
+                                                Val::Percent(50.0),
+                                            ),
+                                            ..default()
+                                        },
+                                        BorderColor::all(RANKING_ORNAMENT_IDLE),
+                                        BackgroundColor(Color::NONE),
+                                    ))
+                                    .with_children(|dial| {
+                                        // 縦の針。
+                                        dial.spawn((
+                                            RankingOrnament,
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: Val::Percent(50.0),
+                                                top: Val::Px(2.0),
+                                                width: Val::Px(1.0),
+                                                height: Val::Px(7.0),
+                                                margin: UiRect::left(Val::Px(-0.5)),
+                                                ..default()
+                                            },
+                                            BorderColor::all(Color::NONE),
+                                            BackgroundColor(RANKING_ORNAMENT_IDLE),
+                                        ));
+                                        // 横の針。
+                                        dial.spawn((
+                                            RankingOrnament,
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: Val::Px(2.0),
+                                                top: Val::Percent(50.0),
+                                                width: Val::Px(7.0),
+                                                height: Val::Px(1.0),
+                                                margin: UiRect::top(Val::Px(-0.5)),
+                                                ..default()
+                                            },
+                                            BorderColor::all(Color::NONE),
+                                            BackgroundColor(RANKING_ORNAMENT_IDLE),
+                                        ));
+                                    });
+                            });
                     });
 
                     // 難易度選択：セグメント風の枠で EASY / NORMAL / HARD。
+                    // RANKING プレートとの間に余白を取り、別グループに見せる。
                     menu.spawn(Node {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         row_gap: Val::Px(8.0),
-                        margin: UiRect::top(Val::Px(10.0)),
+                        margin: UiRect::top(Val::Px(22.0)),
                         ..default()
                     })
                     .with_children(|block| {
@@ -621,13 +751,14 @@ fn menu_input(
                     *visibility = Visibility::Hidden;
                 }
             }
+            // index 2 = QUIT（終了）、index 3 = RANKING（ランキング表示）。
             2 => {
+                app_exit.write(AppExit::Success);
+            }
+            3 => {
                 for mut visibility in &mut visibility_queries.p2() {
                     *visibility = Visibility::Inherited;
                 }
-            }
-            3 => {
-                app_exit.write(AppExit::Success);
             }
             _ => unreachable!("menu selection is always a valid index"),
         }
@@ -720,12 +851,95 @@ fn update_main_menu_buttons(
                     MENU_TEXT_SELECTED
                 } else if hovered {
                     MENU_TEXT_HOVER
-                } else if button.index == 2 {
-                    // RANKINGは非選択時も金色を維持して特別感を出す。
-                    MENU_GOLD_IDLE
                 } else {
                     MENU_TEXT_IDLE
                 };
+            }
+        }
+    }
+}
+
+/// RANKING プレート専用の状態反映。
+/// メインメニューの黒プレート方式ではなく、銀系の枠・背景・文字・
+/// 装飾を Idle/Hover/Selected で切り替える。
+fn update_ranking_menu_button(
+    selection: Res<MenuSelection>,
+    children_query: Query<&Children>,
+    mut buttons: Query<
+        (
+            &RankingMenuButton,
+            &MainMenuButton,
+            &Interaction,
+            &mut BorderColor,
+            &mut BackgroundColor,
+            &Children,
+        ),
+    >,
+    mut labels: Query<&mut TextColor, With<RankingMenuLabel>>,
+    mut ornaments: Query<
+        (&mut BorderColor, Option<&mut BackgroundColor>),
+        (With<RankingOrnament>, Without<MainMenuButton>),
+    >,
+) {
+    for (_ranking, menu_button, interaction, mut frame, mut bg, children) in &mut buttons {
+        let selected = menu_button.index == selection.index;
+        let hovered = matches!(*interaction, Interaction::Hovered) && !selected;
+
+        *frame = BorderColor::all(if selected {
+            RANKING_FRAME_SELECTED
+        } else if hovered {
+            RANKING_FRAME_HOVER
+        } else {
+            RANKING_FRAME_IDLE
+        });
+        *bg = BackgroundColor(if selected {
+            RANKING_BG_SELECTED
+        } else if hovered {
+            RANKING_BG_HOVER
+        } else {
+            RANKING_BG_IDLE
+        });
+
+        let label_color = if selected {
+            RANKING_TEXT_SELECTED
+        } else if hovered {
+            RANKING_TEXT_HOVER
+        } else {
+            RANKING_TEXT_IDLE
+        };
+        let ornament_color = if selected {
+            RANKING_ORNAMENT_SELECTED
+        } else if hovered {
+            RANKING_ORNAMENT_HOVER
+        } else {
+            RANKING_ORNAMENT_IDLE
+        };
+
+        // ラベルと装飾はプレートの子孫（メダル内ドット・針は孫）なので
+        // Children を辿って全子孫を集める。
+        let mut descendants = Vec::new();
+        let mut stack: Vec<Entity> = children.iter().collect();
+        while let Some(entity) = stack.pop() {
+            descendants.push(entity);
+            if let Ok(grandchildren) = children_query.get(entity) {
+                stack.extend(grandchildren.iter());
+            }
+        }
+        for entity in descendants {
+            if let Ok(mut color) = labels.get_mut(entity) {
+                color.0 = label_color;
+            }
+            if let Ok((mut border, bg_color)) = ornaments.get_mut(entity) {
+                *border = BorderColor::all(ornament_color);
+                if let Some(mut bg_color) = bg_color {
+                    // BackgroundColor を持つ装飾（ドット・針）は塗りつぶし色、
+                    // 持たない装飾（リング）は枠線色のみ更新する。
+                    // ただし Color::NONE の背景を持つリングに色を入れると
+                    // 円が塗りつぶされるため、NONE の場合は触らない。
+                    if bg_color.0 != Color::NONE {
+                        bg_color.0 = ornament_color;
+                    }
+                }
             }
         }
     }
@@ -879,7 +1093,8 @@ mod tests {
             .init_resource::<Difficulty>()
             .add_message::<AppExit>()
             .add_systems(Update, menu_input);
-        app.world_mut().resource_mut::<MenuSelection>().index = 2;
+        // RANKING は新レイアウトで index 3（START=0, CONFIG=1, QUIT=2, RANKING=3）。
+        app.world_mut().resource_mut::<MenuSelection>().index = 3;
         let panel = app
             .world_mut()
             .spawn((LeaderboardPanel, Visibility::Hidden))
