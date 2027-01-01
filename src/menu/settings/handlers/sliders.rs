@@ -38,11 +38,15 @@ fn set_volume_slider_target_value(
 /// 値が同じ場合は書き戻さないため変更検知ループにはならない。
 pub fn volume_slider_interaction(
     mut settings: ResMut<GameSettings>,
-    sliders: Query<(&VolumeSlider, &SliderValue, &Children), Changed<SliderValue>>,
+    sliders: Query<(&VolumeSlider, Ref<SliderValue>, &Children), Changed<SliderValue>>,
     mut parts: Query<(&mut Node, Has<VolumeSliderFill>, Has<SliderThumb>)>,
     mut texts: Query<(&VolumeSliderValueText, &mut Text)>,
 ) {
     for (slider, value, children) in &sliders {
+        // 初期追加時の SliderValue は設定同期前なので、ユーザー操作として扱わない。
+        if value.is_added() {
+            continue;
+        }
         let target = slider.0;
         let value = sanitize_volume(value.0);
         if (volume_slider_target_value(&settings, target) - value).abs() > f32::EPSILON {
@@ -66,6 +70,35 @@ pub fn volume_slider_interaction(
     // 値テキストはスライダー変化時にまとめて更新する。
     for (marker, mut text) in &mut texts {
         **text = volume_percent(volume_slider_target_value(&settings, marker.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adding_a_volume_slider_does_not_overwrite_loaded_settings() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(GameSettings {
+                master_volume: 0.6,
+                ..default()
+            })
+            .add_systems(Update, volume_slider_interaction);
+
+        let slider = app
+            .world_mut()
+            .spawn((VolumeSlider(VolumeSliderTarget::Master), SliderValue(0.0)))
+            .id();
+        app.world_mut().spawn((Node::default(), ChildOf(slider)));
+
+        app.update();
+        assert_eq!(app.world().resource::<GameSettings>().master_volume, 0.6);
+
+        app.world_mut().entity_mut(slider).insert(SliderValue(0.25));
+        app.update();
+        assert_eq!(app.world().resource::<GameSettings>().master_volume, 0.25);
     }
 }
 

@@ -25,6 +25,8 @@ pub(crate) const PLAYER_MOVEMENT_DECELERATION: f32 = 42.0;
 /// この水平速度以下なら、停止時に水平速度をゼロへスナップする。
 /// 物理ソルバーとの間で微小な速度が残り続けるのを防ぐ。
 const PLAYER_MOVEMENT_STOP_SPEED_EPSILON: f32 = 0.05;
+/// ステップ登り中はダッシュを含む水平速度を抑え、段差上の走り抜けを防ぐ。
+const STEP_CLIMB_HORIZONTAL_SPEED_SCALE: f32 = 0.25;
 pub(crate) const PLAYER_DODGE_SPEED_MULTIPLIER: f32 = 1.5;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_MULTIPLIER: f32 = 1.1;
 pub(crate) const PLAYER_MOVING_JUMP_BOOST_THRESHOLD: f32 = 0.3;
@@ -78,6 +80,15 @@ fn tick_jump_state(
 
 fn move_debug_enabled() -> bool {
     crate::gameplay::debug_flags::move_log_enabled()
+}
+
+fn cap_horizontal_velocity(velocity: &mut LinearVelocity, max_speed: f32) {
+    let horizontal = Vec2::new(velocity.x, velocity.z);
+    if horizontal.length_squared() > max_speed * max_speed {
+        let capped = horizontal.normalize_or_zero() * max_speed;
+        velocity.x = capped.x;
+        velocity.z = capped.y;
+    }
 }
 
 pub(in crate::gameplay) fn player_move(
@@ -333,6 +344,11 @@ pub(in crate::gameplay) fn player_move(
             movement_speed,
             character.combat_state,
             speed_scale,
+            if step_climb.is_some() {
+                STEP_CLIMB_HORIZONTAL_SPEED_SCALE
+            } else {
+                1.0
+            },
             Some(&names),
             grounded,
             jump_allowed && !jump_consumed,
@@ -471,6 +487,7 @@ fn apply_network_input_with_delta(
     movement_speed: f32,
     combat_state: CombatState,
     speed_scale: f32,
+    horizontal_speed_scale: f32,
     _names: Option<&Query<&Name>>,
     grounded: bool,
     jump_allowed: bool,
@@ -534,8 +551,8 @@ fn apply_network_input_with_delta(
             1.0
         };
 
-    let target_x = move_dir.x * speed;
-    let target_z = move_dir.z * speed;
+    let target_x = move_dir.x * speed * horizontal_speed_scale;
+    let target_z = move_dir.z * speed * horizontal_speed_scale;
 
     // 接地判定は呼び出し側（player_move）で1回だけ行い、
     // コヨーテタイム・入力バッファ・登り中の免除を含めた
@@ -555,6 +572,10 @@ fn apply_network_input_with_delta(
 
     velocity.x += (target_x - velocity.x) * blend;
     velocity.z += (target_z - velocity.z) * blend;
+
+    if horizontal_speed_scale < 1.0 && move_dir.length_squared() > 0.0 {
+        cap_horizontal_velocity(velocity, speed * horizontal_speed_scale);
+    }
 
     // ごく小さい残存速度はゼロにスナップし、物理ソルバーとの間で
     // 微小な速度が残り続けるのを防ぐ。
@@ -892,6 +913,19 @@ pub(in crate::gameplay) fn player_sync_position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_climb_speed_limit_caps_horizontal_momentum_only() {
+        let mut velocity = LinearVelocity(Vec3::new(10.0, 1.0, 0.0));
+        cap_horizontal_velocity(&mut velocity, 2.5);
+        assert!((Vec2::new(velocity.x, velocity.z).length() - 2.5).abs() < f32::EPSILON);
+        assert_eq!(velocity.y, 1.0);
+
+        let mut slower = LinearVelocity(Vec3::new(1.0, 1.0, 0.0));
+        cap_horizontal_velocity(&mut slower, 2.5);
+        assert_eq!(slower.x, 1.0);
+        assert_eq!(slower.y, 1.0);
+    }
 
     #[test]
     fn movement_facing_tracks_direction_and_keeps_forward_locomotion_animation() {

@@ -58,21 +58,19 @@ const DIFF_FRAME: Color = Color::srgba(0.55, 0.6, 0.68, 0.35);
 const DIFF_FRAME_SELECTED: Color = Color::BLACK;
 const MENU_BUTTON_BACKGROUND: Color = Color::NONE;
 
-// RANKING プレート専用の銀・白・グレー系パレット。
-// メインメニュー（金属プレート＋黒選択板）とは異なる
-// 「記録装置」の意匠にするため、金色ではなく銀色系で統一する。
-const RANKING_FRAME_IDLE: Color = Color::srgba(0.60, 0.65, 0.75, 0.38);
-const RANKING_FRAME_HOVER: Color = Color::srgba(0.72, 0.77, 0.86, 0.60);
-const RANKING_FRAME_SELECTED: Color = Color::srgb(0.88, 0.91, 0.96);
-const RANKING_BG_IDLE: Color = Color::srgba(0.07, 0.08, 0.11, 0.55);
-const RANKING_BG_HOVER: Color = Color::srgba(0.11, 0.12, 0.16, 0.65);
-const RANKING_BG_SELECTED: Color = Color::srgba(0.55, 0.60, 0.70, 0.14);
-const RANKING_TEXT_IDLE: Color = Color::srgba(0.62, 0.66, 0.74, 0.85);
-const RANKING_TEXT_HOVER: Color = Color::srgb(0.82, 0.85, 0.91);
+// 白いホーム背景でも見える、黒系の記録プレート配色。
+const RANKING_FRAME_IDLE: Color = Color::srgba(0.12, 0.15, 0.20, 0.78);
+const RANKING_FRAME_HOVER: Color = Color::srgb(0.05, 0.08, 0.12);
+const RANKING_FRAME_SELECTED: Color = Color::BLACK;
+const RANKING_BG_IDLE: Color = Color::srgba(0.99, 0.99, 1.0, 0.78);
+const RANKING_BG_HOVER: Color = Color::srgba(0.91, 0.94, 0.97, 0.95);
+const RANKING_BG_SELECTED: Color = Color::srgba(0.06, 0.08, 0.12, 0.96);
+const RANKING_TEXT_IDLE: Color = Color::srgb(0.20, 0.24, 0.30);
+const RANKING_TEXT_HOVER: Color = Color::srgb(0.08, 0.12, 0.18);
 const RANKING_TEXT_SELECTED: Color = Color::srgb(0.97, 0.98, 1.0);
-const RANKING_ORNAMENT_IDLE: Color = Color::srgba(0.60, 0.65, 0.75, 0.55);
-const RANKING_ORNAMENT_HOVER: Color = Color::srgba(0.75, 0.80, 0.88, 0.75);
-const RANKING_ORNAMENT_SELECTED: Color = Color::srgb(0.85, 0.89, 0.95);
+const RANKING_ORNAMENT_IDLE: Color = Color::srgba(0.16, 0.20, 0.28, 0.90);
+const RANKING_ORNAMENT_HOVER: Color = Color::srgb(0.05, 0.08, 0.12);
+const RANKING_ORNAMENT_SELECTED: Color = Color::srgb(0.84, 0.90, 0.96);
 
 pub struct StartMenuPlugin;
 
@@ -127,11 +125,15 @@ impl Plugin for StartMenuPlugin {
                 Update,
                 leaderboard::handle_buttons
                     .before(menu_input)
+                    .before(leaderboard::LeaderboardTabSyncSet)
                     .run_if(in_state(AppState::StartMenu)),
             )
             .add_systems(
                 Update,
                 (
+                    leaderboard::sync_tab_view.in_set(leaderboard::LeaderboardTabSyncSet),
+                    leaderboard::animate_panel,
+                    leaderboard::update_row_hover,
                     leaderboard::request_online_on_open,
                     leaderboard::online::poll_online_leaderboard,
                     leaderboard::refresh_leaderboard_lists,

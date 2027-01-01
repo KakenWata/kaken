@@ -11,10 +11,10 @@ use super::ground_stick::{
 };
 
 // ステップアップ調整用定数。
-// 「小さな段差を乗り越える」処理なので上限は膝〜腰程度に留める。
+// 「小さな段差を乗り越える」処理なので上限は膝程度に留める。
 // これを大きくすると壁の側面を検出して壁の上まで登れてしまう
 // （実際に12m設定で壁を永遠に登れてしまうバグがあった）。
-const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.6;
+const PLAYER_STEP_UP_MAX_HEIGHT: f32 = 0.3;
 const PLAYER_STEP_UP_MIN_HEIGHT: f32 = 0.01;
 const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 
@@ -23,7 +23,7 @@ const PLAYER_STEP_PROBE_FORWARD: f32 = 0.40;
 // 最下段は地面すれすれ(1.5cm)に置く：それでもカプセル底面が
 // 引っかかる数cmの微小なでこぼこを拾うため。これより低いと
 // 平坦な床の自身の接地面を誤検出する。
-const PLAYER_STEP_PROBE_HEIGHTS: [f32; 5] = [0.015, 0.04, 0.12, 0.28, 0.55];
+const PLAYER_STEP_PROBE_HEIGHTS: [f32; 5] = [0.015, 0.04, 0.12, 0.22, 0.35];
 // 天面を探す上向きレイの開始オフセット。壁ヒット点ちょうどから
 // 始めると丸みを帯びた角で側面を拾うことがあるため、わずかに上げる。
 const PLAYER_STEP_CEILING_PROBE_OFFSET: f32 = 0.01;
@@ -34,7 +34,7 @@ const PLAYER_STEP_UNDERSIDE_SKIP_MAX: f32 = 0.75;
 // 天面が見つからない場合のフォールバックで、壁ヒット点から
 // さらに進んだ位置を下向きプローブする距離。壁面を越えて
 // カプセルが乗れる位置まで進める程度に取る。
-const PLAYER_STEP_LANDING_PROBE_FORWARD: f32 = 0.35;
+const PLAYER_STEP_LANDING_PROBE_FORWARD: f32 = 0.18;
 // 前方壁検出レイの射程（鉛直プローブより少し先まで）。
 const PLAYER_STEP_WALL_PROBE_DISTANCE: f32 = PLAYER_STEP_PROBE_FORWARD + 0.3;
 // 鉛直プローブのヒット距離がほぼゼロのものは無視する：
@@ -54,7 +54,7 @@ const STEP_CLIMB_TIME_CONSTANT: f32 = 0.15;
 const STEP_CLIMB_HEIGHT_TOLERANCE: f32 = 0.02;
 // 登り速度の上限。大きな段差でも不自然な瞬間移動にならないよう抑える。
 const PLAYER_STEP_CLIMB_MAX_SPEED: f32 = 2.5;
-// 登りのタイムアウト。最大高(0.6m)を上限速度で登っても1秒未満なので、
+// 登りのタイムアウト。最大高(0.3m)を上限速度で登っても1秒未満なので、
 // 8秒を超えたら物理的に届かない目標とみなして登りを中断する。
 const PLAYER_STEP_CLIMB_TIMEOUT_SEC: f32 = 8.0;
 
@@ -586,15 +586,15 @@ mod tests {
         let feet_y = -8.805;
         let half_height = 0.546;
 
-        // 0.5mのステップ上昇：面は-8.305、プローブは足元+最大高さ
-        let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -8.205
-        let surface_y = feet_y + 0.5; // -8.305
+        // 0.2mのステップ上昇：プローブは足元+最大高さ
+        let probe_origin_y = feet_y + PLAYER_STEP_UP_MAX_HEIGHT; // -8.505
+        let surface_y = feet_y + 0.2; // -8.605
         let hit_distance = probe_origin_y - surface_y; // 0.1
         let computed_surface = probe_origin_y - hit_distance;
         assert!((computed_surface - surface_y).abs() < 0.0001);
 
-        let rise = computed_surface - feet_y; // 0.5
-        assert!((rise - 0.5).abs() < 0.0001);
+        let rise = computed_surface - feet_y; // 0.2
+        assert!((rise - 0.2).abs() < 0.0001);
         assert!(step_up_target_y(feet_y, computed_surface, half_height).is_some());
 
         // 最大高さに近い（誤差を避けて0.01m下）ステップ上昇：受理されるはず

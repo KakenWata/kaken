@@ -45,7 +45,7 @@ pub struct OnlineEntry {
     #[serde(default)]
     pub name: String,
     pub score: u32,
-    #[serde(default)]
+    #[serde(default, alias = "time_secs")]
     pub clear_time_secs: f32,
 }
 
@@ -180,11 +180,29 @@ pub fn poll_online_leaderboard(
         received = true;
         match event {
             OnlineEvent::TopResult(result) => {
+                if let Err(error) = &result {
+                    warn!("[Leaderboard] online top fetch failed: {error}");
+                }
                 state.entries = Some(result);
             }
         }
     }
     if received {
         state.version = state.version.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_edge_function_time_secs_field() {
+        let response: TopResponse = serde_json::from_str(
+            r#"{"entries":[{"name":"Runner","score":4200,"time_secs":87.5}]}"#,
+        )
+        .expect("the leaderboard API uses time_secs");
+
+        assert_eq!(response.entries[0].clear_time_secs, 87.5);
     }
 }

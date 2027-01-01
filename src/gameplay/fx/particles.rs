@@ -838,7 +838,7 @@ fn debris_effect(
         dimension: ShapeDimension::Volume,
     };
     let init_vel = SetVelocitySphereModifier {
-        center: writer.lit(Vec3::new(0.0, -0.9, 0.0)).expr(),
+        center: writer.lit(Vec3::new(0.0, 1.0, 0.0)).expr(),
         speed: writer.lit(speed.0).uniform(writer.lit(speed.1)).expr(),
     };
     let axis_z = rand_dir3(&writer).normalized();
@@ -1252,9 +1252,9 @@ pub fn build_fx_assets(
         1.1,
         Vec3::new(0.0, 0.45, 0.0),
         &[
-            (0.0, Vec4::new(0.02, 0.02, 0.03, 0.0)),
-            (0.25, Vec4::new(0.04, 0.04, 0.06, 0.55)),
-            (1.0, Vec4::new(0.02, 0.02, 0.03, 0.0)),
+            (0.0, Vec4::new(0.008, 0.01, 0.016, 0.0)),
+            (0.25, Vec4::new(0.012, 0.016, 0.024, 0.72)),
+            (1.0, Vec4::new(0.008, 0.01, 0.016, 0.0)),
         ],
         &[
             (0.0, Vec3::splat(0.7)),
@@ -1393,7 +1393,11 @@ pub fn build_fx_assets(
             (0.6, Vec4::new(0.42, 0.16, 0.05, 0.4)),
             (1.0, Vec4::new(0.15, 0.06, 0.02, 0.0)),
         ],
-        &[(0.0, Vec3::splat(0.45)), (0.5, Vec3::splat(1.3)), (1.0, Vec3::splat(2.1))],
+        &[
+            (0.0, Vec3::splat(0.45)),
+            (0.5, Vec3::splat(1.3)),
+            (1.0, Vec3::splat(2.1)),
+        ],
         AlphaMode::Blend,
         1.0,
         ParticleLook::Smoke,
@@ -1780,14 +1784,7 @@ pub fn spawn_effect_lifetime(
     position: Vec3,
     lifetime_secs: f32,
 ) -> Entity {
-    spawn_effect_lifetime_oriented(
-        commands,
-        fx,
-        kind,
-        position,
-        Quat::IDENTITY,
-        lifetime_secs,
-    )
+    spawn_effect_lifetime_oriented(commands, fx, kind, position, Quat::IDENTITY, lifetime_secs)
 }
 
 /// `spawn_effect_lifetime` に root 回転を加えた版。

@@ -32,9 +32,7 @@ use super::{
     DragonAct, DragonActCues, DragonBehavior, DragonBehaviorState, DragonSpawnIntro, TelegraphKind,
 };
 use crate::gameplay::character::Character;
-use crate::gameplay::character::damage::{
-    AttackHits, Team, apply_zone_damage_with_source,
-};
+use crate::gameplay::character::damage::{AttackHits, Team, apply_zone_damage_with_source};
 use crate::gameplay::player::animation::collect_descendants;
 use crate::gameplay::run_stats::RunStats;
 use crate::gameplay::sound::{
@@ -269,14 +267,13 @@ pub const PARRY_GLINT_FINAL_LEAD_SECS: f32 = 0.12;
 const DRAGON_ATTACK_CUE_LEAD_SECS: f32 = 0.30;
 
 /// パリィ可能技ごとのグリント・リードタイム[秒]。
-/// Bite は予兆(0.55s)+判定(0.45s)が最も短く緊張感が必要なため
-/// リードを短く（=攻撃開始により近い位置で合図）、
-/// TailSweep は判定ゾーンが1.0秒残るため早めに合図してよい。
+/// Bite/TailSweep とも音を聞いてからパリィ入力できるよう、
+/// 予兆の早い段階で音を鳴らす。
 /// それ以外の技は `PARRY_GLINT_LEAD_SECS` を使う。
 fn parry_glint_lead_secs(act: DragonAct) -> f32 {
     match act {
-        DragonAct::Bite => 0.20,
-        DragonAct::TailSweep => 0.38,
+        DragonAct::Bite => 0.45,
+        DragonAct::TailSweep => 0.55,
         _ => PARRY_GLINT_LEAD_SECS,
     }
 }
@@ -417,8 +414,7 @@ pub fn spawn_dragon_attacks(
                     );
                     // 攻撃発生パーツ（頭・尾先端・脚など）に追従する
                     // 起点グロー。地面マーカーと寿命を揃える。
-                    let mut glow_duration =
-                        behavior_telegraph_duration(behavior, act, 1.0);
+                    let mut glow_duration = behavior_telegraph_duration(behavior, act, 1.0);
                     if act == DragonAct::Breath {
                         glow_duration += super::BREATH_FIRE_DELAY;
                     }
@@ -451,9 +447,7 @@ pub fn spawn_dragon_attacks(
 
                 // 攻撃発動の少し前に剣の振り音を重ね、
                 // 「今まさに来る」を聴覚で予告する（視覚マーカーとは別層）。
-                if !cues.attack_cue_done
-                    && behavior.state_timer <= DRAGON_ATTACK_CUE_LEAD_SECS
-                {
+                if !cues.attack_cue_done && behavior.state_timer <= DRAGON_ATTACK_CUE_LEAD_SECS {
                     cues.attack_cue_done = true;
                     sfx!(play_sword_swing);
                 }
@@ -1873,6 +1867,18 @@ pub(crate) fn update_dragon_fire_blasts(
 mod tests {
     use super::super::{SWOOP_DAMAGE, SWOOP_HIT_RADIUS, SWOOP_TRAVEL};
     use super::*;
+    use crate::gameplay::combat::PARRY_WINDOW_SECS;
+
+    #[test]
+    fn parry_cue_leaves_time_to_react_before_parryable_attacks() {
+        assert!(parry_glint_lead_secs(DragonAct::Bite) > PARRY_WINDOW_SECS);
+        assert!(parry_glint_lead_secs(DragonAct::TailSweep) > PARRY_WINDOW_SECS);
+        assert!(parry_glint_lead_secs(DragonAct::Bite) < super::super::BITE_TELEGRAPH_DURATION);
+        assert!(
+            parry_glint_lead_secs(DragonAct::TailSweep)
+                < super::super::TAIL_SWEEP_TELEGRAPH_DURATION
+        );
+    }
 
     #[test]
     fn breath_projectile_keeps_the_telegraphed_target_when_player_moves() {

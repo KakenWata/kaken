@@ -9,11 +9,27 @@ pub mod online;
 
 const LEADERBOARD_FILE_NAME: &str = "leaderboard.ron";
 const LEADERBOARD_LIMIT: usize = 10;
+const PANEL_WIDTH: f32 = 820.0;
+const PANEL_HEIGHT: f32 = 640.0;
+const PODIUM_HEIGHT: f32 = 116.0;
+const ROW_HEIGHT: f32 = 32.0;
+const TAB_ANIMATION_SECONDS: f32 = 0.18;
+const PANEL_ANIMATION_SECONDS: f32 = 0.2;
+
+const OVERLAY_COLOR: Color = Color::srgba(8.0 / 255.0, 13.0 / 255.0, 22.0 / 255.0, 0.86);
+const PANEL_COLOR: Color = Color::srgba(16.0 / 255.0, 24.0 / 255.0, 38.0 / 255.0, 0.94);
+const HAIRLINE_COLOR: Color = Color::srgba(148.0 / 255.0, 179.0 / 255.0, 214.0 / 255.0, 0.16);
+const TEXT_PRIMARY: Color = Color::srgb(241.0 / 255.0, 245.0 / 255.0, 249.0 / 255.0);
+const TEXT_SECONDARY: Color = Color::srgb(148.0 / 255.0, 163.0 / 255.0, 184.0 / 255.0);
+const ICE_CYAN: Color = Color::srgb(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0);
+const PODIUM_COLORS: [Color; 3] = [
+    Color::srgb(212.0 / 255.0, 175.0 / 255.0, 55.0 / 255.0),
+    Color::srgb(203.0 / 255.0, 213.0 / 255.0, 225.0 / 255.0),
+    Color::srgb(180.0 / 255.0, 123.0 / 255.0, 86.0 / 255.0),
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LeaderboardEntry {
-    /// 記録時のプレイヤー名。旧フォーマット（name無し）とは
-    /// `#[serde(default)]` で後方互換に読む。
     #[serde(default)]
     pub name: String,
     pub score: u32,
@@ -29,8 +45,6 @@ impl Leaderboard {
     fn normalize(&mut self) {
         self.entries
             .retain(|entry| entry.clear_time_secs.is_finite() && entry.clear_time_secs >= 0.0);
-        // タイムアタック: クリアタイム昇順が主キー。
-        // 同タイム時は既存のスコア降順タイブレークを維持する。
         self.entries.sort_by(|left, right| {
             left.clear_time_secs
                 .total_cmp(&right.clear_time_secs)
@@ -64,7 +78,6 @@ fn save_to(path: &Path, leaderboard: &Leaderboard) {
     }
 }
 
-/// Record a completed run and persist the updated top ten.
 pub fn record_clear(score: u32, player_name: &str, clear_time_secs: f32) -> Leaderboard {
     let name = crate::menu::name_entry::sanitize_player_name(player_name);
     let mut leaderboard = load();
@@ -76,14 +89,11 @@ pub fn record_clear(score: u32, player_name: &str, clear_time_secs: f32) -> Lead
         });
         leaderboard.normalize();
         save_to(Path::new(LEADERBOARD_FILE_NAME), &leaderboard);
-        // オンラインランキングへも送信する（エンドポイント未設定なら無害）。
         online::submit_score(&name, score, clear_time_secs);
     }
     leaderboard
 }
 
-/// GameClear の名前入力で変更された時、記録済みエントリの名前を
-/// 更新して保存し直す。同一スコア・タイムのエントリを探す。
 pub fn rename_recorded_entry(score: u32, clear_time_secs: f32, player_name: &str) {
     let mut leaderboard = load();
     let name = crate::menu::name_entry::sanitize_player_name(player_name);
@@ -92,11 +102,9 @@ pub fn rename_recorded_entry(score: u32, clear_time_secs: f32, player_name: &str
     }
     let mut changed = false;
     for entry in &mut leaderboard.entries {
-        if entry.score == score && entry.clear_time_secs == clear_time_secs {
-            if entry.name != name {
-                entry.name = name.clone();
-                changed = true;
-            }
+        if entry.score == score && entry.clear_time_secs == clear_time_secs && entry.name != name {
+            entry.name = name.clone();
+            changed = true;
         }
     }
     if changed {
@@ -115,38 +123,69 @@ pub struct LeaderboardOpenButton;
 #[derive(Component)]
 pub struct LeaderboardCloseButton;
 
-/// ローカルTOP10の行を並べるコンテナ。`refresh_leaderboard_lists` が
-/// データ更新時に子を作り直す。
 #[derive(Component)]
 pub struct LeaderboardEntryList;
 
-/// オンライン（Supabase）TOP10の行を並べるコンテナ。
 #[derive(Component)]
 pub struct OnlineLeaderboardList;
 
-const PANEL_BG: Color = Color::srgba(0.02, 0.03, 0.06, 0.97);
-/// 機械式時計の文字盤を思わせる銀白の縁取り（金色は使わない）。
-const PANEL_BORDER: Color = Color::srgba(0.78, 0.83, 0.92, 0.55);
-const CARD_BG: Color = Color::srgba(0.04, 0.06, 0.10, 0.94);
-const ENTRY_COLOR: Color = Color::srgb(0.82, 0.85, 0.91);
-const ONLINE_COLOR: Color = Color::srgb(0.62, 0.78, 0.95);
-const HEADER_COLOR: Color = Color::srgb(0.52, 0.58, 0.70);
-const TITLE_COLOR: Color = Color::srgb(0.92, 0.94, 0.99);
-const SUBTITLE_COLOR: Color = Color::srgb(0.58, 0.63, 0.74);
-const DIVIDER_COLOR: Color = Color::srgba(0.78, 0.83, 0.92, 0.30);
-const ROW_DIVIDER_COLOR: Color = Color::srgba(0.78, 0.83, 0.92, 0.12);
-/// TOP3 の順位アクセント色（金・銀・氷）。4位以降は通常色。
-const RANK_COLORS: [Color; 3] = [
-    Color::srgb(0.95, 0.78, 0.40),
-    Color::srgb(0.85, 0.88, 0.94),
-    Color::srgb(0.62, 0.85, 0.95),
-];
-/// 自分の記録行の強調色。
-const SELF_COLOR: Color = Color::srgb(0.95, 0.90, 0.70);
-const YOU_TAG_COLOR: Color = Color::srgb(0.10, 0.11, 0.14);
+#[derive(Component)]
+pub(super) struct LeaderboardCard;
 
-/// タイムアタックのクリアタイム表記 `MM:SS.cc`（分は2桁ゼロ埋め）。
-/// 例: 58.42秒 → "00:58.42"。
+#[derive(Component)]
+pub(super) struct LeaderboardCardMotion {
+    elapsed: f32,
+}
+
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum LeaderboardTab {
+    #[default]
+    Local,
+    Global,
+}
+
+#[derive(Resource, Default)]
+pub struct LeaderboardActiveTab(LeaderboardTab);
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct LeaderboardTabSyncSet;
+
+#[derive(Component)]
+pub(super) struct LeaderboardTabButton(LeaderboardTab);
+
+#[derive(Component)]
+pub(super) struct LeaderboardTabPane(LeaderboardTab);
+
+#[derive(Component)]
+pub(super) struct LeaderboardRetryButton;
+
+#[derive(Component)]
+pub(super) struct LeaderboardRow {
+    is_self: bool,
+}
+
+#[derive(Component)]
+pub(super) struct TabIndicator {
+    position: f32,
+    target: f32,
+    elapsed: f32,
+}
+
+fn text_style(ui_font: &UiFont, size: f32, color: Color) -> (TextFont, TextColor) {
+    (
+        TextFont {
+            font: FontSource::Handle(ui_font.0.clone()),
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
+
+fn display_name(name: &str) -> &str {
+    if name.is_empty() { "-" } else { name }
+}
+
 fn format_clear_time(secs: f32) -> String {
     let total = secs.max(0.0);
     let minutes = (total / 60.0) as u32;
@@ -154,96 +193,247 @@ fn format_clear_time(secs: f32) -> String {
     format!("{minutes:02}:{seconds:05.2}")
 }
 
-/// 順位テキスト。TOP3 はローマ数字、4位以降はゼロ埋め数字。
 fn rank_label(index: usize) -> String {
-    match index {
-        0 => "I".to_string(),
-        1 => "II".to_string(),
-        2 => "III".to_string(),
-        _ => format!("{:02}", index + 1),
-    }
+    format!("{:02}", index + 1)
 }
 
-/// ランキング一覧の行幅と列幅。
-const ENTRY_ROW_WIDTH: f32 = 560.0;
-const ENTRY_RANK_WIDTH: f32 = 56.0;
-const ENTRY_TIME_WIDTH: f32 = 120.0;
+fn is_self_entry(entry_name: &str, player_name: &str) -> bool {
+    !player_name.is_empty() && entry_name == player_name
+}
 
-/// セクション見出し（ローカル/グローバル共通）。
-fn spawn_section_header(
+fn spawn_hairline(parent: &mut ChildSpawnerCommands<'_>) {
+    parent.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(1.0),
+            align_self: AlignSelf::Center,
+            ..default()
+        },
+        BackgroundColor(HAIRLINE_COLOR),
+    ));
+}
+
+fn spawn_tab_button(
     parent: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
-    title: &str,
-    color: Color,
+    tab: LeaderboardTab,
+    label: &str,
 ) {
+    parent
+        .spawn((
+            Button,
+            LeaderboardTabButton(tab),
+            Node {
+                width: Val::Percent(50.0),
+                height: Val::Px(36.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .with_child((Text::new(label), text_style(ui_font, 13.0, TEXT_SECONDARY)));
+}
+
+fn spawn_header(parent: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     parent
         .spawn(Node {
             width: Val::Percent(100.0),
+            min_height: Val::Px(48.0),
             flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(10.0),
-            margin: UiRect::top(Val::Px(8.0)),
+            column_gap: Val::Px(16.0),
             ..default()
         })
         .with_children(|header| {
-            header.spawn((
-                Text::new(title),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(color),
-            ));
-            // 見出し右側の細いライン。
             header
                 .spawn(Node {
-                    flex_grow: 1.0,
-                    height: Val::Px(1.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
                     ..default()
                 })
-                .with_child((
-                    BackgroundColor(DIVIDER_COLOR),
+                .with_children(|title| {
+                    title.spawn((
+                        Text::new("RANKING"),
+                        text_style(ui_font, 26.0, TEXT_PRIMARY),
+                    ));
+                    title.spawn((
+                        Text::new("TIME ATTACK // COLOSSEUM RECORDS"),
+                        text_style(ui_font, 10.0, TEXT_SECONDARY),
+                    ));
+                });
+
+            header
+                .spawn((
                     Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
+                        width: Val::Px(192.0),
+                        height: Val::Px(36.0),
+                        flex_direction: FlexDirection::Row,
+                        position_type: PositionType::Relative,
                         ..default()
                     },
-                ));
+                    BackgroundColor(Color::srgba(
+                        148.0 / 255.0,
+                        163.0 / 255.0,
+                        184.0 / 255.0,
+                        0.08,
+                    )),
+                ))
+                .with_children(|tabs| {
+                    spawn_tab_button(tabs, ui_font, LeaderboardTab::Local, "LOCAL");
+                    spawn_tab_button(tabs, ui_font, LeaderboardTab::Global, "GLOBAL");
+                    tabs.spawn((
+                        TabIndicator {
+                            position: 0.0,
+                            target: 0.0,
+                            elapsed: TAB_ANIMATION_SECONDS,
+                        },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(0.0),
+                            bottom: Val::Px(0.0),
+                            width: Val::Percent(50.0),
+                            height: Val::Px(2.0),
+                            ..default()
+                        },
+                        BackgroundColor(ICE_CYAN),
+                    ));
+                });
         });
 }
 
-/// 列見出し行（RANK / PLAYER / CLEAR TIME）。
-/// タイムアタック専用: SCORE などの項目は表示しない。
+struct RankEntry<'a> {
+    name: &'a str,
+    clear_time_secs: f32,
+}
+
+fn spawn_you_badge(parent: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont, width: f32) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(width),
+                height: Val::Px(18.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BorderColor::all(ICE_CYAN),
+            BackgroundColor(Color::NONE),
+        ))
+        .with_child((Text::new("YOU"), text_style(ui_font, 9.0, ICE_CYAN)));
+}
+
+fn spawn_podium(
+    list: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    entries: &[RankEntry<'_>],
+    player_name: &str,
+) {
+    list.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Px(PODIUM_HEIGHT),
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(8.0),
+        ..default()
+    })
+    .with_children(|podium| {
+        for index in 0..3 {
+            let rank_color = PODIUM_COLORS[index];
+            let entry = entries.get(index);
+            let is_self = entry.is_some_and(|entry| is_self_entry(entry.name, player_name));
+            podium
+                .spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        min_width: Val::Px(0.0),
+                        height: Val::Px(PODIUM_HEIGHT),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(8.0),
+                        padding: UiRect::all(Val::Px(8.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(
+                        148.0 / 255.0,
+                        163.0 / 255.0,
+                        184.0 / 255.0,
+                        0.035,
+                    )),
+                ))
+                .with_children(|card| {
+                    card.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            top: Val::Px(0.0),
+                            width: Val::Percent(100.0),
+                            height: Val::Px(2.0),
+                            ..default()
+                        },
+                        BackgroundColor(rank_color),
+                    ));
+                    card.spawn((
+                        Text::new(rank_label(index)),
+                        text_style(ui_font, 22.0, rank_color),
+                    ));
+                    let name = entry.map(|entry| display_name(entry.name)).unwrap_or("—");
+                    let name: String = name.chars().take(12).collect();
+                    card.spawn((
+                        Text::new(name),
+                        text_style(ui_font, 12.0, if is_self { ICE_CYAN } else { TEXT_PRIMARY }),
+                        Node {
+                            max_width: Val::Percent(100.0),
+                            ..default()
+                        },
+                    ));
+                    if let Some(entry) = entry {
+                        card.spawn((
+                            Text::new(format_clear_time(entry.clear_time_secs)),
+                            text_style(ui_font, 16.0, TEXT_PRIMARY),
+                        ));
+                    } else {
+                        card.spawn((
+                            Text::new("--:--.--"),
+                            text_style(ui_font, 16.0, TEXT_SECONDARY),
+                        ));
+                    }
+                    if is_self {
+                        spawn_you_badge(card, ui_font, 36.0);
+                    }
+                });
+        }
+    });
+}
+
 fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     list.spawn(Node {
-        width: Val::Px(ENTRY_ROW_WIDTH),
+        width: Val::Percent(100.0),
+        height: Val::Px(24.0),
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
-        padding: UiRect::horizontal(Val::Px(10.0)),
+        padding: UiRect::horizontal(Val::Px(8.0)),
+        column_gap: Val::Px(8.0),
         ..default()
     })
     .with_children(|row| {
-        for (width, text, align_end) in [
-            (ENTRY_RANK_WIDTH, "RANK", false),
-            (0.0, "PLAYER", false),
-            (ENTRY_TIME_WIDTH, "CLEAR TIME", true),
+        for (label, width, align_end) in [
+            ("RANK", 48.0, false),
+            ("PLAYER", 0.0, false),
+            ("BADGE", 64.0, true),
+            ("CLEAR TIME", 108.0, true),
         ] {
             row.spawn((
-                Text::new(text),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(11.0),
-                    ..default()
-                },
-                TextColor(HEADER_COLOR),
+                Text::new(label),
+                text_style(ui_font, 10.0, TEXT_SECONDARY),
                 Node {
-                    width: if width > 0.0 {
-                        Val::Px(width)
+                    width: if width == 0.0 {
+                        Val::Auto
                     } else {
-                        Val::Percent(100.0)
+                        Val::Px(width)
                     },
-                    flex_grow: if width > 0.0 { 0.0 } else { 1.0 },
+                    flex_grow: if width == 0.0 { 1.0 } else { 0.0 },
                     justify_content: if align_end {
                         JustifyContent::FlexEnd
                     } else {
@@ -256,265 +446,259 @@ fn spawn_column_header(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont) {
     });
 }
 
-/// 表示用の1エントリ（ローカル/オンライン共通の最小情報）。
-struct RankEntry<'a> {
-    name: &'a str,
-    clear_time_secs: f32,
-}
-
-/// TOP3 を「記録プレート」として横並びにする表彰台。
-/// 順位そのものを主役にし、1位は一段高く・二重縁、2位は細い銀縁、
-/// 3位は氷の装飾線で形状・装飾・サイズを差別化する。
-fn spawn_podium(
-    list: &mut ChildSpawnerCommands<'_>,
-    ui_font: &UiFont,
-    entries: &[RankEntry<'_>],
-) {
-    let top3: Vec<&RankEntry<'_>> = entries.iter().take(3).collect();
-    if top3.is_empty() {
-        return;
-    }
-    list.spawn(Node {
-        width: Val::Px(ENTRY_ROW_WIDTH),
-        flex_direction: FlexDirection::Row,
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::FlexEnd,
-        column_gap: Val::Px(14.0),
-        margin: UiRect::vertical(Val::Px(10.0)),
-        ..default()
-    })
-    .with_children(|podium| {
-        for (index, entry) in top3.iter().enumerate() {
-            let rank_color = RANK_COLORS[index];
-            // 1位は一段高い中央プレート、2・3位は一段低い側面プレート。
-            let plate_height = if index == 0 { 168.0 } else { 138.0 };
-            let plate_width = if index == 0 { 210.0 } else { 180.0 };
-            // プレート上端の小さな「栓」装飾（機械式プレートの意匠）。
-            let finial_color = rank_color.with_alpha(0.8);
-            // 1位は二重縁の特別感、2位は銀の細縁、3位は氷色の細縁。
-            let border_alpha = if index == 0 { 0.9 } else { 0.55 };
-            podium
-                .spawn((
-                    Node {
-                        width: Val::Px(plate_width),
-                        height: Val::Px(plate_height),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::FlexEnd,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(4.0),
-                        padding: UiRect::new(
-                            Val::Px(12.0),
-                            Val::Px(12.0),
-                            Val::Px(16.0),
-                            Val::Px(14.0),
-                        ),
-                        border: UiRect::all(Val::Px(if index == 0 { 2.0 } else { 1.0 })),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
-                        ..default()
-                    },
-                    BorderColor::all(rank_color.with_alpha(border_alpha)),
-                    BackgroundColor(if index == 0 {
-                        Color::srgba(0.10, 0.09, 0.07, 0.95)
-                    } else {
-                        Color::srgba(0.05, 0.07, 0.11, 0.92)
-                    }),
-                ))
-                .with_children(|plate| {
-                    let rank_size = if index == 0 { 34.0 } else { 26.0 };
-                    plate.spawn((
-                        Text::new(rank_label(index)),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(rank_size),
-                            ..default()
-                        },
-                        TextColor(rank_color),
-                    ));
-                    // プレイヤー名（12文字制限済みだが保険で短縮）。
-                    let name = display_name(entry.name);
-                    let name: String = name.chars().take(12).collect();
-                    plate.spawn((
-                        Text::new(name),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(15.0),
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                        Node {
-                            max_width: Val::Px(plate_width - 24.0),
-                            ..default()
-                        },
-                    ));
-                    // クリアタイムを最も大きく見せる。
-                    plate.spawn((
-                        Text::new(format_clear_time(entry.clear_time_secs)),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(20.0),
-                            ..default()
-                        },
-                        TextColor(if index == 0 {
-                            Color::WHITE
-                        } else {
-                            ENTRY_COLOR
-                        }),
-                    ));
-                    // 下端の小さな区切り＋栓モチーフ。
-                    plate
-                        .spawn(Node {
-                            width: Val::Px(46.0),
-                            height: Val::Px(2.0),
-                            margin: UiRect::top(Val::Px(6.0)),
-                            ..default()
-                        })
-                        .with_children(|divider| {
-                            divider.spawn((
-                                Node {
-                                    width: Val::Percent(100.0),
-                                    height: Val::Percent(100.0),
-                                    ..default()
-                                },
-                                BackgroundColor(finial_color.with_alpha(0.5)),
-                            ));
-                        });
-                });
-        }
-    });
-}
-
-/// 4位以降の通常一覧行。RANK / PLAYER / CLEAR TIME の3列のみ。
-/// `is_self` の行は薄い強調背景＋「YOU」タグで識別する。
 fn spawn_entry_row(
     list: &mut ChildSpawnerCommands<'_>,
     ui_font: &UiFont,
     index: usize,
     name: &str,
     clear_time_secs: f32,
-    base_color: Color,
     is_self: bool,
 ) {
-    let row_bg = if is_self {
-        BackgroundColor(SELF_COLOR.with_alpha(0.08))
+    let name = display_name(name);
+    let name: String = if name.chars().count() > 18 {
+        let mut shortened: String = name.chars().take(17).collect();
+        shortened.push('…');
+        shortened
     } else {
-        BackgroundColor(Color::NONE)
+        name.to_string()
     };
-    let row_border = BorderColor {
-        bottom: ROW_DIVIDER_COLOR,
-        ..BorderColor::all(Color::NONE)
-    };
-    // 自分の行は左端に細いアクセントバーを出す。
-    let accent_bar = if is_self {
-        Some(SELF_COLOR)
-    } else {
-        None
-    };
-    let name_color = if is_self { SELF_COLOR } else { base_color };
-    let time_color = if is_self { Color::WHITE } else { ENTRY_COLOR };
-
     list.spawn((
+        Button,
+        LeaderboardRow { is_self },
         Node {
-            width: Val::Px(ENTRY_ROW_WIDTH),
+            width: Val::Percent(100.0),
+            height: Val::Px(ROW_HEIGHT),
+            min_height: Val::Px(ROW_HEIGHT),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+            padding: UiRect::horizontal(Val::Px(8.0)),
+            column_gap: Val::Px(8.0),
             border: UiRect::bottom(Val::Px(1.0)),
             ..default()
         },
-        row_bg,
-        row_border,
+        BorderColor::all(HAIRLINE_COLOR),
+        BackgroundColor(if is_self {
+            Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.08)
+        } else {
+            Color::NONE
+        }),
     ))
     .with_children(|row| {
-        if let Some(accent) = accent_bar {
-            row.spawn(Node {
-                width: Val::Px(3.0),
-                height: Val::Px(22.0),
-                margin: UiRect::right(Val::Px(8.0)),
-                ..default()
-            })
-            .with_child((
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-                BackgroundColor(accent),
-            ));
-        }
-        // RANK：ゼロ埋め数字。
-        row.spawn((
-            Text::new(rank_label(index)),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(14.0),
-                ..default()
-            },
-            TextColor(HEADER_COLOR),
-            Node {
-                width: Val::Px(ENTRY_RANK_WIDTH),
-                ..default()
-            },
-        ));
-        // PLAYER（長い名前は末尾を省略）。
-        let name = display_name(name);
-        let name: String = if name.chars().count() > 14 {
-            let mut shortened: String = name.chars().take(13).collect();
-            shortened.push('…');
-            shortened
-        } else {
-            name.to_string()
-        };
-        row.spawn((
-            Text::new(name),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(15.0),
-                ..default()
-            },
-            TextColor(name_color),
-            Node {
-                flex_grow: 1.0,
-                ..default()
-            },
-        ));
-        // 自分の行には小さな YOU タグ。
         if is_self {
             row.spawn((
                 Node {
-                    width: Val::Px(34.0),
-                    height: Val::Px(18.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    margin: UiRect::right(Val::Px(8.0)),
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    bottom: Val::Px(0.0),
+                    width: Val::Px(2.0),
                     ..default()
                 },
-                BackgroundColor(SELF_COLOR.with_alpha(0.85)),
-            ))
-            .with_child((
-                Text::new("YOU"),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(10.0),
-                    ..default()
-                },
-                TextColor(YOU_TAG_COLOR),
+                BackgroundColor(ICE_CYAN),
             ));
         }
-        // CLEAR TIME：右揃え・等幅で桁を揃える。
         row.spawn((
-            Text::new(format_clear_time(clear_time_secs)),
-            TextFont {
-                font: FontSource::Handle(ui_font.0.clone()),
-                font_size: FontSize::Px(15.0),
+            Text::new(rank_label(index)),
+            text_style(ui_font, 13.0, TEXT_SECONDARY),
+            Node {
+                width: Val::Px(48.0),
                 ..default()
             },
-            TextColor(time_color),
+        ));
+        row.spawn((
+            Text::new(name),
+            text_style(
+                ui_font,
+                13.0,
+                if is_self {
+                    TEXT_PRIMARY
+                } else {
+                    TEXT_SECONDARY
+                },
+            ),
             Node {
-                width: Val::Px(ENTRY_TIME_WIDTH),
+                flex_grow: 1.0,
+                min_width: Val::Px(0.0),
+                ..default()
+            },
+        ));
+        row.spawn(Node {
+            width: Val::Px(64.0),
+            justify_content: JustifyContent::FlexEnd,
+            ..default()
+        })
+        .with_children(|badge| {
+            if is_self {
+                spawn_you_badge(badge, ui_font, 36.0);
+            }
+        });
+        row.spawn((
+            Text::new(format_clear_time(clear_time_secs)),
+            text_style(ui_font, 13.0, TEXT_PRIMARY),
+            Node {
+                width: Val::Px(108.0),
                 justify_content: JustifyContent::FlexEnd,
                 ..default()
             },
         ));
+    });
+}
+
+fn spawn_local_entry_rows(
+    list: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    leaderboard: &Leaderboard,
+    player_name: &str,
+) {
+    let rank_entries: Vec<RankEntry<'_>> = leaderboard
+        .entries
+        .iter()
+        .map(|entry| RankEntry {
+            name: &entry.name,
+            clear_time_secs: entry.clear_time_secs,
+        })
+        .collect();
+    spawn_podium(list, ui_font, &rank_entries, player_name);
+    spawn_column_header(list, ui_font);
+    list.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Column,
+        overflow: Overflow {
+            y: OverflowAxis::Clip,
+            ..Overflow::DEFAULT
+        },
+        ..default()
+    })
+    .with_children(|rows| {
+        if leaderboard.entries.is_empty() {
+            rows.spawn((
+                Text::new("NO CLEAR RECORDS YET"),
+                text_style(ui_font, 13.0, TEXT_SECONDARY),
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_grow: 1.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ));
+        } else {
+            for (index, entry) in leaderboard.entries.iter().enumerate().skip(3) {
+                spawn_entry_row(
+                    rows,
+                    ui_font,
+                    index,
+                    &entry.name,
+                    entry.clear_time_secs,
+                    is_self_entry(&entry.name, player_name),
+                );
+            }
+        }
+    });
+}
+
+fn spawn_online_status(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont, status: &str) {
+    list.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        row_gap: Val::Px(12.0),
+        ..default()
+    })
+    .with_children(|area| {
+        let label = if status.starts_with("Offline") {
+            "OFFLINE"
+        } else if status == "Loading..." {
+            "CONNECTING"
+        } else {
+            "NO GLOBAL RECORDS YET"
+        };
+        area.spawn((Text::new(label), text_style(ui_font, 18.0, TEXT_SECONDARY)));
+        if status.starts_with("Offline") && online::online_leaderboard_enabled() {
+            area.spawn((
+                Button,
+                LeaderboardRetryButton,
+                Node {
+                    min_width: Val::Px(104.0),
+                    height: Val::Px(36.0),
+                    padding: UiRect::horizontal(Val::Px(16.0)),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(
+                    56.0 / 255.0,
+                    189.0 / 255.0,
+                    248.0 / 255.0,
+                    0.12,
+                )),
+            ))
+            .with_child((Text::new("RETRY"), text_style(ui_font, 12.0, ICE_CYAN)));
+        } else if status.starts_with("Offline") {
+            area.spawn((
+                Text::new("LOCAL RECORDS ARE AVAILABLE IN LOCAL"),
+                text_style(ui_font, 11.0, TEXT_SECONDARY),
+            ));
+        }
+    });
+}
+
+fn leaderboard_tab_pane_node() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(0.0),
+        top: Val::Px(0.0),
+        width: Val::Percent(100.0),
+        height: Val::Percent(100.0),
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(8.0),
+        ..default()
+    }
+}
+
+fn spawn_online_entry_rows(
+    list: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    entries: &[online::OnlineEntry],
+    player_name: &str,
+) {
+    let rank_entries: Vec<RankEntry<'_>> = entries
+        .iter()
+        .map(|entry| RankEntry {
+            name: &entry.name,
+            clear_time_secs: entry.clear_time_secs,
+        })
+        .collect();
+    spawn_podium(list, ui_font, &rank_entries, player_name);
+    spawn_column_header(list, ui_font);
+    list.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Column,
+        overflow: Overflow {
+            y: OverflowAxis::Clip,
+            ..Overflow::DEFAULT
+        },
+        ..default()
+    })
+    .with_children(|rows| {
+        for (index, entry) in entries.iter().enumerate().skip(3) {
+            spawn_entry_row(
+                rows,
+                ui_font,
+                index,
+                &entry.name,
+                entry.clear_time_secs,
+                is_self_entry(&entry.name, player_name),
+            );
+        }
     });
 }
 
@@ -537,148 +721,156 @@ pub fn spawn_panel(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(PANEL_BG),
+            BackgroundColor(OVERLAY_COLOR),
             Visibility::Hidden,
         ))
-        .with_children(|panel| {
-            panel
+        .with_children(|overlay| {
+            overlay
                 .spawn((
+                    LeaderboardCard,
+                    LeaderboardCardMotion { elapsed: 0.0 },
                     Node {
-                        width: Val::Px(720.0),
+                        width: Val::Percent(88.0),
+                        height: Val::Percent(88.0),
+                        max_width: Val::Px(PANEL_WIDTH),
+                        max_height: Val::Px(PANEL_HEIGHT),
                         flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(8.0),
-                        padding: UiRect::axes(Val::Px(28.0), Val::Px(22.0)),
-                        border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        align_items: AlignItems::Stretch,
+                        row_gap: Val::Px(12.0),
+                        padding: UiRect::all(Val::Px(24.0)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                    BorderColor::all(PANEL_BORDER),
-                    // 機械式時計の文字盤を思わせる濃紺ガラス調カード＋銀の縁取り。
-                    BackgroundColor(CARD_BG),
+                    BackgroundColor(PANEL_COLOR.with_alpha(0.0)),
                 ))
-                .with_children(|content| {
-                    content.spawn((
-                        Text::new("RANKING"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(30.0),
-                            ..default()
+                .with_children(|card| {
+                    spawn_header(card, ui_font);
+                    spawn_hairline(card);
+
+                    card.spawn(Node {
+                        position_type: PositionType::Relative,
+                        width: Val::Percent(100.0),
+                        flex_grow: 1.0,
+                        min_height: Val::Px(0.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Stretch,
+                        overflow: Overflow {
+                            y: OverflowAxis::Clip,
+                            ..Overflow::DEFAULT
                         },
-                        TextColor(TITLE_COLOR),
-                    ));
-                    content.spawn((
-                        Text::new("TIME ATTACK // COLISEUM RECORDS"),
-                        TextFont {
-                            font: FontSource::Handle(ui_font.0.clone()),
-                            font_size: FontSize::Px(11.0),
-                            ..default()
-                        },
-                        TextColor(SUBTITLE_COLOR),
-                    ));
-                    // タイトル下の機械的な装飾ライン：細線＋中央の小さな栓。
-                    content
-                        .spawn(Node {
-                            width: Val::Px(320.0),
-                            height: Val::Px(8.0),
-                            margin: UiRect::vertical(Val::Px(4.0)),
-                            ..default()
-                        })
-                        .with_children(|divider| {
-                            divider.spawn((
+                        ..default()
+                    })
+                    .with_children(|content| {
+                        content
+                            .spawn((
+                                LeaderboardTabPane(LeaderboardTab::Local),
+                                leaderboard_tab_pane_node(),
+                                Visibility::Inherited,
+                            ))
+                            .with_children(|pane| {
+                                pane.spawn((
+                                    LeaderboardEntryList,
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_grow: 1.0,
+                                        min_height: Val::Px(0.0),
+                                        flex_direction: FlexDirection::Column,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|list| {
+                                    spawn_local_entry_rows(
+                                        list,
+                                        ui_font,
+                                        leaderboard,
+                                        &crate::menu::name_entry::load_player_name(),
+                                    );
+                                });
+                            });
+
+                        content
+                            .spawn((
+                                LeaderboardTabPane(LeaderboardTab::Global),
+                                leaderboard_tab_pane_node(),
+                                Visibility::Hidden,
+                            ))
+                            .with_children(|pane| {
+                                pane.spawn((
+                                    OnlineLeaderboardList,
+                                    Node {
+                                        width: Val::Percent(100.0),
+                                        flex_grow: 1.0,
+                                        min_height: Val::Px(0.0),
+                                        flex_direction: FlexDirection::Column,
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|list| {
+                                    spawn_online_status(
+                                        list,
+                                        ui_font,
+                                        &online::initial_status_text(),
+                                    );
+                                });
+                            });
+                    });
+
+                    spawn_hairline(card);
+                    card.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::FlexEnd,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(16.0),
+                        ..default()
+                    })
+                    .with_children(|footer| {
+                        if include_name_entry {
+                            footer
+                                .spawn(Node {
+                                    flex_grow: 1.0,
+                                    min_width: Val::Px(0.0),
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: Val::Px(4.0),
+                                    ..default()
+                                })
+                                .with_children(|name| {
+                                    name.spawn((
+                                        Text::new("PLAYER NAME"),
+                                        text_style(ui_font, 10.0, TEXT_SECONDARY),
+                                    ));
+                                    crate::menu::name_entry::spawn_ranking_name_entry(
+                                        name,
+                                        ui_font,
+                                        &crate::menu::name_entry::load_player_name(),
+                                    );
+                                    name.spawn((
+                                        Text::new("TYPE TO EDIT · BACKSPACE DELETE · AUTO-SAVED"),
+                                        text_style(ui_font, 9.0, TEXT_SECONDARY),
+                                    ));
+                                });
+                        }
+
+                        footer
+                            .spawn((
+                                LeaderboardCloseButton,
+                                Button,
                                 Node {
-                                    position_type: PositionType::Absolute,
-                                    left: Val::Px(0.0),
-                                    top: Val::Percent(50.0),
-                                    width: Val::Percent(100.0),
-                                    height: Val::Px(1.0),
-                                    margin: UiRect::top(Val::Px(-0.5)),
+                                    width: Val::Px(120.0),
+                                    height: Val::Px(40.0),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
                                     ..default()
                                 },
-                                BackgroundColor(DIVIDER_COLOR),
-                            ));
-                            divider.spawn((
-                                Node {
-                                    width: Val::Px(7.0),
-                                    height: Val::Px(7.0),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    ..default()
-                                },
-                                BorderColor::all(DIVIDER_COLOR),
-                                BackgroundColor(Color::NONE),
-                            ));
-                        });
-
-                    spawn_section_header(content, ui_font, "LOCAL TOP 10", TITLE_COLOR);
-                    // ローカル行のコンテナ（refresh で中身を作り直す）。
-                    content
-                        .spawn((
-                            LeaderboardEntryList,
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::Center,
-                                row_gap: Val::Px(1.0),
-                                ..default()
-                            },
-                        ))
-                        .with_children(|list| {
-                            spawn_local_entry_rows(
-                                list,
-                                ui_font,
-                                leaderboard,
-                                &crate::menu::name_entry::load_player_name(),
-                            );
-                        });
-
-                    spawn_section_header(content, ui_font, "GLOBAL TOP 10", ONLINE_COLOR);
-                    content
-                        .spawn((
-                            OnlineLeaderboardList,
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::Center,
-                                row_gap: Val::Px(1.0),
-                                ..default()
-                            },
-                        ))
-                        .with_children(|list| {
-                            spawn_online_status_row(list, ui_font, &online::initial_status_text());
-                        });
-
-                    if include_name_entry {
-                        crate::menu::name_entry::spawn_name_entry(
-                            content,
-                            ui_font,
-                            &crate::menu::name_entry::load_player_name(),
-                            None,
-                        );
-                    }
-
-                    content
-                        .spawn((
-                            LeaderboardCloseButton,
-                            Button,
-                            Node {
-                                width: Val::Px(180.0),
-                                height: Val::Px(42.0),
-                                justify_content: JustifyContent::Center,
-                                align_items: AlignItems::Center,
-                                margin: UiRect::top(Val::Px(8.0)),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(0.16, 0.3, 0.48)),
-                        ))
-                        .with_children(|button| {
-                            button.spawn((
-                                Text::new("Back"),
-                                TextFont {
-                                    font: FontSource::Handle(ui_font.0.clone()),
-                                    font_size: FontSize::Px(18.0),
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                            ));
-                        });
+                                BackgroundColor(Color::srgba(
+                                    56.0 / 255.0,
+                                    189.0 / 255.0,
+                                    248.0 / 255.0,
+                                    0.16,
+                                )),
+                            ))
+                            .with_child((Text::new("BACK"), text_style(ui_font, 13.0, ICE_CYAN)));
+                    });
                 });
         });
 }
@@ -697,131 +889,44 @@ pub fn spawn_open_button(parent: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont
             },
             BackgroundColor(Color::srgb(0.16, 0.3, 0.48)),
         ))
-        .with_children(|button| {
-            button.spawn((
-                Text::new("Leaderboard"),
-                TextFont {
-                    font: FontSource::Handle(ui_font.0.clone()),
-                    font_size: FontSize::Px(20.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-            ));
-        });
+        .with_child((
+            Text::new("Leaderboard"),
+            TextFont {
+                font: FontSource::Handle(ui_font.0.clone()),
+                font_size: FontSize::Px(20.0),
+                ..default()
+            },
+            TextColor(Color::WHITE),
+        ));
 }
 
-fn entry_text_style(ui_font: &UiFont, size: f32, color: Color) -> (TextFont, TextColor) {
-    (
-        TextFont {
-            font: FontSource::Handle(ui_font.0.clone()),
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-        TextColor(color),
-    )
-}
-
-fn display_name(name: &str) -> &str {
-    if name.is_empty() { "-" } else { name }
-}
-
-/// ローカルTOP10を「表彰台（TOP3）＋一覧（4-10位）」で描画する。
-/// `player_name` が一致する行には YOU タグと強調を付ける。
-fn spawn_local_entry_rows(
-    list: &mut ChildSpawnerCommands<'_>,
-    ui_font: &UiFont,
-    leaderboard: &Leaderboard,
-    player_name: &str,
-) {
-    if leaderboard.entries.is_empty() {
-        let (font, color) = entry_text_style(ui_font, 16.0, ENTRY_COLOR);
-        list.spawn((Text::new("No clear records yet"), font, color));
-        return;
-    }
-    let rank_entries: Vec<RankEntry<'_>> = leaderboard
-        .entries
-        .iter()
-        .map(|entry| RankEntry {
-            name: &entry.name,
-            clear_time_secs: entry.clear_time_secs,
-        })
-        .collect();
-    spawn_podium(list, ui_font, &rank_entries);
-    spawn_column_header(list, ui_font);
-    for (index, entry) in leaderboard.entries.iter().enumerate().skip(3) {
-        spawn_entry_row(
-            list,
-            ui_font,
-            index,
-            &entry.name,
-            entry.clear_time_secs,
-            ENTRY_COLOR,
-            is_self_entry(&entry.name, player_name),
-        );
-    }
-}
-
-/// オンライン側の名前が自分の記録かどうか。
-fn is_self_entry(entry_name: &str, player_name: &str) -> bool {
-    !player_name.is_empty() && entry_name == player_name
-}
-
-fn spawn_online_status_row(list: &mut ChildSpawnerCommands<'_>, ui_font: &UiFont, text: &str) {
-    let (font, color) = entry_text_style(ui_font, 16.0, ONLINE_COLOR);
-    list.spawn((Text::new(text.to_string()), font, color));
-}
-
-fn spawn_online_entry_rows(
-    list: &mut ChildSpawnerCommands<'_>,
-    ui_font: &UiFont,
-    entries: &[online::OnlineEntry],
-    player_name: &str,
-) {
-    let rank_entries: Vec<RankEntry<'_>> = entries
-        .iter()
-        .map(|entry| RankEntry {
-            name: &entry.name,
-            clear_time_secs: entry.clear_time_secs,
-        })
-        .collect();
-    spawn_podium(list, ui_font, &rank_entries);
-    spawn_column_header(list, ui_font);
-    for (index, entry) in entries.iter().enumerate().skip(3) {
-        spawn_entry_row(
-            list,
-            ui_font,
-            index,
-            &entry.name,
-            entry.clear_time_secs,
-            ONLINE_COLOR,
-            is_self_entry(&entry.name, player_name),
-        );
-    }
-}
-
-/// パネルが開かれた時にオンラインランキングの取得を要求し、
-/// 一覧の再描画を予約する。
-/// StartMenu / GameOver / GameClear の Update に登録する。
-pub fn request_online_on_open(
+pub(super) fn request_online_on_open(
     panels: Query<&Visibility, (With<LeaderboardPanel>, Changed<Visibility>)>,
     channel: Res<online::OnlineLeaderboardChannel>,
     mut refresh: ResMut<LeaderboardRefresh>,
+    mut active_tab: ResMut<LeaderboardActiveTab>,
+    mut cards: Query<
+        (&mut LeaderboardCardMotion, &mut Node, &mut BackgroundColor),
+        With<LeaderboardCard>,
+    >,
 ) {
     for visibility in &panels {
         if *visibility != Visibility::Hidden {
             refresh.dirty = true;
+            active_tab.0 = LeaderboardTab::Local;
             online::request_top(&channel);
+            for (mut motion, mut node, mut background) in &mut cards {
+                motion.elapsed = 0.0;
+                node.margin = UiRect::top(Val::Px(12.0));
+                *background = BackgroundColor(PANEL_COLOR.with_alpha(0.0));
+            }
         }
     }
 }
 
-/// パネル表示・オンライン取得完了のタイミングで一覧を再描画する。
-/// StartMenu / GameOver / GameClear の Update に登録する。
 #[derive(Resource, Default)]
 pub struct LeaderboardRefresh {
-    /// 再描画が必要か（パネルオープン or オンライン結果の更新）。
     dirty: bool,
-    /// 最後に描画したオンライン側のバージョン。
     last_online_version: u64,
 }
 
@@ -840,7 +945,6 @@ pub fn refresh_leaderboard_lists(
     refresh.dirty = false;
     refresh.last_online_version = online_state.version;
 
-    // ローカル一覧はファイルから読み直す（record_clear/rename 反映）。
     let leaderboard = load();
     let player_name = crate::menu::name_entry::load_player_name();
     for (entity, children) in &local_lists {
@@ -870,38 +974,154 @@ pub fn refresh_leaderboard_lists(
                     commands.entity(child).despawn();
                 }
                 commands.entity(entity).with_children(|list| {
-                    spawn_online_status_row(list, &ui_font, &status);
+                    spawn_online_status(list, &ui_font, &status);
                 });
             }
         }
     }
 }
 
-pub fn handle_buttons(
+pub(super) fn handle_buttons(
     mut buttons: Query<
         (
             &Interaction,
             Option<&LeaderboardOpenButton>,
             Option<&LeaderboardCloseButton>,
+            Option<&LeaderboardTabButton>,
+            Option<&LeaderboardRetryButton>,
         ),
         (Changed<Interaction>, With<Button>),
     >,
     mut panels: Query<&mut Visibility, With<LeaderboardPanel>>,
+    mut cards: Query<
+        (&mut LeaderboardCardMotion, &mut Node, &mut BackgroundColor),
+        With<LeaderboardCard>,
+    >,
+    mut active_tab: ResMut<LeaderboardActiveTab>,
+    channel: Res<online::OnlineLeaderboardChannel>,
 ) {
-    for (interaction, open, close) in &mut buttons {
+    for (interaction, open, close, tab, retry) in &mut buttons {
         if *interaction != Interaction::Pressed {
             continue;
         }
-        let visibility = if open.is_some() {
-            Visibility::Inherited
+        if open.is_some() {
+            active_tab.0 = LeaderboardTab::Local;
+            for mut panel in &mut panels {
+                *panel = Visibility::Inherited;
+            }
+            for (mut motion, mut node, mut background) in &mut cards {
+                motion.elapsed = 0.0;
+                node.margin = UiRect::top(Val::Px(12.0));
+                *background = BackgroundColor(PANEL_COLOR.with_alpha(0.0));
+            }
         } else if close.is_some() {
-            Visibility::Hidden
-        } else {
-            continue;
-        };
-        for mut panel in &mut panels {
-            *panel = visibility;
+            for mut panel in &mut panels {
+                *panel = Visibility::Hidden;
+            }
+        } else if let Some(tab) = tab {
+            active_tab.0 = tab.0;
+            if tab.0 == LeaderboardTab::Global {
+                online::request_top(&channel);
+            }
+        } else if retry.is_some() {
+            online::request_top(&channel);
         }
+    }
+}
+
+pub(super) fn sync_tab_view(
+    active_tab: Res<LeaderboardActiveTab>,
+    time: Res<Time>,
+    mut panes: Query<(&LeaderboardTabPane, &mut Visibility)>,
+    mut buttons: Query<
+        (
+            &LeaderboardTabButton,
+            &Interaction,
+            &mut BackgroundColor,
+            &Children,
+        ),
+        With<Button>,
+    >,
+    mut labels: Query<&mut TextColor>,
+    mut indicators: Query<(&mut Node, &mut TabIndicator)>,
+) {
+    for (pane, mut visibility) in &mut panes {
+        *visibility = if pane.0 == active_tab.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+    for (button, interaction, mut background, children) in &mut buttons {
+        let selected = button.0 == active_tab.0;
+        *background = BackgroundColor(match (*interaction, selected) {
+            (Interaction::Hovered, _) => {
+                Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.14)
+            }
+            (_, true) => Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.08),
+            _ => Color::NONE,
+        });
+        for child in children {
+            if let Ok(mut color) = labels.get_mut(*child) {
+                *color = TextColor(if selected { ICE_CYAN } else { TEXT_SECONDARY });
+            }
+        }
+    }
+    for (mut node, mut indicator) in &mut indicators {
+        let target = if active_tab.0 == LeaderboardTab::Local {
+            0.0
+        } else {
+            0.5
+        };
+        if indicator.target != target {
+            indicator.target = target;
+            indicator.elapsed = 0.0;
+        }
+        indicator.elapsed = (indicator.elapsed + time.delta_secs()).min(TAB_ANIMATION_SECONDS);
+        let progress = (indicator.elapsed / TAB_ANIMATION_SECONDS).clamp(0.0, 1.0);
+        let eased = progress * progress * (3.0 - 2.0 * progress);
+        indicator.position += (indicator.target - indicator.position) * eased;
+        if progress >= 1.0 {
+            indicator.position = indicator.target;
+        }
+        node.left = Val::Percent(indicator.position * 100.0);
+    }
+}
+
+pub(super) fn animate_panel(
+    time: Res<Time>,
+    mut cards: Query<
+        (&mut LeaderboardCardMotion, &mut Node, &mut BackgroundColor),
+        With<LeaderboardCard>,
+    >,
+) {
+    for (mut motion, mut node, mut background) in &mut cards {
+        motion.elapsed = (motion.elapsed + time.delta_secs()).min(PANEL_ANIMATION_SECONDS);
+        let progress = (motion.elapsed / PANEL_ANIMATION_SECONDS).clamp(0.0, 1.0);
+        let eased = 1.0 - (1.0 - progress).powi(3);
+        node.margin = UiRect::top(Val::Px(12.0 * (1.0 - eased)));
+        *background = BackgroundColor(PANEL_COLOR.with_alpha(0.94 * eased));
+    }
+}
+
+pub(super) fn update_row_hover(
+    mut rows: Query<(&Interaction, &LeaderboardRow, &mut BackgroundColor), Changed<Interaction>>,
+) {
+    for (interaction, row, mut background) in &mut rows {
+        *background = BackgroundColor(match interaction {
+            Interaction::Hovered => {
+                if row.is_self {
+                    Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.14)
+                } else {
+                    Color::srgba(241.0 / 255.0, 245.0 / 255.0, 249.0 / 255.0, 0.04)
+                }
+            }
+            Interaction::Pressed if row.is_self => {
+                Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.18)
+            }
+            _ if row.is_self => Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.08),
+            _ => Color::NONE,
+        });
     }
 }
 
@@ -933,24 +1153,23 @@ mod tests {
         leaderboard
             .entries
             .extend([entry(105, 50.0), entry(105, 40.0), entry(105, 45.0)]);
-
         leaderboard.normalize();
 
         assert_eq!(leaderboard.entries.len(), LEADERBOARD_LIMIT);
-        // クリアタイム昇順が主キー: 最速3件（同スコア105）はタイム順に並ぶ。
         assert_eq!(
             &leaderboard.entries[..3],
             &[entry(105, 40.0), entry(105, 45.0), entry(105, 50.0)]
         );
-        // 4位以降もタイム昇順（89.0→99.0 のうち上位7件）。
-        assert!(leaderboard.entries.windows(2).all(|pair| {
-            pair[0].clear_time_secs <= pair[1].clear_time_secs
-        }));
+        assert!(
+            leaderboard
+                .entries
+                .windows(2)
+                .all(|pair| pair[0].clear_time_secs <= pair[1].clear_time_secs)
+        );
     }
 
     #[test]
     fn faster_time_outranks_higher_score() {
-        // タイムアタック: スコアが高くてもタイムが遅ければ下位。
         let mut leaderboard = Leaderboard {
             entries: vec![entry(999, 90.0), entry(1, 30.0)],
         };
@@ -968,9 +1187,7 @@ mod tests {
             entries: vec![entry(12_345, 98.75), entry(11_000, 112.5)],
         };
         save_to(&path, &expected);
-
         let loaded = load_from(&path);
-
         let _ = std::fs::remove_file(path);
         assert_eq!(loaded, expected);
     }
@@ -980,9 +1197,46 @@ mod tests {
         let mut leaderboard = Leaderboard {
             entries: vec![entry(100, f32::NAN), entry(90, -1.0), entry(80, 20.0)],
         };
-
         leaderboard.normalize();
-
         assert_eq!(leaderboard.entries, vec![entry(80, 20.0)]);
+    }
+
+    #[test]
+    fn clear_time_and_rank_columns_have_fixed_width_labels() {
+        assert_eq!(format_clear_time(58.42), "00:58.42");
+        assert_eq!(format_clear_time(125.5), "02:05.50");
+        assert_eq!(rank_label(0), "01");
+        assert_eq!(rank_label(9), "10");
+    }
+
+    #[test]
+    fn opening_the_panel_resets_the_selected_tab_to_local() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<LeaderboardActiveTab>()
+            .init_resource::<online::OnlineLeaderboardChannel>()
+            .add_systems(Update, handle_buttons.before(LeaderboardTabSyncSet))
+            .add_systems(Update, sync_tab_view.in_set(LeaderboardTabSyncSet));
+        app.world_mut().spawn((
+            Button,
+            LeaderboardTabButton(LeaderboardTab::Global),
+            Interaction::Pressed,
+        ));
+        app.update();
+        assert_eq!(
+            app.world().resource::<LeaderboardActiveTab>().0,
+            LeaderboardTab::Global
+        );
+
+        app.world_mut()
+            .spawn((LeaderboardPanel, Visibility::Hidden));
+        app.world_mut()
+            .spawn((Button, LeaderboardOpenButton, Interaction::Pressed));
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<LeaderboardActiveTab>().0,
+            LeaderboardTab::Local
+        );
     }
 }

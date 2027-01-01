@@ -63,6 +63,7 @@ fn main() {
         .init_resource::<menu::leaderboard::online::OnlineLeaderboard>()
         .init_resource::<menu::leaderboard::online::OnlineLeaderboardChannel>()
         .init_resource::<menu::leaderboard::LeaderboardRefresh>()
+        .init_resource::<menu::leaderboard::LeaderboardActiveTab>()
         .insert_resource(CullingTimer(Timer::new(
             Duration::from_millis(200),
             TimerMode::Repeating,

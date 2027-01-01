@@ -39,8 +39,8 @@ pub const CAST_MOVE_SPEED_MULTIPLIER: f32 = 0.6;
 // `just_pressed` edge trigger. There is no hold-to-guard and no
 // passive block: holding R_Click does nothing after the first frame.
 /// Length of the parry judgement window [seconds].
-/// Equivalent to Silver Palace's "press just before impact" window.
-pub const PARRY_WINDOW_SECS: f32 = 0.22;
+/// A slightly wider window lets the player react to the parry audio cue.
+pub const PARRY_WINDOW_SECS: f32 = 0.30;
 
 /// ???????????????[?]?
 /// 120-180ms???????????????????????????

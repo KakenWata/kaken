@@ -26,7 +26,6 @@ use crate::UiFont;
 use bevy::prelude::*;
 
 /// 設定画面の配色。ダークグレーの半透明パネル＋白基調の文字。
-const PANEL_SILVER: Color = Color::srgba(0.72, 0.77, 0.86, 0.4);
 const NAV_TEXT_IDLE: Color = Color::srgb(0.48, 0.52, 0.60);
 const NAV_TEXT_SELECTED: Color = Color::srgb(0.96, 0.97, 1.0);
 const HEADER_TEXT: Color = Color::srgb(0.85, 0.88, 0.94);
@@ -81,31 +80,29 @@ pub fn create_settings_panel(parent: &mut ChildSpawnerCommands, ui_font: &UiFont
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+            ZIndex(100),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.96)),
         ))
         .with_children(|overlay| {
-            // メインカード: 画面の約78%×84%。角丸は抑えめ。
+            // 設定面を全画面に広げ、背後の画面が透けないようにする。
             overlay
                 .spawn((
                     Node {
-                        width: Val::Percent(78.0),
-                        height: Val::Percent(84.0),
-                        min_width: Val::Px(860.0),
-                        min_height: Val::Px(560.0),
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
                         flex_direction: FlexDirection::Column,
-                        border: UiRect::all(Val::Px(1.0)),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
                         overflow: Overflow::clip(),
                         ..default()
                     },
-                    BorderColor::all(PANEL_SILVER),
-                    BackgroundColor(Color::srgba(0.045, 0.05, 0.07, 0.96)),
+                    BackgroundColor(Color::srgba(0.045, 0.05, 0.07, 0.99)),
                 ))
                 .with_children(|panel| {
                     // ---- 上部バー: 左上に ESC BACK、中央に小さな題名 ----

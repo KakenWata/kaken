@@ -62,8 +62,8 @@ const BARREL_DEBRIS_VISIBLE_SEC: f32 = 1.4;
 /// 破片がヒット方向と反対へ逃げる距離の最大値[m]。
 const DEBRIS_SLIDE_MAX: f32 = 0.35;
 /// true で従来どおり破片へ物理を与えて弾ませる。
-/// false なら破壊と同時に全て消える（パーティクルの破片バーストは残る）。
-const BREAKABLE_PHYSICS_DEBRIS: bool = false;
+/// false なら物理を与えず、短いスライドとフェードだけを行う。
+const BREAKABLE_PHYSICS_DEBRIS: bool = true;
 /// 破片に与える水平速度の範囲。
 const DEBRIS_SPEED_MIN: f32 = 3.0;
 const DEBRIS_SPEED_MAX: f32 = 5.5;
@@ -598,7 +598,11 @@ fn break_barrel(
                 Vec3::X
             };
             // 真上のフタは少し浮いて落ちる見た目にする。
-            let lift = if debris.local_offset.y > 0.8 { 0.12 } else { 0.0 };
+            let lift = if debris.local_offset.y > 0.8 {
+                0.12
+            } else {
+                0.0
+            };
             let slide = dir * (DEBRIS_SLIDE_MAX * rng.gen_range(0.6..1.0))
                 + Vec3::Y * lift
                 + Vec3::new(rng.gen_range(-0.05..0.05), 0.0, rng.gen_range(-0.05..0.05));
@@ -817,9 +821,7 @@ pub fn tick_barrel_debris_fade(
         for (i, handle) in fade.materials.iter().enumerate() {
             let base = fade.base_alphas.get(i).copied().unwrap_or(1.0);
             if let Some(mut material) = materials.get_mut(handle) {
-                material
-                    .base_color
-                    .set_alpha(base * (1.0 - fade_t));
+                material.base_color.set_alpha(base * (1.0 - fade_t));
             }
         }
 
@@ -840,14 +842,11 @@ mod tests {
     #[test]
     fn debris_fade_slides_fades_and_hides() {
         let mut app = App::new();
-        app.add_plugins((
-            bevy::asset::AssetPlugin::default(),
-            bevy::time::TimePlugin,
-        ))
-        .init_asset::<StandardMaterial>()
-        .init_resource::<Assets<StandardMaterial>>()
-        .init_resource::<PauseMenuState>()
-        .add_systems(Update, tick_barrel_debris_fade);
+        app.add_plugins((bevy::asset::AssetPlugin::default(), bevy::time::TimePlugin))
+            .init_asset::<StandardMaterial>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<PauseMenuState>()
+            .add_systems(Update, tick_barrel_debris_fade);
 
         // 不透明な共有マテリアルを1つ用意し、破片エンティティに載せる。
         let material_handle = app

@@ -54,6 +54,8 @@ const ARENA_KILL_PLANE_MARGIN: f32 = 3.0;
 
 /// アリーナが見つからない場合にエレベータ地点へフォールバックするまでの秒数。
 const DRAGON_SPAWN_FALLBACK_DELAY: f32 = 5.0;
+/// プレイヤーが闘技場中心からこの距離まで近づいてからドラゴンを出現させる。
+const DRAGON_SPAWN_TRIGGER_RADIUS: f32 = 50.0;
 
 #[derive(Resource)]
 pub(super) struct DragonEncounterSpawn {
@@ -338,6 +340,7 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
     // ドラゴン戦テスト（KAKEN_DRAGON_TEST）では専用アリーナへ出す。
     arena_test: Option<Res<super::combat_selftest::DragonArenaTest>>,
     difficulty: Res<Difficulty>,
+    player_query: Query<&Transform, With<Player>>,
     named_query: Query<(Entity, &Name)>,
     children_query: Query<&Children>,
     mesh_query: Query<(&Mesh3d, &GlobalTransform)>,
@@ -383,6 +386,22 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         return;
     };
 
+    // 通常プレイでは、エレベーター到着だけで出現させず、
+    // プレイヤーがアリーナ中心へ近づいたことを確認する。
+    if arena_test.is_none() {
+        let Some(player_transform) = player_query.iter().next() else {
+            return;
+        };
+        let distance = Vec2::new(
+            player_transform.translation.x - position.x,
+            player_transform.translation.z - position.z,
+        )
+        .length();
+        if distance > DRAGON_SPAWN_TRIGGER_RADIUS {
+            return;
+        }
+    }
+
     // 浮島の最下面Yを落下判定へ引き渡す。アリーナboundsが取れた時だけ
     // 上書きし、取れない場合はマップ床メッシュから集計済みの値を残す
     // （ proximity::manage_map_proximity_colliders が設定）。
@@ -411,11 +430,11 @@ pub(super) fn spawn_dragon_after_elevator_arrival(
         for i in 0..DRAGON_SPAWN_FOG_PUFFS {
             let angle = i as f32 / DRAGON_SPAWN_FOG_PUFFS as f32 * std::f32::consts::TAU
                 + rng.gen_range(-0.3..0.3);
-            let radius = rng.gen_range(3.0..9.0);
+            let radius = rng.gen_range(0.0..2.5);
             let fog_position = position
                 + Vec3::new(
                     angle.cos() * radius,
-                    rng.gen_range(0.5..2.5),
+                    rng.gen_range(0.3..1.5),
                     angle.sin() * radius,
                 );
             crate::gameplay::fx::particles::spawn_effect_lifetime(
@@ -1226,7 +1245,7 @@ mod tests {
     use bevy::gltf::Gltf;
 
     #[test]
-    fn setup_game_spawns_dragon_after_elevator_arrival() {
+    fn dragon_spawns_when_player_enters_arena_center_radius() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(AssetPlugin::default())
@@ -1267,6 +1286,29 @@ mod tests {
         }
         // アリーナが見つからない場合のフォールバックを即時発動させる。
         world.resource_mut::<DragonEncounterSpawn>().fallback_delay = 0.0;
+        app.update();
+
+        {
+            let world = app.world_mut();
+            let player = player_entities[0];
+            let center = Vec3::new(31.0, 0.0, -101.0);
+            world.get_mut::<Transform>(player).unwrap().translation =
+                Vec3::new(center.x + DRAGON_SPAWN_TRIGGER_RADIUS + 0.1, 0.0, center.z);
+        }
+        app.update();
+        {
+            let world = app.world_mut();
+            let mut dragons = world.query_filtered::<Entity, With<Dragon>>();
+            assert_eq!(dragons.iter(world).count(), 0);
+        }
+
+        {
+            let world = app.world_mut();
+            let player = player_entities[0];
+            let center = Vec3::new(31.0, 0.0, -101.0);
+            world.get_mut::<Transform>(player).unwrap().translation =
+                Vec3::new(center.x + DRAGON_SPAWN_TRIGGER_RADIUS - 0.1, 0.0, center.z);
+        }
         app.update();
 
         let world = app.world_mut();
@@ -1321,6 +1363,9 @@ mod tests {
         // bounds = x[45,55] y[19,21] z[-85,-75] → スポーンは (50, 30.5, -80)。
         {
             let world = app.world_mut();
+            let mut players = world.query_filtered::<Entity, With<Player>>();
+            let player = players.single(world).unwrap();
+            world.get_mut::<Transform>(player).unwrap().translation = Vec3::new(50.0, 21.0, -80.0);
             let mesh = world
                 .resource_mut::<Assets<Mesh>>()
                 .add(Cuboid::new(10.0, 2.0, 10.0));

@@ -8,6 +8,10 @@ use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
 use rand::Rng;
 
+fn telegraph_can_release(state_timer: f32, cues: &DragonActCues) -> bool {
+    state_timer <= 0.0 && cues.telegraph_done
+}
+
 pub fn update_dragon_behavior(
     time: Res<Time>,
     pause_menu: Res<PauseMenuState>,
@@ -91,7 +95,9 @@ pub fn update_dragon_behavior(
             }
             super::DragonBehaviorState::Telegraph(act) => {
                 behavior.state_timer -= dt;
-                if behavior.state_timer <= 0.0 {
+                // 攻撃マーカーを生成するシステムがテレグラフを消費するまで、
+                // 攻撃へ進めない（短いフレーム/大きなdeltaでも予兆を落とさない）。
+                if telegraph_can_release(behavior.state_timer, &cues) {
                     behavior.state = super::DragonBehaviorState::Attack(act);
                     cues.attack_done = false;
                     cues.attack_cue_done = false;
@@ -146,8 +152,7 @@ pub fn update_dragon_behavior(
                             });
                             let height_delta =
                                 player_state.map(|(player, _)| player.y - transform.translation.y);
-                            let player_speed =
-                                player_state.map(|(_, speed)| speed).unwrap_or(0.0);
+                            let player_speed = player_state.map(|(_, speed)| speed).unwrap_or(0.0);
                             if let Some((pattern, act)) = select_attack_pattern(
                                 &behavior,
                                 distance_to_player,
@@ -475,6 +480,16 @@ pub(crate) fn get_pattern_by_act(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telegraph_waits_until_its_marker_has_been_spawned() {
+        let mut cues = DragonActCues::default();
+        assert!(!telegraph_can_release(0.0, &cues));
+
+        cues.telegraph_done = true;
+        assert!(!telegraph_can_release(0.01, &cues));
+        assert!(telegraph_can_release(0.0, &cues));
+    }
 
     #[test]
     fn stagger_requires_real_damage_and_ready_cooldown() {

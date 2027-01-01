@@ -152,6 +152,53 @@ pub fn spawn_name_entry(
         });
 }
 
+/// Ranking footer用のコンパクトな名前入力欄。
+pub fn spawn_ranking_name_entry(
+    parent: &mut ChildSpawnerCommands<'_>,
+    ui_font: &UiFont,
+    initial_name: &str,
+) {
+    parent
+        .spawn((
+            NameEntryField {
+                name: sanitize_player_name(initial_name),
+                preedit: String::new(),
+                record_target: None,
+            },
+            NameEntryRoot,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Px(36.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                padding: UiRect::horizontal(Val::Px(8.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BorderColor::all(NAME_ENTRY_BORDER_ACTIVE),
+            BackgroundColor(Color::srgba(8.0 / 255.0, 13.0 / 255.0, 22.0 / 255.0, 0.8)),
+        ))
+        .with_children(|entry| {
+            entry.spawn((
+                NameEntryValue,
+                Text::new(sanitize_player_name(initial_name)),
+                TextFont {
+                    font: FontSource::Handle(ui_font.0.clone()),
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.945, 0.961, 0.976)),
+                Node {
+                    width: Val::Percent(100.0),
+                    min_height: Val::Px(36.0),
+                    justify_content: JustifyContent::FlexStart,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+            ));
+        });
+}
+
 /// 入力欄が存在するステート（StartMenu/GameOver/GameClear）で登録する。
 /// キーボード入力と IME 確定文字を拾って名前を更新し、
 /// `player_name.txt` へ保存する。末尾には点滅キャレットを表示して
